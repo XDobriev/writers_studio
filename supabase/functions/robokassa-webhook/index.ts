@@ -22,6 +22,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { md5hex, timingSafeEqual } from '../_shared/crypto.ts';
 import { text } from '../_shared/http.ts';
 import { isPaidPlan, minPrice } from '../_shared/pricing.ts';
+import { parseAmount } from '../_shared/robokassa.ts';
 import { activateRobokassaPayment } from '../_shared/activateRobokassaPayment.ts';
 
 // OutSum:InvId:Password2:Shp_param1=val1:… (Shp_* по алфавиту)
@@ -82,7 +83,7 @@ Deno.serve(async (req) => {
 
   // Нижняя граница суммы (ранняя цена). В тест-режиме BILLING_TEST_AMOUNT легитимно ниже.
   if (!isTest) {
-    const paid = parseFloat(outSum);
+    const paid = parseAmount(outSum);
     if (Number.isNaN(paid) || paid + 0.01 < minPrice(shpPlan)) {
       console.error('[robokassa-webhook] OutSum below plan minimum, not activating', { shpPlan, paid, invId });
       return text(200, 'ERROR: amount below plan price');
