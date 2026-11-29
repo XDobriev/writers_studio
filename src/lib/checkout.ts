@@ -24,7 +24,7 @@ const MESSAGES: Record<string, string> = {
   consent_required: 'Подтвердите согласие на автоматические списания.',
 };
 
-export class CheckoutError extends Error {
+class CheckoutError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
     this.name = 'CheckoutError';
