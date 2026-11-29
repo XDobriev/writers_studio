@@ -25,6 +25,7 @@ export async function createRefund(opKey: string, password3: string): Promise<Re
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(jwt),
+    signal: AbortSignal.timeout(8_000),
   });
   const raw = await res.text();
   let data: { success?: boolean; message?: string | null; requestId?: string | null } = {};
@@ -42,7 +43,8 @@ export async function pollRefundState(requestId: string, tries = 10, delayMs = 2
   for (let i = 0; i < tries; i++) {
     await new Promise((r) => setTimeout(r, delayMs));
     try {
-      const res = await fetch(`https://services.robokassa.ru/RefundService/Refund/GetState?id=${encodeURIComponent(requestId)}`);
+      const res = await fetch(`https://services.robokassa.ru/RefundService/Refund/GetState?id=${encodeURIComponent(requestId)}`,
+        { signal: AbortSignal.timeout(5_000) });
       if (res.ok) {
         const data = await res.json() as { label?: string };
         if (data.label === 'finished' || data.label === 'canceled') return data.label;

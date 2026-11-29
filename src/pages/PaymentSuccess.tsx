@@ -21,7 +21,7 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
     queryKey: ['checkout-payment', userId, invoiceId],
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase.from('payments')
-        .select('plan, confirmed_at, refunded_at, duplicate_reason')
+        .select('plan, confirmed_at, refunded_at, duplicate_reason, manual_refund_required')
         .eq('user_id', userId!)
         .eq('inv_id', invoiceId)
         .eq('source', 'checkout')
@@ -37,7 +37,7 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
     refetchInterval: ({ state }) => state.data === null || state.data?.confirmed_at ? false : timedOut ? 5000 : 2000,
   });
 
-  const confirmed = Boolean(payment?.confirmed_at && !payment.refunded_at && !payment.duplicate_reason);
+  const confirmed = Boolean(payment?.confirmed_at && !payment.refunded_at && !payment.duplicate_reason && !payment.manual_refund_required);
 
   useEffect(() => {
     if (!userId || !confirmed) return;
@@ -51,6 +51,7 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
 
   const state = !userId || !invoiceId || payment === null ? 'missing'
     : payment?.refunded_at || payment?.duplicate_reason ? 'unavailable'
+    : payment?.manual_refund_required ? 'review'
     : confirmed ? 'success' : timedOut ? 'timeout' : 'checking';
   const planLabel = payment?.plan === 'lifetime' ? 'Lifetime' : 'Pro';
 
@@ -132,6 +133,18 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
             <button className="btn btn--primary" onClick={() => navigate('/books')}>
               Перейти в студию
             </button>
+          </>
+        )}
+
+        {state === 'review' && (
+          <>
+            <h1 style={{ font: '600 17px var(--font-ui)', color: 'var(--ink)', margin: 0 }}>
+              Платёж требует проверки
+            </h1>
+            <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', margin: 0 }}>
+              Оплата по счёту {invoiceId} получена. По вопросам активации обратитесь на{' '}
+              <a href="mailto:support@avtorstudio.com" style={{ color: 'var(--accent)' }}>support@avtorstudio.com</a>.
+            </p>
           </>
         )}
 

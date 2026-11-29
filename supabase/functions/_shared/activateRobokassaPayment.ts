@@ -1,7 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { contactEmail, isDeliverableEmail } from './email.ts';
 import { SYSTEM_ADMIN_ID, runInBackground } from './http.ts';
-import { fetchOpKey } from './robokassa.ts';
+import { fetchOpKey, parseAmount } from './robokassa.ts';
 import { createRefund, pollRefundState } from './refund.ts';
 import { refundDuplicatePayment } from './duplicateRefund.ts';
 import { notifyOwner } from './telegram.ts';
@@ -38,11 +38,14 @@ export async function activateRobokassaPayment(
   const grandfatheringEndsAt = Deno.env.get('GRANDFATHERING_ENDS_AT');
   const inWindow = grandfatheringEndsAt ? new Date() < new Date(grandfatheringEndsAt) : false;
 
+  const paidAmount = parseAmount(outSum);
+  if (!Number.isFinite(paidAmount) || paidAmount <= 0) throw new Error('Invalid payment amount');
+
   const { data: result, error: activateErr } = await db.rpc('activate_payment', {
     p_inv_id: invId,
     p_user_id: shpUserId,
     p_plan: shpPlan,
-    p_amount: parseFloat(outSum),
+    p_amount: paidAmount,
     p_grandfather: inWindow,
   });
   if (activateErr || !result?.status) throw new Error(activateErr?.message ?? 'Missing activation result');
@@ -62,7 +65,8 @@ export async function activateRobokassaPayment(
   }
 
   // OpKey (нужен для возврата) — best-effort pull через OpStateExt.
-  const opKey = knownOpKey ?? (merchantLogin ? await fetchOpKey(merchantLogin, invId, password2) : null);
+  const opKey = knownOpKey === undefined && merchantLogin
+    ? await fetchOpKey(merchantLogin, invId, password2) : knownOpKey ?? null;
   if (opKey) {
     const { error } = await db.from('payments').update({ op_key: opKey }).eq('inv_id', invId);
     if (error) console.error('[robokassa-payment] op_key update failed:', error.message);

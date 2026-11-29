@@ -33,6 +33,7 @@ beforeEach(() => {
   state.annualRenewalAt = null;
   state.annualRenewalAmount = null;
   state.planInterval = 'monthly';
+  state.plan = 'pro';
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -71,4 +72,13 @@ it('requires reconfirmation when the server asks the user to review updated term
   await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click());
   await act(async () => button('Подтвердить переход').click());
   expect(button('Подтвердить переход').disabled).toBe(true);
+});
+
+it('offers undo if the date passed before an annual charge was claimed', async () => {
+  state.plan = 'free';
+  state.annualRenewalAt = '2020-01-01T12:00:00Z';
+  state.annualRenewalAmount = 3490;
+  await render();
+  await act(async () => button('Отменить переход').click());
+  expect(schedule).toHaveBeenCalledWith(null);
 });

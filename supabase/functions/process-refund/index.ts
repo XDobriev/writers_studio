@@ -1,33 +1,16 @@
-// supabase/functions/process-refund/index.ts
-//
-// Возврат выбранного Pro-платежа пользователя (14 дней). Bearer пользователя, verify_jwt: true.
-//   * только подтверждённые платежи (confirmed_at IS NOT NULL) — пред-созданные
-//     pending-строки scheduler'а / create-payment-url не выбираются; дубли автосписания
-//     (duplicate_reason, L-8) тоже: их возвращает robokassa-webhook без apply_refund;
-//   * claim-first refunded_at до вызова Робокассы (двойной возврат невозможен);
-//   * после одобрения — public.apply_refund: снимается ровно оплаченный этим платежом
-//     период (если оплачен и следующий — Pro остаётся до новой даты), рекуррент
-//     закрывается (recurring_inv_id = NULL), ранняя цена сгорает.
-//   * ответ NotEnoughOperationFunds или неопределённый результат отправляется на сверку:
-//     claim остаётся, автопродление отключается до решения по операции, доступ сохраняется;
-//
-//   * Refund error 8401 — на балансе магазина нет всей суммы возврата: claim снимается
-//     (пользователь повторит после пополнения), audit refund_balance_insufficient,
-//     уведомление владельцу в Telegram;
-//   * статус 'processing' после 20 с поллинга считается успехом (Робокасса приняла заявку);
-//     отмену такой заявки позже нужно сверять вручную (см. отчёт).
-//
-// Secrets: ROBOKASSA_PASSWORD3, ROBOKASSA_MERCHANT_LOGIN, ROBOKASSA_PASSWORD2 (fallback OpKey).
+// Подтверждение и сверка возврата выбранного Pro-платежа (14 дней).
+// PUT: старый обработчик, который сам выбирал счёт, принимал только POST.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { SYSTEM_ADMIN_ID, bearer, corsHeaders, json } from '../_shared/http.ts';
 import { fetchOpKey } from '../_shared/robokassa.ts';
-import { createRefund, pollRefundState } from '../_shared/refund.ts';
+import { createRefund } from '../_shared/refund.ts';
+import { flagCustomerRefund, settleCustomerRefund } from '../_shared/customerRefund.ts';
 import { notifyOwner } from '../_shared/telegram.ts';
 
 Deno.serve(async (req) => {
-  const cors = corsHeaders(req);
+  const cors = { ...corsHeaders(req), 'Access-Control-Allow-Methods': 'PUT, OPTIONS' };
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
-  if (req.method !== 'POST') return json(405, { error: 'method not allowed' }, cors);
+  if (req.method !== 'PUT') return json(405, { error: 'method not allowed' }, cors);
 
   const supabaseUrl   = Deno.env.get('SUPABASE_URL');
   const serviceKey    = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -55,41 +38,47 @@ Deno.serve(async (req) => {
   }
 
   const findPayment = () => db.from('payments')
-    .select('id, inv_id, op_key, amount, plan, confirmed_at, duplicate_reason, refunded_at, refund_request_id, refund_review_reason')
+    .select('id, inv_id, op_key, amount, user_id, refunded_at, refund_request_id, refund_review_reason, refund_finalized_at, refund_claimed_expiry, refund_claimed_mandate')
     .eq('user_id', user.id)
     .eq('id', paymentId)
     .maybeSingle();
 
-  const refundStatus = (payment: { refund_request_id: string | null; refund_review_reason: string | null } | null) => {
-    if (payment?.refund_request_id) {
+  const settle = async (requestId: string, tries = 1, delayMs = 0) => {
+    const result = await settleCustomerRefund(db, paymentId, requestId, tries, delayMs);
+    return result.status === 'canceled'
+      ? json(502, { error: 'refund_canceled' }, cors)
+      : json(200, { success: true, ...result }, cors);
+  };
+
+  const { data: claimed, error: claimError } = await db.rpc('claim_customer_refund', {
+    p_user_id: user.id, p_payment_id: paymentId,
+  });
+  if (claimError) {
+    console.error('[process-refund] claim failed:', claimError.message);
+    return json(500, { error: 'db error' }, cors);
+  }
+  if (claimed === 'lifetime_non_refundable') return json(403, { error: claimed }, cors);
+  if (claimed === 'refund_payment_changed') return json(409, { error: claimed }, cors);
+  if (claimed !== 'claimed' && claimed !== 'existing') return json(422, { error: 'refund_not_eligible' }, cors);
+
+  const { data: payment, error: payError } = await findPayment();
+  if (payError || !payment?.refunded_at) return json(500, { error: 'db error' }, cors);
+  if (claimed === 'existing') {
+    if (payment.refund_finalized_at) {
       return json(200, { success: true, status: 'accepted', already_processed: true,
         profile_updated: !payment.refund_review_reason }, cors);
     }
-    const error = payment?.refund_review_reason === 'already_created' ? 'refund_already_created'
-      : payment?.refund_review_reason ? 'refund_needs_review' : 'refund_already_processing';
+    if (payment.refund_request_id) return settle(payment.refund_request_id);
+    const error = payment.refund_review_reason === 'already_created' ? 'refund_already_created'
+      : payment.refund_review_reason ? 'refund_needs_review' : 'refund_already_processing';
     return json(409, { error }, cors);
+  }
+
+  const releaseRefundClaim = async () => {
+    const { error } = await db.from('payments').update({ refunded_at: null })
+      .eq('id', payment.id).eq('refunded_at', payment.refunded_at).is('refund_request_id', null);
+    if (error) console.error('[process-refund] refund claim rollback failed:', error.message);
   };
-
-  const { data: payment, error: payErr } = await findPayment();
-  if (payErr) {
-    console.error('[process-refund] payments query failed:', payErr.message);
-    return json(500, { error: 'db error' }, cors);
-  }
-  if (!payment || !payment.confirmed_at || payment.duplicate_reason) {
-    return json(422, { error: 'refund_not_eligible' }, cors);
-  }
-  if (payment.plan === 'lifetime') return json(403, { error: 'lifetime_non_refundable' }, cors);
-  if (payment.refunded_at) return refundStatus(payment);
-
-  const { data: profile, error: profileErr } = await db.from('profiles').select('plan').eq('user_id', user.id).single();
-  if (profileErr) return json(500, { error: 'db error' }, cors);
-  if (profile?.plan === 'lifetime') return json(403, { error: 'lifetime_non_refundable' }, cors);
-
-  const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
-  if (!['pro', 'pro_annual'].includes(payment.plan) || new Date(payment.confirmed_at).getTime() < cutoff) {
-    return json(422, { error: 'refund_not_eligible' }, cors);
-  }
-
   let opKey = payment.op_key as string | null;
   if (!opKey && merchantLogin && password2) {
     opKey = await fetchOpKey(merchantLogin, payment.inv_id, password2, 1);
@@ -98,56 +87,16 @@ Deno.serve(async (req) => {
       if (error) console.error('[process-refund] op_key save failed:', error.message);
     }
   }
-  if (!opKey) return json(422, { error: 'op_key_missing' }, cors);
-
-  const { data: claimedRefund, error: claimErr } = await db.from('payments')
-    .update({ refunded_at: new Date().toISOString() })
-    .eq('id', payment.id)
-    .is('refunded_at', null)
-    .select('id');
-  if (claimErr) {
-    console.error('[process-refund] refund claim failed:', claimErr.message);
-    return json(500, { error: 'db error' }, cors);
+  if (!opKey) {
+    await releaseRefundClaim();
+    return json(422, { error: 'op_key_missing' }, cors);
   }
-  if (!claimedRefund?.length) {
-    const { data: existing, error } = await findPayment();
-    if (error) return json(500, { error: 'db error' }, cors);
-    return refundStatus(existing);
-  }
-
-  const releaseRefundClaim = async () => {
-    const { error } = await db.from('payments').update({ refunded_at: null }).eq('id', payment.id);
-    if (error) console.error('[process-refund] refund claim rollback failed:', error.message);
-  };
-
-  const requireReview = async (reason: 'already_created' | 'provider_unknown' | 'apply_failed', requestId?: string) => {
-    const { error: markErr } = await db.from('payments')
-      .update({ refund_review_reason: reason, ...(requestId ? { refund_request_id: requestId } : {}) })
-      .eq('id', payment.id);
-    if (markErr) console.error('[process-refund] refund review marker failed:', markErr.message);
-    const { data: stopped, error: stopErr } = await db.from('profiles')
-      .update({ cancel_at_period_end: true })
-      .eq('user_id', user.id)
-      .select('user_id');
-    if (stopErr) console.error('[process-refund] stop renewal failed:', stopErr.message);
-    const renewalStopped = Boolean(stopped?.length);
-    const { error: auditErr } = await db.from('admin_audit_log').insert({
-      admin_id: SYSTEM_ADMIN_ID,
-      admin_email: 'system',
-      action: 'refund_needs_review',
-      target_user_id: user.id,
-      payload: { inv_id: payment.inv_id, reason, renewal_stopped: renewalStopped, request_id: requestId },
-    });
-    if (auditErr) console.error('[process-refund] audit failed:', auditErr.message);
-    await notifyOwner(`Возврат требует сверки в ЛК Робокассы. Счёт: ${payment.inv_id}. Причина: ${reason}.`);
-    return renewalStopped;
-  };
 
   let requestId: string;
   try {
     const result = await createRefund(opKey, password3);
     if (result.kind === 'already_created') {
-      const renewalStopped = await requireReview('already_created');
+      const renewalStopped = await flagCustomerRefund(db, payment, 'already_created');
       return json(409, { error: 'refund_already_created', renewal_stopped: renewalStopped }, cors);
     }
     if (result.kind === 'insufficient_balance') {
@@ -172,25 +121,16 @@ Deno.serve(async (req) => {
   } catch (e) {
     console.error('[process-refund] Robokassa fetch failed:', e instanceof Error ? e.message : String(e));
     // Запрос мог дойти до провайдера до сетевого сбоя.
-    const renewalStopped = await requireReview('provider_unknown');
+    const renewalStopped = await flagCustomerRefund(db, payment, 'provider_unknown');
     return json(409, { error: 'refund_needs_review', renewal_stopped: renewalStopped }, cors);
   }
 
-  const label = await pollRefundState(requestId);
-  if (label === 'canceled') {
-    console.error(`[process-refund] refund canceled requestId=${requestId}`);
-    await releaseRefundClaim();
-    return json(502, { error: 'refund_canceled' }, cors);
+  const { data: stored, error: storeError } = await db.from('payments')
+    .update({ refund_request_id: requestId, refund_review_reason: null })
+    .eq('id', payment.id).eq('refunded_at', payment.refunded_at).is('refund_request_id', null).select('id');
+  if (storeError || !stored?.length) {
+    console.error('[process-refund] provider request could not be recorded:', storeError?.message);
+    return json(503, { error: 'refund_already_processing' }, cors);
   }
-
-  const { data: applied, error: applyErr } = await db.rpc('apply_refund', { p_payment_id: payment.id, p_request_id: requestId });
-  if (applyErr) {
-    // Деньги уже возвращаются — claim не откатываем, профиль поправит админ.
-    console.error(`[process-refund] apply_refund failed requestId=${requestId}:`, applyErr.message);
-    const renewalStopped = await requireReview('apply_failed', requestId);
-    return json(200, { success: true, status: label, profile_updated: false, renewal_stopped: renewalStopped }, cors);
-  }
-
-  console.log(`[process-refund] refund ok inv=${payment.inv_id} status=${label}`);
-  return json(200, { success: true, status: label, ...(applied ?? {}) }, cors);
+  return settle(requestId, 4, 1500);
 });

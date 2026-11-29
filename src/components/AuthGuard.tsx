@@ -58,7 +58,9 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   }
 
   if (!session && !sessionExpired) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    const invoice = location.pathname === '/payment-success' ? new URLSearchParams(location.search).get('InvId') : null;
+    const from = invoice ? location.pathname + '?' + new URLSearchParams({ InvId: invoice }).toString() : location.pathname;
+    return <Navigate to="/login" state={{ from }} replace />;
   }
 
   return (

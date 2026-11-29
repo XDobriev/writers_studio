@@ -203,11 +203,20 @@ export function useBooks(userId: string | undefined) {
 }
 
 export function useProfile(userId: string | undefined) {
-  return useQuery<Profile | null>(makeQuery(
-    userId ? QUERY_KEYS.profile(userId) : ['profile', null],
-    () => getProfile(userId!),
-    10 * 60_000,
-  ));
+  return useQuery<Profile | null>({
+    ...makeQuery(
+      userId ? QUERY_KEYS.profile(userId) : ['profile', null],
+      () => getProfile(userId!),
+      10 * 60_000,
+    ),
+    refetchInterval: ({ state }) => {
+      const profile = state.data;
+      if (profile?.plan !== 'pro' || !profile.recurring_inv_id || profile.cancel_at_period_end || !profile.plan_expires_at) return false;
+      if (profile.renewal_pending) return 30_000;
+      const untilExpiry = Date.parse(profile.plan_expires_at) - Date.now();
+      return untilExpiry > 0 ? Math.min(Math.max(untilExpiry, 1000), 24 * 60 * 60_000) : 60_000;
+    },
+  });
 }
 
 /** Шаг онбординга «добавить персонажа». `enabled` — чтобы не ходить в БД, когда чеклист скрыт. */

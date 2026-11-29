@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import PaymentSuccess from './PaymentSuccess';
+import { AuthGuard } from '../components/AuthGuard';
+import { usePostAuthRedirect } from '../lib/usePostAuthRedirect';
 
-const { lookup, getProfile } = vi.hoisted(() => ({ lookup: vi.fn(), getProfile: vi.fn() }));
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'reader' } }) }));
+const { lookup, getProfile, auth } = vi.hoisted(() => ({
+  lookup: vi.fn(), getProfile: vi.fn(),
+  auth: { session: null as { user: { id: string } } | null },
+}));
+vi.mock('../lib/auth', () => ({
+  useAuth: () => ({ session: auth.session, user: auth.session?.user, initializing: false }),
+}));
 vi.mock('../lib/supabase', () => ({
   supabase: {
     from: (table: string) => {
@@ -22,10 +29,10 @@ vi.mock('../lib/supabase', () => ({
     },
   },
 }));
-vi.mock('../lib/profiles', () => ({ getProfile }));
+vi.mock('../lib/profiles', () => ({ getProfile, hasPaidSubscription: vi.fn() }));
 vi.mock('../lib/queries', () => ({ QUERY_KEYS: { profile: (id: string) => ['profile', id] } }));
 
-type Payment = { plan: string; confirmed_at: string | null; refunded_at: string | null; duplicate_reason: string | null };
+type Payment = { plan: string; confirmed_at: string | null; refunded_at: string | null; duplicate_reason: string | null; manual_refund_required?: boolean };
 const pending: Payment = { plan: 'pro', confirmed_at: null, refunded_at: null, duplicate_reason: null };
 const paid = { ...pending, confirmed_at: '2030-01-01T12:00:00Z' };
 let payments: Map<string, Payment>;
@@ -48,6 +55,7 @@ const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAs
 
 beforeEach(() => {
   vi.useFakeTimers();
+  auth.session = { user: { id: 'reader' } };
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   payments = new Map<string, Payment>([['reader/1', paid], ['reader/2', pending], ['other/3', paid]]);
   getProfile.mockReset().mockResolvedValue({ plan: 'pro', plan_expires_at: '2040-01-01' });
@@ -116,4 +124,32 @@ it('reads the current invoice state when a confirmed invoice is reopened after a
   payments.set('reader/1', { ...paid, refunded_at: '2030-01-02T12:00:00Z' });
   await open('1');
   expect(host.querySelector('h1')?.textContent).toBe('Платёж закрыт');
+});
+
+it('keeps the owned payment invoice when a signed-out receipt requires logging in', async () => {
+  auth.session = null;
+  function LoginFixture() {
+    const [, setSignedIn] = useState(false);
+    usePostAuthRedirect();
+    return <button onClick={() => { auth.session = { user: { id: 'reader' } }; setSignedIn(true); }}>Войти</button>;
+  }
+  await act(async () => root.render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/payment-success?InvId=1&Shp_plan=lifetime']}>
+        <Routes>
+          <Route path="/payment-success" element={<AuthGuard><PaymentSuccess /></AuthGuard>} />
+          <Route path="/login" element={<LoginFixture />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  ));
+  await act(async () => host.querySelector('button')?.click());
+  await advance(5);
+  expect(host.querySelector('h1')?.textContent).toBe('Добро пожаловать в Pro!');
+});
+
+it('shows a paid checkout routed to manual review as requiring review', async () => {
+  payments.set('reader/1', { ...paid, manual_refund_required: true });
+  await open('1');
+  expect(host.querySelector('h1')?.textContent).toBe('Платёж требует проверки');
 });

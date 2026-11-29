@@ -2,7 +2,16 @@
 ALTER TABLE public.payments
   ADD COLUMN pro_expires_before timestamptz,
   ADD COLUMN pro_expires_after timestamptz,
-  ADD COLUMN refund_review_reason text;
+  ADD COLUMN refund_review_reason text,
+  ADD COLUMN refund_finalized_at timestamptz,
+  ADD COLUMN refund_checked_at timestamptz,
+  ADD COLUMN refund_claimed_expiry timestamptz,
+  ADD COLUMN refund_claimed_mandate text,
+  ADD COLUMN manual_refund_required boolean NOT NULL DEFAULT false;
+
+UPDATE public.payments pay SET manual_refund_required = true
+  FROM public.admin_audit_log entry
+ WHERE entry.action = 'payment_on_lifetime' AND entry.payload ->> 'inv_id' = pay.inv_id;
 
 CREATE OR REPLACE FUNCTION public.activate_payment(
   p_inv_id      text,

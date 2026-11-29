@@ -56,7 +56,7 @@ BEGIN
   SELECT * INTO v_profile FROM public.profiles WHERE user_id = p_user_id FOR UPDATE;
   IF NOT FOUND OR v_profile.plan <> 'pro' OR v_profile.plan_interval <> 'monthly'
     OR v_profile.recurring_inv_id IS NULL OR v_profile.cancel_at_period_end
-    OR v_profile.plan_expires_at IS NULL OR v_profile.plan_expires_at <= now()
+    OR v_profile.plan_expires_at IS NULL OR (p_amount IS NOT NULL AND v_profile.plan_expires_at <= now())
   THEN
     RETURN jsonb_build_object('status', 'not_eligible');
   END IF;
@@ -188,6 +188,13 @@ BEGIN
          CASE WHEN annual_renewal_at = plan_expires_at THEN annual_renewal_amount END
      ))
      AND NOT EXISTS (
+       SELECT 1 FROM public.payments pay
+        WHERE pay.user_id = p_user_id AND pay.refunded_at IS NOT NULL
+          AND pay.refund_finalized_at IS NULL AND pay.duplicate_reason IS NULL
+          AND pay.refund_claimed_expiry = profiles.plan_expires_at
+          AND pay.refund_claimed_mandate = profiles.recurring_inv_id
+     )
+     AND NOT EXISTS (
        SELECT 1 FROM auth.users u
         WHERE u.id = p_user_id AND u.banned_until > now()
      )
@@ -239,6 +246,61 @@ $$;
 
 REVOKE ALL ON FUNCTION public.get_renewal_reminders_due() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_renewal_reminders_due() TO service_role;
+
+DROP FUNCTION public.claim_renewal_reminder(uuid, timestamptz);
+CREATE FUNCTION public.claim_renewal_reminder(
+  p_user_id uuid,
+  p_expiry timestamptz,
+  p_expected_interval text DEFAULT NULL,
+  p_expected_amount numeric DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  UPDATE public.profiles
+     SET renewal_reminder_sent_for = plan_expires_at
+   WHERE user_id = p_user_id
+     AND plan_expires_at = p_expiry
+     AND plan = 'pro' AND NOT cancel_at_period_end AND recurring_inv_id IS NOT NULL
+     AND (p_expected_interval IS NULL OR (
+       p_expected_interval = CASE WHEN annual_renewal_at = plan_expires_at THEN 'annual' ELSE plan_interval END
+       AND p_expected_amount IS NOT DISTINCT FROM
+         CASE WHEN annual_renewal_at = plan_expires_at THEN annual_renewal_amount END
+     ))
+     AND renewal_reminder_sent_for IS DISTINCT FROM plan_expires_at;
+  RETURN FOUND;
+END;
+$$;
+
+DROP FUNCTION public.release_renewal_reminder(uuid, timestamptz);
+CREATE FUNCTION public.release_renewal_reminder(
+  p_user_id uuid,
+  p_expiry timestamptz,
+  p_expected_interval text DEFAULT NULL,
+  p_expected_amount numeric DEFAULT NULL
+)
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+  UPDATE public.profiles
+     SET renewal_reminder_sent_for = NULL
+   WHERE user_id = p_user_id AND plan_expires_at = p_expiry AND renewal_reminder_sent_for = p_expiry
+     AND (p_expected_interval IS NULL OR (
+       p_expected_interval = CASE WHEN annual_renewal_at = plan_expires_at THEN 'annual' ELSE plan_interval END
+       AND p_expected_amount IS NOT DISTINCT FROM
+         CASE WHEN annual_renewal_at = plan_expires_at THEN annual_renewal_amount END
+     ));
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_renewal_reminder(uuid, timestamptz, text, numeric) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.release_renewal_reminder(uuid, timestamptz, text, numeric) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_renewal_reminder(uuid, timestamptz, text, numeric) TO service_role;
+GRANT EXECUTE ON FUNCTION public.release_renewal_reminder(uuid, timestamptz, text, numeric) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.activate_payment(
   p_inv_id      text,
@@ -295,6 +357,9 @@ BEGIN
         THEN 'subscription_inactive'
       WHEN v_pay.for_expiry IS NOT NULL AND v_prof.plan_expires_at IS DISTINCT FROM v_pay.for_expiry
         THEN 'period_already_paid'
+      WHEN p_plan = 'pro_annual' AND v_prof.plan_interval = 'monthly'
+        AND (v_pay.for_expiry IS NULL OR v_prof.annual_renewal_at IS DISTINCT FROM v_pay.for_expiry)
+        THEN 'subscription_inactive'
     END;
     IF v_dup IS NOT NULL THEN
       UPDATE public.payments SET duplicate_reason = v_dup WHERE id = v_pay.id;
@@ -330,6 +395,7 @@ BEGIN
     v_new_exp := NULL;
 
   ELSIF v_prof.plan = 'lifetime' THEN
+    UPDATE public.payments SET manual_refund_required = true WHERE id = v_pay.id;
     -- Pro поверх Lifetime (старая ссылка оплаты): Lifetime не понижаем, админ оформляет возврат.
     INSERT INTO public.admin_audit_log (admin_id, admin_email, action, target_user_id, payload)
     VALUES (c_system, 'system', 'payment_on_lifetime', p_user_id,

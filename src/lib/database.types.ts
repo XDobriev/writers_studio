@@ -869,6 +869,7 @@ export type Database = {
       }
       payments: {
         Row: {
+          manual_refund_required: boolean
           amount: number
           confirmed_at: string | null
           duplicate_reason: string | null
@@ -882,6 +883,11 @@ export type Database = {
           pro_expires_before: string | null
           pro_interval_before: string | null
           recurring: boolean | null
+          recurring_checked_at: string | null
+          refund_checked_at: string | null
+          refund_claimed_expiry: string | null
+          refund_claimed_mandate: string | null
+          refund_finalized_at: string | null
           refund_request_id: string | null
           refund_review_reason: string | null
           refunded_at: string | null
@@ -890,6 +896,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          manual_refund_required?: boolean
           amount?: number
           confirmed_at?: string | null
           duplicate_reason?: string | null
@@ -903,6 +910,11 @@ export type Database = {
           pro_expires_before?: string | null
           pro_interval_before?: string | null
           recurring?: boolean | null
+          recurring_checked_at?: string | null
+          refund_checked_at?: string | null
+          refund_claimed_expiry?: string | null
+          refund_claimed_mandate?: string | null
+          refund_finalized_at?: string | null
           refund_request_id?: string | null
           refund_review_reason?: string | null
           refunded_at?: string | null
@@ -911,6 +923,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          manual_refund_required?: boolean
           amount?: number
           confirmed_at?: string | null
           duplicate_reason?: string | null
@@ -924,6 +937,11 @@ export type Database = {
           pro_expires_before?: string | null
           pro_interval_before?: string | null
           recurring?: boolean | null
+          recurring_checked_at?: string | null
+          refund_checked_at?: string | null
+          refund_claimed_expiry?: string | null
+          refund_claimed_mandate?: string | null
+          refund_finalized_at?: string | null
           refund_request_id?: string | null
           refund_review_reason?: string | null
           refunded_at?: string | null
@@ -1257,6 +1275,10 @@ export type Database = {
         Args: { p_payment_id: string; p_request_id: string }
         Returns: Json
       }
+      claim_customer_refund: {
+        Args: { p_payment_id: string; p_user_id: string }
+        Returns: string
+      }
       claim_billing_attempt: {
         Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_max_attempts?: number; p_user_id: string }
         Returns: number
@@ -1266,7 +1288,7 @@ export type Database = {
         Returns: boolean
       }
       claim_renewal_reminder: {
-        Args: { p_expiry: string; p_user_id: string }
+        Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_user_id: string }
         Returns: boolean
       }
       compute_synopsis: { Args: { html: string }; Returns: string }
@@ -1375,6 +1397,18 @@ export type Database = {
         }[]
       }
       get_public_stats: { Args: never; Returns: Json }
+      get_pending_customer_refunds: {
+        Args: never
+        Returns: {
+          id: string
+          inv_id: string
+          refund_claimed_expiry: string | null
+          refund_claimed_mandate: string | null
+          refund_request_id: string | null
+          refunded_at: string
+          user_id: string
+        }[]
+      }
       get_recurring_reconciliation_due: {
         Args: never
         Returns: {
@@ -1417,12 +1451,16 @@ export type Database = {
         }
         Returns: number
       }
+      release_declined_annual_renewal: {
+        Args: { p_expected_expiry: string; p_user_id: string }
+        Returns: boolean
+      }
       release_billing_failure_notice: {
         Args: { p_expiry: string; p_user_id: string }
         Returns: undefined
       }
       release_renewal_reminder: {
-        Args: { p_expiry: string; p_user_id: string }
+        Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_user_id: string }
         Returns: undefined
       }
       remap_character_avatars: {

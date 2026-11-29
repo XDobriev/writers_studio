@@ -1,5 +1,7 @@
 -- Only affirmative evidence that an attempt did not collect money makes a retry safe.
-ALTER TABLE public.payments ADD COLUMN retry_safe_at timestamptz;
+ALTER TABLE public.payments
+  ADD COLUMN retry_safe_at timestamptz,
+  ADD COLUMN recurring_checked_at timestamptz;
 
 CREATE FUNCTION public.get_recurring_reconciliation_due()
 RETURNS TABLE (
@@ -28,7 +30,9 @@ AS $$
      )
      AND (CASE WHEN pay.for_expiry IS NULL OR pay.for_expiry = p.plan_expires_at
           THEN COALESCE(p.last_billed_at, pay.paid_at) ELSE pay.paid_at END) < now() - interval '20 hours'
-   ORDER BY (pay.for_expiry = p.plan_expires_at) DESC NULLS LAST, pay.paid_at DESC, pay.id DESC;
+   ORDER BY pay.recurring_checked_at ASC NULLS FIRST,
+            (pay.for_expiry = p.plan_expires_at) DESC NULLS LAST, pay.paid_at, pay.id
+   LIMIT 24;
 $$;
 
 REVOKE ALL ON FUNCTION public.get_recurring_reconciliation_due() FROM PUBLIC, anon, authenticated;

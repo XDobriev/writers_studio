@@ -24,6 +24,7 @@ import { DESCRIPTIONS, formatRubles, planForInterval, priceFor, type BillingInte
 import { buildReceipt, fetchOpState, newInvId } from '../_shared/robokassa.ts';
 import { isDeclined, retryDecision } from '../_shared/billingRetry.ts';
 import { activateRobokassaPayment } from '../_shared/activateRobokassaPayment.ts';
+import { reconcileCustomerRefunds } from '../_shared/customerRefund.ts';
 import { billingFailureEmail } from '../_shared/billingFailureEmail.ts';
 
 const RECURRING_URL = 'https://auth.robokassa.ru/Merchant/Recurring';
@@ -140,6 +141,8 @@ Deno.serve(async (req) => {
     else counts.downgraded = Array.isArray(data) ? data.length : 0;
   };
 
+  await reconcileCustomerRefunds(db);
+
   const { data: flagRow, error: flagErr } = await db
     .from('feature_flags').select('enabled').eq('key', 'recurring_billing_enabled').maybeSingle();
   if (flagErr) {
@@ -153,8 +156,7 @@ Deno.serve(async (req) => {
     return json(500, { error: 'db error', ...counts });
   }
 
-  for (const payment of (pending ?? []) as ReconciliationRow[]) {
-    if (!password2) break;
+  const reconcilePayment = async (payment: ReconciliationRow, password2: string) => {
     const state = await fetchOpState(merchantLogin, payment.inv_id, password2);
     const verdict = retryDecision(state);
     if (verdict === 'charge') {
@@ -164,22 +166,37 @@ Deno.serve(async (req) => {
       const { error } = await db.from('payments').update({ retry_safe_at: new Date().toISOString() })
         .eq('inv_id', payment.inv_id).is('confirmed_at', null);
       if (error) console.error('[billing-scheduler] reconciliation update failed:', error.message);
+      else return;
     } else if (verdict === 'paid') {
       try {
         const status = await activateRobokassaPayment(db,
           { invId: payment.inv_id, userId: payment.user_id, plan: payment.plan,
-            outSum: String(payment.amount), knownOpKey: state?.opKey },
+            outSum: String(payment.amount), knownOpKey: state?.opKey ?? null },
           { supabaseUrl, serviceKey, merchantLogin, password2 },
         );
         if (status !== 'duplicate') {
           await audit('recurring_paid_webhook_missing', payment.user_id, { inv_id: payment.inv_id, status });
         }
+        return;
       } catch (error) {
         console.error('[billing-scheduler] recurring reconciliation failed:', error);
         counts.failed++;
       }
     } else if (verdict === 'postpone') {
       console.warn(`[billing-scheduler] OpStateExt unavailable for pending ${payment.inv_id}, retry postponed`);
+    }
+      const { error } = await db.from('payments').update({ recurring_checked_at: new Date().toISOString() })
+      .eq('inv_id', payment.inv_id).is('confirmed_at', null);
+    if (error) console.error('[billing-scheduler] reconciliation poll marker failed:', error.message);
+  };
+
+  const reconciliation = (pending ?? []) as ReconciliationRow[];
+  if (password2) {
+    for (let i = 0; i < reconciliation.length; i += 6) {
+      const results = await Promise.allSettled(reconciliation.slice(i, i + 6).map(payment => reconcilePayment(payment, password2)));
+      for (const result of results) {
+        if (result.status === 'rejected') console.error('[billing-scheduler] reconciliation failed:', result.reason);
+      }
     }
   }
 
@@ -195,7 +212,11 @@ Deno.serve(async (req) => {
   for (const r of (reminders ?? []) as ReminderRow[]) {
     const to = contactEmail(r.email, r.billing_email);
     if (!to) continue;
-    const { data: claimed, error: claimErr } = await db.rpc('claim_renewal_reminder', { p_user_id: r.user_id, p_expiry: r.plan_expires_at });
+    const reminderTerms = {
+      p_user_id: r.user_id, p_expiry: r.plan_expires_at,
+      p_expected_interval: r.plan_interval, p_expected_amount: r.renewal_amount ?? null,
+    };
+    const { data: claimed, error: claimErr } = await db.rpc('claim_renewal_reminder', reminderTerms);
     if (claimErr || !claimed) continue;
     const sent = await sendEmail({ to, ...reminderEmail(r) });
     if (sent.ok) {
@@ -203,7 +224,7 @@ Deno.serve(async (req) => {
     } else {
       counts.reminders_failed++;
       console.error('[billing-scheduler] reminder send failed:', sent.error);
-      const { error } = await db.rpc('release_renewal_reminder', { p_user_id: r.user_id, p_expiry: r.plan_expires_at });
+      const { error } = await db.rpc('release_renewal_reminder', reminderTerms);
       if (error) console.error('[billing-scheduler] reminder release failed:', error.message);
     }
   }
