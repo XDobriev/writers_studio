@@ -38,6 +38,7 @@ type DueRow = {
   grandfathered: boolean;
   plan_interval: BillingInterval;
   pending_inv_id: string | null;
+  renewal_amount: number | null;
 };
 
 type ReconciliationRow = Pick<DueRow, 'user_id' | 'email' | 'billing_email'> & {
@@ -55,6 +56,7 @@ type ReminderRow = {
   plan_expires_at: string;
   plan_interval: BillingInterval;
   grandfathered: boolean;
+  renewal_amount: number | null;
 };
 
 function fmtDate(iso: string): string {
@@ -62,7 +64,7 @@ function fmtDate(iso: string): string {
 }
 
 function reminderEmail(r: ReminderRow): { subject: string; html: string; plaintext: string } {
-  const sum = formatRubles(Number(priceFor(planForInterval(r.plan_interval), r.grandfathered)));
+  const sum = formatRubles(Number(r.renewal_amount ?? priceFor(planForInterval(r.plan_interval), r.grandfathered)));
   const period = r.plan_interval === 'annual' ? 'год' : 'месяц';
   const date = fmtDate(r.plan_expires_at);
   const lines = [
@@ -223,6 +225,7 @@ Deno.serve(async (req) => {
 
     const { data: attempt, error: claimErr } = await db.rpc('claim_billing_attempt', {
       p_user_id: p.user_id, p_expiry: p.plan_expires_at, p_max_attempts: MAX_ATTEMPTS,
+      p_expected_interval: p.plan_interval, p_expected_amount: p.renewal_amount ?? null,
     });
     if (claimErr) {
       counts.failed++;
@@ -237,7 +240,8 @@ Deno.serve(async (req) => {
     const interval: BillingInterval = p.plan_interval === 'annual' ? 'annual' : 'monthly';
     const shpPlan = planForInterval(interval);
     // BILLING_TEST_AMOUNT — только в тест-режиме.
-    const outSum = (isTestMode ? Deno.env.get('BILLING_TEST_AMOUNT') : null) ?? priceFor(shpPlan, p.grandfathered);
+    const renewalPrice = p.renewal_amount == null ? priceFor(shpPlan, p.grandfathered) : Number(p.renewal_amount).toFixed(2);
+    const outSum = (isTestMode ? Deno.env.get('BILLING_TEST_AMOUNT') : null) ?? renewalPrice;
     const description = DESCRIPTIONS[shpPlan];
     const invId = newInvId(i);
     const receipt = buildReceipt(description, outSum, contactEmail(p.email, p.billing_email));

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { effectivePlan, getProfile, isRenewalFailed, isTrialActive } from './profiles';
 import { QUERY_KEYS } from './queries';
+import type { BillingInterval } from './pricing';
 import type { CancelReason } from './cancellations';
 
 export type Plan = 'free' | 'pro' | 'lifetime';
@@ -12,6 +13,12 @@ type LastPayment = { id: string; confirmed_at: string | null };
 export interface UseSubscriptionResult {
   plan: Plan;
   planExpiresAt: string | null;
+  planInterval: BillingInterval;
+  annualRenewalAt: string | null;
+  annualRenewalAmount: number | null;
+  annualRenewalLoading: boolean;
+  annualRenewalError: string | null;
+  handleAnnualRenewal: (amount: number | null) => Promise<boolean>;
   isTrial: boolean;
   trialEndsAt: string | null;
   grandfathered: boolean;
@@ -39,6 +46,10 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   const queryClient = useQueryClient();
   const [plan, setPlan] = useState<Plan>('free');
   const [planExpiresAt, setPlanExpiresAt] = useState<string | null>(null);
+  const [planInterval, setPlanInterval] = useState<BillingInterval>('monthly');
+  const [annualRenewal, setAnnualRenewal] = useState<{ date: string; amount: number } | null>(null);
+  const [annualRenewalLoading, setAnnualRenewalLoading] = useState(false);
+  const [annualRenewalError, setAnnualRenewalError] = useState<string | null>(null);
   const [isTrial, setIsTrial] = useState(false);
   const [trialEndsAt, setTrialEndsAt] = useState<string | null>(null);
   const [grandfathered, setGrandfathered] = useState(false);
@@ -60,6 +71,10 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   const applyProfile = useCallback((profile: Awaited<ReturnType<typeof getProfile>>) => {
     setPlan(effectivePlan(profile));
     setPlanExpiresAt(profile?.plan_expires_at ?? null);
+    setPlanInterval(profile?.plan_interval === 'annual' ? 'annual' : 'monthly');
+    setAnnualRenewal(profile?.annual_renewal_at && profile.annual_renewal_amount != null
+      ? { date: profile.annual_renewal_at, amount: profile.annual_renewal_amount }
+      : null);
     setIsTrial(isTrialActive(profile));
     setTrialEndsAt(profile?.trial_ends_at ?? null);
     setGrandfathered(profile?.grandfathered ?? false);
@@ -157,6 +172,37 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
     }
   };
 
+  const handleAnnualRenewal = async (amount: number | null): Promise<boolean> => {
+    if (!userId || !planExpiresAt || annualRenewalLoading) return false;
+    setAnnualRenewalLoading(true);
+    setAnnualRenewalError(null);
+    try {
+      const { data, error } = await supabase.functions.invoke<
+        { status: 'scheduled'; renewal_at: string; amount: number } | { status: 'cancelled' }
+      >('schedule-annual-renewal', {
+        body: { amount, renewal_at: planExpiresAt, consent: amount !== null },
+      });
+      if (error) {
+        let code: string | undefined;
+        try { code = (await (error as unknown as { context: Response }).context.json())?.error; } catch { /* ignore */ }
+        if (code === 'renewal_started') throw new Error('Списание уже началось.');
+        if (code === 'not_eligible' || code === 'terms_changed') {
+          try { applyProfile(await getProfile(userId)); } catch { /* текущее состояние остаётся доступным */ }
+          throw new Error('Условия продления изменились. Проверьте дату и сумму перехода.');
+        }
+      }
+      if (error || !data) throw new Error('Не удалось изменить период продления. Попробуйте ещё раз.');
+      setAnnualRenewal(data.status === 'scheduled' ? { date: data.renewal_at, amount: data.amount } : null);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(userId) });
+      return true;
+    } catch (e) {
+      setAnnualRenewalError(e instanceof Error ? e.message : 'Не удалось изменить период продления.');
+      return false;
+    } finally {
+      setAnnualRenewalLoading(false);
+    }
+  };
+
   /** true — сервер подтвердил переключение. Вызывающему нужен исход, а не только setState. */
   const invokeCancelToggle = async (resume: boolean, body?: { reason: CancelReason; comment: string }): Promise<boolean> => {
     setCancelLoading(true);
@@ -172,6 +218,7 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
       }
       const expiresAt = (data as { expires_at?: string })?.expires_at ?? null;
       setCancelAtPeriodEnd(!resume);
+      if (!resume) setAnnualRenewal(null);
       if (expiresAt) setPlanExpiresAt(expiresAt);
       return true;
     } catch (e) {
@@ -192,7 +239,10 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   const handleResume = () => invokeCancelToggle(true);
 
   return {
-    plan, planExpiresAt, isTrial, trialEndsAt, grandfathered, hasRecurring, cancelAtPeriodEnd, renewalFailed, planLoaded,
+    plan, planExpiresAt, planInterval,
+    annualRenewalAt: annualRenewal?.date ?? null, annualRenewalAmount: annualRenewal?.amount ?? null,
+    annualRenewalLoading, annualRenewalError, handleAnnualRenewal,
+    isTrial, trialEndsAt, grandfathered, hasRecurring, cancelAtPeriodEnd, renewalFailed, planLoaded,
     lastProPayment, refundLoading, refundError, refundDone,
     refundPayment,
     openRefundConfirm: setRefundPayment, closeRefundConfirm: () => setRefundPayment(null), handleRefund,

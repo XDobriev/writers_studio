@@ -102,7 +102,8 @@ export type Profile = Pick<
   | 'trial_started_at'
   | 'trial_ends_at'
   | 'trial_used'
-> & { user_dictionary: string[] };
+> & Partial<Pick<Tables<'profiles'>, 'plan_interval' | 'annual_renewal_at' | 'annual_renewal_amount'>>
+  & { user_dictionary: string[] };
 
 /** Pro истёк, а автосписание не прошло: счёт есть, попытки были. Подписку не продлили. */
 export function isRenewalFailed(
@@ -128,7 +129,7 @@ export async function startProTrial(): Promise<StartTrialResult> {
 export async function getProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('user_id, plan, plan_expires_at, onboarded_at, user_dictionary, grandfathered, recurring_inv_id, cancel_at_period_end, billing_attempts, display_name, avatar_url, checklist_dismissed_at, first_export_at, trial_started_at, trial_ends_at, trial_used')
+    .select('user_id, plan, plan_expires_at, onboarded_at, user_dictionary, grandfathered, recurring_inv_id, cancel_at_period_end, billing_attempts, display_name, avatar_url, checklist_dismissed_at, first_export_at, trial_started_at, trial_ends_at, trial_used, plan_interval, annual_renewal_at, annual_renewal_amount')
     .eq('user_id', userId)
     .single();
   // PGRST116 — строки нет: это ответ, а не сбой. Остальное бросаем, чтобы React Query

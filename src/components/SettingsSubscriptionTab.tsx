@@ -4,6 +4,8 @@ import { UpgradeModal } from './UpgradeModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CancelSubscriptionDialog } from './CancelSubscriptionDialog';
 import { plural } from '../lib/i18n';
+import { formatRub, proPrice } from '../lib/pricing';
+import { RecurringConsent } from './RecurringConsent';
 
 const PLAN_META: Record<Plan, { name: string; desc: string }> = {
   free:     { name: 'Бесплатный план', desc: '1 книга · базовый редактор · без экспорта' },
@@ -18,8 +20,11 @@ interface Props {
 
 export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [annualConfirmOpen, setAnnualConfirmOpen] = useState(false);
+  const [annualConsent, setAnnualConsent] = useState(false);
   const {
-    plan, planExpiresAt, isTrial, trialEndsAt, grandfathered, hasRecurring, cancelAtPeriodEnd, renewalFailed, planLoaded,
+    plan, planExpiresAt, planInterval, annualRenewalAt, annualRenewalAmount,
+    annualRenewalLoading, annualRenewalError, handleAnnualRenewal, isTrial, trialEndsAt, grandfathered, hasRecurring, cancelAtPeriodEnd, renewalFailed, planLoaded,
     lastProPayment, refundLoading, refundError, refundDone,
     refundPayment, openRefundConfirm, closeRefundConfirm, handleRefund,
     cancelLoading, cancelError, cancelConfirmOpen, setCancelConfirmOpen,
@@ -32,6 +37,23 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const trialExpiresFormatted = trialEndsAt
     ? new Date(trialEndsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
+
+  const annualPrice = proPrice('annual', grandfathered);
+  const annualDate = annualRenewalAt ?? planExpiresAt;
+  const annualDateLabel = annualDate ? new Date(annualDate).toLocaleDateString('ru-RU', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow',
+  }) : null;
+  const canScheduleAnnual = plan === 'pro' && !isTrial && planInterval === 'monthly' && hasRecurring
+    && !cancelAtPeriodEnd && annualDateLabel !== null;
+  const closeAnnualForm = () => {
+    setAnnualConfirmOpen(false);
+    setAnnualConsent(false);
+  };
+  const confirmAnnualRenewal = async () => {
+    if (!annualConsent) return;
+    setAnnualConsent(false);
+    if (await handleAnnualRenewal(annualPrice)) closeAnnualForm();
+  };
 
   const refundableDays = lastProPayment?.confirmed_at
     ? Math.ceil((new Date(lastProPayment.confirmed_at).getTime() + 14 * 86400_000 - Date.now()) / 86400_000)
@@ -74,14 +96,14 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                       <div style={{ font: '400 11px var(--font-ui)', color: cancelAtPeriodEnd ? 'var(--danger)' : 'var(--ink-4)', marginTop: 5 }}>
                         {cancelAtPeriodEnd
                           ? `Отменена · доступ до ${expiresFormatted}`
-                          : `${hasRecurring ? 'Следующее списание' : 'Активна до'} ${expiresFormatted}`
+                          : `${hasRecurring ? 'Следующее списание' : 'Активна до'} ${annualRenewalAt ? annualDateLabel : expiresFormatted}`
                         }
                       </div>
                     )}
                     {plan === 'pro' && !isTrial && grandfathered && !cancelAtPeriodEnd && (
                       <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ok)', marginTop: 5, display: 'flex', alignItems: 'center', gap: 4 }}>
                         <span>✦</span>
-                        <span>Ранняя цена · 290 ₽/мес навсегда</span>
+                        <span>Ранняя цена · {formatRub(proPrice(planInterval, true))}/{planInterval === 'annual' ? 'год' : 'мес'} навсегда</span>
                       </div>
                     )}
                   </div>
@@ -93,7 +115,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                       borderRadius: 6, padding: '3px 8px', letterSpacing: '0.06em', textTransform: 'uppercase',
                       whiteSpace: 'nowrap', flexShrink: 0,
                     }}>
-                      {plan === 'lifetime' ? 'Lifetime' : isTrial ? 'Pro · триал' : 'Pro'}
+                      {plan === 'lifetime' ? 'Lifetime' : isTrial ? 'Pro · триал' : planInterval === 'annual' ? 'Pro · годовой' : 'Pro'}
                     </span>
                   )}
                 </div>
@@ -128,6 +150,41 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                           Перейти на Lifetime
                         </button>
                       )
+                    )}
+
+                    {canScheduleAnnual && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {annualRenewalAmount !== null ? (
+                          <>
+                            <p role="status" style={{ margin: 0, fontSize: 12 }}>
+                              Годовой Pro с {annualDateLabel} · {formatRub(annualRenewalAmount)} в год
+                            </p>
+                            <button className="btn btn--ghost" disabled={annualRenewalLoading}
+                              onClick={() => { void handleAnnualRenewal(null); }}>
+                              Отменить переход
+                            </button>
+                          </>
+                        ) : annualConfirmOpen ? (
+                          <>
+                            <p style={{ margin: 0, fontSize: 12 }}>
+                              {annualDateLabel} спишем {formatRub(annualPrice)} за годовой Pro. Оплаченный месяц сохраняется.
+                            </p>
+                            <RecurringConsent interval="annual" checked={annualConsent} onChange={setAnnualConsent} />
+                            <button className="btn btn--primary" disabled={!annualConsent || annualRenewalLoading}
+                              onClick={() => { void confirmAnnualRenewal(); }}>
+                              Подтвердить переход
+                            </button>
+                            <button className="btn btn--ghost" disabled={annualRenewalLoading} onClick={closeAnnualForm}>
+                              Закрыть
+                            </button>
+                          </>
+                        ) : (
+                          <button className="btn btn--ghost" onClick={() => setAnnualConfirmOpen(true)}>
+                            Перейти на годовой Pro
+                          </button>
+                        )}
+                        {annualRenewalError && <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--danger)' }}>{annualRenewalError}</p>}
+                      </div>
                     )}
 
                     {/* Отмена / Возобновление — только для рекуррентных подписчиков */}

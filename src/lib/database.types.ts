@@ -880,6 +880,7 @@ export type Database = {
           plan: string
           pro_expires_after: string | null
           pro_expires_before: string | null
+          pro_interval_before: string | null
           recurring: boolean | null
           refund_request_id: string | null
           refund_review_reason: string | null
@@ -900,6 +901,7 @@ export type Database = {
           plan?: string
           pro_expires_after?: string | null
           pro_expires_before?: string | null
+          pro_interval_before?: string | null
           recurring?: boolean | null
           refund_request_id?: string | null
           refund_review_reason?: string | null
@@ -920,6 +922,7 @@ export type Database = {
           plan?: string
           pro_expires_after?: string | null
           pro_expires_before?: string | null
+          pro_interval_before?: string | null
           recurring?: boolean | null
           refund_request_id?: string | null
           refund_review_reason?: string | null
@@ -932,6 +935,8 @@ export type Database = {
       }
       profiles: {
         Row: {
+          annual_renewal_amount: number | null
+          annual_renewal_at: string | null
           avatar_url: string | null
           billing_attempts: number
           billing_email: string | null
@@ -960,6 +965,8 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          annual_renewal_amount?: number | null
+          annual_renewal_at?: string | null
           avatar_url?: string | null
           billing_attempts?: number
           billing_email?: string | null
@@ -988,6 +995,8 @@ export type Database = {
           user_id: string
         }
         Update: {
+          annual_renewal_amount?: number | null
+          annual_renewal_at?: string | null
           avatar_url?: string | null
           billing_attempts?: number
           billing_email?: string | null
@@ -1249,7 +1258,7 @@ export type Database = {
         Returns: Json
       }
       claim_billing_attempt: {
-        Args: { p_expiry: string; p_max_attempts?: number; p_user_id: string }
+        Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_max_attempts?: number; p_user_id: string }
         Returns: number
       }
       claim_billing_failure_notice: {
@@ -1344,6 +1353,7 @@ export type Database = {
           pending_inv_id: string
           plan_expires_at: string
           plan_interval: string
+          renewal_amount: number | null
           recurring_inv_id: string
           user_id: string
         }[]
@@ -1386,6 +1396,7 @@ export type Database = {
           grandfathered: boolean
           plan_expires_at: string
           plan_interval: string
+          renewal_amount: number | null
           user_id: string
         }[]
       }
@@ -1425,6 +1436,19 @@ export type Database = {
       reorder_chapters: { Args: { updates: Json }; Returns: undefined }
       reorder_notes: { Args: { updates: Json }; Returns: undefined }
       reorder_timeline_events: { Args: { updates: Json }; Returns: undefined }
+      schedule_annual_pro_renewal: {
+        Args: {
+          p_amount: number | null
+          p_consent_text: string | null
+          p_consent_version: string
+          p_expected_expiry: string
+          p_expected_grandfathered: boolean | null
+          p_ip: string | null
+          p_user_agent: string | null
+          p_user_id: string
+        }
+        Returns: Json
+      }
       set_feature_flag: {
         Args: { p_enabled: boolean; p_key: string }
         Returns: undefined

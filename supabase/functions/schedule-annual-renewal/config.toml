@@ -1,0 +1,2 @@
+[functions.schedule-annual-renewal]
+verify_jwt = true
