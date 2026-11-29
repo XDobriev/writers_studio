@@ -7,6 +7,7 @@
 import { escapeHtml, timingSafeEqual } from '../_shared/crypto.ts';
 import { bearer, json } from '../_shared/http.ts';
 import { isDeliverableEmail, sendEmail } from '../_shared/email.ts';
+import { formatRubles } from '../_shared/pricing.ts';
 
 type ConfirmPlan = 'pro_monthly' | 'pro_yearly' | 'lifetime';
 
@@ -38,9 +39,9 @@ function periodLine(p: PaymentConfirmationPayload): string | null {
     : `Оплачено до ${fmtDate(p.plan_expires_at)}. Автопродление не подключено.`;
 }
 
-function buildEmailHtml(p: PaymentConfirmationPayload): string {
+function buildEmailHtml(p: PaymentConfirmationPayload, displayAmount: string): string {
   const label = escapeHtml(planLabel(p.plan));
-  const amount = escapeHtml(p.amount);
+  const amount = escapeHtml(displayAmount);
   const tx = escapeHtml(p.transaction_id);
   const period = periodLine(p);
   const periodHtml = period ? `<p style="margin:0 0 8px;font-size:14px;color:#3d3730;">${escapeHtml(period)}</p>` : '';
@@ -58,15 +59,15 @@ function buildEmailHtml(p: PaymentConfirmationPayload): string {
           <p style="margin:0 0 32px;font-size:15px;color:#5a5249;">Спасибо. Ваш тариф активирован.</p>
           <hr style="border:none;border-top:1px solid #e8e3dc;margin:0 0 24px">
           <p style="margin:0 0 8px;font-size:14px;color:#3d3730;"><strong>Тариф:</strong> ${label}</p>
-          <p style="margin:0 0 8px;font-size:14px;color:#3d3730;"><strong>Сумма:</strong> ${amount} ₽</p>
+          <p style="margin:0 0 8px;font-size:14px;color:#3d3730;"><strong>Сумма:</strong> ${amount}</p>
           ${periodHtml}
           <p style="margin:0 0 24px;font-size:13px;color:#8a7f76;font-family:'IBM Plex Mono',monospace;">Счёт: ${tx}</p>
           <hr style="border:none;border-top:1px solid #e8e3dc;margin:0 0 24px">
           <p style="margin:0 0 16px;font-size:14px;color:#5a5249;line-height:1.65;">
             Если у вас есть вопросы — напишите на
             <a href="mailto:support@avtorstudio.com" style="color:#a0522d;">support@avtorstudio.com</a>.
-            Возврат в течение 14 дней по условиям
-            <a href="https://avtorstudio.com/offer" style="color:#a0522d;">оферты</a>.
+            ${p.plan === 'lifetime' ? 'Условия Lifetime описаны в' : 'Возврат за Pro в течение 14 дней по'}
+            <a href="https://avtorstudio.com/offer" style="color:#a0522d;">оферте</a>.
           </p>
           <p style="margin:0;font-size:13px;color:#8a7f76;">
             <a href="https://avtorstudio.com" style="color:#a0522d;text-decoration:none;">avtorstudio.com</a>
@@ -79,18 +80,18 @@ function buildEmailHtml(p: PaymentConfirmationPayload): string {
 </html>`;
 }
 
-function buildEmailText(p: PaymentConfirmationPayload): string {
+function buildEmailText(p: PaymentConfirmationPayload, amount: string): string {
   const period = periodLine(p);
   return [
     'АВТОРСКАЯ СТУДИЯ — Подтверждение оплаты',
     '',
     `Тариф: ${planLabel(p.plan)}`,
-    `Сумма: ${p.amount} ₽`,
+    `Сумма: ${amount}`,
     ...(period ? [period] : []),
     `Счёт: ${p.transaction_id}`,
     '',
     'По вопросам: support@avtorstudio.com',
-    'Условия возврата: avtorstudio.com/offer',
+    p.plan === 'lifetime' ? 'Условия Lifetime: avtorstudio.com/offer' : 'Возврат за Pro в течение 14 дней по оферте: avtorstudio.com/offer',
   ].join('\n');
 }
 
@@ -110,16 +111,20 @@ Deno.serve(async (req) => {
   }
 
   const { user_email, transaction_id, amount, plan } = payload;
-  if (!user_email || !transaction_id || !amount || !['pro_monthly', 'pro_yearly', 'lifetime'].includes(plan)) {
+  const amountInRubles = typeof amount === 'string' && /^\d+(?:[.,]\d+)?$/.test(amount)
+    ? Number(amount.replace(',', '.')) : NaN;
+  if (!user_email || !transaction_id || !Number.isFinite(amountInRubles) || amountInRubles <= 0
+    || !['pro_monthly', 'pro_yearly', 'lifetime'].includes(plan)) {
     return json(400, { error: 'missing or invalid fields' });
   }
   if (!isDeliverableEmail(user_email)) return json(200, { ok: true, skipped: 'undeliverable address' });
 
+  const displayAmount = formatRubles(amountInRubles);
   const sent = await sendEmail({
     to: user_email,
     subject: `Оплата подтверждена — ${planLabel(plan)}`,
-    html: buildEmailHtml(payload),
-    plaintext: buildEmailText(payload),
+    html: buildEmailHtml(payload, displayAmount),
+    plaintext: buildEmailText(payload, displayAmount),
   });
   if (!sent.ok) {
     console.error(`[payment-confirmation] send failed tx=${transaction_id}: ${sent.error}`);

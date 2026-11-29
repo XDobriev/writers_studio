@@ -17,7 +17,13 @@ export type PlanFields = {
   trial_started_at?: string | null;
   trial_ends_at?: string | null;
   trial_used?: boolean;
+  renewal_pending?: boolean;
+  cancel_at_period_end?: boolean;
 };
+
+export function isRenewalPending(profile: PlanFields | null | undefined): boolean {
+  return profile?.plan === 'pro' && profile.renewal_pending === true && !profile.cancel_at_period_end;
+}
 
 /**
  * Пользователь с уже оплаченной активной подпиской (lifetime или активный pro).
@@ -29,7 +35,7 @@ export function hasPaidSubscription(profile: PlanFields | null | undefined, now:
   if (!profile) return false;
   if (profile.plan === 'lifetime') return true;
   if (profile.plan !== 'pro') return false;
-  return profile.plan_expires_at === null || new Date(profile.plan_expires_at) > now;
+  return isRenewalPending(profile) || profile.plan_expires_at === null || new Date(profile.plan_expires_at) > now;
 }
 
 /**
@@ -55,14 +61,14 @@ export function canStartTrial(profile: PlanFields | null | undefined, now: Date 
  * Единственный источник «доступны ли возможности Pro» на фронте. Зеркалит SQL public.is_paid:
  * lifetime — всегда; pro — пока plan_expires_at в будущем (NULL у pro = бессрочный грант админа);
  * активный Reverse Trial — пока trial_ends_at в будущем.
- * Истёкший pro или истёкший триал считается free.
+ * Pro сохраняется при сверке уже начатого списания за текущий период.
  */
 export function isPaidPlan(profile: PlanFields | null | undefined, now: Date = new Date()): boolean {
   if (!profile) return false;
   return hasPaidSubscription(profile, now) || isTrialActive(profile, now);
 }
 
-/** План с учётом срока: истёкший pro → 'free'. */
+/** План с учётом срока и текущего списания. */
 export function effectivePlan(profile: PlanFields | null | undefined, now: Date = new Date()): EffectivePlan {
   if (!profile || !isPaidPlan(profile, now)) return 'free';
   return profile.plan === 'lifetime' ? 'lifetime' : 'pro';
@@ -102,7 +108,8 @@ export type Profile = Pick<
   | 'trial_started_at'
   | 'trial_ends_at'
   | 'trial_used'
-> & { user_dictionary: string[] };
+> & Partial<Pick<Tables<'profiles'>, 'plan_interval' | 'annual_renewal_at' | 'annual_renewal_amount'>>
+  & { user_dictionary: string[]; renewal_pending?: boolean };
 
 /** Pro истёк, а автосписание не прошло: счёт есть, попытки были. Подписку не продлили. */
 export function isRenewalFailed(
@@ -110,7 +117,8 @@ export function isRenewalFailed(
   now: Date = new Date(),
 ): boolean {
   if (!profile || profile.plan !== 'pro' || !profile.plan_expires_at) return false;
-  return new Date(profile.plan_expires_at) <= now && !!profile.recurring_inv_id && profile.billing_attempts > 0;
+  return !profile.cancel_at_period_end && !isRenewalPending(profile)
+    && new Date(profile.plan_expires_at) <= now && !!profile.recurring_inv_id && profile.billing_attempts > 0;
 }
 
 export interface StartTrialResult {
@@ -128,16 +136,17 @@ export async function startProTrial(): Promise<StartTrialResult> {
 export async function getProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('user_id, plan, plan_expires_at, onboarded_at, user_dictionary, grandfathered, recurring_inv_id, cancel_at_period_end, billing_attempts, display_name, avatar_url, checklist_dismissed_at, first_export_at, trial_started_at, trial_ends_at, trial_used')
+    .select('user_id, plan, plan_expires_at, onboarded_at, user_dictionary, grandfathered, recurring_inv_id, cancel_at_period_end, billing_attempts, display_name, avatar_url, checklist_dismissed_at, first_export_at, trial_started_at, trial_ends_at, trial_used, plan_interval, annual_renewal_at, annual_renewal_amount, renewal_pending')
     .eq('user_id', userId)
-    .single();
+    .single()
+    .overrideTypes<Profile, { merge: false }>();
   // PGRST116 — строки нет: это ответ, а не сбой. Остальное бросаем, чтобы React Query
   // повторил запрос, а не закэшировал null (null = «free» → неверные лимиты и пейволлы).
   if (error) {
     if (error.code === 'PGRST116') return null;
     throw error;
   }
-  return (data as Profile | null) ?? null;
+  return data ?? null;
 }
 
 export async function getLifetimeSlotsRemaining(): Promise<number | null> {

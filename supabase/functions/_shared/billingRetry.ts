@@ -4,20 +4,16 @@
 
 type OpState = { resultCode: number | null; stateCode: number | null };
 
-/** Счёт инициирован (5), деньги получены (50), приостановлен (80), оплачен (100) — списывать снова нельзя. */
-const IN_FLIGHT_OR_PAID = [5, 50, 80, 100];
+// OpStateExt: Result 3 — счёт не найден. State 10/60 — деньги не получены или возвращены.
+const IN_FLIGHT = [5, 20, 50, 80];
 
-/**
- * state — ответ OpStateExt по прошлому счёту; null — статус узнать не удалось
- * (Робокасса недоступна или нечем подписать запрос). Без статуса не списываем:
- * лучше отложить попытку на сутки, чем списать дважды.
- */
 export function retryDecision(state: OpState | null): 'charge' | 'postpone' | 'in_flight' | 'paid' {
-  if (state === null) return 'postpone';
-  if (state.resultCode === 0 && state.stateCode !== null && IN_FLIGHT_OR_PAID.includes(state.stateCode)) {
-    return state.stateCode === 100 ? 'paid' : 'in_flight';
-  }
-  return 'charge';
+  if (!state) return 'postpone';
+  if (state.resultCode === 3) return 'charge';
+  if (state.resultCode !== 0 || state.stateCode === null) return 'postpone';
+  if (state.stateCode === 10 || state.stateCode === 60) return 'charge';
+  if (state.stateCode === 100) return 'paid';
+  return IN_FLIGHT.includes(state.stateCode) ? 'in_flight' : 'postpone';
 }
 
 /** Банк отклонил прошлое списание (State 10) — повод сказать пользователю (G-6). */

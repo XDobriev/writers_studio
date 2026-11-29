@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { hasPaidSubscription, type PlanFields } from './profiles';
 
 export type CheckoutPlan = 'pro' | 'pro_annual' | 'lifetime';
 
@@ -17,15 +18,24 @@ export function isRecurringPlan(plan: CheckoutPlan): plan is 'pro' | 'pro_annual
 const MESSAGES: Record<string, string> = {
   already_lifetime: 'У вас уже Lifetime — подписка не нужна.',
   already_pro: 'Подписка Pro уже активна.',
+  renewal_pending: 'Проверяем автосписание. Оплата будет доступна после сверки.',
   lifetime_sold_out: 'Места Lifetime закончились.',
   payments_disabled: 'Оплата временно недоступна. Попробуйте позже.',
   consent_required: 'Подтвердите согласие на автоматические списания.',
 };
 
-export class CheckoutError extends Error {
+class CheckoutError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
     this.name = 'CheckoutError';
+  }
+}
+
+export function checkCheckoutPlan(plan: CheckoutPlan, profile: PlanFields | null): void {
+  if (profile?.renewal_pending) throw new CheckoutError('renewal_pending', MESSAGES.renewal_pending);
+  if (profile?.plan === 'lifetime') throw new CheckoutError('already_lifetime', MESSAGES.already_lifetime);
+  if (plan !== 'lifetime' && hasPaidSubscription(profile)) {
+    throw new CheckoutError('already_pro', MESSAGES.already_pro);
   }
 }
 

@@ -150,6 +150,15 @@ describe('effectivePlan / getPlanLimits', () => {
     expect(effectivePlan(p('lifetime', null), NOW)).toBe('lifetime');
   });
 
+  it('сохраняет Pro до сверки списания, затем учитывает результат', () => {
+    const pending = { ...p('pro', PAST), recurring_inv_id: 'parent', billing_attempts: 1, renewal_pending: true };
+    expect(effectivePlan(pending, NOW)).toBe('pro');
+    expect(isRenewalFailed(pending, NOW)).toBe(false);
+    expect(getPlanLimits(pending, NOW).canExportRich).toBe(true);
+    expect(effectivePlan({ ...pending, renewal_pending: false }, NOW)).toBe('free');
+    expect(isRenewalFailed({ ...pending, renewal_pending: false }, NOW)).toBe(true);
+  });
+
   it('активный триал даёт effectivePlan = pro и лимиты Pro', () => {
     const trialProfile = p('free', null, { trial_ends_at: FUTURE });
     expect(effectivePlan(trialProfile, NOW)).toBe('pro');
