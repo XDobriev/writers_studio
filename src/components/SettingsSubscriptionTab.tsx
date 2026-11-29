@@ -21,7 +21,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const {
     plan, planExpiresAt, isTrial, trialEndsAt, grandfathered, hasRecurring, cancelAtPeriodEnd, renewalFailed, planLoaded,
     lastProPayment, refundLoading, refundError, refundDone,
-    refundConfirmOpen, setRefundConfirmOpen, handleRefund,
+    refundPayment, openRefundConfirm, closeRefundConfirm, handleRefund,
     cancelLoading, cancelError, cancelConfirmOpen, setCancelConfirmOpen,
     handleCancel, handleResume,
   } = useSubscription(userId, isActive);
@@ -32,6 +32,13 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const trialExpiresFormatted = trialEndsAt
     ? new Date(trialEndsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
+
+  const refundableDays = lastProPayment?.confirmed_at
+    ? Math.ceil((new Date(lastProPayment.confirmed_at).getTime() + 14 * 86400_000 - Date.now()) / 86400_000)
+    : 0;
+  const refundDate = refundPayment?.confirmed_at
+    ? new Date(refundPayment.confirmed_at).toLocaleDateString('ru-RU')
+    : '';
 
   return (
     <>
@@ -161,29 +168,23 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                     )}
 
                     {/* Возврат — только в течение 14 дней с покупки */}
-                    {!refundDone && lastProPayment && (() => {
-                      const daysLeft = Math.ceil(
-                        (new Date(lastProPayment.paid_at).getTime() + 14 * 86400_000 - Date.now()) / 86400_000
-                      );
-                      if (daysLeft <= 0) return null;
-                      return (
-                        <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 8, marginTop: 2 }}>
-                          <button
-                            className="btn btn--ghost"
-                            style={{ fontSize: 12, color: 'var(--danger)', width: '100%', justifyContent: 'center' }}
-                            onClick={() => setRefundConfirmOpen(true)}
-                            disabled={refundLoading}
-                          >
-                            Запросить возврат · ещё {daysLeft} {plural(daysLeft, 'день', 'дня', 'дней')}
-                          </button>
-                          {refundError && (
-                            <p style={{ font: '400 11px var(--font-ui)', color: 'var(--danger)', margin: '6px 0 0', textAlign: 'center' }}>
-                              {refundError}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })()}
+                    {!refundDone && lastProPayment && refundableDays > 0 && (
+                      <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 8, marginTop: 2 }}>
+                        <button
+                          className="btn btn--ghost"
+                          style={{ fontSize: 12, color: 'var(--danger)', width: '100%', justifyContent: 'center' }}
+                          onClick={() => openRefundConfirm(lastProPayment)}
+                          disabled={refundLoading}
+                        >
+                          Запросить возврат · ещё {refundableDays} {plural(refundableDays, 'день', 'дня', 'дней')}
+                        </button>
+                      </div>
+                    )}
+                    {refundError && (
+                      <p role="alert" style={{ font: '400 11px var(--font-ui)', color: 'var(--danger)', margin: '6px 0 0', textAlign: 'center' }}>
+                        {refundError}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -209,11 +210,11 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
       />
 
       <ConfirmDialog
-        open={refundConfirmOpen}
-        message={`Доступ к Pro-функциям будет прекращён немедленно.\nДеньги вернутся на карту в течение нескольких дней.`}
+        open={refundPayment !== null}
+        message={`Возврат оплаты от ${refundDate}.\nЕсли у вас останется оплаченный период Pro, доступ сохранится до его конца.`}
         confirmLabel="Подтвердить возврат"
         onConfirm={handleRefund}
-        onCancel={() => { setRefundConfirmOpen(false); }}
+        onCancel={closeRefundConfirm}
       />
     </>
   );

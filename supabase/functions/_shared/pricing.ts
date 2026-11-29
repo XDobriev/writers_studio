@@ -48,3 +48,11 @@ export function recurringConsentText(plan: 'pro' | 'pro_annual'): string {
     ? 'Согласен на автоматические ежегодные списания согласно условиям оферты'
     : 'Согласен на автоматические ежемесячные списания согласно условиям оферты';
 }
+
+/** Цена для писем. Копейки отображаются только у дробной суммы. */
+export function formatRubles(amount: number): string {
+  return amount.toLocaleString('ru-RU', {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }) + ' ₽';
+}

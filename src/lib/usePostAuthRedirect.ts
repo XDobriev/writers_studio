@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './auth';
-import { getProfile, hasPaidSubscription } from './profiles';
+import { getProfile } from './profiles';
 import {
-  CheckoutError, PENDING_CONSENT_KEY, isCheckoutPlan, isRecurringPlan, startCheckout,
+  checkCheckoutPlan, PENDING_CONSENT_KEY, isCheckoutPlan, isRecurringPlan, startCheckout,
   type CheckoutPlan,
 } from './checkout';
 
@@ -26,19 +26,15 @@ export function usePostAuthRedirect(waitingForTelegram = false) {
     setRedirectingToPay(true);
     try {
       const profile = await getProfile(session.user.id);
-      // Нет профиля или тариф уже оплачен — на оплату не идём.
-      if (!profile || hasPaidSubscription(profile)) {
+      if (!profile) {
         setRedirectingToPay(false);
         navigate('/books', { replace: true });
         return;
       }
+      checkCheckoutPlan(plan, profile);
       window.location.href = await startCheckout(plan, consent);
     } catch (e) {
       setRedirectingToPay(false);
-      if (e instanceof CheckoutError && (e.code === 'already_pro' || e.code === 'already_lifetime')) {
-        navigate('/books', { replace: true });
-        return;
-      }
       setPendingCheckout({ plan, error: e instanceof Error ? e.message : 'Не удалось перейти к оплате.' });
     }
   };

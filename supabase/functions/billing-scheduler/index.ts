@@ -3,21 +3,9 @@
 // Ежедневный биллинг. Запуск: pg_cron 06:00 UTC (20261022000900_cron_billing_retention.sql),
 // резерв — ручной GitHub workflow. Bearer = SCHEDULER_SECRET. Деплой: --no-verify-jwt.
 //
-// Порядок прогона:
-//   1. Понижение истёкших (downgrade_expired_subscriptions) — ВСЕГДА, независимо от флага
-//      recurring_billing_enabled и от cancel_at_period_end: отменённые — сразу по истечении,
-//      неоплаченные — после 3 дней grace.
-//   2. Если recurring_billing_enabled выключен — дальше не идём.
-//   3. Напоминания за 1–3 дня до списания (get_renewal_reminders_due → claim → письмо).
-//   4. Списания в день окончания периода и повторы (get_billing_due): до 4 попыток, раз в сутки.
-//      Перед повтором спрашиваем у Робокассы статус прошлого дочернего счёта (OpStateExt):
-//      оплачен/в обработке — не списываем повторно. Затем атомарный захват попытки
-//      (claim_billing_attempt) ДО вызова Recurring — параллельный прогон получит NULL.
-//      Строка payments (source='recurring') создаётся до вызова Recurring, ошибки
-//      всех insert/update проверяются. for_expiry — продлеваемый plan_expires_at: если
-//      банк позже дошлёт успех по уже отклонённой попытке, activate_payment распознает
-//      дубль периода (L-8). OpStateExt здесь видит только последний счёт — поздний успех
-//      более ранней попытки ловит webhook, а не scheduler.
+// Сверяем неопределённые дочерние операции через OpStateExt, включая четвёртую попытку.
+// Затем отправляем напоминания и инициируем списания (до 4 попыток с паузой).
+// Просроченный доступ понижаем только после допустимых попыток и сверки платежей.
 //   Отказ банка (State 10 по прошлому счёту) — письмо «не удалось продлить, оплатите новой
 //      картой» один раз на период (G-6, claim_billing_failure_notice). Не-OK от Recurring —
 //      не отказ банка: банк отвечает уже после создания операции (OK = создана, до часа
@@ -32,9 +20,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { escapeHtml, md5hex, timingSafeEqual } from '../_shared/crypto.ts';
 import { SYSTEM_ADMIN_ID, bearer, json } from '../_shared/http.ts';
 import { contactEmail, sendEmail } from '../_shared/email.ts';
-import { DESCRIPTIONS, planForInterval, priceFor, type BillingInterval } from '../_shared/pricing.ts';
+import { DESCRIPTIONS, formatRubles, planForInterval, priceFor, type BillingInterval } from '../_shared/pricing.ts';
 import { buildReceipt, fetchOpState, newInvId } from '../_shared/robokassa.ts';
 import { isDeclined, retryDecision } from '../_shared/billingRetry.ts';
+import { activateRobokassaPayment } from '../_shared/activateRobokassaPayment.ts';
 import { billingFailureEmail } from '../_shared/billingFailureEmail.ts';
 
 const RECURRING_URL = 'https://auth.robokassa.ru/Merchant/Recurring';
@@ -48,9 +37,15 @@ type DueRow = {
   recurring_inv_id: string;
   grandfathered: boolean;
   plan_interval: BillingInterval;
-  is_retry: boolean;
-  billing_attempts: number;
   pending_inv_id: string | null;
+};
+
+type ReconciliationRow = Pick<DueRow, 'user_id' | 'email' | 'billing_email'> & {
+  plan_expires_at: string | null;
+  inv_id: string;
+  plan: 'pro' | 'pro_annual';
+  amount: number;
+  can_retry: boolean;
 };
 
 type ReminderRow = {
@@ -67,11 +62,11 @@ function fmtDate(iso: string): string {
 }
 
 function reminderEmail(r: ReminderRow): { subject: string; html: string; plaintext: string } {
-  const sum = priceFor(planForInterval(r.plan_interval), r.grandfathered).replace('.00', '');
+  const sum = formatRubles(Number(priceFor(planForInterval(r.plan_interval), r.grandfathered)));
   const period = r.plan_interval === 'annual' ? 'год' : 'месяц';
   const date = fmtDate(r.plan_expires_at);
   const lines = [
-    `${date} подписка Pro продлится автоматически: спишем ${sum} ₽ за следующий ${period} с карты, которой вы оплачивали подписку.`,
+    `${date} подписка Pro продлится автоматически: спишем ${sum} за следующий ${period} с карты, которой вы оплачивали подписку.`,
     'Если продлевать не нужно — отмените автопродление в «Настройки → Подписка» до этой даты. Доступ сохранится до конца оплаченного периода.',
   ];
   return {
@@ -118,7 +113,7 @@ Deno.serve(async (req) => {
   };
 
   // G-6: «не удалось продлить» — один раз на период, только при отказе банка (State 10).
-  const notifyFailure = async (p: DueRow) => {
+  const notifyFailure = async (p: Pick<DueRow, 'user_id' | 'email' | 'billing_email' | 'plan_expires_at'>) => {
     const to = contactEmail(p.email, p.billing_email);
     if (!to) return;
     const { data: claimed, error: claimErr } = await db.rpc('claim_billing_failure_notice', {
@@ -137,19 +132,57 @@ Deno.serve(async (req) => {
     if (error) console.error('[billing-scheduler] failure notice release failed:', error.message);
   };
 
-  // 1. Понижение — до проверки флага.
-  const { data: downgraded, error: downErr } = await db.rpc('downgrade_expired_subscriptions');
-  if (downErr) console.error('[billing-scheduler] downgrade failed:', downErr.message);
-  else counts.downgraded = Array.isArray(downgraded) ? downgraded.length : 0;
+  const downgrade = async (maxAttempts: number) => {
+    const { data, error } = await db.rpc('downgrade_expired_subscriptions', { p_max_attempts: maxAttempts });
+    if (error) console.error('[billing-scheduler] downgrade failed:', error.message);
+    else counts.downgraded = Array.isArray(data) ? data.length : 0;
+  };
 
-  // 2. Флаг рекуррентов.
   const { data: flagRow, error: flagErr } = await db
     .from('feature_flags').select('enabled').eq('key', 'recurring_billing_enabled').maybeSingle();
   if (flagErr) {
     console.error('[billing-scheduler] flag read failed:', flagErr.message);
     return json(500, { error: 'db error', ...counts });
   }
+
+  const { data: pending, error: pendingErr } = await db.rpc('get_recurring_reconciliation_due');
+  if (pendingErr) {
+    console.error('[billing-scheduler] reconciliation query failed:', pendingErr.message);
+    return json(500, { error: 'db error', ...counts });
+  }
+
+  for (const payment of (pending ?? []) as ReconciliationRow[]) {
+    if (!password2) break;
+    const state = await fetchOpState(merchantLogin, payment.inv_id, password2);
+    const verdict = retryDecision(state);
+    if (verdict === 'charge') {
+      if (flagRow?.enabled && payment.can_retry && payment.plan_expires_at && isDeclined(state)) {
+        await notifyFailure({ ...payment, plan_expires_at: payment.plan_expires_at });
+      }
+      const { error } = await db.from('payments').update({ retry_safe_at: new Date().toISOString() })
+        .eq('inv_id', payment.inv_id).is('confirmed_at', null);
+      if (error) console.error('[billing-scheduler] reconciliation update failed:', error.message);
+    } else if (verdict === 'paid') {
+      try {
+        const status = await activateRobokassaPayment(db,
+          { invId: payment.inv_id, userId: payment.user_id, plan: payment.plan,
+            outSum: String(payment.amount), knownOpKey: state?.opKey },
+          { supabaseUrl, serviceKey, merchantLogin, password2 },
+        );
+        if (status !== 'duplicate') {
+          await audit('recurring_paid_webhook_missing', payment.user_id, { inv_id: payment.inv_id, status });
+        }
+      } catch (error) {
+        console.error('[billing-scheduler] recurring reconciliation failed:', error);
+        counts.failed++;
+      }
+    } else if (verdict === 'postpone') {
+      console.warn(`[billing-scheduler] OpStateExt unavailable for pending ${payment.inv_id}, retry postponed`);
+    }
+  }
+
   if (!flagRow?.enabled) {
+    await downgrade(0);
     console.log('[billing-scheduler] recurring_billing_enabled=false, charges and reminders skipped');
     return json(200, { ...counts, recurring_disabled: true });
   }
@@ -183,22 +216,9 @@ Deno.serve(async (req) => {
   counts.due = rows.length;
 
   for (const [i, p] of rows.entries()) {
-    // Повтор: если прошлый дочерний счёт оплачен или ещё обрабатывается — не списываем снова.
-    // Без password2 статус не узнать — повтор откладывается, а не идёт вслепую.
-    if (p.is_retry && p.pending_inv_id) {
-      const state = password2 ? await fetchOpState(merchantLogin, p.pending_inv_id, password2) : null;
-      if (isDeclined(state)) await notifyFailure(p);
-      const verdict = retryDecision(state);
-      if (verdict !== 'charge') {
-        counts.skipped++;
-        if (verdict === 'postpone') {
-          console.warn(`[billing-scheduler] OpStateExt unavailable for pending ${p.pending_inv_id}, retry postponed`);
-        }
-        if (verdict === 'paid') {
-          await audit('recurring_paid_webhook_missing', p.user_id, { inv_id: p.pending_inv_id });
-        }
-        continue;
-      }
+    if (p.pending_inv_id) {
+      counts.skipped++;
+      continue;
     }
 
     const { data: attempt, error: claimErr } = await db.rpc('claim_billing_attempt', {
@@ -269,6 +289,7 @@ Deno.serve(async (req) => {
     }
   }
 
+  await downgrade(MAX_ATTEMPTS);
   console.log('[billing-scheduler] done', JSON.stringify(counts));
   return json(200, counts);
 });

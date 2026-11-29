@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { hasPaidSubscription, type PlanFields } from './profiles';
 
 export type CheckoutPlan = 'pro' | 'pro_annual' | 'lifetime';
 
@@ -26,6 +27,13 @@ export class CheckoutError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
     this.name = 'CheckoutError';
+  }
+}
+
+export function checkCheckoutPlan(plan: CheckoutPlan, profile: PlanFields | null): void {
+  if (profile?.plan === 'lifetime') throw new CheckoutError('already_lifetime', MESSAGES.already_lifetime);
+  if (plan !== 'lifetime' && hasPaidSubscription(profile)) {
+    throw new CheckoutError('already_pro', MESSAGES.already_pro);
   }
 }
 

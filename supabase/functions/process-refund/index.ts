@@ -1,6 +1,6 @@
 // supabase/functions/process-refund/index.ts
 //
-// Возврат последнего Pro-платежа пользователя (14 дней). Bearer пользователя, verify_jwt: true.
+// Возврат выбранного Pro-платежа пользователя (14 дней). Bearer пользователя, verify_jwt: true.
 //   * только подтверждённые платежи (confirmed_at IS NOT NULL) — пред-созданные
 //     pending-строки scheduler'а / create-payment-url не выбираются; дубли автосписания
 //     (duplicate_reason, L-8) тоже: их возвращает robokassa-webhook без apply_refund;
@@ -8,10 +8,9 @@
 //   * после одобрения — public.apply_refund: снимается ровно оплаченный этим платежом
 //     период (если оплачен и следующий — Pro остаётся до новой даты), рекуррент
 //     закрывается (recurring_inv_id = NULL), ранняя цена сгорает.
-//   * повтор по уже возвращённому OpKey (ответ первой попытки потерялся) Робокасса отклоняет
-//     с NotEnoughOperationFunds: claim остаётся, автопродление выключается
-//     (cancel_at_period_end — обратимо, мандат не стирается), план не трогаем — деньги
-//     могли и не вернуться; audit refund_needs_review, сверяет админ;
+//   * ответ NotEnoughOperationFunds или неопределённый результат отправляется на сверку:
+//     claim остаётся, автопродление отключается до решения по операции, доступ сохраняется;
+//
 //   * Refund error 8401 — на балансе магазина нет всей суммы возврата: claim снимается
 //     (пользователь повторит после пополнения), audit refund_balance_insufficient,
 //     уведомление владельцу в Telegram;
@@ -49,29 +48,47 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await db.auth.getUser(token);
   if (userError || !user) return json(401, { error: 'invalid token' }, cors);
 
-  const { data: profile, error: profileErr } = await db.from('profiles').select('plan').eq('user_id', user.id).single();
-  if (profileErr) return json(500, { error: 'db error' }, cors);
-  if (profile?.plan === 'lifetime') return json(403, { error: 'lifetime_non_refundable' }, cors);
+  const body = await req.json().catch(() => null);
+  const paymentId: unknown = body?.payment_id;
+  if (typeof paymentId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(paymentId)) {
+    return json(400, { error: 'payment_id_required' }, cors);
+  }
 
-  const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
-  const { data: payment, error: payErr } = await db
-    .from('payments')
-    .select('id, inv_id, op_key, amount')
+  const findPayment = () => db.from('payments')
+    .select('id, inv_id, op_key, amount, plan, confirmed_at, duplicate_reason, refunded_at, refund_request_id, refund_review_reason')
     .eq('user_id', user.id)
-    .in('plan', ['pro', 'pro_annual'])
-    .not('confirmed_at', 'is', null)
-    .is('refunded_at', null)
-    .is('duplicate_reason', null)
-    .gte('confirmed_at', cutoff)
-    .order('confirmed_at', { ascending: false })
-    .limit(1)
+    .eq('id', paymentId)
     .maybeSingle();
 
+  const refundStatus = (payment: { refund_request_id: string | null; refund_review_reason: string | null } | null) => {
+    if (payment?.refund_request_id) {
+      return json(200, { success: true, status: 'accepted', already_processed: true,
+        profile_updated: !payment.refund_review_reason }, cors);
+    }
+    const error = payment?.refund_review_reason === 'already_created' ? 'refund_already_created'
+      : payment?.refund_review_reason ? 'refund_needs_review' : 'refund_already_processing';
+    return json(409, { error }, cors);
+  };
+
+  const { data: payment, error: payErr } = await findPayment();
   if (payErr) {
     console.error('[process-refund] payments query failed:', payErr.message);
     return json(500, { error: 'db error' }, cors);
   }
-  if (!payment) return json(422, { error: 'refund_not_eligible' }, cors);
+  if (!payment || !payment.confirmed_at || payment.duplicate_reason) {
+    return json(422, { error: 'refund_not_eligible' }, cors);
+  }
+  if (payment.plan === 'lifetime') return json(403, { error: 'lifetime_non_refundable' }, cors);
+  if (payment.refunded_at) return refundStatus(payment);
+
+  const { data: profile, error: profileErr } = await db.from('profiles').select('plan').eq('user_id', user.id).single();
+  if (profileErr) return json(500, { error: 'db error' }, cors);
+  if (profile?.plan === 'lifetime') return json(403, { error: 'lifetime_non_refundable' }, cors);
+
+  const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+  if (!['pro', 'pro_annual'].includes(payment.plan) || new Date(payment.confirmed_at).getTime() < cutoff) {
+    return json(422, { error: 'refund_not_eligible' }, cors);
+  }
 
   let opKey = payment.op_key as string | null;
   if (!opKey && merchantLogin && password2) {
@@ -92,32 +109,46 @@ Deno.serve(async (req) => {
     console.error('[process-refund] refund claim failed:', claimErr.message);
     return json(500, { error: 'db error' }, cors);
   }
-  if (!claimedRefund?.length) return json(409, { error: 'refund_already_processing' }, cors);
+  if (!claimedRefund?.length) {
+    const { data: existing, error } = await findPayment();
+    if (error) return json(500, { error: 'db error' }, cors);
+    return refundStatus(existing);
+  }
 
   const releaseRefundClaim = async () => {
     const { error } = await db.from('payments').update({ refunded_at: null }).eq('id', payment.id);
     if (error) console.error('[process-refund] refund claim rollback failed:', error.message);
   };
 
+  const requireReview = async (reason: 'already_created' | 'provider_unknown' | 'apply_failed', requestId?: string) => {
+    const { error: markErr } = await db.from('payments')
+      .update({ refund_review_reason: reason, ...(requestId ? { refund_request_id: requestId } : {}) })
+      .eq('id', payment.id);
+    if (markErr) console.error('[process-refund] refund review marker failed:', markErr.message);
+    const { data: stopped, error: stopErr } = await db.from('profiles')
+      .update({ cancel_at_period_end: true })
+      .eq('user_id', user.id)
+      .select('user_id');
+    if (stopErr) console.error('[process-refund] stop renewal failed:', stopErr.message);
+    const renewalStopped = Boolean(stopped?.length);
+    const { error: auditErr } = await db.from('admin_audit_log').insert({
+      admin_id: SYSTEM_ADMIN_ID,
+      admin_email: 'system',
+      action: 'refund_needs_review',
+      target_user_id: user.id,
+      payload: { inv_id: payment.inv_id, reason, renewal_stopped: renewalStopped, request_id: requestId },
+    });
+    if (auditErr) console.error('[process-refund] audit failed:', auditErr.message);
+    await notifyOwner(`Возврат требует сверки в ЛК Робокассы. Счёт: ${payment.inv_id}. Причина: ${reason}.`);
+    return renewalStopped;
+  };
+
   let requestId: string;
   try {
     const result = await createRefund(opKey, password3);
     if (result.kind === 'already_created') {
-      console.error(`[process-refund] refund already created inv=${payment.inv_id}, needs review`);
-      const { error: stopErr } = await db.from('profiles')
-        .update({ cancel_at_period_end: true })
-        .eq('user_id', user.id);
-      if (stopErr) console.error('[process-refund] stop renewal failed:', stopErr.message);
-      const { error: auditErr } = await db.from('admin_audit_log').insert({
-        admin_id: SYSTEM_ADMIN_ID,
-        admin_email: 'system',
-        action: 'refund_needs_review',
-        target_user_id: user.id,
-        payload: { inv_id: payment.inv_id, reason: 'NotEnoughOperationFunds', renewal_stopped: !stopErr },
-      });
-      if (auditErr) console.error('[process-refund] audit failed:', auditErr.message);
-      await notifyOwner(`Возврат: повтор по уже возвращённой операции inv=${payment.inv_id}. Автопродление выключено. Сверить в ЛК Робокассы и выполнить apply_refund.`);
-      return json(409, { error: 'refund_already_created' }, cors);
+      const renewalStopped = await requireReview('already_created');
+      return json(409, { error: 'refund_already_created', renewal_stopped: renewalStopped }, cors);
     }
     if (result.kind === 'insufficient_balance') {
       console.error(`[process-refund] Refund error 8401 (balance) inv=${payment.inv_id} amount=${payment.amount}`);
@@ -140,8 +171,9 @@ Deno.serve(async (req) => {
     requestId = result.requestId;
   } catch (e) {
     console.error('[process-refund] Robokassa fetch failed:', e instanceof Error ? e.message : String(e));
-    await releaseRefundClaim();
-    return json(502, { error: 'robokassa_unreachable' }, cors);
+    // Запрос мог дойти до провайдера до сетевого сбоя.
+    const renewalStopped = await requireReview('provider_unknown');
+    return json(409, { error: 'refund_needs_review', renewal_stopped: renewalStopped }, cors);
   }
 
   const label = await pollRefundState(requestId);
@@ -155,7 +187,8 @@ Deno.serve(async (req) => {
   if (applyErr) {
     // Деньги уже возвращаются — claim не откатываем, профиль поправит админ.
     console.error(`[process-refund] apply_refund failed requestId=${requestId}:`, applyErr.message);
-    return json(200, { success: true, status: label, profile_updated: false }, cors);
+    const renewalStopped = await requireReview('apply_failed', requestId);
+    return json(200, { success: true, status: label, profile_updated: false, renewal_stopped: renewalStopped }, cors);
   }
 
   console.log(`[process-refund] refund ok inv=${payment.inv_id} status=${label}`);

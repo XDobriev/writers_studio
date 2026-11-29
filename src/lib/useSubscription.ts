@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { effectivePlan, getProfile, isRenewalFailed, isTrialActive } from './profiles';
@@ -7,7 +7,7 @@ import type { CancelReason } from './cancellations';
 
 export type Plan = 'free' | 'pro' | 'lifetime';
 
-type LastPayment = { id: string; paid_at: string };
+type LastPayment = { id: string; confirmed_at: string | null };
 
 export interface UseSubscriptionResult {
   plan: Plan;
@@ -23,8 +23,9 @@ export interface UseSubscriptionResult {
   refundLoading: boolean;
   refundError: string | null;
   refundDone: boolean;
-  refundConfirmOpen: boolean;
-  setRefundConfirmOpen: (v: boolean) => void;
+  refundPayment: LastPayment | null;
+  openRefundConfirm: (payment: LastPayment) => void;
+  closeRefundConfirm: () => void;
   handleRefund: () => Promise<void>;
   cancelLoading: boolean;
   cancelError: string | null;
@@ -50,73 +51,109 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   const [refundLoading, setRefundLoading] = useState(false);
   const [refundError, setRefundError] = useState<string | null>(null);
   const [refundDone, setRefundDone] = useState(false);
-  const [refundConfirmOpen, setRefundConfirmOpen] = useState(false);
+  const [refundPayment, setRefundPayment] = useState<LastPayment | null>(null);
 
   const [cancelLoading, setCancelLoading] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
+  const applyProfile = useCallback((profile: Awaited<ReturnType<typeof getProfile>>) => {
+    setPlan(effectivePlan(profile));
+    setPlanExpiresAt(profile?.plan_expires_at ?? null);
+    setIsTrial(isTrialActive(profile));
+    setTrialEndsAt(profile?.trial_ends_at ?? null);
+    setGrandfathered(profile?.grandfathered ?? false);
+    setHasRecurring(Boolean(profile?.recurring_inv_id));
+    setRenewalFailed(isRenewalFailed(profile));
+    setCancelAtPeriodEnd(profile?.cancel_at_period_end ?? false);
+    setPlanLoaded(true);
+  }, []);
+
   useEffect(() => {
     if (!userId) return;
     let mounted = true;
     getProfile(userId).then((profile) => {
-      if (!mounted) return;
-      // С учётом срока: истёкший pro (ждёт повторного списания или понижения) — free.
-      setPlan(effectivePlan(profile));
-      setIsTrial(isTrialActive(profile));
-      setTrialEndsAt(profile?.trial_ends_at ?? null);
-      if (profile?.plan_expires_at) setPlanExpiresAt(profile.plan_expires_at);
-      if (profile?.grandfathered) setGrandfathered(true);
-      if (profile?.recurring_inv_id) setHasRecurring(true);
-      setRenewalFailed(isRenewalFailed(profile));
-      setCancelAtPeriodEnd(profile?.cancel_at_period_end ?? false);
-      setPlanLoaded(true);
+      if (mounted) applyProfile(profile);
     }).catch((e) => {
-      // planLoaded остаётся false: вкладка показывает загрузку, а не «Free» с кнопкой апгрейда.
+      // Пока профиль недоступен, вкладка показывает загрузку.
       console.error('[useSubscription] getProfile failed:', e);
     });
     return () => { mounted = false; };
-  }, [userId]);
+  }, [applyProfile, userId]);
 
   useEffect(() => {
     if (!userId || !fetchPayments) return;
+    let mounted = true;
     supabase
       .from('payments')
-      .select('id, paid_at')
+      .select('id, confirmed_at')
+      .eq('user_id', userId)
       .in('plan', ['pro', 'pro_annual'])
       .not('confirmed_at', 'is', null)
       .is('refunded_at', null)
-      .order('paid_at', { ascending: false })
+      .is('duplicate_reason', null)
+      .order('confirmed_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(1)
       .maybeSingle()
-      .then(({ data }) => setLastProPayment(data ?? null));
+      .then(({ data }) => { if (mounted) setLastProPayment(data ?? null); });
+    return () => { mounted = false; };
   }, [userId, fetchPayments]);
 
   const handleRefund = async () => {
+    if (!userId || !refundPayment || refundLoading) return;
     setRefundLoading(true);
     setRefundError(null);
+    const refreshProfile = async () => {
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(userId) });
+      try { applyProfile(await getProfile(userId)); }
+      catch (e) { console.error('[useSubscription] refund profile refresh failed:', e); }
+    };
     try {
-      const { error } = await supabase.functions.invoke('process-refund');
+      const { data, error } = await supabase.functions.invoke<{
+        success: boolean; plan?: Plan; plan_expires_at?: string | null;
+        profile_updated?: boolean; renewal_stopped?: boolean;
+      }>('process-refund', {
+        body: { payment_id: refundPayment.id },
+      });
       if (error) {
-        let errCode: string | undefined;
-        try { errCode = ((await (error as unknown as { context: Response }).context.json()) as { error?: string }).error; } catch { /* ignore */ }
+        let detail: { error?: string; renewal_stopped?: boolean } = {};
+        try { detail = (await (error as unknown as { context: Response }).context.json()) ?? {}; } catch { /* ignore */ }
+        const errCode = detail.error;
         if (errCode === 'op_key_missing') throw new Error('Возврат временно недоступен. Попробуйте через несколько минут.');
         if (errCode === 'refund_not_eligible') throw new Error('Срок для возврата истёк.');
         if (errCode === 'lifetime_non_refundable') throw new Error('Lifetime-тариф не возвращается.');
         if (errCode === 'refund_balance_insufficient') throw new Error('Сейчас оформить возврат не получилось по техническим причинам. Мы уже получили уведомление и всё исправим. Попробуйте ещё раз завтра или напишите в поддержку.');
-        if (errCode === 'refund_already_created') throw new Error('Возврат по этому платежу уже оформлен, автопродление отключено. Деньги вернутся на карту; если тариф не обновится в течение дня — напишите в поддержку.');
+        if (errCode === 'refund_already_processing') throw new Error('Возврат по этому платежу уже обрабатывается.');
+        if (errCode === 'refund_already_created' || errCode === 'refund_needs_review') {
+          setLastProPayment(null);
+          if (detail.renewal_stopped) setCancelAtPeriodEnd(true);
+          await refreshProfile();
+          const renewal = detail.renewal_stopped ? ' Автопродление отключено.' : '';
+          throw new Error('Возврат по этому платежу проверяется.' + renewal);
+        }
         throw new Error('Ошибка оформления возврата. Обратитесь в поддержку.');
       }
-      setPlan('free');
-      setPlanExpiresAt(null);
+      if (!data?.success) throw new Error('Не удалось подтвердить запрос возврата.');
+      if (data.plan && data.profile_updated !== false) {
+        setPlan(data.plan);
+        setPlanExpiresAt(data.plan_expires_at ?? null);
+        if (data.plan !== 'lifetime') {
+          setHasRecurring(false);
+          setGrandfathered(false);
+          setCancelAtPeriodEnd(false);
+          setRenewalFailed(false);
+        }
+      }
+      if (data.renewal_stopped) setCancelAtPeriodEnd(true);
       setLastProPayment(null);
       setRefundDone(true);
-      if (userId) queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(userId) });
+      await refreshProfile();
     } catch (e) {
       setRefundError(e instanceof Error ? e.message : 'Ошибка возврата');
     } finally {
       setRefundLoading(false);
-      setRefundConfirmOpen(false);
+      setRefundPayment(null);
     }
   };
 
@@ -157,7 +194,8 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   return {
     plan, planExpiresAt, isTrial, trialEndsAt, grandfathered, hasRecurring, cancelAtPeriodEnd, renewalFailed, planLoaded,
     lastProPayment, refundLoading, refundError, refundDone,
-    refundConfirmOpen, setRefundConfirmOpen, handleRefund,
+    refundPayment,
+    openRefundConfirm: setRefundPayment, closeRefundConfirm: () => setRefundPayment(null), handleRefund,
     cancelLoading, cancelError, cancelConfirmOpen, setCancelConfirmOpen,
     handleCancel, handleResume,
   };

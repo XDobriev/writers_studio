@@ -878,9 +878,13 @@ export type Database = {
           op_key: string | null
           paid_at: string
           plan: string
+          pro_expires_after: string | null
+          pro_expires_before: string | null
           recurring: boolean | null
           refund_request_id: string | null
+          refund_review_reason: string | null
           refunded_at: string | null
+          retry_safe_at: string | null
           source: string
           user_id: string | null
         }
@@ -894,9 +898,13 @@ export type Database = {
           op_key?: string | null
           paid_at?: string
           plan?: string
+          pro_expires_after?: string | null
+          pro_expires_before?: string | null
           recurring?: boolean | null
           refund_request_id?: string | null
+          refund_review_reason?: string | null
           refunded_at?: string | null
+          retry_safe_at?: string | null
           source?: string
           user_id?: string | null
         }
@@ -910,9 +918,13 @@ export type Database = {
           op_key?: string | null
           paid_at?: string
           plan?: string
+          pro_expires_after?: string | null
+          pro_expires_before?: string | null
           recurring?: boolean | null
           refund_request_id?: string | null
+          refund_review_reason?: string | null
           refunded_at?: string | null
+          retry_safe_at?: string | null
           source?: string
           user_id?: string | null
         }
@@ -1251,7 +1263,7 @@ export type Database = {
       compute_synopsis: { Args: { html: string }; Returns: string }
       decrement_lifetime_slot: { Args: never; Returns: boolean }
       downgrade_expired_subscriptions: {
-        Args: { p_grace?: string }
+        Args: { p_grace?: string; p_max_attempts?: number }
         Returns: {
           old_expires_at: string
           reason: string
@@ -1353,6 +1365,19 @@ export type Database = {
         }[]
       }
       get_public_stats: { Args: never; Returns: Json }
+      get_recurring_reconciliation_due: {
+        Args: never
+        Returns: {
+          amount: number
+          billing_email: string | null
+          can_retry: boolean
+          email: string | null
+          inv_id: string
+          plan: string
+          plan_expires_at: string | null
+          user_id: string
+        }[]
+      }
       get_renewal_reminders_due: {
         Args: never
         Returns: {

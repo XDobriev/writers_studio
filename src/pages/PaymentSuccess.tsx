@@ -1,67 +1,58 @@
-// src/pages/PaymentSuccess.tsx
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../lib/auth';
-import { getProfile } from '../lib/profiles';
 import { QUERY_KEYS } from '../lib/queries';
-
-type ViewState = 'checking' | 'success' | 'timeout';
+import { supabase } from '../lib/supabase';
 
 export default function PaymentSuccess() {
   const { user } = useAuth();
-  const navigate  = useNavigate();
   const [searchParams] = useSearchParams();
-  // pro_annual хранится в БД как 'pro' — нормализуем для сравнения
-  const rawPlanParam = searchParams.get('Shp_plan') ?? searchParams.get('plan') ?? 'pro';
-  const planParam = rawPlanParam === 'pro_annual' ? 'pro' : rawPlanParam;
+  const invoice = searchParams.get('InvId') ?? '';
+  const invoiceId = /^\d{1,19}$/.test(invoice) ? invoice : '';
+  return <PaymentStatus key={JSON.stringify([user?.id, invoiceId])} userId={user?.id} invoiceId={invoiceId} />;
+}
 
-  const [polling, setPolling]   = useState(true);
+function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invoiceId: string }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [timedOut, setTimedOut] = useState(false);
-
-  const { data: profile } = useQuery({
-    queryKey: user?.id ? QUERY_KEYS.profile(user.id) : ['profile', null],
-    queryFn:  () => getProfile(user!.id),
-    enabled:  !!user?.id,
+  const { data: payment } = useQuery({
+    queryKey: ['checkout-payment', userId, invoiceId],
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.from('payments')
+        .select('plan, confirmed_at, refunded_at, duplicate_reason')
+        .eq('user_id', userId!)
+        .eq('inv_id', invoiceId)
+        .eq('source', 'checkout')
+        .abortSignal(AbortSignal.any([signal, AbortSignal.timeout(10_000)]))
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    enabled: Boolean(userId && invoiceId),
     staleTime: 0,
-    refetchInterval: polling ? 2000 : false,
+    gcTime: 0,
+    retry: false,
+    refetchInterval: ({ state }) => state.data === null || state.data?.confirmed_at ? false : timedOut ? 5000 : 2000,
   });
 
-  // Снимок плана при первой загрузке — чтобы отличить продление от «план уже был».
-  const initialRef = useRef<{ plan: string; expires: string | null } | null>(null);
-  useEffect(() => {
-    if (profile && initialRef.current === null) {
-      initialRef.current = { plan: profile.plan, expires: profile.plan_expires_at };
-    }
-  }, [profile]);
-
-  // Успех = план стал целевым ИЛИ (тот же план, но дата окончания продвинулась = продление).
-  const isUpgraded = (() => {
-    const base = initialRef.current;
-    if (!profile || !base) return false;
-    if (profile.plan !== planParam) return false;
-    if (base.plan !== planParam) return true;
-    return !!profile.plan_expires_at && profile.plan_expires_at !== base.expires;
-  })();
+  const confirmed = Boolean(payment?.confirmed_at && !payment.refunded_at && !payment.duplicate_reason);
 
   useEffect(() => {
-    if (isUpgraded) setPolling(false);
-  }, [isUpgraded]);
+    if (!userId || !confirmed) return;
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(userId) });
+  }, [confirmed, queryClient, userId]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setTimedOut(true);
-      setPolling(false);
-    }, 30_000);
+    const timer = setTimeout(() => setTimedOut(true), 30_000);
     return () => clearTimeout(timer);
   }, []);
 
-  const state: ViewState =
-    isUpgraded ? 'success'
-    : timedOut ? 'timeout'
-    : 'checking';
-
-  const planLabel = planParam === 'lifetime' ? 'Lifetime' : 'Pro';
+  const state = !userId || !invoiceId || payment === null ? 'missing'
+    : payment?.refunded_at || payment?.duplicate_reason ? 'unavailable'
+    : confirmed ? 'success' : timedOut ? 'timeout' : 'checking';
+  const planLabel = payment?.plan === 'lifetime' ? 'Lifetime' : 'Pro';
 
   return (
     <div style={{
@@ -99,7 +90,7 @@ export default function PaymentSuccess() {
               }}
             />
             <p style={{ font: '500 15px var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
-              Активируем подписку {planLabel}…
+              Проверяем оплату…
             </p>
             <p style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)', margin: 0 }}>
               Это займёт несколько секунд
@@ -121,7 +112,7 @@ export default function PaymentSuccess() {
               Добро пожаловать в {planLabel}!
             </h1>
             <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', margin: 0 }}>
-              Все функции уже доступны
+              Оплата тарифа подтверждена
             </p>
             <button
               className="btn btn--primary"
@@ -129,6 +120,17 @@ export default function PaymentSuccess() {
               onClick={() => navigate('/books')}
             >
               Начать писать
+            </button>
+          </>
+        )}
+
+        {(state === 'missing' || state === 'unavailable') && (
+          <>
+            <h1 style={{ font: '600 17px var(--font-ui)', color: 'var(--ink)', margin: 0 }}>
+              {state === 'missing' ? 'Платёж не найден' : 'Платёж закрыт'}
+            </h1>
+            <button className="btn btn--primary" onClick={() => navigate('/books')}>
+              Перейти в студию
             </button>
           </>
         )}
@@ -141,9 +143,7 @@ export default function PaymentSuccess() {
             </h1>
             <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', margin: 0, maxWidth: 340 }}>
               Статус подписки обновится в течение нескольких минут.
-              {searchParams.get('InvId') && (
-                <> Номер заказа: <strong style={{ color: 'var(--ink-2)' }}>{searchParams.get('InvId')}</strong>.</>
-              )}
+              {' '}Номер заказа: <strong style={{ color: 'var(--ink-2)' }}>{invoiceId}</strong>.
               {' '}Если через 5 минут ничего не изменилось — напишите на{' '}
               <a href="mailto:support@avtorstudio.com" style={{ color: 'var(--accent)' }}>support@avtorstudio.com</a>.
             </p>
