@@ -55,6 +55,7 @@ const Dictionary     = lazy(() => import('./pages/Dictionary'));
 const Profile        = lazy(() => import('./pages/Profile'));
 const NotFound       = lazy(() => import('./pages/NotFound'));
 const PaymentSuccess = lazy(() => import('./pages/PaymentSuccess'));
+const RecurringCheck = lazy(() => import('./pages/RecurringCheck'));
 
 function PageFallback() {
   return (
@@ -125,6 +126,7 @@ function AnimatedRoutes() {
         <Route path="/terms" element={<PageMotion><Terms /></PageMotion>} />
         <Route path="/changelog" element={<PageMotion><Changelog /></PageMotion>} />
         <Route path="/offer" element={<PageMotion><Offer /></PageMotion>} />
+        <Route path="/recurring-check" element={<PageMotion><Guard><RecurringCheck /></Guard></PageMotion>} />
         <Route path="/payment-success" element={<PageMotion><Guard><PaymentSuccess /></Guard></PageMotion>} />
         <Route path="/dictionary" element={<PageMotion><Guard><Dictionary /></Guard></PageMotion>} />
         <Route path="/profile" element={<PageMotion><Guard><Profile /></Guard></PageMotion>} />
