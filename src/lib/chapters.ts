@@ -79,6 +79,9 @@ export async function getChapterContent(id: string): Promise<{ id: string; conte
 
 async function readLocalChapterFallback(id: string): Promise<{ id: string; content: string } | null> {
   const outbox = await getOutboxItem(chapterOutboxKey(id));
+  if (outbox?.kind === 'chapter_create') {
+    return { id, content: outbox.payload.content };
+  }
   if (outbox?.kind === 'chapter_update' && outbox.patch.content !== undefined) {
     return { id, content: outbox.patch.content };
   }
@@ -97,6 +100,9 @@ export async function getChapterContentOfflineAware(
   bookId?: string,
 ): Promise<{ id: string; content: string }> {
   const pending = await getOutboxItem(chapterOutboxKey(id));
+  if (pending?.kind === 'chapter_create') {
+    return { id, content: pending.payload.content };
+  }
   if (pending?.kind === 'chapter_update' && pending.patch.content !== undefined) {
     return { id, content: pending.patch.content };
   }
@@ -111,6 +117,9 @@ export async function getChapterContentOfflineAware(
   try {
     const data = await getChapterContent(id);
     const latestPending = await getOutboxItem(chapterOutboxKey(id));
+    if (latestPending?.kind === 'chapter_create') {
+      return { id, content: latestPending.payload.content };
+    }
     if (latestPending?.kind === 'chapter_update' && latestPending.patch.content !== undefined) {
       return { id, content: latestPending.patch.content };
     }
@@ -147,20 +156,36 @@ export async function listChaptersContentByIds(
 export async function createChapter(
   bookId: string,
   userId: string,
-  patch: { title?: string; position?: number; content?: string; words?: number } = {},
+  patch: {
+    id?: string;
+    title?: string;
+    position?: number;
+    content?: string;
+    words?: number;
+    status?: ChapterStatus;
+    synopsis?: string;
+  } = {},
 ): Promise<Chapter> {
   const { data, error } = await supabase
     .from('chapters')
     .insert({
+      ...(patch.id !== undefined && { id: patch.id }),
       book_id: bookId,
       user_id: userId,
       title: patch.title ?? 'Без названия',
       position: patch.position ?? 0,
       ...(patch.content !== undefined && { content: patch.content }),
       ...(patch.words !== undefined && { words: patch.words }),
+      ...(patch.status !== undefined && { status: patch.status }),
+      ...(patch.synopsis !== undefined && { synopsis: patch.synopsis }),
     })
     .select('*')
     .single();
+  // Идемпотентность при повторной отправке офлайн-создания (client-side UUID уже вставлен).
+  if (error && patch.id && (error as { code?: string }).code === '23505') {
+    const { id: _id, ...updateFields } = patch;
+    return updateChapter(patch.id, updateFields);
+  }
   if (error) throw error;
   return data as Chapter;
 }

@@ -301,6 +301,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await supabase.auth.signOut();
     } finally {
+      // Повторная очистка после signOut закрывает зазор с возможной отложенной записью кэша.
+      await clearOfflineStore();
       // Сбрасываем флаг здесь на случай если onAuthStateChange пропустил SIGNED_OUT
       // через ранний return (getSessionPending.current === true во время логаута).
       deliberateSignOut.current = false;

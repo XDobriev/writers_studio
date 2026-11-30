@@ -70,7 +70,7 @@ export function RightPanel({
   };
   const { error: noteError, setError: setNoteError, clearError: clearNoteError } = useErrorState();
   const { data: allNotes = [] } = useNotes(bookId);
-  const { onAdd, onUpdate, onDelete: handleDelete, isSaving: saving } = useNoteMutations({ bookId, setError: setNoteError });
+  const { onAdd, onUpdate, onDelete: handleDelete, isSaving: saving } = useNoteMutations({ bookId, userId, setError: setNoteError });
   const { data: chapterMembers = [] } = useChapterMembers(chapterId);
   const { data: bookCharacters = [] } = useCharacters(bookId);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);

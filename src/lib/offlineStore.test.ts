@@ -11,13 +11,18 @@ import {
   chapterOutboxKey,
   clearOfflineStore,
   deleteCachedChapterContent,
+  detachOutboxNotesFromChapter,
+  draftOutboxKey,
   ensureOfflineStoreOwner,
+  getBookOfflineStats,
   getCachedChapterContent,
   getOutboxItem,
   listCachedChaptersForBook,
   listOutboxItems,
+  noteOutboxKey,
   putCachedChapterContent,
   putCachedChapterContentsBulk,
+  queueOfflineDelete,
   removeOutboxItem,
   upsertOutboxItem,
 } from './offlineStore';
@@ -137,6 +142,140 @@ describe('offlineStore', () => {
     writeDraft('ch-draft-1', '<p>Черновик</p>', 'v1');
     await clearOfflineStore();
     expect(localStorage.getItem('as-draft:ch-draft-1')).toBeNull();
+  });
+
+  it('схлопывает create + update в один create и аннулирует create + delete', async () => {
+    const chKey = chapterOutboxKey('new-ch-1');
+    await upsertOutboxItem({
+      id: chKey,
+      kind: 'chapter_create',
+      entityId: 'new-ch-1',
+      bookId: 'book-1',
+      payload: { id: 'new-ch-1', title: 'Глава 3', position: 2, content: '', words: 0, status: 'draft', synopsis: '' },
+      queuedAt: 100,
+    });
+    await upsertOutboxItem({
+      id: chKey,
+      kind: 'chapter_update',
+      entityId: 'new-ch-1',
+      bookId: 'book-1',
+      patch: { content: '<p>Текст новой главы</p>', words: 3, title: 'Глава 3. Финал' },
+      baseUpdatedAt: 'local',
+      queuedAt: 200,
+    });
+
+    const merged = await getOutboxItem(chKey);
+    expect(merged?.kind).toBe('chapter_create');
+    if (merged?.kind === 'chapter_create') {
+      expect(merged.payload.title).toBe('Глава 3. Финал');
+      expect(merged.payload.content).toBe('<p>Текст новой главы</p>');
+      expect(merged.payload.words).toBe(3);
+    }
+
+    // Удаление офлайн-созданной главы аннулирует её из outbox (на сервер ничего не идёт)
+    await queueOfflineDelete({
+      id: chKey,
+      kind: 'chapter_delete',
+      entityId: 'new-ch-1',
+      bookId: 'book-1',
+      queuedAt: 300,
+    });
+    expect(await getOutboxItem(chKey)).toBeNull();
+
+    // Удаление серверной заметки/сцены кладётся как *_delete
+    const nKey = noteOutboxKey('server-note-1');
+    await queueOfflineDelete({
+      id: nKey,
+      kind: 'note_delete',
+      entityId: 'server-note-1',
+      bookId: 'book-1',
+      queuedAt: 400,
+    });
+    expect((await getOutboxItem(nKey))?.kind).toBe('note_delete');
+
+    // Схлопывание draft_create + draft_update
+    const dKey = draftOutboxKey('new-draft-1');
+    await upsertOutboxItem({
+      id: dKey,
+      kind: 'draft_create',
+      entityId: 'new-draft-1',
+      bookId: 'book-1',
+      payload: { id: 'new-draft-1', title: 'Сцена 1', content: '', words: 0, position: 0 },
+      queuedAt: 500,
+    });
+    await upsertOutboxItem({
+      id: dKey,
+      kind: 'draft_update',
+      entityId: 'new-draft-1',
+      bookId: 'book-1',
+      patch: { content: '<p>Диалог</p>', words: 1 },
+      baseUpdatedAt: null,
+      queuedAt: 600,
+    });
+    const mergedDraft = await getOutboxItem(dKey);
+    expect(mergedDraft?.kind).toBe('draft_create');
+    if (mergedDraft?.kind === 'draft_create') {
+      expect(mergedDraft.payload.content).toBe('<p>Диалог</p>');
+    }
+  });
+
+  it('getBookOfflineStats считает количество глав и примерный размер кэша', async () => {
+    await putCachedChapterContentsBulk([
+      { id: 's1', bookId: 'book-stats', content: '<p>Привет</p>', updatedAt: 'v1', cachedAt: 10 },
+      { id: 's2', bookId: 'book-stats', content: '<p>Мир</p>', updatedAt: 'v1', cachedAt: 11 },
+    ]);
+    const stats = await getBookOfflineStats('book-stats');
+    expect(stats.cachedChapters).toBe(2);
+    expect(stats.totalBytes).toBe(('<p>Привет</p>'.length + '<p>Мир</p>'.length) * 2);
+    // С фильтром актуальных ID игнорирует удалённые главы
+    const filtered = await getBookOfflineStats('book-stats', new Set(['s1']));
+    expect(filtered.cachedChapters).toBe(1);
+    expect(filtered.totalBytes).toBe('<p>Привет</p>'.length * 2);
+  });
+
+  it('tombstone *_delete не перезаписывается запоздалым *_update, а detachOutboxNotesFromChapter обнуляет FK', async () => {
+    const chKey = chapterOutboxKey('del-ch');
+    await queueOfflineDelete({
+      id: chKey,
+      kind: 'chapter_delete',
+      entityId: 'del-ch',
+      bookId: 'book-1',
+      queuedAt: 10,
+    });
+    await upsertOutboxItem({
+      id: chKey,
+      kind: 'chapter_update',
+      entityId: 'del-ch',
+      bookId: 'book-1',
+      patch: { content: '<p>Запоздалый автосейв</p>' },
+      baseUpdatedAt: 'v1',
+      queuedAt: 20,
+    });
+    expect((await getOutboxItem(chKey))?.kind).toBe('chapter_delete');
+
+    const nKey = noteOutboxKey('note-on-deleted-ch');
+    await upsertOutboxItem({
+      id: nKey,
+      kind: 'note_create',
+      entityId: 'note-on-deleted-ch',
+      bookId: 'book-1',
+      payload: {
+        id: 'note-on-deleted-ch',
+        kind: 'todo',
+        text: 'Заметка к главе',
+        position: 0,
+        custom_label: null,
+        custom_color: null,
+        chapter_id: 'del-ch',
+      },
+      queuedAt: 30,
+    });
+    await detachOutboxNotesFromChapter('book-1', 'del-ch');
+    const detached = await getOutboxItem(nKey);
+    expect(detached?.kind).toBe('note_create');
+    if (detached?.kind === 'note_create') {
+      expect(detached.payload.chapter_id).toBeNull();
+    }
   });
 });
 

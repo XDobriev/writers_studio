@@ -30,6 +30,7 @@ import { WithMode, Sidebar } from '../components/Chrome';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { type Note, type NoteKind } from '../lib/notes';
 import { useBook, useChapters, useNotes } from '../lib/queries';
+import { useAuth } from '../lib/auth';
 import { useNoteMutations } from '../lib/useNoteMutations';
 
 type BaseKind = 'idea' | 'question' | 'todo' | 'important';
@@ -242,11 +243,12 @@ export default function Notes() {
   const { isMobile } = useResponsive();
   const [sbOpen, setSbOpen] = useState(false);
 
+  const { user } = useAuth();
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const { data: notes, error: notesError } = useNotes(bookId);
   const { error, setError, clearError } = useErrorState();
-  const { isSaving, onAdd, onUpdate, onDelete, onReorder } = useNoteMutations({ bookId, setError });
+  const { isSaving, onAdd, onUpdate, onDelete, onReorder } = useNoteMutations({ bookId, userId: user?.id, setError });
   const queryError = (bookError ?? chaptersError ?? notesError)?.message ?? null;
 
   // Форма создания

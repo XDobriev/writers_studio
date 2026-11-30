@@ -20,10 +20,12 @@ vi.mock('./supabase', () => ({
 }));
 
 const updateChapterMeta = vi.fn<(id: string, patch: ChapterPatch, expected?: string | null) => Promise<ChapterMeta | null>>();
+const createChapterMock = vi.fn<(bookId: string, userId: string, patch?: unknown) => Promise<ChapterMeta & { content: string }>>();
 const getChapterState = vi.fn<(id: string) => Promise<{ content: string; updated_at: string } | null>>();
 vi.mock('./chapters', async (orig) => ({
   ...(await orig<typeof import('./chapters')>()),
   updateChapterMeta: (id: string, patch: ChapterPatch, expected?: string | null) => updateChapterMeta(id, patch, expected),
+  createChapter: (bookId: string, userId: string, patch?: unknown) => createChapterMock(bookId, userId, patch),
   getChapterState: (id: string) => getChapterState(id),
 }));
 const createVersion = vi.fn((..._args: unknown[]) => Promise.resolve());
@@ -33,8 +35,10 @@ vi.mock('./crossrefs', () => ({
   syncBacklinks: () => Promise.resolve(),
 }));
 const updateDraftScene = vi.fn((id: string, patch: unknown) => Promise.resolve({ id, ...(patch as object) }));
+const createDraftSceneMock = vi.fn((_b: string, _u: string, patch: unknown) => Promise.resolve({ id: 'd-new', ...(patch as object) }));
 vi.mock('./draftScenes', () => ({
   updateDraftScene: (id: string, patch: unknown) => updateDraftScene(id, patch),
+  createDraftScene: (b: string, u: string, patch: unknown) => createDraftSceneMock(b, u, patch),
 }));
 
 import { useChapterAutosave, useRecoveredChapterContent, type ChapterAutosave } from './useChapterAutosave';
@@ -73,6 +77,8 @@ beforeEach(async () => {
   getSessionMock.mockReset().mockResolvedValue({ data: { session: { access_token: 't' } } });
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
   updateChapterMeta.mockReset();
+  createChapterMock.mockReset();
+  createDraftSceneMock.mockClear();
   getChapterState.mockReset();
   createVersion.mockClear();
   qc = new QueryClient();
@@ -341,5 +347,38 @@ describe('useChapterAutosave', () => {
     expect(api.notice).toBeNull();
     expect(api.saveState).toBe('error');
     expect(await getOutboxItem(chapterOutboxKey('c1'))).not.toBeNull();
+  });
+
+  it('синхронизирует главу, созданную в офлайне (chapter_create), одним createChapter с набранным текстом', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    const newId = 'ch-offline-created';
+    await upsertOutboxItem({
+      id: chapterOutboxKey(newId),
+      kind: 'chapter_create',
+      entityId: newId,
+      bookId: 'b1',
+      payload: { id: newId, title: 'Глава 3', position: 2, content: '', words: 0, status: 'draft', synopsis: '' },
+      queuedAt: 100,
+    });
+    createChapterMock.mockResolvedValue({ ...meta(newId, 'v-srv'), title: 'Глава 3', content: '<p>Текст новой главы</p>' });
+
+    act(() => api.scheduleContent(newId, '<p>Текст новой главы</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    expect(createChapterMock).not.toHaveBeenCalled();
+
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(createChapterMock).toHaveBeenCalledTimes(1);
+    expect(createChapterMock.mock.calls[0][2]).toMatchObject({
+      id: newId,
+      title: 'Глава 3',
+      content: '<p>Текст новой главы</p>',
+    });
+    expect(updateChapterMeta).not.toHaveBeenCalled();
+    expect(await getOutboxItem(chapterOutboxKey(newId))).toBeNull();
   });
 });

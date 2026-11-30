@@ -1,9 +1,9 @@
 import { useEffect, useState, lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { QueryClient, useQueryClient, defaultShouldDehydrateQuery } from '@tanstack/react-query';
+import { QueryClient, useIsRestoring, useQueryClient, defaultShouldDehydrateQuery } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
+import { createIndexedDbQueryPersister } from './lib/queryPersister';
 import { AuthProvider, useAuth } from './lib/auth';
 import { AuthGuard } from './components/AuthGuard';
 import { PageMotion } from './components/PageMotion';
@@ -142,17 +142,20 @@ function AnimatedRoutes() {
 function AuthQuerySync() {
   const { session, isOfflineSession } = useAuth();
   const queryClient = useQueryClient();
+  const isRestoring = useIsRestoring();
   useEffect(() => {
     if (!session && !isOfflineSession) {
       // setDefaultOptions(enabled:false) закрывает race condition:
       // новые запросы не стартуют пока сессии нет, уже летящие отменяются.
+      // Повторяем clear после завершения асинхронного restoreClient, чтобы
+      // старый кэш не гидрировался поверх пустой сессии.
       queryClient.setDefaultOptions({ queries: { enabled: false } });
       queryClient.cancelQueries();
       queryClient.clear();
     } else {
       queryClient.setDefaultOptions({ queries: { enabled: true } });
     }
-  }, [session, isOfflineSession, queryClient]);
+  }, [session, isOfflineSession, isRestoring, queryClient]);
   return null;
 }
 
@@ -162,7 +165,7 @@ function GlobalOfflineSync() {
 }
 
 const OFFLINE_CACHE_MAX_AGE = 7 * 24 * 60 * 60_000;
-const persister = createSyncStoragePersister({ storage: window.localStorage });
+const persister = createIndexedDbQueryPersister();
 
 export default function App() {
   const [queryClient] = useState(() => new QueryClient({

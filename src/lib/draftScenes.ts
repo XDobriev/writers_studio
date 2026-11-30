@@ -45,20 +45,29 @@ export function listDraftScenes(bookId: string): Promise<DraftScene[]> {
   return repo.list(bookId);
 }
 
-export function createDraftScene(
+export async function createDraftScene(
   bookId: string,
   userId: string,
-  patch: DraftScenePatch = {},
+  patch: DraftScenePatch & { id?: string } = {},
 ): Promise<DraftScene> {
   const content = patch.content ?? '';
   const words = patch.words ?? countWords(content);
-  return repo.create(bookId, userId, {
-    ...patch,
-    title: patch.title ?? 'Без названия',
-    content,
-    words,
-    position: patch.position ?? 0,
-  });
+  try {
+    return await repo.create(bookId, userId, {
+      ...patch,
+      title: patch.title ?? 'Без названия',
+      content,
+      words,
+      position: patch.position ?? 0,
+    });
+  } catch (err) {
+    // Идемпотентность при повторной отправке офлайн-создания с client-side UUID.
+    if (patch.id && (err as { code?: string })?.code === '23505') {
+      const { id: _id, ...rest } = patch;
+      return updateDraftScene(patch.id, { ...rest, content, words });
+    }
+    throw err;
+  }
 }
 
 export function updateDraftScene(id: string, patch: DraftScenePatch): Promise<DraftScene> {

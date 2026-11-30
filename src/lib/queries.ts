@@ -17,6 +17,7 @@ import { toLocalISODate } from './dates';
 import { listChapterCharacters, listChapterMembers, type ChapterCharacterRow, type ChapterMemberRow } from './crossrefs';
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
+import { listOutboxItems } from './offlineStore';
 
 const CHARACTERS_PAGE_SIZE = 50;
 
@@ -109,11 +110,55 @@ export function useCharacters(bookId: string | undefined) {
   };
 }
 
+async function fetchNotesWithOfflineOverlay(bookId: string): Promise<Note[]> {
+  const [serverNotes, outbox] = await Promise.all([
+    fetchNotes(bookId),
+    listOutboxItems(bookId),
+  ]);
+  if (outbox.length === 0) return serverNotes;
+
+  const deletedIds = new Set<string>();
+  const updates = new Map<string, Extract<(typeof outbox)[number], { kind: 'note_update' }>['patch']>();
+  const creates: Note[] = [];
+
+  for (const item of outbox) {
+    if (item.kind === 'note_delete') {
+      deletedIds.add(item.entityId);
+    } else if (item.kind === 'note_update') {
+      updates.set(item.entityId, item.patch);
+    } else if (item.kind === 'note_create') {
+      creates.push({
+        id: item.payload.id,
+        book_id: bookId,
+        user_id: '',
+        chapter_id: item.payload.chapter_id,
+        kind: item.payload.kind,
+        text: item.payload.text,
+        custom_label: item.payload.custom_label,
+        custom_color: item.payload.custom_color,
+        position: item.payload.position,
+        created_at: new Date(item.queuedAt).toISOString(),
+      });
+    }
+  }
+
+  const serverIds = new Set(serverNotes.map((n) => n.id));
+  const mergedServer = serverNotes
+    .filter((n) => !deletedIds.has(n.id))
+    .map((n) => {
+      const p = updates.get(n.id);
+      return p ? { ...n, ...p } : n;
+    });
+  const pendingCreates = creates.filter((n) => !serverIds.has(n.id) && !deletedIds.has(n.id));
+  return [...pendingCreates, ...mergedServer];
+}
+
 export function useNotes(bookId: string | undefined) {
   // Быстрый reload может восстановить кэш до последней записи persister.
+  // Накладываем pending-заметки из outbox, чтобы рефетч при возврате сети их не стирал.
   return useQuery<Note[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.notes(bookId) : ['notes', null],
-    () => fetchNotes(bookId!),
+    () => fetchNotesWithOfflineOverlay(bookId!),
     2 * 60_000,
   ), refetchOnMount: 'always' });
 }

@@ -740,7 +740,7 @@ export function EditorHybrid({
             bookId={book?.id}
             chapterId={activeChapter?.id}
             chapterTitle={activeChapter?.title}
-            userId={activeChapter?.user_id}
+            userId={user?.id ?? book?.user_id ?? activeChapter?.user_id}
             currentContent={activeContent}
             isPro={isPro}
             onRestoreContent={restoreContent}
@@ -837,7 +837,7 @@ export function EditorHybrid({
               bookId={book?.id}
               chapterId={activeChapter?.id}
               chapterTitle={activeChapter?.title}
-              userId={activeChapter?.user_id}
+              userId={user?.id ?? book?.user_id ?? activeChapter?.user_id}
               currentContent={activeContent}
               isPro={isPro}
               onRestoreContent={restoreContent}

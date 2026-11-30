@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { listChaptersContentByIds, type ChapterMeta } from './chapters';
 import {
   chapterOutboxKey,
+  deleteCachedChapterContent,
   listCachedChaptersForBook,
   listOutboxItems,
   putCachedChapterContentsBulk,
@@ -15,7 +16,7 @@ import {
 
 const PRELOAD_BATCH_SIZE = 15;
 let storagePersistRequested = false;
-const inFlightBooks = new Set<string>();
+const inFlightBooks = new Map<string, Promise<number>>();
 
 function requestPersistentStorageOnce(): void {
   if (storagePersistRequested) return;
@@ -27,17 +28,18 @@ function requestPersistentStorageOnce(): void {
   } catch { /* noop */ }
 }
 
-export async function preloadBookChaptersOffline(
+export function preloadBookChaptersOffline(
   bookId: string,
   chapters: ChapterMeta[],
   isCancelled: () => boolean = () => false,
 ): Promise<number> {
-  if (!bookId || chapters.length === 0) return 0;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
-  if (inFlightBooks.has(bookId)) return 0;
+  if (!bookId || chapters.length === 0) return Promise.resolve(0);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(0);
 
-  inFlightBooks.add(bookId);
-  try {
+  const running = inFlightBooks.get(bookId);
+  if (running) return running;
+
+  const task = (async (): Promise<number> => {
     requestPersistentStorageOnce();
 
     const [cached, outbox] = await Promise.all([
@@ -47,11 +49,19 @@ export async function preloadBookChaptersOffline(
     if (isCancelled()) return 0;
 
     const cachedMap = new Map(cached.map((c) => [c.id, c]));
+    const activeIds = new Set(chapters.map((c) => c.id));
     const dirtyIds = new Set(
       outbox
-        .filter((item) => item.kind === 'chapter_update')
+        .filter((item) => item.kind === 'chapter_update' || item.kind === 'chapter_create' || item.kind === 'chapter_delete')
         .map((item) => item.entityId),
     );
+
+    // Удаляем из IDB устаревшие главы, которых больше нет в книге (удалены на другом устройстве).
+    for (const c of cached) {
+      if (!activeIds.has(c.id) && !dirtyIds.has(c.id)) {
+        await deleteCachedChapterContent(c.id);
+      }
+    }
 
     const staleIds: string[] = [];
     for (const ch of chapters) {
@@ -100,9 +110,12 @@ export async function preloadBookChaptersOffline(
       });
     }
     return loadedCount;
-  } finally {
+  })().finally(() => {
     inFlightBooks.delete(bookId);
-  }
+  });
+
+  inFlightBooks.set(bookId, task);
+  return task;
 }
 
 /**

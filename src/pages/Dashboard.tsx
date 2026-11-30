@@ -18,6 +18,7 @@ import { useResponsive } from '../lib/useResponsive';
 import { computeActivityData } from '../lib/activity';
 import { toLocalISODate } from '../lib/dates';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
+import { OfflineBookCard } from '../components/OfflineBookCard';
 import { trapTab } from '../lib/useModalFocus';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 
@@ -336,6 +337,8 @@ export default function Dashboard() {
             <div style={{ marginBottom: 20 }}>
               <ActivityHeatmap activityData={activityData} />
             </div>
+
+            <OfflineBookCard bookId={id} chapters={chapters} />
 
             <div style={{ font: '500 10.5px var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 10, marginTop: 4 }}>
               Быстрые действия

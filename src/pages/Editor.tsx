@@ -140,6 +140,7 @@ export default function Editor() {
     chapters,
     draftScenes,
     setError,
+    onCancelChapterSave: autosave.cancelChapter,
     onCancelDraftSave: cancelDraftSave,
     onRebaseChapter: autosave.rebase,
   });
