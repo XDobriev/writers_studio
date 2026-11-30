@@ -3,8 +3,8 @@ import type { ImportUnit } from './importSplit';
 import { IMPORT_IMAGE_ATTR, mimeFromFileName, type ImportImages } from './importImages';
 
 // EPUB → куски по spine: каждый XHTML-файл — кандидат в главу, название — из оглавления
-// (nav.xhtml / toc.ncx), если в самом файле нет заголовка. Обложка, оглавление-страница
-// и файлы без текста пропускаются.
+// (nav.xhtml / toc.ncx), если в самом файле нет заголовка. Обложка, оглавление
+// и пустые файлы пропускаются. Страницы с иллюстрациями сохраняются.
 
 export interface EpubResult {
   title: string | null;
@@ -155,6 +155,13 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
   }
   const spine = byLocalName(opf, 'spine')[0];
   const toc = await readToc(zip, opfDir, manifest, spine?.getAttribute('toc') ?? null);
+  const coverPaths = new Set(byLocalName(opf, 'reference')
+    .filter((ref) => ref.getAttribute('type') === 'cover')
+    .map((ref) => resolvePath(opfDir, stripFragment(ref.getAttribute('href') ?? ''))));
+  const legacyCoverId = byLocalName(opf, 'meta').find((meta) => meta.getAttribute('name') === 'cover')?.getAttribute('content');
+  const coverImages = new Set([...manifest].filter(([id, item]) =>
+    id === legacyCoverId || item.props.split(/\s+/).includes('cover-image'))
+    .map(([, item]) => resolvePath(opfDir, item.href)));
 
   const units: ImportUnit[] = [];
   const images: ImportImages = new Map();
@@ -165,11 +172,19 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
     if (!item || item.props.split(/\s+/).includes('nav')) continue;
     if (!/x?html|xml/i.test(item.type)) continue;
     const path = resolvePath(opfDir, item.href);
+    if (coverPaths.has(path)) continue;
     const xml = await readText(zip, path);
     if (!xml) continue;
     const doc = parseXml(xml, 'application/xhtml+xml') ?? parseXml(xml, 'text/html');
     const body = doc ? byLocalName(doc, 'body')[0] : null;
-    if (!body || !((body.textContent ?? '').trim() || byLocalName(body, 'img').length) || isTocPage(body) || (units.length === 0 && isTitlePage(body, title))) continue;
+    if (!body || isTocPage(body)) continue;
+    const coverType = (body.getAttribute('epub:type') ?? body.getAttributeNS('http://www.idpf.org/2007/ops', 'type') ?? '').split(/\s+/);
+    if (coverType.includes('cover')) continue;
+    const pageImages = byLocalName(body, 'img');
+    const hasText = !!body.textContent?.trim();
+    if (units.length === 0 && !hasText && pageImages.length === 1 &&
+      coverImages.has(resolvePath(dirOf(path), stripFragment(pageImages[0].getAttribute('src') ?? '')))) continue;
+    if (pageImages.length === 0 && (!hasText || (units.length === 0 && isTitlePage(body, title)))) continue;
     await extractImages(zip, body, path, images, imageIdByPath);
     // Импорт XHTML-узлов в HTML-документ: innerHTML даёт обычный HTML без xmlns.
     const imported = htmlDoc.importNode(body, true);
