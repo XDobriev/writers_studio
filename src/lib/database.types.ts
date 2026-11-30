@@ -1279,6 +1279,10 @@ export type Database = {
         Args: { p_payment_id: string; p_user_id: string }
         Returns: string
       }
+      can_recover_declined_annual_renewal: {
+        Args: { p_expected_expiry: string; p_user_id: string }
+        Returns: boolean
+      }
       claim_billing_attempt: {
         Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_max_attempts?: number; p_user_id: string }
         Returns: number
@@ -1286,6 +1290,19 @@ export type Database = {
       claim_billing_failure_notice: {
         Args: { p_expiry: string; p_user_id: string }
         Returns: boolean
+      }
+      claim_recurring_reconciliation_page: {
+        Args: { p_run_started_at: string }
+        Returns: {
+          amount: number
+          billing_email: string | null
+          can_retry: boolean
+          email: string | null
+          inv_id: string
+          plan: string
+          plan_expires_at: string | null
+          user_id: string
+        }[]
       }
       claim_renewal_reminder: {
         Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_user_id: string }
@@ -1441,6 +1458,10 @@ export type Database = {
       }
       is_admin: { Args: never; Returns: boolean }
       is_paid: { Args: { p_user_id: string }; Returns: boolean }
+      mark_recurring_retry_safe: {
+        Args: { p_inv_id: string }
+        Returns: undefined
+      }
       record_writing_progress: {
         Args: {
           p_book_id: string
@@ -1448,6 +1469,17 @@ export type Database = {
           p_delta: number
           p_doc_id: string
           p_doc_kind: string
+        }
+        Returns: number
+      }
+      record_writing_progress_once: {
+        Args: {
+          p_book_id: string
+          p_date: string
+          p_delta: number
+          p_doc_id: string
+          p_doc_kind: string
+          p_operation_id: string
         }
         Returns: number
       }

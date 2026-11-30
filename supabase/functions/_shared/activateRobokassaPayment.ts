@@ -75,7 +75,7 @@ export async function activateRobokassaPayment(
   }
 
   if (activation.status === 'duplicate_period') {
-    console.error(`[robokassa-payment] recurring duplicate invId=${invId} reason=${activation.reason}, refunding`);
+    console.error(`[robokassa-payment] duplicate payment invId=${invId} reason=${activation.reason}, refunding`);
     const audit = async (action: string, payload: Record<string, unknown>) => {
       const { error } = await db.from('admin_audit_log').insert({
         admin_id: SYSTEM_ADMIN_ID, admin_email: 'system', action, target_user_id: shpUserId, payload,

@@ -29,6 +29,7 @@ import { billingFailureEmail } from '../_shared/billingFailureEmail.ts';
 
 const RECURRING_URL = 'https://auth.robokassa.ru/Merchant/Recurring';
 const MAX_ATTEMPTS = 4;
+const RECONCILIATION_BUDGET_MS = 45_000;
 
 type DueRow = {
   user_id: string;
@@ -150,12 +151,6 @@ Deno.serve(async (req) => {
     return json(500, { error: 'db error', ...counts });
   }
 
-  const { data: pending, error: pendingErr } = await db.rpc('get_recurring_reconciliation_due');
-  if (pendingErr) {
-    console.error('[billing-scheduler] reconciliation query failed:', pendingErr.message);
-    return json(500, { error: 'db error', ...counts });
-  }
-
   const reconcilePayment = async (payment: ReconciliationRow, password2: string) => {
     const state = await fetchOpState(merchantLogin, payment.inv_id, password2);
     const verdict = retryDecision(state);
@@ -163,8 +158,7 @@ Deno.serve(async (req) => {
       if (flagRow?.enabled && payment.can_retry && payment.plan_expires_at && isDeclined(state)) {
         await notifyFailure({ ...payment, plan_expires_at: payment.plan_expires_at });
       }
-      const { error } = await db.from('payments').update({ retry_safe_at: new Date().toISOString() })
-        .eq('inv_id', payment.inv_id).is('confirmed_at', null);
+      const { error } = await db.rpc('mark_recurring_retry_safe', { p_inv_id: payment.inv_id });
       if (error) console.error('[billing-scheduler] reconciliation update failed:', error.message);
       else return;
     } else if (verdict === 'paid') {
@@ -185,15 +179,23 @@ Deno.serve(async (req) => {
     } else if (verdict === 'postpone') {
       console.warn(`[billing-scheduler] OpStateExt unavailable for pending ${payment.inv_id}, retry postponed`);
     }
-      const { error } = await db.from('payments').update({ recurring_checked_at: new Date().toISOString() })
-      .eq('inv_id', payment.inv_id).is('confirmed_at', null);
-    if (error) console.error('[billing-scheduler] reconciliation poll marker failed:', error.message);
   };
 
-  const reconciliation = (pending ?? []) as ReconciliationRow[];
   if (password2) {
-    for (let i = 0; i < reconciliation.length; i += 6) {
-      const results = await Promise.allSettled(reconciliation.slice(i, i + 6).map(payment => reconcilePayment(payment, password2)));
+    const startedAt = Date.now();
+    const runStartedAt = new Date(startedAt).toISOString();
+    while (Date.now() - startedAt < RECONCILIATION_BUDGET_MS) {
+      const { data: pending, error: pendingErr } = await db.rpc('claim_recurring_reconciliation_page', {
+        p_run_started_at: runStartedAt,
+      });
+      if (pendingErr) {
+        console.error('[billing-scheduler] reconciliation query failed:', pendingErr.message);
+        return json(500, { error: 'db error', ...counts });
+      }
+      const page = (pending ?? []) as ReconciliationRow[];
+      if (page.length === 0) break;
+
+      const results = await Promise.allSettled(page.map(payment => reconcilePayment(payment, password2)));
       for (const result of results) {
         if (result.status === 'rejected') console.error('[billing-scheduler] reconciliation failed:', result.reason);
       }

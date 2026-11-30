@@ -8,6 +8,7 @@ import type { CancelReason } from './cancellations';
 
 export type Plan = 'free' | 'pro' | 'lifetime';
 
+export type AnnualRenewalTerms = { date: string; amount: number };
 type LastPayment = { id: string; confirmed_at: string | null };
 
 export interface UseSubscriptionResult {
@@ -18,7 +19,7 @@ export interface UseSubscriptionResult {
   annualRenewalAmount: number | null;
   annualRenewalLoading: boolean;
   annualRenewalError: string | null;
-  handleAnnualRenewal: (amount: number | null) => Promise<boolean>;
+  handleAnnualRenewal: (terms: AnnualRenewalTerms | null) => Promise<boolean>;
   isTrial: boolean;
   trialEndsAt: string | null;
   grandfathered: boolean;
@@ -50,7 +51,7 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   const [plan, setPlan] = useState<Plan>('free');
   const [planExpiresAt, setPlanExpiresAt] = useState<string | null>(null);
   const [planInterval, setPlanInterval] = useState<BillingInterval>('monthly');
-  const [annualRenewal, setAnnualRenewal] = useState<{ date: string; amount: number } | null>(null);
+  const [annualRenewal, setAnnualRenewal] = useState<AnnualRenewalTerms | null>(null);
   const [annualRenewalLoading, setAnnualRenewalLoading] = useState(false);
   const [annualRenewalError, setAnnualRenewalError] = useState<string | null>(null);
   const [isTrial, setIsTrial] = useState(false);
@@ -184,15 +185,16 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
     }
   };
 
-  const handleAnnualRenewal = async (amount: number | null): Promise<boolean> => {
-    if (!userId || !planExpiresAt || annualRenewalLoading) return false;
+  const handleAnnualRenewal = async (terms: AnnualRenewalTerms | null): Promise<boolean> => {
+    const renewalAt = terms?.date ?? planExpiresAt;
+    if (!userId || !renewalAt || annualRenewalLoading) return false;
     setAnnualRenewalLoading(true);
     setAnnualRenewalError(null);
     try {
       const { data, error } = await supabase.functions.invoke<
         { status: 'scheduled'; renewal_at: string; amount: number } | { status: 'cancelled' }
       >('schedule-annual-renewal', {
-        body: { amount, renewal_at: planExpiresAt, consent: amount !== null },
+        body: { amount: terms?.amount ?? null, renewal_at: renewalAt, consent: terms !== null },
       });
       if (error) {
         let code: string | undefined;

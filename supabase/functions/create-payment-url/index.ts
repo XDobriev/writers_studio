@@ -107,12 +107,13 @@ Deno.serve(async (req) => {
   }
   const sendRecurring = isPro && recurringEnabled && consent;
 
-  if (!proActive && profile.annual_renewal_at) {
-    const { data: released, error } = await db.rpc('release_declined_annual_renewal', {
-      p_user_id: user.id, p_expected_expiry: profile.plan_expires_at,
+  const recoveryExpiry = !proActive && profile.annual_renewal_at ? profile.plan_expires_at : null;
+  if (recoveryExpiry) {
+    const { data: canRecover, error } = await db.rpc('can_recover_declined_annual_renewal', {
+      p_user_id: user.id, p_expected_expiry: recoveryExpiry,
     });
     if (error) return json(500, { error: 'db error' }, cors);
-    if (!released) return json(409, { error: 'renewal_pending' }, cors);
+    if (!canRecover) return json(409, { error: 'renewal_pending' }, cors);
   }
 
   const invId     = newInvId();
@@ -139,6 +140,7 @@ Deno.serve(async (req) => {
     amount: parseFloat(outSum),
     plan,
     source: 'checkout',
+    for_expiry: isPro ? recoveryExpiry : null,
     recurring: sendRecurring,
   });
   if (payErr) {

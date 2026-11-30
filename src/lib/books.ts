@@ -302,20 +302,28 @@ export type WritingSnapshot = Pick<Tables<'writing_snapshots'>, 'date' | 'words'
 
 export type WritingProgressDocKind = 'chapter' | 'draft';
 
-export async function recordWritingProgress(params: {
+export interface WritingProgressOperation {
   bookId: string;
   date: string;
   docKind: WritingProgressDocKind;
   docId: string;
   delta: number;
-}): Promise<number> {
-  const { data, error } = await supabase.rpc('record_writing_progress', {
+  operationId: string;
+}
+
+export function writingProgressArgs(params: WritingProgressOperation) {
+  return {
     p_book_id: params.bookId,
     p_date: params.date,
     p_doc_kind: params.docKind,
     p_doc_id: params.docId,
     p_delta: params.delta,
-  });
+    p_operation_id: params.operationId,
+  };
+}
+
+export async function recordWritingProgress(params: WritingProgressOperation): Promise<number> {
+  const { data, error } = await supabase.rpc('record_writing_progress_once', writingProgressArgs(params));
   if (error) throw error;
   return typeof data === 'number' ? data : 0;
 }

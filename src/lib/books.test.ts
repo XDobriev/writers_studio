@@ -61,14 +61,16 @@ describe('recordWritingProgress', () => {
       docKind: 'chapter',
       docId: 'c1',
       delta: 20,
+      operationId: 'op-1',
     });
     expect(written).toBe(120);
-    expect(rpcMock).toHaveBeenCalledWith('record_writing_progress', {
+    expect(rpcMock).toHaveBeenCalledWith('record_writing_progress_once', {
       p_book_id: 'b1',
       p_date: '2026-11-28',
       p_doc_kind: 'chapter',
       p_doc_id: 'c1',
       p_delta: 20,
+      p_operation_id: 'op-1',
     });
   });
 
@@ -81,6 +83,7 @@ describe('recordWritingProgress', () => {
         docKind: 'draft',
         docId: 'd1',
         delta: 10,
+        operationId: 'op-2',
       }),
     ).rejects.toThrow('unauthorized');
   });
