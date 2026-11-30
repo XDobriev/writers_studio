@@ -132,7 +132,7 @@ function LandingHero() {
           >
             <motion.div variants={heroItemVariants} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 999, background: 'var(--bg-deep)', marginBottom: 28 }}>
               <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--accent)' }} />
-              <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink)' }}>Студия для писателей · Ранний доступ</span>
+              <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink)' }}>Студия для писателей</span>
             </motion.div>
             <motion.h1 variants={heroItemVariants} style={{ font: '600 clamp(38px,4.6vw,64px)/1.03 var(--font-serif)', letterSpacing: '-0.025em', marginBottom: 28, color: 'var(--ink)' }}>
               Пишите роман целиком —
@@ -154,7 +154,7 @@ function LandingHero() {
             </motion.div>
             <motion.div variants={heroItemVariants}>
               <p style={{ font: '400 13px/1.5 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
-                Бесплатный план — навсегда. Без привязки карты, без пробного периода.
+                Бесплатный план — навсегда. Без привязки карты и сгорающего триала.
               </p>
               <p style={{ font: '400 12px/1.6 var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.02em', margin: '10px 0 0' }}>
                 4 режима письма · 7 форматов экспорта · карта мира · хронология · автосохранение
@@ -166,7 +166,7 @@ function LandingHero() {
                 <div style={{ font: '600 22px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 12, color: 'var(--paper-ink)' }}>Город, которого нет</div>
                 <div style={{ width: 24, height: 1, background: 'var(--paper-ink)', opacity: 0.25, marginBottom: 16 }} />
                 <p style={{ margin: '0 0 0.8em' }}>Ворна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
-                <p style={{ margin: 0, textIndent: '1.4em', color: 'var(--paper-ink-2)' }}>Аней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и устым мхом…</p>
+                <p style={{ margin: 0, textIndent: '1.4em', color: 'var(--paper-ink-2)' }}>Аней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и сушёным мхом…</p>
               </div>
             </div>
           </motion.div>
@@ -204,7 +204,7 @@ function FloatingSheet({ tiltRef }: { tiltRef: React.RefObject<HTMLDivElement> }
           <div style={{ font: '600 26px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6, color: 'var(--paper-ink)' }}>Город, которого нет</div>
           <div style={{ width: 30, height: 1, background: 'var(--paper-ink)', opacity: 0.3, marginBottom: 20 }} />
           <p style={{ margin: '0 0 0.9em' }}>Ворна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
-          <p style={{ margin: '0 0 0.9em', textIndent: '1.4em' }}>Аней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и устым мхом. <span style={{ background: 'color-mix(in oklch, var(--tab-idea) 45%, transparent)', padding: '1px 2px', borderRadius: 'var(--r-1)' }}>Она перечерчивала контуры озера, которого никогда не видела</span>, когда чьи-то шаги остановились за её спиной.</p>
+          <p style={{ margin: '0 0 0.9em', textIndent: '1.4em' }}>Аней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и сушёным мхом. <span style={{ background: 'color-mix(in oklch, var(--tab-idea) 45%, transparent)', padding: '1px 2px', borderRadius: 'var(--r-1)' }}>Она перечерчивала контуры озера, которого никогда не видела</span>, когда чьи-то шаги остановились за её спиной.</p>
           <p style={{ margin: '0 0 0.9em', textIndent: '1.4em' }}>— Картограф Ворон, — сказал голос. Голос был старый и строгий, как страница. — Магистр требует вас немедленно.</p>
           <p style={{ margin: 0, textIndent: '1.4em' }}>Аней не подняла голову. Кисть вела мягкую кривую — северный край озера, мнимый, но обязательный для атласа.<span style={{ display: 'inline-block', width: 2, height: '1em', background: 'var(--accent)', marginLeft: 1, verticalAlign: 'middle', animation: 'blink 1s step-end infinite' }} /></p>
         </div>
@@ -456,7 +456,7 @@ function LandingCTA() {
         whileInView="animate"
         viewport={{ once: true, margin: '-80px' }}
       >
-        <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 24 }}>Ранний доступ</div>
+        <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 24 }}>Бесплатный старт</div>
         <h2 style={{ font: '600 clamp(44px,6vw,76px)/1.02 var(--font-serif)', letterSpacing: '-0.022em', marginBottom: 24, color: 'var(--ink)' }}>
           Начните свою <em style={{ fontWeight: 500, color: 'var(--accent-2)' }}>книгу</em><br />сегодня вечером.
         </h2>
