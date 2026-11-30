@@ -65,7 +65,7 @@ export interface UseOutlineMutationsOptions {
   setError?: (msg: string) => void;
   onCancelChapterSave?: (id: string, opts?: { clearOutbox?: boolean }) => void;
   onCancelDraftSave?: (id: string, opts?: { clearOutbox?: boolean }) => void;
-  onRebaseChapter?: (chapterId: string, updatedAt: string) => void;
+  onRebaseChapter?: (chapterId: string, updatedAt: string, words?: number) => void;
 }
 
 export function useOutlineMutations({
@@ -178,6 +178,9 @@ export function useOutlineMutations({
     }
     try {
       await deleteChapter(id);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
+      void queryClient.invalidateQueries({ queryKey: ['books'] });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
@@ -360,6 +363,9 @@ export function useOutlineMutations({
         QUERY_KEYS.draftScenes(bookId),
         (prev) => (prev ? prev.filter((d) => d.id !== sceneId) : prev),
       );
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
+      void queryClient.invalidateQueries({ queryKey: ['books'] });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
       return { chapter, nextChapters };
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось преобразовать черновик');
@@ -397,7 +403,10 @@ export function useOutlineMutations({
             )
           : prev,
       );
-      onRebaseChapter?.(targetChapterId, updated.updated_at);
+      onRebaseChapter?.(targetChapterId, updated.updated_at, updated.words);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
+      void queryClient.invalidateQueries({ queryKey: ['books'] });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
       return updated;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось вставить черновик в главу');

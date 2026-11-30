@@ -36,14 +36,15 @@ export function OfflineBanner() {
         display: 'inline-flex',
         alignItems: 'center',
         gap: 10,
+        width: 'max-content',
         maxWidth: 'calc(100vw - 24px)',
         padding: '7px 14px',
-        borderRadius: 999,
+        borderRadius: 16,
         background: isSyncing ? 'var(--accent-2)' : 'var(--bg-deep)',
         border: isSyncing ? '1px solid transparent' : '1px solid var(--warn)',
         color: isSyncing ? 'var(--bg-deep)' : 'var(--ink)',
         boxShadow: '0 6px 20px oklch(0 0 0 / 0.28)',
-        font: '500 12px var(--font-ui)',
+        font: '500 12px/1.35 var(--font-ui)',
         letterSpacing: '-0.01em',
       }}
     >

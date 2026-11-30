@@ -6,6 +6,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ChapterMeta, ChapterPatch } from './chapters';
+import type { WritingProgressOperation } from './books';
 
 const getSessionMock = vi.fn<() => Promise<{ data: { session: { access_token: string } | null } }>>(
   () => Promise.resolve({ data: { session: { access_token: 't' } } }),
@@ -40,6 +41,11 @@ vi.mock('./draftScenes', () => ({
   updateDraftScene: (id: string, patch: unknown) => updateDraftScene(id, patch),
   createDraftScene: (b: string, u: string, patch: unknown) => createDraftSceneMock(b, u, patch),
 }));
+const recordWritingProgress = vi.fn<(_op: WritingProgressOperation) => Promise<number>>();
+vi.mock('./books', async (orig) => ({
+  ...(await orig<typeof import('./books')>()),
+  recordWritingProgress: (op: WritingProgressOperation) => recordWritingProgress(op),
+}));
 
 import { useChapterAutosave, useRecoveredChapterContent, type ChapterAutosave } from './useChapterAutosave';
 import { decideDraft, readDraft, writeDraft } from './chapterDrafts';
@@ -64,8 +70,8 @@ let qc: QueryClient;
 
 let isOfflineSessionProp = false;
 
-function Harness({ isOfflineSession = false }: { isOfflineSession?: boolean }) {
-  api = useChapterAutosave({ bookId: 'b1', userId: 'u1', isPro: true, isOfflineSession });
+function Harness({ bookId = 'b1', isOfflineSession = false }: { bookId?: string; isOfflineSession?: boolean }) {
+  api = useChapterAutosave({ bookId, userId: 'u1', isPro: true, isOfflineSession });
   return null;
 }
 
@@ -81,6 +87,8 @@ beforeEach(async () => {
   createDraftSceneMock.mockClear();
   getChapterState.mockReset();
   createVersion.mockClear();
+  recordWritingProgress.mockReset();
+  recordWritingProgress.mockResolvedValue(0);
   qc = new QueryClient();
   qc.setQueryData(QUERY_KEYS.chapters('b1'), [meta('c1', 'v1'), meta('c2', 'w1')]);
   container = document.createElement('div');
@@ -380,5 +388,278 @@ describe('useChapterAutosave', () => {
     });
     expect(updateChapterMeta).not.toHaveBeenCalled();
     expect(await getOutboxItem(chapterOutboxKey(newId))).toBeNull();
+  });
+
+  it('отправляет точную дельту слов в recordWritingProgress (включая отрицательную) и синхронизирует кэш book/books/writingSnapshots', async () => {
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), [meta('c1', 'v1', { words: 100 }), meta('c2', 'w1', { words: 50 })]);
+    qc.setQueryData(QUERY_KEYS.book('b1'), { id: 'b1', words: 150 });
+    qc.setQueryData(QUERY_KEYS.books('u1'), [{ id: 'b1', words: 150 }]);
+    qc.setQueryData(QUERY_KEYS.writingSnapshots('b1'), []);
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v2', { words: patch.words ?? 0 }));
+
+    // +3 слова (100 → 103)
+    act(() => api.schedule('c1', { content: '<p>текст</p>', words: 103 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+
+    expect(recordWritingProgress).toHaveBeenCalledTimes(1);
+    expect(recordWritingProgress).toHaveBeenCalledWith(expect.objectContaining({
+      bookId: 'b1',
+      docKind: 'chapter',
+      docId: 'c1',
+      delta: 3,
+    }));
+    expect((qc.getQueryData(QUERY_KEYS.book('b1')) as { words: number }).words).toBe(153);
+    expect((qc.getQueryData(QUERY_KEYS.books('u1')) as Array<{ id: string; words: number }>)[0].words).toBe(153);
+    expect(qc.getQueryState(QUERY_KEYS.writingSnapshots('b1'))?.isInvalidated).toBe(true);
+
+    // -2 слова (103 → 101)
+    act(() => api.schedule('c1', { content: '<p>короче</p>', words: 101 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+
+    expect(recordWritingProgress).toHaveBeenCalledTimes(2);
+    expect(recordWritingProgress).toHaveBeenLastCalledWith(expect.objectContaining({
+      bookId: 'b1',
+      docKind: 'chapter',
+      docId: 'c1',
+      delta: -2,
+    }));
+    expect((qc.getQueryData(QUERY_KEYS.book('b1')) as { words: number }).words).toBe(151);
+  });
+
+  it('правка только заголовка главы не вызывает recordWritingProgress', async () => {
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v2', { title: patch.title ?? 'Глава' }));
+    act(() => api.schedule('c1', { title: 'Новое название' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(recordWritingProgress).not.toHaveBeenCalled();
+  });
+
+  it('ошибка recordWritingProgress не ломает сохранение главы, а следующее сохранение догоняет пропущенную дельту', async () => {
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), [meta('c1', 'v1', { words: 10 })]);
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v' + Math.random(), { words: patch.words ?? 0 }));
+    recordWritingProgress.mockRejectedValueOnce(new Error('rpc hiccup')).mockResolvedValueOnce(15);
+
+    act(() => api.schedule('c1', { content: '<p>a</p>', words: 20 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(api.saveState).toBe('saved');
+    expect(recordWritingProgress).toHaveBeenCalledWith(expect.objectContaining({ delta: 10 }));
+
+    // Ответ мог потеряться после COMMIT. Повторяем +10 с тем же ключом, новые +5 отдельно.
+    act(() => api.schedule('c1', { content: '<p>b</p>', words: 25 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    const calls = recordWritingProgress.mock.calls.map(([op]) => op);
+    expect(calls).toEqual([
+      expect.objectContaining({ delta: 10, operationId: expect.any(String) }),
+      calls[0],
+      expect.objectContaining({ delta: 5, operationId: expect.any(String) }),
+    ]);
+    expect(calls[2].operationId).not.toBe(calls[0].operationId);
+  });
+
+  it('rebase сбрасывает базовый счётчик слов главы (откат версии / вставка черновика не дают ложную дельту)', async () => {
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), [meta('c1', 'v1', { words: 100 })]);
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v3', { words: patch.words ?? 0 }));
+
+    act(() => api.schedule('c1', { content: '<p>a</p>', words: 110 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(recordWritingProgress).toHaveBeenLastCalledWith(expect.objectContaining({ delta: 10 }));
+
+    // Структурная вставка черновика +50 слов в c1 (итого 160)
+    act(() => api.rebase('c1', 'v2', 160));
+
+    // Затем автор дописывает 4 слова (160 → 164): дельта должна быть +4, а не +54
+    act(() => api.schedule('c1', { content: '<p>b</p>', words: 164 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(recordWritingProgress).toHaveBeenLastCalledWith(expect.objectContaining({ delta: 4 }));
+  });
+
+  it('автосохранение свободной сцены записывает прогресс с docKind="draft" без изменения book.words', async () => {
+    qc.setQueryData(QUERY_KEYS.book('b1'), { id: 'b1', words: 500 });
+    qc.setQueryData(QUERY_KEYS.writingSnapshots('b1'), []);
+    qc.setQueryData(QUERY_KEYS.draftScenes('b1'), [
+      { id: 'd1', book_id: 'b1', user_id: 'u1', title: 'Сцена', content: '', words: 0, position: 0, created_at: '2026-01-01', updated_at: '2026-01-01' },
+    ]);
+
+    act(() => api.scheduleDraft('d1', { content: '<p>Раз два три</p>', words: 3 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+
+    expect(recordWritingProgress).toHaveBeenCalledWith(expect.objectContaining({
+      bookId: 'b1',
+      docKind: 'draft',
+      docId: 'd1',
+      delta: 3,
+    }));
+    expect((qc.getQueryData(QUERY_KEYS.book('b1')) as { words: number }).words).toBe(500);
+    expect(qc.getQueryState(QUERY_KEYS.writingSnapshots('b1'))?.isInvalidated).toBe(true);
+  });
+
+  it('для старой главы с расходящимся chapters.words в БД считает дельту по countWords загруженного контента', async () => {
+    // Например, старый countWords записал 5 слов из-за утекших мягких переносов/инлайн-тегов,
+    // хотя реально в HTML 2 слова («Привет мир»).
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), [meta('c1', 'v1', { words: 5 })]);
+    qc.setQueryData(QUERY_KEYS.chapterContent('c1'), { id: 'c1', content: '<p><strong>П</strong>ри\u00ADвет мир</p>' });
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v2', { words: patch.words ?? 0 }));
+
+    // Автор дописал ровно 1 слово → 3 слова. Дельта должна быть +1, а не -2.
+    act(() => api.scheduleContent('c1', '<p><strong>П</strong>ривет мир снова</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+
+    expect(recordWritingProgress).toHaveBeenCalledWith(expect.objectContaining({
+      bookId: 'b1',
+      docKind: 'chapter',
+      docId: 'c1',
+      delta: 1,
+    }));
+  });
+
+  it('при переключении на другую книгу до окончания сохранения пишет прогресс и кэш в book_id документа, а не новой книги', async () => {
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), [meta('c1', 'v1', { words: 10 })]);
+    qc.setQueryData(QUERY_KEYS.book('b1'), { id: 'b1', words: 10 });
+    qc.setQueryData(QUERY_KEYS.book('b2'), { id: 'b2', words: 999 });
+    qc.setQueryData(QUERY_KEYS.writingSnapshots('b1'), []);
+    qc.setQueryData(QUERY_KEYS.writingSnapshots('b2'), []);
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v2', { book_id: 'b1', words: patch.words ?? 0 }));
+
+    act(() => api.schedule('c1', { content: '<p>new</p>', words: 17 }));
+    // Пользователь переходит на книгу b2 до срабатывания debounce
+    act(() => { root.render(createElement(QueryClientProvider, { client: qc }, createElement(Harness, { bookId: 'b2' }))); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+
+    expect(recordWritingProgress).toHaveBeenCalledWith(expect.objectContaining({
+      bookId: 'b1',
+      docKind: 'chapter',
+      docId: 'c1',
+      delta: 7,
+    }));
+    expect((qc.getQueryData(QUERY_KEYS.book('b1')) as { words: number }).words).toBe(17);
+    expect((qc.getQueryData(QUERY_KEYS.book('b2')) as { words: number }).words).toBe(999);
+    expect(qc.getQueryState(QUERY_KEYS.writingSnapshots('b1'))?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(QUERY_KEYS.writingSnapshots('b2'))?.isInvalidated).toBe(false);
+  });
+
+  it('drainDraft не затирает более свежие pending-правки черновика устаревшим ответом сервера', async () => {
+    qc.setQueryData(QUERY_KEYS.draftScenes('b1'), [
+      { id: 'd1', book_id: 'b1', user_id: 'u1', title: 'Сцена', content: '', words: 0, position: 0, created_at: '2026-01-01', updated_at: '2026-01-01' },
+    ]);
+    let resolveFirst!: (val: unknown) => void;
+    updateDraftScene.mockImplementationOnce(() => new Promise((r) => { resolveFirst = r as (val: unknown) => void; }));
+    updateDraftScene.mockImplementationOnce(async (_id, patch) => ({
+      id: 'd1', book_id: 'b1', user_id: 'u1', title: 'Сцена', position: 0,
+      created_at: '2026-01-01', updated_at: '2026-01-03', content: '', words: 0, ...(patch as object),
+    }));
+
+    act(() => api.scheduleDraft('d1', { content: '<p>раз два</p>', words: 2 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    // Пока первый запрос в полёте, автор допечатал ещё два слова
+    act(() => api.scheduleDraft('d1', { content: '<p>раз два три четыре</p>', words: 4 }));
+
+    await act(async () => {
+      resolveFirst({
+        id: 'd1', book_id: 'b1', user_id: 'u1', title: 'Сцена', position: 0,
+        created_at: '2026-01-01', updated_at: '2026-01-02', content: '<p>раз два</p>', words: 2,
+      });
+      await Promise.resolve();
+    });
+
+    const cached = qc.getQueryData<Array<{ id: string; words: number; content: string }>>(QUERY_KEYS.draftScenes('b1'));
+    expect(cached?.[0].words).toBe(4);
+    expect(cached?.[0].content).toBe('<p>раз два три четыре</p>');
+  });
+
+  it('discard(id, true) полностью сбрасывает pending-патчи (включая title) при удалении главы', async () => {
+    act(() => api.schedule('c1', { title: 'Новое название', content: '<p>текст</p>', words: 1 }));
+    await act(async () => { await api.discard('c1', true); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(updateChapterMeta).not.toHaveBeenCalled();
+  });
+
+  it.each(['chapter', 'draft'] as const)('pagehide повторяет RPC в полёте и отправляет только остаток для %s', async (kind) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    let release!: (result: number) => void;
+    recordWritingProgress.mockImplementationOnce(() => new Promise<number>((resolve) => { release = resolve; }));
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v2', { words: patch.words }));
+    qc.setQueryData(QUERY_KEYS.draftScenes('b1'), [{ id: 'c1', book_id: 'b1', words: 0, content: '' }]);
+    const schedule = kind === 'chapter' ? api.schedule : api.scheduleDraft;
+    try {
+      act(() => schedule('c1', { words: 10 }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+      act(() => schedule('c1', { words: 13 }));
+      act(() => window.dispatchEvent(new Event('pagehide')));
+      const bodies = fetchSpy.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+      const [first] = recordWritingProgress.mock.calls[0];
+      expect(first.operationId).toEqual(expect.any(String));
+      expect(bodies).toEqual([
+        expect.objectContaining({ p_operation_id: first.operationId, p_date: first.date, p_delta: 10 }),
+        expect.objectContaining({ p_operation_id: expect.any(String), p_delta: 3 }),
+      ]);
+      expect(bodies[1].p_operation_id).not.toBe(first.operationId);
+      await act(async () => { release(10); });
+      // После возврата из bfcache обычный путь может повторить только исходные операции.
+      for (const [op] of recordWritingProgress.mock.calls) {
+        expect(bodies).toContainEqual(expect.objectContaining({ p_operation_id: op.operationId, p_delta: op.delta }));
+      }
+    } finally {
+      await act(async () => { release?.(10); });
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('повторяет неудачный keepalive с тем же ключом и датой после сохранения текста', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v2', { words: patch.words }));
+    recordWritingProgress.mockRejectedValueOnce(new Error('lost acknowledgement'));
+    try {
+      act(() => api.schedule('c1', { words: 7 }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+      expect(api.hasUnsaved()).toBe(false);
+      const [first] = recordWritingProgress.mock.calls[0];
+      await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+      vi.setSystemTime(new Date(Date.now() + 86_400_000));
+      await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+      await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+      const calls = fetchSpy.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+      expect(calls).toEqual([
+        expect.objectContaining({ p_operation_id: first.operationId, p_delta: 7, p_date: first.date }),
+        calls[0],
+      ]);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('pagehide отправляет keepalive record_writing_progress для несохранённой главы и черновика ровно один раз', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    try {
+      // Дождёмся резолва getSession() для tokenRef
+      await act(async () => { await Promise.resolve(); });
+      qc.setQueryData(QUERY_KEYS.chapters('b1'), [meta('c1', 'v1', { words: 10 })]);
+      qc.setQueryData(QUERY_KEYS.draftScenes('b1'), [
+        { id: 'd1', book_id: 'b1', user_id: 'u1', title: 'Сцена', content: '<p>один</p>', words: 1, position: 0, created_at: '2026-01-01', updated_at: '2026-01-01' },
+      ]);
+
+      act(() => {
+        api.schedule('c1', { content: '<p>новая правка</p>', words: 25 });
+        api.scheduleDraft('d1', { content: '<p>один два три четыре</p>', words: 4 });
+      });
+
+      act(() => { window.dispatchEvent(new Event('pagehide')); });
+
+      const rpcCalls = fetchSpy.mock.calls.filter(([url]) => String(url).includes('/rest/v1/rpc/record_writing_progress'));
+      expect(rpcCalls).toHaveLength(2);
+      const bodies = rpcCalls.map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+      expect(bodies).toEqual(expect.arrayContaining([
+        expect.objectContaining({ p_book_id: 'b1', p_doc_kind: 'chapter', p_doc_id: 'c1', p_delta: 15 }),
+        expect.objectContaining({ p_book_id: 'b1', p_doc_kind: 'draft', p_doc_id: 'd1', p_delta: 3 }),
+      ]));
+      expect(rpcCalls.every(([, init]) => init?.keepalive === true)).toBe(true);
+
+      // Повторный pagehide (например, после bfcache) не дублирует уже отправленную дельту
+      act(() => { window.dispatchEvent(new Event('pagehide')); });
+      const rpcCallsAfter = fetchSpy.mock.calls.filter(([url]) => String(url).includes('/rest/v1/rpc/record_writing_progress'));
+      expect(rpcCallsAfter).toHaveLength(2);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

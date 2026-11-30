@@ -195,7 +195,7 @@ export default function App() {
             // на `promise.then is not a function`, выбрасывая весь кэш.
             shouldDehydrateQuery: (query) => {
               const key = query.queryKey[0];
-              return defaultShouldDehydrateQuery(query) && key !== 'chapter-content' && key !== 'chapter-versions';
+              return defaultShouldDehydrateQuery(query) && key !== 'chapter-content' && key !== 'chapter-versions' && key !== 'checkout-payment';
             },
           },
         }}

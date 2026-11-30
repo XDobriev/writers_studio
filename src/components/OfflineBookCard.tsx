@@ -160,7 +160,7 @@ export function OfflineBookCard({
               className="btn btn--ghost"
               disabled={backingUp}
               onClick={() => { void handleDownloadBackup(); }}
-              style={{ fontSize: 12 }}
+              style={{ fontSize: 12, border: '1px solid var(--border-soft)' }}
               title="Скачать локальную резервную копию несинхронизированных правок в JSON"
             >
               <Icon name="download" size={13} />
@@ -172,7 +172,7 @@ export function OfflineBookCard({
             className="btn btn--ghost"
             disabled={!isOnline || syncing || totalChapters === 0}
             onClick={() => { void handlePrepare(); }}
-            style={{ fontSize: 12 }}
+            style={{ fontSize: 12, border: '1px solid var(--border-soft)' }}
           >
             {!isOnline
               ? 'В офлайне'
@@ -255,7 +255,7 @@ export function OfflineBookCard({
                   <Link
                     to={`/books/${bookId}/editor?chapter=${c.chapterId}`}
                     className="btn btn--ghost"
-                    style={{ textDecoration: 'none', fontSize: 12, padding: '6px 12px', minHeight: 34 }}
+                    style={{ textDecoration: 'none', fontSize: 12, padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
                     aria-label={`Открыть главу «${c.chapterTitle}»`}
                   >
                     Открыть главу
@@ -264,7 +264,7 @@ export function OfflineBookCard({
                     type="button"
                     className="btn btn--ghost"
                     onClick={() => { void dismissOfflineConflict(c.id); }}
-                    style={{ fontSize: 12, padding: '6px 12px', minHeight: 34 }}
+                    style={{ fontSize: 12, padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
                     aria-label={`Понятно: скрыть уведомление о конфликте для «${c.chapterTitle}»`}
                   >
                     Понятно

@@ -1,5 +1,4 @@
-// Возврат дубля автосписания (L-8): дочерний платёж, подтверждённый за уже оплаченный
-// или закрытый период (activate_payment → status 'duplicate_period'). Подписку дубль
+// Возврат второго платежа, подтверждённого за уже оплаченный или закрытый период (activate_payment → status 'duplicate_period'). Подписку дубль
 // не продлевал, поэтому apply_refund не вызывается — только refunded_at/refund_request_id.
 // Владелец получает сообщение в Telegram при любом исходе; не вышло вернуть
 // автоматически — audit duplicate_refund_manual, возврат вручную в ЛК Робокассы.
@@ -53,7 +52,7 @@ const MANUAL_TEXT: Record<Exclude<DuplicateRefundOutcome, 'refunded' | 'already_
 };
 
 export async function refundDuplicatePayment(p: DuplicatePayment, deps: DuplicateRefundDeps): Promise<DuplicateRefundOutcome> {
-  const head = `Двойное автосписание: inv=${p.invId}, ${p.amount} ₽ (${REASON_TEXT[p.reason] ?? p.reason}). Pro не продлён.`;
+  const head = `Двойная оплата: inv=${p.invId}, ${p.amount} ₽ (${REASON_TEXT[p.reason] ?? p.reason}). Pro не продлён.`;
 
   const manual = async (outcome: Exclude<DuplicateRefundOutcome, 'refunded' | 'already_claimed'>, extra: Record<string, unknown> = {}) => {
     await deps.audit('duplicate_refund_manual', { inv_id: p.invId, amount: p.amount, reason: outcome, ...extra });

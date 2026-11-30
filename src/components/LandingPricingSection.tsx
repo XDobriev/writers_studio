@@ -3,12 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { revealVariants } from '../lib/motion';
 import { AnimatedPricingCard } from './AnimatedPricingCard';
-import { getLifetimeSlotsRemaining, getProfile, hasPaidSubscription } from '../lib/profiles';
+import { getLifetimeSlotsRemaining, getProfile } from '../lib/profiles';
 import { SectionLabel } from './LandingSectionLabel';
 import { BillingIntervalToggle } from './BillingIntervalToggle';
 import { RecurringConsent } from './RecurringConsent';
 import { useAuth } from '../lib/auth';
-import { CheckoutError, PENDING_CONSENT_KEY, isRecurringPlan, startCheckout } from '../lib/checkout';
+import { checkCheckoutPlan, PENDING_CONSENT_KEY, isRecurringPlan, startCheckout } from '../lib/checkout';
+import { plural } from '../lib/i18n';
 import type { BillingInterval } from '../lib/pricing';
 import {
   LIFETIME_PRICE, PRO_PRICES, formatRub,
@@ -63,27 +64,22 @@ export function LandingPricing() {
     setLoadingPlan(planKey);
     try {
       const profile = await getProfile(session.user.id);
-      if (hasPaidSubscription(profile)) {
-        navigate('/books');
-        return;
-      }
+      checkCheckoutPlan(planKey, profile);
       window.location.href = await startCheckout(planKey, recurring);
     } catch (e) {
       setLoadingPlan(null);
-      if (e instanceof CheckoutError && (e.code === 'already_pro' || e.code === 'already_lifetime')) {
-        navigate('/books');
-        return;
-      }
       setCheckoutError({ plan: planKey, message: e instanceof Error ? e.message : 'Не удалось перейти к оплате.' });
     }
   };
 
-  const slotsLabel = lifetimeSlots !== null ? `${lifetimeSlots}` : '…';
+  const slotsText = lifetimeSlots !== null
+    ? `${lifetimeSlots} ${plural(lifetimeSlots, 'место', 'места', 'мест')}`
+    : '…';
 
   const tiers = [
     {
       name: 'Free', price: '0 ₽', sub: 'навсегда',
-      summary: 'Одна книга навсегда — без триала и без ограничений по времени.',
+      summary: 'Одна книга навсегда — без привязки карты и ограничений по времени.',
       features: [
         ['Одна книга · редактор · 4 режима', true],
         ['До 3 персонажей (со связями)', true],
@@ -117,17 +113,17 @@ export function LandingPricing() {
     },
     {
       name: 'Lifetime', price: formatRub(LIFETIME_PRICE), sub: 'один раз · навсегда',
-      summary: `Разовая оплата. Все обновления Pro — на всю жизнь. Осталось ${slotsLabel} мест.`,
+      summary: `Разовая оплата. Все обновления Pro — на всю жизнь. Осталось ${slotsText}.`,
       features: [
         ['Всё из тарифа Pro', true],
         ['Все будущие обновления', true],
         ['Никаких подписок', true],
         ['Приоритетная поддержка', true],
-        ['Имя в титрах беты', true],
+        ['Имя в титрах первых авторов', true],
         ['Закрытое сообщество авторов', true],
         [`Только первые 50 покупателей`, true],
       ] as [string, boolean][],
-      cta: 'Купить Lifetime', accent: false, tag: `${slotsLabel} мест · ранний доступ`, planKey: 'lifetime' as PlanKey,
+      cta: 'Купить Lifetime', accent: false, tag: `Осталось ${slotsText}`, planKey: 'lifetime' as PlanKey,
     },
   ];
 
@@ -218,7 +214,7 @@ export function LandingPricing() {
           ))}
         </div>
         <p style={{ textAlign: 'center', marginTop: 32, fontSize: 13, color: 'var(--ink-3)' }}>
-          <span style={{ color: 'var(--ink-2)' }}>Возврат — 14 дней без вопросов.</span>
+          <span style={{ color: 'var(--ink-2)' }}>Возврат за Pro — в течение 14 дней по условиям оферты.</span>
         </p>
       </div>
     </section>
