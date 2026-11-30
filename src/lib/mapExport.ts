@@ -52,10 +52,11 @@ function buildSvgString(
     ? `<image href="${bgDataUrl}" x="0" y="0" width="${CW}" height="${CH}" preserveAspectRatio="xMidYMid slice" opacity="0.9"/>`
     : renderTemplateBgSvg(template);
 
-  const pinStroke = isLight ? '#8a7060' : 'rgba(255,255,255,0.25)';
-  const pinFill   = isLight ? 'rgba(200,180,150,0.9)' : 'rgba(30,25,20,0.85)';
-  const glyphClr  = isLight ? '#4a3420' : '#e0d5c0';
-  const nameClr   = isLight ? '#3a2810' : '#d0c5b0';
+  const pinStroke = isLight ? '#8a7060' : 'rgba(224,213,192,0.42)';
+  const pinFill   = isLight ? 'rgba(232,220,198,0.94)' : 'rgba(34,27,21,0.9)';
+  const glyphClr  = isLight ? '#4a3420' : '#efe5d4';
+  const nameClr   = isLight ? '#3a2810' : '#e4dac8';
+  const nameHalo  = isLight ? 'rgba(247,242,232,0.88)' : 'rgba(20,15,11,0.85)';
 
   const connsSvg = connections.map(c => {
     const from = locations.find(l => l.id === c.from_id);
@@ -78,7 +79,7 @@ ${label}`;
       return `<g transform="translate(${l.x! * CW},${l.y! * CH}) scale(${l.size ?? 1})">
   <circle r="16" fill="${pinFill}" stroke="${pinStroke}" stroke-width="1.5"/>
   <text text-anchor="middle" dominant-baseline="central" font-size="13" fill="${glyphClr}" font-family="Georgia,serif">${TYPE_GLYPHS[l.type]}</text>
-  <text y="28" text-anchor="middle" font-size="9.5" fill="${nameClr}" font-family="Georgia,serif" font-weight="500">${escXml(name)}</text>
+  <text y="29" text-anchor="middle" font-size="12" fill="${nameClr}" stroke="${nameHalo}" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" font-family="Georgia,serif" font-weight="500">${escXml(name)}</text>
 </g>`;
     }).join('\n');
 

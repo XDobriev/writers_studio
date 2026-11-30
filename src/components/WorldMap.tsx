@@ -540,6 +540,8 @@ export function WorldMap({
   };
 
   // ── Derived ──────────────────────────────────────────────────────────────
+  const activeTemplate = getMapTemplate(template);
+  const isLightMap = activeTemplate === 'paper' && !bgUrl;
   const mapped   = locations.filter(l => l.x != null && l.y != null);
   const unmapped = locations.filter(l => l.x == null || l.y == null);
   const selected = selectedId ? locations.find(l => l.id === selectedId) ?? null : null;
@@ -598,7 +600,7 @@ export function WorldMap({
           {/* Background */}
           {bgUrl
             ? <image href={bgUrl} x={0} y={0} width={CW} height={CH} preserveAspectRatio="xMidYMid slice" opacity={0.85} />
-            : <TemplateBg id={getMapTemplate(template)} />
+            : <TemplateBg id={activeTemplate} />
           }
 
           {/* Stamps — below connections and pins */}
@@ -646,20 +648,48 @@ export function WorldMap({
             const ly = (isDragging ? dragPinPos!.y : isPending ? pendingPinPos!.y : loc.y!) * CH;
 
             const effectivePinSize = isSelected ? editPinSize : (loc.size ?? 1);
+            const active = isSelected || isConnFrom;
+            const pinFill = active
+              ? 'var(--accent)'
+              : isLightMap ? 'rgba(232, 220, 198, 0.94)' : 'rgba(34, 27, 21, 0.9)';
+            const pinStroke = active
+              ? 'var(--accent)'
+              : isLightMap ? '#8a7060' : 'rgba(224, 213, 192, 0.42)';
+            const glyphFill = active
+              ? '#ffffff'
+              : isLightMap ? '#4a3420' : '#efe5d4';
+            const labelFill = active
+              ? (isLightMap ? '#2c1e0c' : '#fff8ee')
+              : (isLightMap ? '#3a2810' : '#e4dac8');
+            const labelHalo = isLightMap
+              ? 'rgba(247, 242, 232, 0.88)'
+              : 'rgba(20, 15, 11, 0.85)';
             return (
               <g key={loc.id} data-loc-id={loc.id} transform={`translate(${lx},${ly}) scale(${effectivePinSize})`} style={{ cursor: 'pointer' }}>
                 {loc.name.length > PIN_LABEL_MAX && <title>{loc.name}</title>}
-                {(isSelected || isConnFrom) && <circle r={22} fill="var(--accent)" opacity={0.12} />}
+                {active && <circle r={24} fill="var(--accent)" opacity={0.14} />}
                 <circle
-                  r={14}
-                  fill={isSelected || isConnFrom ? 'var(--accent)' : 'var(--surface-2)'}
-                  stroke={isSelected || isConnFrom ? 'var(--accent)' : 'var(--border)'}
+                  r={16}
+                  fill={pinFill}
+                  stroke={pinStroke}
                   strokeWidth={2}
                 />
-                <text textAnchor="middle" dominantBaseline="central" fontSize={12} style={{ userSelect: 'none' }}>
+                <text textAnchor="middle" dominantBaseline="central" fontSize={13} fill={glyphFill} style={{ userSelect: 'none' }}>
                   {TYPE_GLYPHS[loc.type]}
                 </text>
-                <text y={26} textAnchor="middle" fontSize={9} fill="var(--ink-2)" fontFamily="var(--font-ui)" style={{ userSelect: 'none' }}>
+                <text
+                  y={29}
+                  textAnchor="middle"
+                  fontSize={12}
+                  fontWeight={500}
+                  fill={labelFill}
+                  stroke={labelHalo}
+                  strokeWidth={3.5}
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                  fontFamily="var(--font-ui)"
+                  style={{ userSelect: 'none' }}
+                >
                   {pinLabel(loc.name)}
                 </text>
               </g>

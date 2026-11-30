@@ -8,7 +8,8 @@ export type IconName =
   | 'user' | 'note' | 'plus' | 'chev' | 'chevd' | 'track' | 'history'
   | 'settings' | 'timer' | 'sound' | 'search' | 'eye' | 'eye-off' | 'panel'
   | 'dot' | 'pin' | 'char' | 'arrows' | 'moremenu' | 'feather' | 'pencil' | 'trash' | 'drag'
-  | 'sun' | 'moon' | 'camera' | 'log-out' | 'shield' | 'lock' | 'close';
+  | 'sun' | 'moon' | 'camera' | 'log-out' | 'shield' | 'lock' | 'close'
+  | 'route' | 'move' | 'mountain' | 'image';
 
 interface IconProps {
   name: IconName;
@@ -87,6 +88,10 @@ const PATHS: Record<IconName, JSX.Element> = {
   shield: <path d="M12 3l8 3v5c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6z"/>,
   lock: <><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></>,
   close: <><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>,
+  route: <><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="7" r="2.5"/><path d="M8.2 15.6L15.8 8.4"/></>,
+  move: <><path d="M12 3v18M3 12h18"/><polyline points="9 6 12 3 15 6"/><polyline points="9 18 12 21 15 18"/><polyline points="6 9 3 12 6 15"/><polyline points="18 9 21 12 18 15"/></>,
+  mountain: <path d="M3 19l6-11 4.5 7 2.5-3.5L21 19z"/>,
+  image: <><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-4 4-2.5-2.5L3 19"/></>,
 };
 
 export function Icon({ name, size = 16 }: IconProps) {

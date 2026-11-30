@@ -5,7 +5,7 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { useResponsive } from '../lib/useResponsive';
 import { Navigate, useParams } from 'react-router-dom';
 import { WithMode, Sidebar } from '../components/Chrome';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MapStyleModal } from '../components/MapStyleModal';
@@ -114,11 +114,11 @@ export default function MapScreen() {
     );
   }
 
-  const modeButtons: { value: MapMode; icon: string; label: string }[] = [
-    { value: 'place',   icon: '📍', label: 'Место' },
-    { value: 'connect', icon: '↔',  label: 'Связь' },
-    { value: 'pan',     icon: '✋', label: 'Перемещение' },
-    { value: 'stamp',   icon: '🖌',  label: 'Рельеф' },
+  const modeButtons: { value: MapMode; icon: IconName; label: string }[] = [
+    { value: 'place',   icon: 'pin',      label: 'Место' },
+    { value: 'connect', icon: 'route',    label: 'Связь' },
+    { value: 'pan',     icon: 'move',     label: 'Перемещение' },
+    { value: 'stamp',   icon: 'mountain', label: 'Рельеф' },
   ];
 
   return (
@@ -165,7 +165,7 @@ export default function MapScreen() {
                     aria-label={m.label}
                     style={{ borderRadius: 0 }}
                   >
-                    <span aria-hidden="true">{m.icon}</span>
+                    <Icon name={m.icon} size={14} />
                   </button>
                 ))}
               </div>
@@ -178,7 +178,7 @@ export default function MapScreen() {
                 aria-label="Стиль карты"
                 style={{ fontSize: 12, padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
               >
-                <span>🖼</span>
+                <Icon name="image" size={14} />
                 {!isMobile && <span>Фон</span>}
               </button>
               <button
@@ -188,7 +188,7 @@ export default function MapScreen() {
                 aria-label="Скачать PNG"
                 style={{ fontSize: 12, padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
               >
-                {exportBusy ? <span className="btn-spinner" /> : <span>↓</span>}
+                {exportBusy ? <span className="btn-spinner" /> : <Icon name="download" size={14} />}
                 {!isMobile && <span>{exportBusy ? 'Генерация…' : 'PNG'}</span>}
               </button>
             </div>
