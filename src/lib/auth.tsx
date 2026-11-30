@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { stopAmbientSound } from './ambientSound';
+import { clearOfflineStore, ensureOfflineStoreOwner } from './offlineStore';
 import type { TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
 
 const SUPABASE_ERRORS: Record<string, string> = {
@@ -27,6 +28,9 @@ interface AuthContextValue {
   loading: boolean;
   // true пока getSession() не завершился — AuthGuard не должен редиректить до этого момента.
   initializing: boolean;
+  // true когда сеть недоступна, но есть локально сохранённая сессия (даже с истёкшим JWT):
+  // пускаем к локальной книге и откладываем синхронизацию до рефреша токена при возврате сети.
+  isOfflineSession: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (email: string, password: string) => Promise<{ error: string | null }>;
   signInWithTelegram: (data: TelegramAuthData) => Promise<{ error: string | null }>;
@@ -40,38 +44,73 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function isOfflineNow(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function isNetworkAuthError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const status = (error as { status?: number }).status;
+  if (status === 0) return true;
+  const msg = String((error as { message?: string }).message ?? '').toLowerCase();
+  return msg.includes('fetch') || msg.includes('network') || msg.includes('offline') || msg.includes('timeout');
+}
+
 // Читаем сессию из localStorage синхронно — чтобы не блокировать первый рендер
-// на медленных соединениях (Россия, VPN). getSession() всё равно валидирует async.
-// session — валидная (не истёкшая) сессия, иначе null.
-// hadToken — был ли вообще сохранённый токен (даже истёкший). Значит юзер был залогинен
-// и getSession() сейчас делает рефреш — нельзя по таймауту открывать роуты в разлогиненное
-// состояние, иначе AuthGuard на мгновение редиректит на лендинг.
-function readLocalSession(): { session: Session | null; hadToken: boolean } {
+// на медленных соединениях (Россия, VPN) и при холодном старте без интернета.
+// session — валидная сессия (либо сохранённая сессия в офлайне, даже если JWT истёк).
+// staleSession — любая сохранённая сессия с user (нужна, чтобы офлайн не выкинул на /login).
+// hadToken — был ли вообще сохранённый токен (даже истёкший).
+function readLocalSession(): {
+  session: Session | null;
+  staleSession: Session | null;
+  hadToken: boolean;
+  offlineFallback: boolean;
+} {
   // Ключ формируется ИДЕНТИЧНО supabase-js: createClient передаёт в GoTrueClient
   // storageKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
   // (см. @supabase/supabase-js SupabaseClient.ts). Дефолт 'supabase.auth.token' из auth-js
   // читать нельзя — createClient его ВСЕГДА переопределяет, такого ключа в localStorage нет.
   try {
     const url = (import.meta.env.VITE_SUPABASE_URL ?? '') as string;
-    if (!url) return { session: null, hadToken: false };
+    if (!url) return { session: null, staleSession: null, hadToken: false, offlineFallback: false };
     const key = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
     const raw = localStorage.getItem(key);
-    if (!raw) return { session: null, hadToken: false };
+    if (!raw) return { session: null, staleSession: null, hadToken: false, offlineFallback: false };
     const data = JSON.parse(raw) as Record<string, unknown> | null;
-    if (!data?.access_token) return { session: null, hadToken: false };
-    // expires_at — unix секунды; истёкший токен есть, но как сессию его не отдаём
+    if (!data?.access_token) return { session: null, staleSession: null, hadToken: false, offlineFallback: false };
+    const parsed = data as unknown as Session;
+    const hasUser = Boolean(parsed.user?.id);
+    // expires_at — unix секунды; истёкший токен в онлайне не отдаём (идёт рефреш),
+    // но в офлайне пускаем к локально сохранённой книге.
     const exp = data.expires_at as number | undefined;
-    if (exp && exp < Math.floor(Date.now() / 1000)) return { session: null, hadToken: true };
-    return { session: data as unknown as Session, hadToken: true };
-  } catch { return { session: null, hadToken: false }; }
+    const expired = Boolean(exp && exp < Math.floor(Date.now() / 1000));
+    if (expired) {
+      if (isOfflineNow() && hasUser) {
+        return { session: parsed, staleSession: parsed, hadToken: true, offlineFallback: true };
+      }
+      return { session: null, staleSession: hasUser ? parsed : null, hadToken: true, offlineFallback: false };
+    }
+    return { session: parsed, staleSession: hasUser ? parsed : null, hadToken: true, offlineFallback: false };
+  } catch {
+    return { session: null, staleSession: null, hadToken: false, offlineFallback: false };
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { session: localSession, hadToken } = readLocalSession();
+  const [initial] = useState(readLocalSession);
+  const { session: localSession, staleSession, hadToken, offlineFallback } = initial;
   const [session, setSession] = useState<Session | null>(localSession);
   const [loading, setLoading] = useState(localSession === null);
-  const [initializing, setInitializing] = useState(true);
+  const [initializing, setInitializing] = useState(!offlineFallback);
+  const [isOfflineSession, setIsOfflineSession] = useState(offlineFallback);
   const [sessionExpired, setSessionExpired] = useState(false);
+
+  // Последняя известная сессия с user — опора для работы в офлайне при истёкшем JWT.
+  const staleSessionRef = useRef<Session | null>(staleSession);
+  const offlineSessionRef = useRef(offlineFallback);
+  offlineSessionRef.current = isOfflineSession;
+  const refreshingRef = useRef(false);
 
   // Различаем намеренный logout от истечения токена.
   // hadToken === true и для истёкшего токена — юзер был залогинен, рефреш в процессе.
@@ -84,22 +123,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const getSessionPending = useRef(true);
 
   useEffect(() => {
+    if (localSession?.user?.id) {
+      void ensureOfflineStoreOwner(localSession.user.id);
+    }
+
     // Fallback-таймаут на случай медленного Supabase (throttled ISP, VPS /sb прокси).
-    // Нет сохранённого токена → 5 с: юзер скорее всего реально разлогинен, открываем Landing/login.
-    // Токен был (идёт рефреш истёкшего) → 15 с: НЕ открываем роуты раньше времени, иначе AuthGuard
-    // мигнёт логином и отскочит назад. 15 с — лишь страховка от вечного спиннера на мёртвом канале;
-    // на живом-но-медленном getSession() резолвится раньше.
+    // В офлайне со staleSession ждать 15 с не нужно — сразу открываем локальную книгу.
     const fallback = setTimeout(() => {
       getSessionPending.current = false;
+      if (isOfflineNow() && staleSessionRef.current && !deliberateSignOut.current) {
+        setSession(staleSessionRef.current);
+        setIsOfflineSession(true);
+      }
       setInitializing(false);
       setLoading(false);
-    }, hadToken ? 15_000 : 5_000);
+    }, isOfflineNow() && staleSessionRef.current ? 500 : hadToken ? 15_000 : 5_000);
 
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data, error }) => {
       getSessionPending.current = false;
       clearTimeout(fallback);
-      if (data.session) hadSession.current = true;
-      setSession(data.session);
+      if (data.session) {
+        hadSession.current = true;
+        staleSessionRef.current = data.session;
+        setSession(data.session);
+        setIsOfflineSession(false);
+        void ensureOfflineStoreOwner(data.session.user.id);
+      } else if (
+        (isOfflineNow() || isNetworkAuthError(error))
+        && staleSessionRef.current
+        && !deliberateSignOut.current
+      ) {
+        // Нет сети, а локальная сессия была — остаёмся в офлайн-режиме и не стираем кэш.
+        hadSession.current = true;
+        setSession(staleSessionRef.current);
+        setIsOfflineSession(true);
+      } else {
+        setSession(null);
+        setIsOfflineSession(false);
+      }
+      setInitializing(false);
+      setLoading(false);
+    }).catch(() => {
+      getSessionPending.current = false;
+      clearTimeout(fallback);
+      if (staleSessionRef.current && !deliberateSignOut.current) {
+        hadSession.current = true;
+        setSession(staleSessionRef.current);
+        setIsOfflineSession(true);
+      }
       setInitializing(false);
       setLoading(false);
     });
@@ -109,17 +180,72 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Игнорируем null-события до тех пор пока getSession() не дал окончательный ответ.
       if (getSessionPending.current && s === null) return;
 
+      // В офлайне GoTrue может выбросить SIGNED_OUT при неудачном рефреше токена —
+      // не выбрасываем пользователя из редактора, держим офлайн-сессию до возврата сети.
+      if (s === null && isOfflineNow() && staleSessionRef.current && !deliberateSignOut.current) {
+        setSession(staleSessionRef.current);
+        setIsOfflineSession(true);
+        return;
+      }
+
       if (event === 'SIGNED_OUT' && hadSession.current && !deliberateSignOut.current) {
         setSessionExpired(true);
+        setIsOfflineSession(false);
       }
       if (s) {
         hadSession.current = true;
+        staleSessionRef.current = s;
         setSessionExpired(false);
+        setIsOfflineSession(false);
+        void ensureOfflineStoreOwner(s.user.id);
       }
       deliberateSignOut.current = false;
       setSession(s);
     });
-    return () => sub.subscription.unsubscribe();
+
+    // При возврате сети (или фокусе окна после каптив-портала) обновляем токен.
+    // Передаём refresh_token явно: если GoTrue успел очистить storage на SIGNED_OUT
+    // во время долгого офлайна, рефреш без аргументов упал бы с AuthSessionMissingError.
+    const tryRefreshOfflineSession = () => {
+      if (!offlineSessionRef.current || deliberateSignOut.current || isOfflineNow() || refreshingRef.current) return;
+      refreshingRef.current = true;
+      const rt = staleSessionRef.current?.refresh_token;
+      const call = rt
+        ? supabase.auth.refreshSession({ refresh_token: rt })
+        : supabase.auth.refreshSession();
+      void call.then(({ data, error }) => {
+        if (data.session) {
+          staleSessionRef.current = data.session;
+          setSession(data.session);
+          setIsOfflineSession(false);
+          setSessionExpired(false);
+        } else if (error && !isNetworkAuthError(error) && !isOfflineNow()) {
+          // Сервер явно отклонил refresh_token — просим войти повторно, не стирая локальные черновики.
+          setIsOfflineSession(false);
+          setSession(null);
+          setSessionExpired(true);
+        }
+      }).catch(() => {
+        /* сеть ещё нестабильна — повторим при следующем online / focus */
+      }).finally(() => {
+        refreshingRef.current = false;
+      });
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') tryRefreshOfflineSession();
+    };
+    window.addEventListener('online', tryRefreshOfflineSession);
+    window.addEventListener('focus', tryRefreshOfflineSession);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      clearTimeout(fallback);
+      window.removeEventListener('online', tryRefreshOfflineSession);
+      window.removeEventListener('focus', tryRefreshOfflineSession);
+      document.removeEventListener('visibilitychange', onVisibility);
+      sub.subscription.unsubscribe();
+    };
     // hadToken читается из localStorage один раз при монтировании — эффект mount-once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -168,7 +294,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     deliberateSignOut.current = true;
+    staleSessionRef.current = null;
+    setIsOfflineSession(false);
     stopAmbientSound();
+    await clearOfflineStore();
     try {
       await supabase.auth.signOut();
     } finally {
@@ -199,6 +328,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: session?.user ?? null,
         loading,
         initializing,
+        isOfflineSession,
         signIn,
         signUp,
         signInWithTelegram,

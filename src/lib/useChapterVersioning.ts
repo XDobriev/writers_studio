@@ -49,10 +49,12 @@ export function useChapterVersioning({
       const uId = userIdRef.current;
       const content = currentContentRef.current;
       if (!cId || !uId || !content) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       if (lastVersionContentRef.current.get(cId) === content) return;
       lastVersionContentRef.current.set(cId, content);
       void createVersion(cId, uId, content, countWords(content), 'timer')
-        .then(() => onVersionCreatedRef.current?.());
+        .then(() => onVersionCreatedRef.current?.())
+        .catch(() => { lastVersionContentRef.current.delete(cId); });
     }, intervalMs);
     return () => clearInterval(id);
   }, [chapterId, userId, isPro]);
@@ -71,10 +73,12 @@ export function useChapterVersioning({
     const uId = userIdRef.current;
     const content = currentContentRef.current;
     if (!uId || !content) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (lastVersionContentRef.current.get(prevChapterId) !== content) {
       lastVersionContentRef.current.set(prevChapterId, content);
       void createVersion(prevChapterId, uId, content, countWords(content), 'chapter_switch')
-        .then(() => onVersionCreatedRef.current?.());
+        .then(() => onVersionCreatedRef.current?.())
+        .catch(() => { lastVersionContentRef.current.delete(prevChapterId); });
     }
   }, []);
 
@@ -84,6 +88,7 @@ export function useChapterVersioning({
   // createVersionKeepAlive uses raw fetch — no server-side dedup, so we guard here.
   useEffect(() => {
     const onBeforeUnload = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const cId = chapterIdRef.current;
       const uId = userIdRef.current;
       const content = currentContentRef.current;

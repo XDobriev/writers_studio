@@ -17,6 +17,7 @@ interface YaError {
 }
 
 async function fetchErrors(text: string, signal: AbortSignal): Promise<YaError[]> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return [];
   try {
     const res = await fetch(
       'https://speller.yandex.net/services/spellservice.json/checkText',

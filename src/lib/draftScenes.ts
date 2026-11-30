@@ -15,6 +15,7 @@ import {
   getChaptersNeedingRenumber,
   parseChapterTitle,
 } from './chapterNumbering';
+import { draftOutboxKey, removeOutboxItem } from './offlineStore';
 
 export type DraftScene = Tables<'draft_scenes'>;
 export type DraftScenePatch = Partial<Pick<DraftScene, 'title' | 'content' | 'words' | 'position'>>;
@@ -68,8 +69,9 @@ export function updateDraftScene(id: string, patch: DraftScenePatch): Promise<Dr
   return repo.update(id, normalized);
 }
 
-export function deleteDraftScene(id: string): Promise<void> {
-  return repo.delete(id);
+export async function deleteDraftScene(id: string): Promise<void> {
+  await repo.delete(id);
+  void removeOutboxItem(draftOutboxKey(id));
 }
 
 function isEmptyHtmlContent(html: string): boolean {

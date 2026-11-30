@@ -16,7 +16,7 @@ export default function Focus() {
   const { id: bookId } = useParams<{ id: string }>();
   const [search] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isOfflineSession } = useAuth();
   const { plan } = useUserDisplay();
   const isPro = plan === 'pro' || plan === 'lifetime';
 
@@ -31,9 +31,9 @@ export default function Focus() {
   }, [chapters, requestedId]);
 
   // Тот же путь сохранения, что в редакторе: очередь, черновик, версии, бэклинки.
-  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro });
+  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
-  const { data: chapterContentData } = useChapterContent(activeId ?? undefined);
+  const { data: chapterContentData } = useChapterContent(activeId ?? undefined, bookId);
   const activeUpdatedAt = chapters?.find((c) => c.id === activeId)?.updated_at;
   const { content: activeContent, ready: contentReady } = useRecoveredChapterContent(
     activeId, chapterContentData, activeUpdatedAt, autosave, { userId: user?.id, isPro },
@@ -108,10 +108,11 @@ export default function Focus() {
 
   const idx = chapters.findIndex((c) => c.id === activeChapter.id);
   const saveLabel: Record<SaveState, { text: string; color: string }> = {
-    idle:   { text: '',               color: 'var(--ink-4)'    },
-    saving: { text: '● сохранение',  color: 'var(--accent-2)' },
-    saved:  { text: '● сохранено',   color: 'var(--ok)'       },
-    error:  { text: '● ошибка',      color: 'var(--danger)'   },
+    idle:    { text: '',                   color: 'var(--ink-4)'    },
+    saving:  { text: '● сохранение',      color: 'var(--accent-2)' },
+    saved:   { text: '● сохранено',       color: 'var(--ok)'       },
+    offline: { text: '● офлайн · на диске', color: 'var(--warn)'    },
+    error:   { text: '● ошибка',          color: 'var(--danger)'   },
   };
 
   const focusEditorStyle =

@@ -13,6 +13,7 @@ import { DbError } from '../lib/repository';
 import { type Chapter } from '../lib/chapters';
 import { plural, pluralDays, fmtNumber } from '../lib/i18n';
 import { QUERY_KEYS, useBook, useChapters, useCharacters, useWritingSnapshots } from '../lib/queries';
+import { useOfflineBookPreload } from '../lib/offlinePreload';
 import { useResponsive } from '../lib/useResponsive';
 import { computeActivityData } from '../lib/activity';
 import { toLocalISODate } from '../lib/dates';
@@ -46,6 +47,7 @@ export default function Dashboard() {
   const { data: chapters, error: chaptersError } = useChapters(id);
   const { data: characters, error: charsError } = useCharacters(id);
   const { data: snapshots, error: snapsError } = useWritingSnapshots(id);
+  useOfflineBookPreload(id, chapters);
   const error = (bookError ?? chaptersError ?? charsError ?? snapsError)?.message ?? null;
   const isBookNotFound = bookError instanceof DbError && bookError.code === 'PGRST116';
 

@@ -3,7 +3,7 @@ import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
 import type { Book } from './supabase';
-import { listChaptersMeta, getChapterContent, type ChapterMeta } from './chapters';
+import { listChaptersMeta, getChapterContentOfflineAware, type ChapterMeta } from './chapters';
 import { hasAnyCharacter, listCharactersPage, searchCharactersServer, type Character } from './characters';
 import type { CharacterRole } from './characters';
 import { listRelationships, type CharacterRelationship } from './relationships';
@@ -74,12 +74,16 @@ export function useChapters(bookId: string | undefined) {
   ));
 }
 
-export function useChapterContent(chapterId: string | undefined) {
-  return useQuery<{ id: string; content: string }>(makeQuery(
-    chapterId ? QUERY_KEYS.chapterContent(chapterId) : ['chapter-content', null],
-    () => getChapterContent(chapterId!),
-    30_000,
-  ));
+export function useChapterContent(chapterId: string | undefined, bookId?: string) {
+  return useQuery<{ id: string; content: string }>({
+    ...makeQuery(
+      chapterId ? QUERY_KEYS.chapterContent(chapterId) : ['chapter-content', null],
+      () => getChapterContentOfflineAware(chapterId!, bookId),
+      30_000,
+    ),
+    // offlineFirst: в офлайне queryFn всё равно выполняется и читает текст главы из IndexedDB.
+    networkMode: 'offlineFirst',
+  });
 }
 
 export function useCharacters(bookId: string | undefined) {

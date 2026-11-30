@@ -33,9 +33,11 @@ import { startMonitoring } from './lib/monitoring';
 import { reloadOnceForChunkError } from './lib/chunkReload';
 import { initAnalyticsIfConsented } from './lib/analytics';
 import { captureTelegramCallback } from './lib/telegramCallback';
+import { registerServiceWorker } from './lib/swRegister';
 
 captureTelegramCallback();
 startMonitoring();
+registerServiceWorker();
 
 // Vite не смог подгрузить чанк/CSS динамического import() (обычно — вкладка открыта
 // до деплоя). Один релоад с той же защитой от петли, что в ErrorBoundary; если релоад

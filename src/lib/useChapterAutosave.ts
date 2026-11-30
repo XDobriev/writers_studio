@@ -15,6 +15,22 @@ import { clearDraft, decideDraft, readDraft, writeDraft, type DraftDecision } fr
 import { createVersion } from './versions';
 import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import { updateDraftScene, type DraftScene, type DraftScenePatch } from './draftScenes';
+import {
+  chapterOutboxKey,
+  draftOutboxKey,
+  hasOutboxItemSync,
+  isOfflineStoragePersistent,
+  listOutboxItems,
+  putCachedChapterContent,
+  removeOutboxItem,
+  replaceOutboxItem,
+  upsertOutboxItem,
+} from './offlineStore';
+import { registerActiveAutosaveBook } from './offlineSync';
+
+function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
 
 // Единое автосохранение глав для Editor / Focus / Split.
 //
@@ -40,14 +56,24 @@ export function useChapterAutosave({
   bookId,
   userId,
   isPro,
+  isOfflineSession = false,
 }: {
   bookId: string | undefined;
   userId: string | undefined;
   isPro: boolean;
+  isOfflineSession?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const ctxRef = useRef({ bookId, userId, isPro });
-  ctxRef.current = { bookId, userId, isPro };
+  const ctxRef = useRef({ bookId, userId, isPro, isOfflineSession });
+  ctxRef.current = { bookId, userId, isPro, isOfflineSession };
+
+  const shouldHoldNetworkSync = () => isBrowserOffline() || Boolean(ctxRef.current.isOfflineSession);
+
+  // Регистрируем книгу за активным редактором, чтобы глобальный фоновый синк не дублировал отправку.
+  useEffect(() => {
+    if (!bookId) return;
+    return registerActiveAutosaveBook(bookId);
+  }, [bookId]);
 
   const pendingRef = useRef(new Map<string, ChapterPatch>());
   const inFlightRef = useRef<{ id: string; patch: ChapterPatch } | null>(null);
@@ -71,17 +97,6 @@ export function useChapterAutosave({
   const [draftSavedAt, setDraftSavedAt] = useState<Date | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (alive) tokenRef.current = data.session?.access_token ?? null;
-    });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
-      tokenRef.current = session?.access_token ?? null;
-    });
-    return () => { alive = false; subscription.unsubscribe(); };
-  }, []);
-
   const metaOf = useCallback((id: string): ChapterMeta | undefined => {
     const b = ctxRef.current.bookId;
     if (!b) return undefined;
@@ -95,9 +110,30 @@ export function useChapterAutosave({
   const persistDraft = useCallback((id: string) => {
     const t = draftTimersRef.current.get(id);
     if (t) { clearTimeout(t); draftTimersRef.current.delete(id); }
-    const content = pendingRef.current.get(id)?.content
-      ?? (inFlightRef.current?.id === id ? inFlightRef.current.patch.content : undefined);
-    if (content !== undefined) writeDraft(id, content, baseOf(id));
+    const patch = pendingRef.current.get(id)
+      ?? (inFlightRef.current?.id === id ? inFlightRef.current.patch : undefined);
+    if (!patch) return;
+    const base = baseOf(id);
+    const b = ctxRef.current.bookId ?? '';
+    if (patch.content !== undefined) {
+      writeDraft(id, patch.content, base);
+      void putCachedChapterContent({
+        id,
+        bookId: b,
+        content: patch.content,
+        updatedAt: base,
+        cachedAt: Date.now(),
+      });
+    }
+    void upsertOutboxItem({
+      id: chapterOutboxKey(id),
+      kind: 'chapter_update',
+      entityId: id,
+      bookId: b,
+      patch,
+      baseUpdatedAt: base,
+      queuedAt: Date.now(),
+    });
   }, [baseOf]);
 
   const scheduleLocalDraft = useCallback((id: string) => {
@@ -139,10 +175,18 @@ export function useChapterAutosave({
   // Конфликт: глава изменилась на сервере с момента загрузки.
   // Серверный текст сохраняем именованной версией, затем пишем свой без условия.
   const resolveConflict = useCallback(async (id: string, patch: ChapterPatch): Promise<ChapterMeta | null> => {
+    // Прежде чем считать 0 строк конфликтом/удалением (RLS с ролью anon тоже даёт 0 строк!),
+    // убеждаемся, что у клиента есть действующая сессия. Иначе бросаем ошибку для ретрая.
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session?.access_token) {
+      throw new Error('Auth session not ready');
+    }
     const server = await getChapterState(id);
     if (!server) {
-      // Глава удалена в другом окне: писать некуда, текст остаётся в локальном черновике.
+      // Глава удалена в другом окне: писать некуда, текст остаётся в локальном черновике,
+      // а запись в outbox убираем, чтобы баннер синхронизации не зависал вечно.
       persistDraft(id);
+      void removeOutboxItem(chapterOutboxKey(id));
       setNotice('Глава удалена в другом окне. Несохранённый текст остался в черновике этого браузера.');
       return null;
     }
@@ -163,16 +207,39 @@ export function useChapterAutosave({
     if (!meta) return;
     baseRef.current.set(id, meta.updated_at);
     mergeMetaFromServer(meta);
+    const b = ctxRef.current.bookId ?? '';
+    const pendingForChapter = pendingRef.current.get(id);
     if (patch.content !== undefined) {
-      const newer = pendingRef.current.get(id)?.content;
+      const newer = pendingForChapter?.content;
       if (newer === undefined) clearDraft(id);
       else writeDraft(id, newer, meta.updated_at);
+      void putCachedChapterContent({
+        id,
+        bookId: b,
+        content: newer ?? patch.content,
+        updatedAt: meta.updated_at,
+        cachedAt: Date.now(),
+      });
       void runBacklinks(id, patch.content).catch(() => { /* бэклинки некритичны */ });
+    }
+    if (!pendingForChapter) {
+      void removeOutboxItem(chapterOutboxKey(id));
+    } else {
+      void replaceOutboxItem({
+        id: chapterOutboxKey(id),
+        kind: 'chapter_update',
+        entityId: id,
+        bookId: b,
+        patch: pendingForChapter,
+        baseUpdatedAt: meta.updated_at,
+        queuedAt: Date.now(),
+      });
     }
   }, [baseOf, mergeMetaFromServer, resolveConflict, runBacklinks]);
 
   const drain = useCallback(async () => {
     while (pendingRef.current.size > 0) {
+      if (shouldHoldNetworkSync()) return;
       const [id, patch] = pendingRef.current.entries().next().value as [string, ChapterPatch];
       pendingRef.current.delete(id);
       inFlightRef.current = { id, patch };
@@ -194,6 +261,13 @@ export function useChapterAutosave({
 
   const flush = useCallback(async (): Promise<void> => {
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+    if (shouldHoldNetworkSync()) {
+      for (const id of pendingRef.current.keys()) persistDraft(id);
+      if (mountedRef.current && pendingRef.current.size > 0) {
+        setSaveState('offline');
+      }
+      return;
+    }
     if (loopRef.current) {
       await loopRef.current.catch(() => {});
       if (pendingRef.current.size === 0) return;
@@ -206,18 +280,24 @@ export function useChapterAutosave({
       if (mountedRef.current && pendingRef.current.size === 0) {
         setSaveState('saved');
         setSavedAt(new Date());
+      } else if (mountedRef.current && shouldHoldNetworkSync()) {
+        setSaveState('offline');
       }
     } catch {
       failuresRef.current += 1;
-      // После ухода со страницы не ретраим вечно: текст уже в локальном черновике.
+      // После ухода со страницы не ретраим вечно: текст уже в локальном черновике и IndexedDB.
       if (!mountedRef.current) return;
+      if (shouldHoldNetworkSync()) {
+        setSaveState('offline');
+        return;
+      }
       setSaveState('error');
       const delay = RETRY_DELAYS_MS[Math.min(failuresRef.current - 1, RETRY_DELAYS_MS.length - 1)];
       if (!timerRef.current) timerRef.current = setTimeout(() => { void flush(); }, delay);
     } finally {
       if (loopRef.current === loop) loopRef.current = null;
     }
-  }, [drain]);
+  }, [drain, persistDraft]);
 
   const schedule = useCallback((id: string, patch: ChapterPatch) => {
     const b = ctxRef.current.bookId;
@@ -240,12 +320,24 @@ export function useChapterAutosave({
       if (known) baseRef.current.set(id, known);
     }
     pendingRef.current.set(id, { ...(pendingRef.current.get(id) ?? {}), ...patch });
-    if (patch.content !== undefined) scheduleLocalDraft(id);
+    // Запись в IndexedDB/localStorage троттлится (DRAFT_THROTTLE_MS), чтобы не открывать
+    // 2 readwrite-транзакции на каждый символ. Для метаданных без текста пишем сразу.
+    if (patch.content === undefined) {
+      persistDraft(id);
+    } else {
+      scheduleLocalDraft(id);
+    }
+    if (shouldHoldNetworkSync()) {
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      setSaveState('offline');
+      setSavedAt(new Date());
+      return;
+    }
     setSaveState('saving');
     if (timerRef.current) clearTimeout(timerRef.current);
     const delay = failuresRef.current > 0 ? RETRY_DELAYS_MS[Math.min(failuresRef.current - 1, RETRY_DELAYS_MS.length - 1)] : DEBOUNCE_MS;
     timerRef.current = setTimeout(() => { void flush(); }, delay);
-  }, [queryClient, metaOf, scheduleLocalDraft, flush]);
+  }, [queryClient, metaOf, persistDraft, scheduleLocalDraft, flush]);
 
   const scheduleContent = useCallback((id: string, html: string) => {
     schedule(id, { content: html, words: countWords(html) });
@@ -257,13 +349,28 @@ export function useChapterAutosave({
     const p = pendingRef.current.get(id);
     if (p) {
       const { content: _c, words: _w, ...rest } = p;
-      if (Object.keys(rest).length > 0) pendingRef.current.set(id, rest);
-      else pendingRef.current.delete(id);
+      if (Object.keys(rest).length > 0) {
+        pendingRef.current.set(id, rest);
+        void replaceOutboxItem({
+          id: chapterOutboxKey(id),
+          kind: 'chapter_update',
+          entityId: id,
+          bookId: ctxRef.current.bookId ?? '',
+          patch: rest,
+          baseUpdatedAt: baseOf(id),
+          queuedAt: Date.now(),
+        });
+      } else {
+        pendingRef.current.delete(id);
+        void removeOutboxItem(chapterOutboxKey(id));
+      }
+    } else {
+      void removeOutboxItem(chapterOutboxKey(id));
     }
     if (loopRef.current) await loopRef.current.catch(() => {});
     clearDraft(id);
     baseRef.current.delete(id);
-  }, []);
+  }, [baseOf]);
 
   // Глава записана мимо очереди (восстановление версии): новая точка отсчёта для блокировки.
   const rebase = useCallback((id: string, updatedAt: string) => {
@@ -278,6 +385,7 @@ export function useChapterAutosave({
   // Автосохранение черновиков свободных сцен (draft_scenes)
   const drainDraft = useCallback(async () => {
     while (pendingDraftRef.current.size > 0) {
+      if (shouldHoldNetworkSync()) return;
       const [id, patch] = pendingDraftRef.current.entries().next().value as [string, DraftScenePatch];
       pendingDraftRef.current.delete(id);
       inFlightDraftRef.current = { id, patch };
@@ -289,6 +397,20 @@ export function useChapterAutosave({
           queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) =>
             prev ? prev.map((d) => (d.id === id ? updated : d)) : prev,
           );
+        }
+        const newer = pendingDraftRef.current.get(id);
+        if (!newer) {
+          void removeOutboxItem(draftOutboxKey(id));
+        } else {
+          void replaceOutboxItem({
+            id: draftOutboxKey(id),
+            kind: 'draft_update',
+            entityId: id,
+            bookId: b ?? '',
+            patch: newer,
+            baseUpdatedAt: null,
+            queuedAt: Date.now(),
+          });
         }
         draftFailuresRef.current = 0;
       } catch (e) {
@@ -303,6 +425,12 @@ export function useChapterAutosave({
 
   const flushDraft = useCallback(async (): Promise<void> => {
     if (draftTimerRef.current) { clearTimeout(draftTimerRef.current); draftTimerRef.current = null; }
+    if (shouldHoldNetworkSync()) {
+      if (mountedRef.current && pendingDraftRef.current.size > 0) {
+        setDraftSaveState('offline');
+      }
+      return;
+    }
     if (draftLoopRef.current) {
       await draftLoopRef.current.catch(() => {});
       if (pendingDraftRef.current.size === 0) return;
@@ -315,10 +443,16 @@ export function useChapterAutosave({
       if (mountedRef.current && pendingDraftRef.current.size === 0) {
         setDraftSaveState('saved');
         setDraftSavedAt(new Date());
+      } else if (mountedRef.current && shouldHoldNetworkSync()) {
+        setDraftSaveState('offline');
       }
     } catch {
       draftFailuresRef.current += 1;
       if (!mountedRef.current) return;
+      if (shouldHoldNetworkSync()) {
+        setDraftSaveState('offline');
+        return;
+      }
       setDraftSaveState('error');
       const delay = RETRY_DELAYS_MS[Math.min(draftFailuresRef.current - 1, RETRY_DELAYS_MS.length - 1)];
       if (!draftTimerRef.current) draftTimerRef.current = setTimeout(() => { void flushDraft(); }, delay);
@@ -335,6 +469,21 @@ export function useChapterAutosave({
       );
     }
     pendingDraftRef.current.set(id, { ...(pendingDraftRef.current.get(id) ?? {}), ...patch });
+    void upsertOutboxItem({
+      id: draftOutboxKey(id),
+      kind: 'draft_update',
+      entityId: id,
+      bookId: b ?? '',
+      patch,
+      baseUpdatedAt: null,
+      queuedAt: Date.now(),
+    });
+    if (shouldHoldNetworkSync()) {
+      if (draftTimerRef.current) { clearTimeout(draftTimerRef.current); draftTimerRef.current = null; }
+      setDraftSaveState('offline');
+      setDraftSavedAt(new Date());
+      return;
+    }
     setDraftSaveState('saving');
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
     const delay = draftFailuresRef.current > 0
@@ -346,6 +495,7 @@ export function useChapterAutosave({
   const cancelDraft = useCallback((id?: string) => {
     if (id !== undefined) {
       pendingDraftRef.current.delete(id);
+      void removeOutboxItem(draftOutboxKey(id));
       if (pendingDraftRef.current.size === 0 && draftTimerRef.current) {
         clearTimeout(draftTimerRef.current);
         draftTimerRef.current = null;
@@ -353,6 +503,9 @@ export function useChapterAutosave({
       return;
     }
     if (draftTimerRef.current) { clearTimeout(draftTimerRef.current); draftTimerRef.current = null; }
+    for (const draftId of pendingDraftRef.current.keys()) {
+      void removeOutboxItem(draftOutboxKey(draftId));
+    }
     pendingDraftRef.current.clear();
   }, []);
 
@@ -361,10 +514,98 @@ export function useChapterAutosave({
     [],
   );
 
+  // Восстановление несинхронизированной очереди из IndexedDB при открытии книги.
+  useEffect(() => {
+    if (!bookId) return;
+    let alive = true;
+    void listOutboxItems(bookId).then((items) => {
+      if (!alive || items.length === 0) return;
+      let hasChapters = false;
+      let hasDrafts = false;
+      for (const item of items) {
+        if (item.kind === 'chapter_update') {
+          hasChapters = true;
+          if (item.baseUpdatedAt && !baseRef.current.has(item.entityId)) {
+            baseRef.current.set(item.entityId, item.baseUpdatedAt);
+          }
+          const existing = pendingRef.current.get(item.entityId);
+          const merged = { ...item.patch, ...(existing ?? {}) };
+          pendingRef.current.set(item.entityId, merged);
+
+          const { content, ...metaPatch } = merged;
+          if (Object.keys(metaPatch).length > 0) {
+            queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) =>
+              prev ? prev.map((c) => (c.id === item.entityId ? { ...c, ...metaPatch } : c)) : prev,
+            );
+          }
+          if (content !== undefined) {
+            queryClient.setQueryData<{ id: string; content: string }>(
+              QUERY_KEYS.chapterContent(item.entityId),
+              { id: item.entityId, content },
+            );
+          }
+        } else if (item.kind === 'draft_update') {
+          hasDrafts = true;
+          const existing = pendingDraftRef.current.get(item.entityId);
+          const merged = { ...item.patch, ...(existing ?? {}) };
+          pendingDraftRef.current.set(item.entityId, merged);
+          queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) =>
+            prev ? prev.map((d) => (d.id === item.entityId ? { ...d, ...merged } : d)) : prev,
+          );
+        }
+      }
+
+      if (shouldHoldNetworkSync()) {
+        if (hasChapters) setSaveState('offline');
+        if (hasDrafts) setDraftSaveState('offline');
+      } else {
+        if (hasChapters) void flush();
+        if (hasDrafts) void flushDraft();
+      }
+    });
+    return () => { alive = false; };
+  }, [bookId, queryClient, flush, flushDraft]);
+
+  // Единая подписка на состояние авторизации: обновляем tokenRef и запускаем синк после рефреша JWT.
+  useEffect(() => {
+    let alive = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (alive) tokenRef.current = data.session?.access_token ?? null;
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      tokenRef.current = session?.access_token ?? null;
+      if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && session?.access_token && !shouldHoldNetworkSync()) {
+        if (pendingRef.current.size > 0) {
+          failuresRef.current = 0;
+          void flush();
+        }
+        if (pendingDraftRef.current.size > 0) {
+          draftFailuresRef.current = 0;
+          void flushDraft();
+        }
+      }
+    });
+    return () => { alive = false; subscription.unsubscribe(); };
+  }, [flush, flushDraft]);
+
+  // Как только офлайн-сессия завершила рефреш токена (isOfflineSession: true → false), досылаем очередь.
+  useEffect(() => {
+    if (isOfflineSession || isBrowserOffline()) return;
+    if (pendingRef.current.size > 0) {
+      failuresRef.current = 0;
+      void flush();
+    }
+    if (pendingDraftRef.current.size > 0) {
+      draftFailuresRef.current = 0;
+      void flushDraft();
+    }
+  }, [isOfflineSession, flush, flushDraft]);
+
   useEffect(() => {
     const onOnline = () => {
       failuresRef.current = 0;
       draftFailuresRef.current = 0;
+      if (ctxRef.current.isOfflineSession) return;
       void flush();
       void flushDraft();
     };
@@ -372,8 +613,10 @@ export function useChapterAutosave({
       if (document.visibilityState !== 'hidden') return;
       for (const id of pendingRef.current.keys()) persistDraft(id);
       if (inFlightRef.current) persistDraft(inFlightRef.current.id);
-      void flush();
-      void flushDraft();
+      if (!shouldHoldNetworkSync()) {
+        void flush();
+        void flushDraft();
+      }
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       const items: { id: string; patch: ChapterPatch }[] = [];
@@ -386,6 +629,9 @@ export function useChapterAutosave({
 
       if (items.length === 0 && draftItems.length === 0) return;
       for (const { id } of items) persistDraft(id);
+      // В офлайне (при исправной записи в IDB) всё уже сохранено на устройстве —
+      // не пугаем пользователя системным диалогом «Покинуть сайт?».
+      if (isBrowserOffline() && isOfflineStoragePersistent()) return;
       const token = tokenRef.current;
       let budget = KEEPALIVE_BUDGET;
       if (token) {
@@ -492,9 +738,14 @@ export function useRecoveredChapterContent(
   const decisionRef = useRef<{ id: string; decision: DraftDecision } | null>(null);
 
   if (loaded && decisionRef.current?.id !== chapterId) {
+    // Если глава уже стоит в персистентной очереди outbox, синхронизацией и конфликтами
+    // управляет единый путь useChapterAutosave — не дублируем decideDraft / createVersion.
+    const inOutbox = hasOutboxItemSync(chapterOutboxKey(chapterId));
     decisionRef.current = {
       id: chapterId,
-      decision: decideDraft(readDraft(chapterId), serverData.content, serverUpdatedAt ?? null),
+      decision: inOutbox
+        ? { kind: 'none' }
+        : decideDraft(readDraft(chapterId), serverData.content, serverUpdatedAt ?? null),
     };
   }
   const decision = loaded && decisionRef.current?.id === chapterId ? decisionRef.current.decision : null;

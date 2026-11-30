@@ -16,7 +16,7 @@ import { RichEditor, type Editor } from './RichEditor';
 import { EditorToolbar, ModeSegment } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import type { Book } from '../lib/supabase';
-import type { ChapterMeta, ChapterActions } from '../lib/chapters';
+import type { ChapterMeta, ChapterActions, SaveState } from '../lib/chapters';
 import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConvertDraftModal, InsertDraftModal } from './DraftModals';
@@ -34,7 +34,6 @@ import { plural } from '../lib/i18n';
 import type { Character } from '../lib/characters';
 
 type Mode = 'studio' | 'left' | 'right' | 'page';
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 interface ChapterSheetProps {
   chapter: ChapterMeta;
@@ -384,6 +383,7 @@ function formatTime(d: Date): string {
 
 function saveLabel(state: SaveState, savedAt: Date | null): string {
   if (state === 'saving') return 'Сохранение…';
+  if (state === 'offline') return savedAt ? `Сохранено локально · ${formatTime(savedAt)}` : 'Офлайн · на устройстве';
   if (state === 'error') return 'Нет соединения · текст в памяти';
   if (state === 'saved' && savedAt) return `Сохранено · ${formatTime(savedAt)}`;
   if (savedAt) return `Сохранено · ${formatTime(savedAt)}`;
@@ -543,12 +543,6 @@ export function EditorHybrid({
     }
     prevSaveState.current = saveState;
   }, [saveState, refetchStats]);
-
-  useEffect(() => {
-    if (saveState !== 'error' || !onSave) return;
-    window.addEventListener('online', onSave);
-    return () => window.removeEventListener('online', onSave);
-  }, [saveState, onSave]);
 
   const { visible: showPageHint, dismiss: dismissPageHint } = usePageHint(isPage);
 

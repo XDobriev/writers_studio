@@ -9,9 +9,10 @@ import { type Book } from '../lib/supabase';
 import { updateBook } from '../lib/books';
 import {
   countWords,
-  getChapterContent,
+  getChapterContentOfflineAware,
   type ChapterStatus,
 } from '../lib/chapters';
+import { useOfflineBookPreload } from '../lib/offlinePreload';
 import {
   type DraftConvertPlacement,
   type DraftInsertPosition,
@@ -29,7 +30,7 @@ const LAST_CHAPTER_KEY = (bookId: string) => `lastChapter_${bookId}`;
 export default function Editor() {
   const { id: bookId } = useParams<{ id: string }>();
   const [search, setSearch] = useSearchParams();
-  const { user } = useAuth();
+  const { user, isOfflineSession } = useAuth();
 
   const queryClient = useQueryClient();
 
@@ -42,8 +43,9 @@ export default function Editor() {
     if (!storedId) return;
     void queryClient.prefetchQuery({
       queryKey: QUERY_KEYS.chapterContent(storedId),
-      queryFn: () => getChapterContent(storedId),
+      queryFn: () => getChapterContentOfflineAware(storedId, bookId),
       staleTime: 30_000,
+      networkMode: 'offlineFirst',
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -51,6 +53,7 @@ export default function Editor() {
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const { data: draftScenes = [], isSuccess: draftsLoaded } = useDraftScenes(bookId);
+  useOfflineBookPreload(bookId, chapters);
   const { error: mutationError, setError, clearError } = useErrorState();
   // Только фатальные ошибки загрузки (книга/главы) заменяют экран целиком.
   // mutationError (статус главы, удаление и т.п.) — некритичен, показывается баннером поверх редактора.
@@ -61,7 +64,7 @@ export default function Editor() {
 
   const { plan } = useUserDisplay();
   const isPro = plan === 'pro' || plan === 'lifetime';
-  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro });
+  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const {
     flush,
     saveState,
@@ -76,7 +79,7 @@ export default function Editor() {
   // Контент только активной главы — загружается отдельно, не вместе с метаданными.
   // До загрузки (ready) редактор не засеивается — защита от записи ввода в ещё
   // не загруженную главу. Локальный черновик, не дошедший до сервера, подмешивается здесь.
-  const { data: chapterContentData } = useChapterContent(activeId ?? undefined);
+  const { data: chapterContentData } = useChapterContent(activeId ?? undefined, bookId);
   const activeMetaUpdatedAt = chapters?.find((c) => c.id === activeId)?.updated_at;
   const { content: activeContent, ready: activeContentReady } = useRecoveredChapterContent(
     activeId, chapterContentData, activeMetaUpdatedAt, autosave, { userId: user?.id, isPro },
@@ -295,10 +298,11 @@ export default function Editor() {
   const onChapterHover = useCallback((id: string) => {
     void queryClient.prefetchQuery({
       queryKey: QUERY_KEYS.chapterContent(id),
-      queryFn: () => getChapterContent(id),
+      queryFn: () => getChapterContentOfflineAware(id, bookId),
       staleTime: 30_000,
+      networkMode: 'offlineFirst',
     });
-  }, [queryClient]);
+  }, [queryClient, bookId]);
 
   const onDeleteChapter = useCallback(async (id: string) => {
     const remaining = (chapters ?? []).filter((c) => c.id !== id);

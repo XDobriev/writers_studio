@@ -23,7 +23,7 @@ export default function Split() {
   const { isMobile } = useResponsive();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
-  const { user } = useAuth();
+  const { user, isOfflineSession } = useAuth();
   const { plan } = useUserDisplay();
   const isPro = plan === 'pro' || plan === 'lifetime';
 
@@ -37,7 +37,7 @@ export default function Split() {
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const loadError = (bookError ?? chaptersError)?.message ?? null;
 
-  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro });
+  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
 
   const leftId = search.get('left');
@@ -124,6 +124,7 @@ export default function Split() {
   }
 
   const statusText = saveState === 'saving' ? 'сохранение…'
+    : saveState === 'offline' ? '● офлайн · сохранено на устройстве'
     : saveState === 'error' ? 'не сохранено — повтор автоматически'
     : saveState === 'saved' ? '● обе панели сохранены'
     : 'автосохранение';
@@ -185,7 +186,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
   onSelect: (id: string) => void;
 }) {
   const chapterId = chapter?.id ?? null;
-  const { data: contentData } = useChapterContent(chapterId ?? undefined);
+  const { data: contentData } = useChapterContent(chapterId ?? undefined, chapter?.book_id);
   const { content, ready } = useRecoveredChapterContent(
     chapterId, contentData, chapter?.updated_at, autosave, { userId, isPro },
   );
