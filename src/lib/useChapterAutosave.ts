@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase, type Book } from './supabase';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
-import { recordWritingProgress } from './books';
+import { recordWritingProgress, writingProgressArgs, type WritingProgressOperation } from './books';
 import { todayLocalISODate } from './dates';
 import {
   countWords,
@@ -38,6 +38,34 @@ const KEEPALIVE_BUDGET = 60_000;
 
 const timeLabel = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
+type WordPatch = { content?: string; words?: number };
+type ProgressDocument = Pick<WritingProgressOperation, 'bookId' | 'docKind' | 'docId'> & {
+  words: number | undefined;
+  queued: Set<WritingProgressOperation>;
+  sealed: WeakSet<WordPatch>;
+};
+
+function progressDocument(
+  bookId: string, docKind: 'chapter' | 'draft', docId: string, words: number | undefined,
+): ProgressDocument {
+  return { bookId, docKind, docId, words, queued: new Set(), sealed: new WeakSet() };
+}
+
+// A patch can reach pagehide before or after its document save. Freeze its delta once,
+// even if a newer patch for this document has already advanced the word count.
+function queueProgress(doc: ProgressDocument, patch: WordPatch, words?: number) {
+  if (doc.sealed.has(patch) || (patch.words === undefined && patch.content === undefined)) return;
+  const nextWords = words ?? patch.words ?? countWords(patch.content ?? '');
+  if (doc.words !== undefined && nextWords !== doc.words) {
+    doc.queued.add({
+      bookId: doc.bookId, docKind: doc.docKind, docId: doc.docId,
+      delta: nextWords - doc.words, date: todayLocalISODate(), operationId: crypto.randomUUID(),
+    });
+  }
+  doc.words = nextWords;
+  doc.sealed.add(patch);
+}
+
 export function useChapterAutosave({
   bookId,
   userId,
@@ -55,7 +83,7 @@ export function useChapterAutosave({
   const inFlightRef = useRef<{ id: string; patch: ChapterPatch } | null>(null);
   const loopRef = useRef<Promise<void> | null>(null);
   const baseRef = useRef(new Map<string, string>());
-  const confirmedWordsRef = useRef(new Map<string, number>());
+  const chapterProgressRef = useRef(new Map<string, ProgressDocument>());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const failuresRef = useRef(0);
@@ -64,7 +92,7 @@ export function useChapterAutosave({
 
   const pendingDraftRef = useRef(new Map<string, DraftScenePatch>());
   const inFlightDraftRef = useRef<{ id: string; patch: DraftScenePatch } | null>(null);
-  const confirmedDraftWordsRef = useRef(new Map<string, number>());
+  const draftProgressRef = useRef(new Map<string, ProgressDocument>());
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftLoopRef = useRef<Promise<void> | null>(null);
   const draftFailuresRef = useRef(0);
@@ -179,6 +207,19 @@ export function useChapterAutosave({
     }
   }, [queryClient]);
 
+  const recordSavedProgress = useCallback(async (doc: ProgressDocument, patch: WordPatch, words: number) => {
+    queueProgress(doc, patch, words);
+    for (const operation of [...doc.queued]) {
+      try {
+        await recordWritingProgress(operation);
+        doc.queued.delete(operation);
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(doc.bookId) });
+      } catch {
+        // Keep the same operation for a retry even when only the acknowledgement was lost.
+      }
+    }
+  }, [queryClient]);
+
   const sendOne = useCallback(async (id: string, patch: ChapterPatch) => {
     const guarded = patch.content !== undefined;
     let meta = await updateChapterMeta(id, patch, guarded ? baseOf(id) : undefined);
@@ -188,26 +229,8 @@ export function useChapterAutosave({
     mergeMetaFromServer(meta);
     const b = meta.book_id || ctxRef.current.bookId;
     if (patch.content !== undefined || patch.words !== undefined) {
-      const prevWords = confirmedWordsRef.current.get(id) ?? meta.words;
-      const delta = meta.words - prevWords;
-      if (delta !== 0 && b) {
-        try {
-          await recordWritingProgress({
-            bookId: b,
-            date: todayLocalISODate(),
-            docKind: 'chapter',
-            docId: id,
-            delta,
-          });
-          confirmedWordsRef.current.set(id, meta.words);
-          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(b) });
-        } catch {
-          // Статистика некритична для сохранности текста; confirmedWordsRef остаётся
-          // на прежнем уровне, чтобы следующее сохранение догнало дельту.
-        }
-      } else {
-        confirmedWordsRef.current.set(id, meta.words);
-      }
+      const doc = chapterProgressRef.current.get(id);
+      if (doc) await recordSavedProgress(doc, patch, meta.words);
       if (b) syncBookWordsCache(b);
     }
     if (patch.content !== undefined) {
@@ -216,7 +239,7 @@ export function useChapterAutosave({
       else writeDraft(id, newer, meta.updated_at);
       void runBacklinks(id, patch.content, b).catch(() => { /* бэклинки некритичны */ });
     }
-  }, [baseOf, mergeMetaFromServer, queryClient, resolveConflict, runBacklinks, syncBookWordsCache]);
+  }, [baseOf, mergeMetaFromServer, recordSavedProgress, resolveConflict, runBacklinks, syncBookWordsCache]);
 
   const drain = useCallback(async () => {
     while (pendingRef.current.size > 0) {
@@ -268,13 +291,13 @@ export function useChapterAutosave({
 
   const schedule = useCallback((id: string, patch: ChapterPatch) => {
     const b = ctxRef.current.bookId;
-    if ((patch.content !== undefined || patch.words !== undefined) && !confirmedWordsRef.current.has(id)) {
+    if (b && (patch.content !== undefined || patch.words !== undefined) && !chapterProgressRef.current.has(id)) {
       // Если контент главы уже в кэше, считаем базу актуальным countWords по исходному HTML:
       // старые главы в БД могли быть посчитаны багованным countWords (мягкие переносы, инлайн-теги,
       // склейка при импорте) — так первая правка не даст ложного скачка или отрицательной дельты.
       const cachedContent = queryClient.getQueryData<{ id: string; content: string }>(QUERY_KEYS.chapterContent(id));
       const currentWords = cachedContent ? countWords(cachedContent.content) : metaOf(id)?.words;
-      if (currentWords !== undefined) confirmedWordsRef.current.set(id, currentWords);
+      chapterProgressRef.current.set(id, progressDocument(b, 'chapter', id, currentWords));
     }
     if (b) {
       const { content: _c, ...metaPatch } = patch;
@@ -322,15 +345,16 @@ export function useChapterAutosave({
     if (loopRef.current) await loopRef.current.catch(() => {});
     clearDraft(id);
     baseRef.current.delete(id);
-    confirmedWordsRef.current.delete(id);
+    chapterProgressRef.current.delete(id);
   }, []);
 
   // Глава записана мимо очереди (восстановление версии, вставка черновика):
   // новая точка отсчёта для блокировки и для дельты слов.
   const rebase = useCallback((id: string, updatedAt: string, words?: number) => {
     baseRef.current.set(id, updatedAt);
-    if (words !== undefined) confirmedWordsRef.current.set(id, words);
-    else confirmedWordsRef.current.delete(id);
+    const b = ctxRef.current.bookId;
+    if (b && words !== undefined) chapterProgressRef.current.set(id, progressDocument(b, 'chapter', id, words));
+    else chapterProgressRef.current.delete(id);
   }, []);
 
   const hasUnsaved = useCallback(
@@ -360,25 +384,8 @@ export function useChapterAutosave({
         }
         if (patch.content !== undefined || patch.words !== undefined) {
           const newWords = updated.words ?? patch.words ?? (patch.content !== undefined ? countWords(patch.content) : 0);
-          const prevWords = confirmedDraftWordsRef.current.get(id) ?? newWords;
-          const delta = newWords - prevWords;
-          if (delta !== 0 && b) {
-            try {
-              await recordWritingProgress({
-                bookId: b,
-                date: todayLocalISODate(),
-                docKind: 'draft',
-                docId: id,
-                delta,
-              });
-              confirmedDraftWordsRef.current.set(id, newWords);
-              void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(b) });
-            } catch {
-              // Статистика некритична для сохранности черновика; следующая запись догонит дельту.
-            }
-          } else {
-            confirmedDraftWordsRef.current.set(id, newWords);
-          }
+          const doc = draftProgressRef.current.get(id);
+          if (doc) await recordSavedProgress(doc, patch, newWords);
         }
         draftFailuresRef.current = 0;
       } catch (e) {
@@ -389,7 +396,7 @@ export function useChapterAutosave({
         inFlightDraftRef.current = null;
       }
     }
-  }, [queryClient]);
+  }, [queryClient, recordSavedProgress]);
 
   const flushDraft = useCallback(async (): Promise<void> => {
     if (draftTimerRef.current) { clearTimeout(draftTimerRef.current); draftTimerRef.current = null; }
@@ -419,12 +426,10 @@ export function useChapterAutosave({
 
   const scheduleDraft = useCallback((id: string, patch: DraftScenePatch) => {
     const b = ctxRef.current.bookId;
-    if (b && (patch.content !== undefined || patch.words !== undefined) && !confirmedDraftWordsRef.current.has(id)) {
+    if (b && (patch.content !== undefined || patch.words !== undefined) && !draftProgressRef.current.has(id)) {
       const existing = queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b))?.find((d) => d.id === id);
-      if (existing) {
-        const currentWords = typeof existing.content === 'string' ? countWords(existing.content) : existing.words;
-        confirmedDraftWordsRef.current.set(id, currentWords);
-      }
+      const currentWords = typeof existing?.content === 'string' ? countWords(existing.content) : existing?.words;
+      draftProgressRef.current.set(id, progressDocument(b, 'draft', id, currentWords));
     }
     if (b) {
       queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) =>
@@ -443,7 +448,7 @@ export function useChapterAutosave({
   const cancelDraft = useCallback((id?: string) => {
     if (id !== undefined) {
       pendingDraftRef.current.delete(id);
-      confirmedDraftWordsRef.current.delete(id);
+      draftProgressRef.current.delete(id);
       if (pendingDraftRef.current.size === 0 && draftTimerRef.current) {
         clearTimeout(draftTimerRef.current);
         draftTimerRef.current = null;
@@ -452,7 +457,7 @@ export function useChapterAutosave({
     }
     if (draftTimerRef.current) { clearTimeout(draftTimerRef.current); draftTimerRef.current = null; }
     pendingDraftRef.current.clear();
-    confirmedDraftWordsRef.current.clear();
+    draftProgressRef.current.clear();
   }, []);
 
   const hasUnsavedDraft = useCallback(
@@ -528,71 +533,48 @@ export function useChapterAutosave({
       e.preventDefault();
       e.returnValue = '';
     };
-    // Отправляем неподтверждённую дельту слов только на pagehide (реальный уход/перезагрузка,
-    // никогда при отмене диалога beforeunload) — исключает и потерю прогресса, и двойной учёт.
+    const keepaliveInFlight = new Set<WritingProgressOperation>();
     const onPageHide = () => {
       const token = tokenRef.current;
       if (!token) return;
-      const latestChapters = new Map<string, ChapterPatch>();
-      if (inFlightRef.current) latestChapters.set(inFlightRef.current.id, inFlightRef.current.patch);
-      for (const [id, patch] of pendingRef.current) {
-        latestChapters.set(id, { ...(latestChapters.get(id) ?? {}), ...patch });
-      }
-      const latestDrafts = new Map<string, DraftScenePatch>();
-      if (inFlightDraftRef.current) latestDrafts.set(inFlightDraftRef.current.id, inFlightDraftRef.current.patch);
-      for (const [id, patch] of pendingDraftRef.current) {
-        latestDrafts.set(id, { ...(latestDrafts.get(id) ?? {}), ...patch });
-      }
-      if (latestChapters.size === 0 && latestDrafts.size === 0) return;
-
-      const date = todayLocalISODate();
-      const sendProgressKeepalive = (bookIdForDoc: string, docKind: 'chapter' | 'draft', docId: string, delta: number) => {
-        void fetch(`${SUPABASE_URL}/rest/v1/rpc/record_writing_progress`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${token}`,
-            Prefer: 'return=minimal',
-          },
-          body: JSON.stringify({
-            p_book_id: bookIdForDoc,
-            p_date: date,
-            p_doc_kind: docKind,
-            p_doc_id: docId,
-            p_delta: delta,
-          }),
-          keepalive: true,
-        }).catch(() => {});
+      const sendOutstanding = (
+        docs: Map<string, ProgressDocument>,
+        inFlight: { id: string; patch: WordPatch } | null,
+        pending: Map<string, WordPatch>,
+      ) => {
+        if (inFlight) {
+          const doc = docs.get(inFlight.id);
+          if (doc) queueProgress(doc, inFlight.patch);
+        }
+        for (const [id, patch] of pending) {
+          const doc = docs.get(id);
+          if (doc) queueProgress(doc, patch);
+        }
+        for (const doc of docs.values()) {
+          for (const operation of doc.queued) {
+            if (keepaliveInFlight.has(operation)) continue;
+            keepaliveInFlight.add(operation);
+            void fetch(`${SUPABASE_URL}/rest/v1/rpc/record_writing_progress_once`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${token}`,
+                Prefer: 'return=minimal',
+              },
+              body: JSON.stringify(writingProgressArgs(operation)),
+              keepalive: true,
+            }).then((response) => {
+              if (response.ok) {
+                doc.queued.delete(operation);
+                void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(doc.bookId) });
+              }
+            }).catch(() => {}).finally(() => keepaliveInFlight.delete(operation));
+          }
+        }
       };
-
-      for (const [id, patch] of latestChapters) {
-        if (patch.content === undefined && patch.words === undefined) continue;
-        const targetWords = patch.words ?? countWords(patch.content ?? '');
-        const prevWords = confirmedWordsRef.current.get(id);
-        const b = metaOf(id)?.book_id || ctxRef.current.bookId;
-        if (prevWords === undefined || !b) continue;
-        const delta = targetWords - prevWords;
-        if (delta === 0) continue;
-        confirmedWordsRef.current.set(id, targetWords);
-        sendProgressKeepalive(b, 'chapter', id, delta);
-      }
-
-      const fallbackBookId = ctxRef.current.bookId;
-      const cachedDrafts = fallbackBookId
-        ? queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(fallbackBookId))
-        : undefined;
-      for (const [id, patch] of latestDrafts) {
-        if (patch.content === undefined && patch.words === undefined) continue;
-        const targetWords = patch.words ?? countWords(patch.content ?? '');
-        const prevWords = confirmedDraftWordsRef.current.get(id);
-        const b = cachedDrafts?.find((d) => d.id === id)?.book_id || fallbackBookId;
-        if (prevWords === undefined || !b) continue;
-        const delta = targetWords - prevWords;
-        if (delta === 0) continue;
-        confirmedDraftWordsRef.current.set(id, targetWords);
-        sendProgressKeepalive(b, 'draft', id, delta);
-      }
+      sendOutstanding(chapterProgressRef.current, inFlightRef.current, pendingRef.current);
+      sendOutstanding(draftProgressRef.current, inFlightDraftRef.current, pendingDraftRef.current);
     };
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onHidden);
@@ -604,7 +586,7 @@ export function useChapterAutosave({
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [flush, flushDraft, persistDraft, baseOf, metaOf, queryClient]);
+  }, [flush, flushDraft, persistDraft, baseOf, queryClient]);
 
   useEffect(() => {
     mountedRef.current = true;

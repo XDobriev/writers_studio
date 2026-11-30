@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSubscription, type Plan } from '../lib/useSubscription';
+import { useSubscription, type AnnualRenewalTerms, type Plan } from '../lib/useSubscription';
 import { UpgradeModal } from './UpgradeModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CancelSubscriptionDialog } from './CancelSubscriptionDialog';
@@ -21,7 +21,7 @@ interface Props {
 export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [annualConfirmOpen, setAnnualConfirmOpen] = useState(false);
-  const [annualConsent, setAnnualConsent] = useState(false);
+  const [annualConsent, setAnnualConsent] = useState<(AnnualRenewalTerms & { userId: string | undefined }) | null>(null);
   const {
     plan, planExpiresAt, planInterval, annualRenewalAt, annualRenewalAmount,
     annualRenewalLoading, annualRenewalError, handleAnnualRenewal, isTrial, trialEndsAt, grandfathered, hasRecurring, cancelAtPeriodEnd, renewalFailed, renewalPending, planLoaded,
@@ -46,14 +46,20 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const canScheduleAnnual = plan === 'pro' && !isTrial && planInterval === 'monthly' && hasRecurring
     && !cancelAtPeriodEnd && !renewalPending && annualDateLabel !== null;
   const canUndoAnnual = annualRenewalAmount !== null && !cancelAtPeriodEnd && !renewalPending && !renewalFailed;
+  const confirmedAnnualTerms = annualConsent && canScheduleAnnual && annualRenewalAmount === null
+    && annualConsent.date === annualDate && annualConsent.amount === annualPrice && annualConsent.userId === userId
+    ? annualConsent
+    : null;
+  if (annualConsent && !confirmedAnnualTerms) setAnnualConsent(null);
+
   const closeAnnualForm = () => {
     setAnnualConfirmOpen(false);
-    setAnnualConsent(false);
+    setAnnualConsent(null);
   };
   const confirmAnnualRenewal = async () => {
-    if (!annualConsent) return;
-    setAnnualConsent(false);
-    if (await handleAnnualRenewal(annualPrice)) closeAnnualForm();
+    if (!confirmedAnnualTerms) return;
+    setAnnualConsent(null);
+    if (await handleAnnualRenewal(confirmedAnnualTerms)) closeAnnualForm();
   };
 
   const refundableDays = lastProPayment?.confirmed_at
@@ -149,8 +155,12 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         <p style={{ margin: 0, fontSize: 12 }}>
                           {annualDateLabel} спишем {formatRub(annualPrice)} за годовой Pro. Оплаченный месяц сохраняется.
                         </p>
-                        <RecurringConsent interval="annual" checked={annualConsent} onChange={setAnnualConsent} />
-                        <button className="btn btn--primary" disabled={!annualConsent || annualRenewalLoading}
+                        <RecurringConsent
+                          interval="annual"
+                          checked={confirmedAnnualTerms !== null}
+                          onChange={checked => setAnnualConsent(checked && annualDate ? { date: annualDate, amount: annualPrice, userId } : null)}
+                        />
+                        <button className="btn btn--primary" disabled={!confirmedAnnualTerms || annualRenewalLoading}
                           onClick={() => { void confirmAnnualRenewal(); }}>
                           Подтвердить переход
                         </button>

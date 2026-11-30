@@ -6,6 +6,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ChapterMeta, ChapterPatch } from './chapters';
+import type { WritingProgressOperation } from './books';
 
 vi.mock('./supabase', () => ({
   supabase: {
@@ -33,10 +34,10 @@ const updateDraftScene = vi.fn((id: string, patch: unknown) => Promise.resolve({
 vi.mock('./draftScenes', () => ({
   updateDraftScene: (id: string, patch: unknown) => updateDraftScene(id, patch),
 }));
-const recordWritingProgress = vi.fn((..._args: unknown[]) => Promise.resolve(0));
+const recordWritingProgress = vi.fn<(_op: WritingProgressOperation) => Promise<number>>();
 vi.mock('./books', async (orig) => ({
   ...(await orig<typeof import('./books')>()),
-  recordWritingProgress: (...a: unknown[]) => recordWritingProgress(...a),
+  recordWritingProgress: (op: WritingProgressOperation) => recordWritingProgress(op),
 }));
 
 import { useChapterAutosave, useRecoveredChapterContent, type ChapterAutosave } from './useChapterAutosave';
@@ -296,10 +297,16 @@ describe('useChapterAutosave', () => {
     expect(api.saveState).toBe('saved');
     expect(recordWritingProgress).toHaveBeenCalledWith(expect.objectContaining({ delta: 10 }));
 
-    // Следующая правка +5 слов должна отправить +15 (догоняя несохранённые +10)
+    // Ответ мог потеряться после COMMIT. Повторяем +10 с тем же ключом, новые +5 отдельно.
     act(() => api.schedule('c1', { content: '<p>b</p>', words: 25 }));
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
-    expect(recordWritingProgress).toHaveBeenLastCalledWith(expect.objectContaining({ delta: 15 }));
+    const calls = recordWritingProgress.mock.calls.map(([op]) => op);
+    expect(calls).toEqual([
+      expect.objectContaining({ delta: 10, operationId: expect.any(String) }),
+      calls[0],
+      expect.objectContaining({ delta: 5, operationId: expect.any(String) }),
+    ]);
+    expect(calls[2].operationId).not.toBe(calls[0].operationId);
   });
 
   it('rebase сбрасывает базовый счётчик слов главы (откат версии / вставка черновика не дают ложную дельту)', async () => {
@@ -417,6 +424,62 @@ describe('useChapterAutosave', () => {
     await act(async () => { await api.discard('c1', true); });
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(updateChapterMeta).not.toHaveBeenCalled();
+  });
+
+  it.each(['chapter', 'draft'] as const)('pagehide повторяет RPC в полёте и отправляет только остаток для %s', async (kind) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    let release!: (result: number) => void;
+    recordWritingProgress.mockImplementationOnce(() => new Promise<number>((resolve) => { release = resolve; }));
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v2', { words: patch.words }));
+    qc.setQueryData(QUERY_KEYS.draftScenes('b1'), [{ id: 'c1', book_id: 'b1', words: 0, content: '' }]);
+    const schedule = kind === 'chapter' ? api.schedule : api.scheduleDraft;
+    try {
+      act(() => schedule('c1', { words: 10 }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+      act(() => schedule('c1', { words: 13 }));
+      act(() => window.dispatchEvent(new Event('pagehide')));
+      const bodies = fetchSpy.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+      const [first] = recordWritingProgress.mock.calls[0];
+      expect(first.operationId).toEqual(expect.any(String));
+      expect(bodies).toEqual([
+        expect.objectContaining({ p_operation_id: first.operationId, p_date: first.date, p_delta: 10 }),
+        expect.objectContaining({ p_operation_id: expect.any(String), p_delta: 3 }),
+      ]);
+      expect(bodies[1].p_operation_id).not.toBe(first.operationId);
+      await act(async () => { release(10); });
+      // После возврата из bfcache обычный путь может повторить только исходные операции.
+      for (const [op] of recordWritingProgress.mock.calls) {
+        expect(bodies).toContainEqual(expect.objectContaining({ p_operation_id: op.operationId, p_delta: op.delta }));
+      }
+    } finally {
+      await act(async () => { release?.(10); });
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('повторяет неудачный keepalive с тем же ключом и датой после сохранения текста', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    updateChapterMeta.mockImplementation(async (id, patch) => meta(id, 'v2', { words: patch.words }));
+    recordWritingProgress.mockRejectedValueOnce(new Error('lost acknowledgement'));
+    try {
+      act(() => api.schedule('c1', { words: 7 }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+      expect(api.hasUnsaved()).toBe(false);
+      const [first] = recordWritingProgress.mock.calls[0];
+      await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+      vi.setSystemTime(new Date(Date.now() + 86_400_000));
+      await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+      await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+      const calls = fetchSpy.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+      expect(calls).toEqual([
+        expect.objectContaining({ p_operation_id: first.operationId, p_delta: 7, p_date: first.date }),
+        calls[0],
+      ]);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('pagehide отправляет keepalive record_writing_progress для несохранённой главы и черновика ровно один раз', async () => {
