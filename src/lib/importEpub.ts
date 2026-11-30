@@ -37,13 +37,21 @@ function resolvePath(base: string, href: string): string {
   return out.join('/');
 }
 
-function stripFragment(href: string): string {
-  const raw = href.split('#')[0];
+function decodeHrefPart(raw: string): string {
   try {
     return decodeURIComponent(raw);
   } catch {
     return raw;
   }
+}
+
+function stripFragment(href: string): string {
+  return decodeHrefPart(href.split('#')[0]);
+}
+
+function isMarkedCover(element: Element): boolean {
+  const type = element.getAttribute('epub:type') ?? element.getAttributeNS('http://www.idpf.org/2007/ops', 'type') ?? '';
+  return type.split(/\s+/).includes('cover');
 }
 
 async function readText(zip: JSZip, path: string): Promise<string | null> {
@@ -155,9 +163,21 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
   }
   const spine = byLocalName(opf, 'spine')[0];
   const toc = await readToc(zip, opfDir, manifest, spine?.getAttribute('toc') ?? null);
-  const coverPaths = new Set(byLocalName(opf, 'reference')
-    .filter((ref) => ref.getAttribute('type') === 'cover')
-    .map((ref) => resolvePath(opfDir, stripFragment(ref.getAttribute('href') ?? ''))));
+  const coverPages = new Set<string>();
+  const coverAnchors = new Map<string, Set<string>>();
+  for (const ref of byLocalName(opf, 'reference')) {
+    const href = ref.getAttribute('href');
+    if (!href || ref.getAttribute('type') !== 'cover') continue;
+    const path = resolvePath(opfDir, stripFragment(href));
+    const fragment = href.split('#')[1];
+    if (fragment) {
+      const anchors = coverAnchors.get(path) ?? new Set<string>();
+      anchors.add(decodeHrefPart(fragment));
+      coverAnchors.set(path, anchors);
+    } else {
+      coverPages.add(path);
+    }
+  }
   const legacyCoverId = byLocalName(opf, 'meta').find((meta) => meta.getAttribute('name') === 'cover')?.getAttribute('content');
   const coverImages = new Set([...manifest].filter(([id, item]) =>
     id === legacyCoverId || item.props.split(/\s+/).includes('cover-image'))
@@ -172,16 +192,24 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
     if (!item || item.props.split(/\s+/).includes('nav')) continue;
     if (!/x?html|xml/i.test(item.type)) continue;
     const path = resolvePath(opfDir, item.href);
-    if (coverPaths.has(path)) continue;
     const xml = await readText(zip, path);
     if (!xml) continue;
     const doc = parseXml(xml, 'application/xhtml+xml') ?? parseXml(xml, 'text/html');
     const body = doc ? byLocalName(doc, 'body')[0] : null;
-    if (!body || isTocPage(body)) continue;
-    const coverType = (body.getAttribute('epub:type') ?? body.getAttributeNS('http://www.idpf.org/2007/ops', 'type') ?? '').split(/\s+/);
-    if (coverType.includes('cover')) continue;
+    if (!body || isTocPage(body) || isMarkedCover(body)) continue;
+    const anchors = coverAnchors.get(path);
+    if (coverPages.has(path) || anchors) {
+      // An OPF guide reference may point inside a chapter, not just to a cover page.
+      for (const element of Array.from(body.getElementsByTagName('*'))) {
+        if (!anchors?.has(element.id) && !isMarkedCover(element)) continue;
+        if (!element.textContent?.trim() && (element.localName === 'img' || byLocalName(element, 'img').length)) {
+          element.remove();
+        }
+      }
+    }
     const pageImages = byLocalName(body, 'img');
     const hasText = !!body.textContent?.trim();
+    if (!hasText && coverPages.has(path)) continue;
     if (units.length === 0 && !hasText && pageImages.length === 1 &&
       coverImages.has(resolvePath(dirOf(path), stripFragment(pageImages[0].getAttribute('src') ?? '')))) continue;
     if (pageImages.length === 0 && (!hasText || (units.length === 0 && isTitlePage(body, title)))) continue;

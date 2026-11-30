@@ -1311,6 +1311,8 @@ export type Database = {
         Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_user_id: string }
         Returns: boolean
       }
+      chapter_character_alias_pattern: { Args: { p_aliases: string[] }; Returns: string | null }
+      chapter_character_links_ready: { Args: never; Returns: boolean }
       change_chapter_character_links: {
         Args: {
           p_chapter_ids: string[]

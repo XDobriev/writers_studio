@@ -94,7 +94,7 @@ export function useCharacterMutations({
     void queryClient.invalidateQueries({ queryKey: ['character-search', b] });
     void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.matchableCharacters(b) });
     void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterPovMap(b) });
-    void queryClient.invalidateQueries({ queryKey: ['chapter-members'] });
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterMembersAll() });
   }, [queryClient]);
   const creatingRelRef = useRef(false);
   const onCreate = useCallback(async () => {
@@ -218,7 +218,7 @@ export function useCharacterMutations({
       void syncCharacterAcrossAllChapters(updated, bookId)
         .then(() => Promise.all([
           queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() }),
-          queryClient.invalidateQueries({ queryKey: ['chapter-members'] }),
+          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterMembersAll() }),
         ]))
         .catch((e: unknown) => onError(e instanceof Error ? `Упоминания в главах не обновились: ${e.message}` : 'Упоминания в главах не обновились'));
     }

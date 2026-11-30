@@ -5,6 +5,83 @@ UPDATE public.chapter_characters
 SET manually_added = true
 WHERE NOT auto_detected AND NOT is_pov;
 
+CREATE FUNCTION public.chapter_character_alias_pattern(p_aliases text[])
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+STRICT
+SET search_path = ''
+AS $$
+DECLARE
+  v_parts text[] := ARRAY[]::text[];
+  a text;
+  v_stem text;
+BEGIN
+  FOREACH a IN ARRAY p_aliases LOOP
+    a := translate(lower(trim(a)), 'ё', 'е');
+    CONTINUE WHEN a IS NULL OR char_length(a) < 2;
+    IF char_length(a) >= 5 THEN
+      v_stem := left(a, char_length(a) - 2);
+      v_stem := regexp_replace(v_stem, '([.+*?^${}()|[\]\\])', '\\\1', 'g');
+      v_parts := v_parts || (v_stem || '[а-яa-z]{0,4}');
+    ELSE
+      v_parts := v_parts || regexp_replace(a, '([.+*?^${}()|[\]\\])', '\\\1', 'g');
+    END IF;
+  END LOOP;
+
+  IF cardinality(v_parts) = 0 THEN
+    RETURN NULL;
+  END IF;
+  RETURN '(^|[^а-яa-z0-9_])(' || array_to_string(v_parts, '|') || ')([^а-яa-z0-9_]|$)';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.chapter_character_alias_pattern(text[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.chapter_character_alias_pattern(text[]) TO authenticated;
+
+-- The old autosave kept the POV row as-is on conflict. Recover mentions from the
+-- current text before a narrator can be removed without another chapter save.
+WITH pov_mentions AS (
+  SELECT link.id, coalesce(
+    translate(lower(regexp_replace(regexp_replace(chapter.content, '<[^>]*>', ' ', 'g'), '&[a-z0-9#]+;', ' ', 'g')), 'ё', 'е')
+      ~ public.chapter_character_alias_pattern(array_prepend(character.name, character.aliases)), false
+  ) AS found
+  FROM public.chapter_characters AS link
+  JOIN public.chapters AS chapter ON chapter.id = link.chapter_id
+  JOIN public.characters AS character ON character.id = link.character_id
+  WHERE link.is_pov
+)
+UPDATE public.chapter_characters AS link
+SET auto_detected = pov_mentions.found
+FROM pov_mentions
+WHERE link.id = pov_mentions.id AND link.auto_detected IS DISTINCT FROM pov_mentions.found;
+
+CREATE FUNCTION public.preserve_manual_chapter_character()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+BEGIN
+  -- Open tabs from older releases remove the whole row to clear one flag.
+  -- Foreign-key cascades still delete the link with its chapter or character.
+  IF current_user = 'authenticated' AND pg_trigger_depth() = 1 THEN
+    UPDATE public.chapter_characters
+    SET is_pov = false, auto_detected = OLD.is_pov AND OLD.auto_detected
+    WHERE id = OLD.id;
+    RETURN NULL;
+  END IF;
+  RETURN OLD;
+END;
+$$;
+
+CREATE TRIGGER preserve_manual_chapter_character
+BEFORE DELETE ON public.chapter_characters
+FOR EACH ROW WHEN (OLD.manually_added)
+EXECUTE FUNCTION public.preserve_manual_chapter_character();
+
+REVOKE ALL ON FUNCTION public.preserve_manual_chapter_character() FROM PUBLIC, anon, authenticated;
+
 CREATE FUNCTION public.change_chapter_character_links(
   p_chapter_ids uuid[], p_character_id uuid, p_link text, p_enabled boolean,
   p_replace boolean DEFAULT false, p_previous_pov_id uuid DEFAULT NULL
@@ -94,34 +171,15 @@ SET search_path TO 'pg_catalog', 'public'
 AS $$
 DECLARE
   v_user_id uuid;
-  v_parts text[] := ARRAY[]::text[];
-  v_pattern text;
+  v_pattern text := public.chapter_character_alias_pattern(p_aliases);
   v_found_ids uuid[];
-  a text;
-  v_stem text;
 BEGIN
   SELECT user_id INTO v_user_id FROM characters
   WHERE id = p_character_id AND book_id = p_book_id;
-  IF v_user_id IS NULL THEN
+  IF v_user_id IS NULL OR v_pattern IS NULL THEN
     RETURN;
   END IF;
 
-  FOREACH a IN ARRAY p_aliases LOOP
-    a := translate(lower(trim(a)), 'ё', 'е');
-    CONTINUE WHEN char_length(a) < 2;
-    IF char_length(a) >= 5 THEN
-      v_stem := left(a, char_length(a) - 2);
-      v_stem := regexp_replace(v_stem, '([.+*?^${}()|[\]\\])', '\\\1', 'g');
-      v_parts := v_parts || (v_stem || '[а-яa-z]{0,4}');
-    ELSE
-      v_parts := v_parts || regexp_replace(a, '([.+*?^${}()|[\]\\])', '\\\1', 'g');
-    END IF;
-  END LOOP;
-  IF cardinality(v_parts) = 0 THEN
-    RETURN;
-  END IF;
-
-  v_pattern := '(^|[^а-яa-z0-9_])(' || array_to_string(v_parts, '|') || ')([^а-яa-z0-9_]|$)';
   SELECT coalesce(array_agg(id), ARRAY[]::uuid[]) INTO v_found_ids
   FROM chapters
   WHERE book_id = p_book_id
@@ -144,3 +202,18 @@ $$;
 
 REVOKE ALL ON FUNCTION public.sync_character_chapters(uuid, uuid, text[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.sync_character_chapters(uuid, uuid, text[]) TO authenticated;
+
+-- Read-only marker for deploys using the public API key. This changes with
+-- the migration as a unit and exposes no tables or user data.
+CREATE FUNCTION public.chapter_character_links_ready()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$ SELECT true; $$;
+
+REVOKE ALL ON FUNCTION public.chapter_character_links_ready() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chapter_character_links_ready() TO anon;
+
+NOTIFY pgrst, 'reload schema';

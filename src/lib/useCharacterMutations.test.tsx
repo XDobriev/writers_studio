@@ -10,7 +10,15 @@ vi.mock('./characters', () => ({ deleteCharacter, createCharacter: vi.fn(), upda
 vi.mock('./relationships', () => ({ createRelationship, deleteRelationship: vi.fn(), updateRelationshipLabels: vi.fn() }));
 vi.mock('./profiles', () => ({ isPlanLimitError: () => false }));
 vi.mock('./crossrefs', () => ({ syncCharacterAcrossAllChapters: vi.fn() }));
-vi.mock('./queries', () => ({ QUERY_KEYS: { characters: (id: string) => ['characters', id], relationships: (id: string) => ['relationships', id], matchableCharacters: (id: string) => ['characters-match', id], chapterPovMap: (id: string) => ['chapter-pov-map', id] } }));
+vi.mock('./queries', () => ({
+  QUERY_KEYS: {
+    characters: (id: string) => ['characters', id],
+    relationships: (id: string) => ['relationships', id],
+    matchableCharacters: (id: string) => ['characters-match', id],
+    chapterPovMap: (id: string) => ['chapter-pov-map', id],
+    chapterMembersAll: () => ['chapter-members'],
+  },
+}));
 vi.mock('./useRelationshipHistory', () => ({ relationshipEventsKey: (id: string) => ['relationship-events', id] }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

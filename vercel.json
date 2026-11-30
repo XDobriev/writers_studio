@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npm run build",
+  "buildCommand": "node scripts/check-chapter-character-links.mjs --vercel && npm run build",
   "headers": [
     {
       "source": "/(.*)",
