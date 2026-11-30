@@ -400,6 +400,7 @@ export function CharacterRelationshipsSection({
   activeId,
   characters,
   userId,
+  isOfflineSession = false,
   onSelectCharacter,
   onNavigateChapter,
 }: {
@@ -407,6 +408,7 @@ export function CharacterRelationshipsSection({
   activeId: string;
   characters: Character[];
   userId?: string;
+  isOfflineSession?: boolean;
   onSelectCharacter: (id: string) => void;
   onNavigateChapter: (chapterId: string) => void;
 }) {
@@ -416,6 +418,7 @@ export function CharacterRelationshipsSection({
     userId,
     activeId,
     characters,
+    isOfflineSession,
   });
 
   const onBack = rels.previousCharacter

@@ -24,6 +24,7 @@ import {
   isOfflineStoragePersistent,
   listOutboxItems,
   putCachedChapterContent,
+  recordOfflineConflict,
   removeOutboxItem,
   replaceOutboxItem,
   upsertOutboxItem,
@@ -197,11 +198,24 @@ export function useChapterAutosave({
       setNotice('Глава удалена в другом окне. Несохранённый текст остался в черновике этого браузера.');
       return null;
     }
-    const { userId: uId } = ctxRef.current;
+    const { userId: uId, bookId: bId } = ctxRef.current;
     if (uId && server.content && server.content !== patch.content) {
-      await createVersion(id, uId, server.content, countWords(server.content), 'manual',
-        `Из другого окна · ${timeLabel(new Date())}`);
+      const versionLabel = `Из другого окна · ${timeLabel(new Date())}`;
+      await createVersion(id, uId, server.content, countWords(server.content), 'manual', versionLabel);
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(id) });
+      if (bId) {
+        const chapterTitle =
+          queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bId))
+            ?.find((c) => c.id === id)?.title
+          ?? 'Глава';
+        void recordOfflineConflict({
+          bookId: bId,
+          chapterId: id,
+          chapterTitle,
+          versionLabel,
+          createdAt: Date.now(),
+        });
+      }
     }
     setNotice('Эту главу меняли в другом окне или на другом устройстве. Их версия сохранена в «Версиях», в главе — ваш текст.');
     return updateChapterMeta(id, patch);

@@ -1,26 +1,33 @@
 // Глобальная фоновая синхронизация outbox:
-// 1. Для книг вне активного редактора (Editor/Focus/Split) синхронизирует все операции (главы, сцены, заметки).
-// 2. Для заметок (note_create / note_update / note_delete) и офлайн-удалений (chapter_delete / draft_delete)
-//    синхронизирует всегда (useChapterAutosave ими не управляет).
-// Порядок выполнения соблюдает FK: chapter_create → draft_create → note_create → *_update → *_delete.
+// 1. Для книг вне активного редактора (Editor/Focus/Split) синхронизирует все операции
+//    (главы, сцены, заметки, персонажи, события хронологии).
+// 2. Для заметок, персонажей, хронологии и офлайн-удалений синхронизирует всегда
+//    (useChapterAutosave ими не управляет).
+// Порядок выполнения соблюдает FK:
+// chapter_create → character_create / draft_create → note_create / timeline_create → *_update → *_delete.
 
 import { useEffect, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { useAuth } from './auth';
 import { useOnlineStatus } from './useOnlineStatus';
-import { countWords, createChapter, deleteChapter, getChapterState, updateChapterMeta } from './chapters';
+import { countWords, createChapter, deleteChapter, getChapterState, updateChapterMeta, type ChapterMeta } from './chapters';
 import { createVersion } from './versions';
 import { clearDraft } from './chapterDrafts';
 import { createDraftScene, deleteDraftScene, updateDraftScene } from './draftScenes';
 import { createNote, deleteNote, updateNote } from './notes';
+import { createCharacter, deleteCharacter, updateCharacter } from './characters';
+import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent } from './timeline';
 import { QUERY_KEYS } from './queries';
 import {
   OFFLINE_OUTBOX_EVENT,
+  completeOutboxItem,
   deleteCachedChapterContent,
   listOutboxItems,
+  markOutboxCreateInFlight,
   putCachedChapterContent,
-  removeOutboxItem,
+  recordOfflineConflict,
+  unmarkOutboxCreateInFlight,
   type OutboxItem,
 } from './offlineStore';
 
@@ -42,13 +49,19 @@ function isBookOwnedByActiveEditor(bookId: string): boolean {
 
 const SYNC_PRIORITY: Record<OutboxItem['kind'], number> = {
   chapter_create: 1,
+  character_create: 2,
   draft_create: 2,
   note_create: 3,
+  timeline_create: 3,
   chapter_update: 4,
   draft_update: 4,
   note_update: 4,
+  character_update: 4,
+  timeline_update: 4,
   note_delete: 5,
+  timeline_delete: 5,
   draft_delete: 5,
+  character_delete: 5,
   chapter_delete: 5,
 };
 
@@ -63,25 +76,53 @@ function isEditorManagedItem(item: OutboxItem): boolean {
   );
 }
 
+type SyncDomain = 'chapters' | 'drafts' | 'notes' | 'characters' | 'timeline';
+
+async function hasActiveSession(): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+  return Boolean(data.session?.access_token);
+}
+
+async function withCreateInFlight<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  markOutboxCreateInFlight(id);
+  try {
+    return await fn();
+  } finally {
+    unmarkOutboxCreateInFlight(id);
+  }
+}
+
 async function syncOneBackgroundItem(
   item: OutboxItem,
   userId: string,
   pendingChapterCreateIds: Set<string>,
-): Promise<'chapters' | 'drafts' | 'notes' | null> {
+  queryClient: QueryClient,
+): Promise<SyncDomain | null> {
   if (isEditorManagedItem(item) && isBookOwnedByActiveEditor(item.bookId)) return null;
 
   switch (item.kind) {
     case 'chapter_create': {
-      const created = await createChapter(item.bookId, userId, item.payload);
-      clearDraft(item.entityId);
-      await putCachedChapterContent({
-        id: created.id,
-        bookId: item.bookId,
-        content: created.content,
-        updatedAt: created.updated_at,
-        cachedAt: Date.now(),
-      });
-      await removeOutboxItem(item.id);
+      try {
+        const created = await withCreateInFlight(item.id, () =>
+          createChapter(item.bookId, userId, item.payload),
+        );
+        clearDraft(item.entityId);
+        await putCachedChapterContent({
+          id: created.id,
+          bookId: item.bookId,
+          content: created.content,
+          updatedAt: created.updated_at,
+          cachedAt: Date.now(),
+        });
+      } catch (err) {
+        if ((err as { code?: string })?.code === '23503' && await hasActiveSession()) {
+          await completeOutboxItem(item);
+          pendingChapterCreateIds.delete(item.entityId);
+          return 'chapters';
+        }
+        throw err;
+      }
+      await completeOutboxItem(item);
       pendingChapterCreateIds.delete(item.entityId);
       return 'chapters';
     }
@@ -90,23 +131,36 @@ async function syncOneBackgroundItem(
       const guarded = item.patch.content !== undefined;
       let meta = await updateChapterMeta(item.entityId, item.patch, guarded ? item.baseUpdatedAt : undefined);
       if (!meta && guarded) {
-        const { data } = await supabase.auth.getSession();
-        if (!data.session?.access_token) throw new Error('Auth session not ready');
+        if (!(await hasActiveSession())) throw new Error('Auth session not ready');
 
         const server = await getChapterState(item.entityId);
         if (!server) {
-          await removeOutboxItem(item.id);
+          await completeOutboxItem(item);
           return 'chapters';
         }
         if (server.content && server.content !== item.patch.content) {
+          const versionLabel = `Из другого окна · ${timeLabel(new Date())}`;
           await createVersion(
             item.entityId,
             userId,
             server.content,
             countWords(server.content),
             'manual',
-            `Из другого окна · ${timeLabel(new Date())}`,
+            versionLabel,
           );
+          if (item.bookId) {
+            const chapterTitle =
+              queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
+                ?.find((c) => c.id === item.entityId)?.title
+              ?? 'Глава';
+            await recordOfflineConflict({
+              bookId: item.bookId,
+              chapterId: item.entityId,
+              chapterTitle,
+              versionLabel,
+              createdAt: Date.now(),
+            });
+          }
         }
         meta = await updateChapterMeta(item.entityId, item.patch);
       }
@@ -121,7 +175,7 @@ async function syncOneBackgroundItem(
           cachedAt: Date.now(),
         });
       }
-      await removeOutboxItem(item.id);
+      await completeOutboxItem(item);
       return 'chapters';
     }
 
@@ -129,13 +183,23 @@ async function syncOneBackgroundItem(
       await deleteChapter(item.entityId);
       clearDraft(item.entityId);
       await deleteCachedChapterContent(item.entityId);
-      await removeOutboxItem(item.id);
+      await completeOutboxItem(item);
       return 'chapters';
     }
 
     case 'draft_create': {
-      await createDraftScene(item.bookId, userId, item.payload);
-      await removeOutboxItem(item.id);
+      try {
+        await withCreateInFlight(item.id, () =>
+          createDraftScene(item.bookId, userId, item.payload),
+        );
+      } catch (err) {
+        if ((err as { code?: string })?.code === '23503' && await hasActiveSession()) {
+          await completeOutboxItem(item);
+          return 'drafts';
+        }
+        throw err;
+      }
+      await completeOutboxItem(item);
       return 'drafts';
     }
 
@@ -143,22 +207,19 @@ async function syncOneBackgroundItem(
       try {
         await updateDraftScene(item.entityId, item.patch);
       } catch (err) {
-        if ((err as { code?: string })?.code === 'PGRST116') {
-          const { data } = await supabase.auth.getSession();
-          if (data.session?.access_token) {
-            await removeOutboxItem(item.id);
-            return 'drafts';
-          }
+        if ((err as { code?: string })?.code === 'PGRST116' && await hasActiveSession()) {
+          await completeOutboxItem(item);
+          return 'drafts';
         }
         throw err;
       }
-      await removeOutboxItem(item.id);
+      await completeOutboxItem(item);
       return 'drafts';
     }
 
     case 'draft_delete': {
       await deleteDraftScene(item.entityId);
-      await removeOutboxItem(item.id);
+      await completeOutboxItem(item);
       return 'drafts';
     }
 
@@ -168,32 +229,51 @@ async function syncOneBackgroundItem(
         return null;
       }
       try {
-        await createNote(
-          item.bookId,
-          item.payload.kind,
-          item.payload.text,
-          item.payload.custom_label ?? undefined,
-          item.payload.custom_color ?? undefined,
-          item.payload.chapter_id ?? undefined,
-          { id: item.payload.id, userId, position: item.payload.position },
-        );
-      } catch (err) {
-        // Глава удалена на другом устройстве (FK 23503) — сохраняем заметку как общую по книге.
-        if ((err as { code?: string })?.code === '23503' && item.payload.chapter_id) {
-          await createNote(
+        await withCreateInFlight(item.id, () =>
+          createNote(
             item.bookId,
             item.payload.kind,
             item.payload.text,
             item.payload.custom_label ?? undefined,
             item.payload.custom_color ?? undefined,
-            undefined,
+            item.payload.chapter_id ?? undefined,
             { id: item.payload.id, userId, position: item.payload.position },
-          );
+          ),
+        );
+      } catch (err) {
+        if ((err as { code?: string })?.code === '23503') {
+          if (item.payload.chapter_id) {
+            // Глава удалена на другом устройстве — сохраняем заметку как общую по книге.
+            try {
+              await withCreateInFlight(item.id, () =>
+                createNote(
+                  item.bookId,
+                  item.payload.kind,
+                  item.payload.text,
+                  item.payload.custom_label ?? undefined,
+                  item.payload.custom_color ?? undefined,
+                  undefined,
+                  { id: item.payload.id, userId, position: item.payload.position },
+                ),
+              );
+            } catch (retryErr) {
+              if ((retryErr as { code?: string })?.code === '23503' && await hasActiveSession()) {
+                await completeOutboxItem(item);
+                return 'notes';
+              }
+              throw retryErr;
+            }
+          } else if (await hasActiveSession()) {
+            await completeOutboxItem(item);
+            return 'notes';
+          } else {
+            throw err;
+          }
         } else {
           throw err;
         }
       }
-      await removeOutboxItem(item.id);
+      await completeOutboxItem(item);
       return 'notes';
     }
 
@@ -207,23 +287,128 @@ async function syncOneBackgroundItem(
           item.patch.custom_color ?? undefined,
         );
       } catch (err) {
-        if ((err as { code?: string })?.code === 'PGRST116') {
-          const { data } = await supabase.auth.getSession();
-          if (data.session?.access_token) {
-            await removeOutboxItem(item.id);
-            return 'notes';
-          }
+        if ((err as { code?: string })?.code === 'PGRST116' && await hasActiveSession()) {
+          await completeOutboxItem(item);
+          return 'notes';
         }
         throw err;
       }
-      await removeOutboxItem(item.id);
+      await completeOutboxItem(item);
       return 'notes';
     }
 
     case 'note_delete': {
       await deleteNote(item.entityId);
-      await removeOutboxItem(item.id);
+      await completeOutboxItem(item);
       return 'notes';
+    }
+
+    case 'character_create': {
+      try {
+        await withCreateInFlight(item.id, () =>
+          createCharacter(item.bookId, userId, item.payload),
+        );
+      } catch (err) {
+        if ((err as { code?: string })?.code === '23503' && await hasActiveSession()) {
+          await completeOutboxItem(item);
+          return 'characters';
+        }
+        throw err;
+      }
+      await completeOutboxItem(item);
+      return 'characters';
+    }
+
+    case 'character_update': {
+      try {
+        await updateCharacter(item.entityId, item.patch);
+      } catch (err) {
+        if ((err as { code?: string })?.code === 'PGRST116' && await hasActiveSession()) {
+          await completeOutboxItem(item);
+          return 'characters';
+        }
+        throw err;
+      }
+      await completeOutboxItem(item);
+      return 'characters';
+    }
+
+    case 'character_delete': {
+      await deleteCharacter(item.entityId);
+      await completeOutboxItem(item);
+      return 'characters';
+    }
+
+    case 'timeline_create': {
+      if (item.payload.chapter_id && pendingChapterCreateIds.has(item.payload.chapter_id)) {
+        return null;
+      }
+      try {
+        await withCreateInFlight(item.id, () =>
+          createTimelineEvent(item.bookId, userId, item.payload),
+        );
+      } catch (err) {
+        if ((err as { code?: string })?.code === '23503') {
+          if (item.payload.chapter_id) {
+            // Глава удалена на другом устройстве — сохраняем событие без привязки к главе.
+            try {
+              await withCreateInFlight(item.id, () =>
+                createTimelineEvent(item.bookId, userId, { ...item.payload, chapter_id: null }),
+              );
+            } catch (retryErr) {
+              if ((retryErr as { code?: string })?.code === '23503' && await hasActiveSession()) {
+                await completeOutboxItem(item);
+                return 'timeline';
+              }
+              throw retryErr;
+            }
+          } else if (await hasActiveSession()) {
+            await completeOutboxItem(item);
+            return 'timeline';
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
+      await completeOutboxItem(item);
+      return 'timeline';
+    }
+
+    case 'timeline_update': {
+      if (item.patch.chapter_id && pendingChapterCreateIds.has(item.patch.chapter_id)) {
+        return null;
+      }
+      try {
+        await updateTimelineEvent(item.entityId, item.patch);
+      } catch (err) {
+        const code = (err as { code?: string })?.code;
+        if (code === '23503' && item.patch.chapter_id) {
+          try {
+            await updateTimelineEvent(item.entityId, { ...item.patch, chapter_id: null });
+          } catch (retryErr) {
+            if ((retryErr as { code?: string })?.code === 'PGRST116' && await hasActiveSession()) {
+              await completeOutboxItem(item);
+              return 'timeline';
+            }
+            throw retryErr;
+          }
+        } else if (code === 'PGRST116' && await hasActiveSession()) {
+          await completeOutboxItem(item);
+          return 'timeline';
+        } else {
+          throw err;
+        }
+      }
+      await completeOutboxItem(item);
+      return 'timeline';
+    }
+
+    case 'timeline_delete': {
+      await deleteTimelineEvent(item.entityId);
+      await completeOutboxItem(item);
+      return 'timeline';
     }
   }
 }
@@ -275,14 +460,18 @@ export function useGlobalOfflineSync(): void {
         const dirtyChapters = new Set<string>();
         const dirtyDrafts = new Set<string>();
         const dirtyNotes = new Set<string>();
+        const dirtyCharacters = new Set<string>();
+        const dirtyTimeline = new Set<string>();
 
         for (const item of items) {
           if (cancelled || navigator.onLine === false) break;
           try {
-            const domain = await syncOneBackgroundItem(item, userId, pendingChapterCreateIds);
+            const domain = await syncOneBackgroundItem(item, userId, pendingChapterCreateIds, queryClient);
             if (domain === 'chapters' && item.bookId) dirtyChapters.add(item.bookId);
             if (domain === 'drafts' && item.bookId) dirtyDrafts.add(item.bookId);
             if (domain === 'notes' && item.bookId) dirtyNotes.add(item.bookId);
+            if (domain === 'characters' && item.bookId) dirtyCharacters.add(item.bookId);
+            if (domain === 'timeline' && item.bookId) dirtyTimeline.add(item.bookId);
           } catch {
             // Оставляем элемент в outbox — повторим при следующем online / изменении очереди.
           }
@@ -296,6 +485,19 @@ export function useGlobalOfflineSync(): void {
         }
         for (const bId of dirtyNotes) {
           void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notes(bId) });
+        }
+        for (const bId of dirtyCharacters) {
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.characters(bId) });
+          void queryClient.invalidateQueries({ queryKey: ['character-search', bId] });
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.matchableCharacters(bId) });
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterPovMap(bId) });
+          void queryClient.invalidateQueries({ queryKey: ['chapter-members'] });
+        }
+        if (dirtyCharacters.size > 0) {
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hasAnyCharacter(userId) });
+        }
+        for (const bId of dirtyTimeline) {
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.timelineEvents(bId) });
         }
       } finally {
         runningRef.current = false;

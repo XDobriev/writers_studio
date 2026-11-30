@@ -1,6 +1,6 @@
 # Feature: Офлайн-режим написания книг
 
-Реализованы **Этап 1** и **Этап 2**: полноценное чтение, редактирование и создание глав, свободных сцен и заметок без подключения к интернету (самолёт, поезд, нестабильная связь), хранение кэша React Query в IndexedDB и автоматическая синхронизация при возврате сети.
+Реализованы **Этап 1**, **Этап 2** и **Этап 3**: полноценное чтение, редактирование и создание глав, свободных сцен, заметок, персонажей и событий хронологии без подключения к интернету (самолёт, поезд, нестабильная связь), хранение кэша React Query в IndexedDB, обзор конфликтов после долгого офлайна, локальный экстренный бэкап очереди в JSON и автоматическая синхронизация при возврате сети.
 
 ## Архитектура
 
@@ -44,5 +44,8 @@
 - **React Query Persister в IndexedDB:** [queryPersister.ts](../../src/lib/queryPersister.ts) хранит дегидрированный кэш React Query в `avtorstudio-offline` (`meta['react-query-cache']`) с разовой миграцией из `localStorage` и fallback для окружений без IndexedDB.
 - **Индикатор на дашборде:** [OfflineBookCard.tsx](../../src/components/OfflineBookCard.tsx) на `Dashboard` показывает количество кэшированных глав, размер локальной копии, число ожидающих правок и кнопку обновления офлайн-копии.
 
-## Что запланировано на Этап 3
-- Офлайн-редактирование персонажей и хронологии, экран обзора конфликтов после долгого офлайна, локальный экспорт очереди в файл в экстренном случае.
+### 6. Персонажи, хронология, обзор конфликтов и экстренный бэкап (Этап 3)
+- **Офлайн-персонажи:** [useCharacterMutations.ts](../../src/lib/useCharacterMutations.ts) и [Characters.tsx](../../src/pages/Characters.tsx) поддерживают создание (с client-side UUID), редактирование карточки (статус `Сохранено локально`, клиентский поиск в офлайне) и удаление (включая автоудаление пустой карточки через `useDiscardEmptyDraft` с аннулированием `character_create`). В [queries.ts](../../src/lib/queries.ts) реактивный оверлей `applyCharactersOfflineOverlay` (через `useOutboxBookItems`) накладывает `outbox` поверх страниц `useInfiniteQuery`, не нарушая пагинацию. Загрузка портрета ([CharacterHeroBlock.tsx](../../src/components/CharacterHeroBlock.tsx)) и изменение связей ([useCharacterRelationships.ts](../../src/lib/useCharacterRelationships.ts)) в офлайне мягко сообщают о необходимости сети.
+- **Офлайн-хронология:** [Timeline.tsx](../../src/pages/Timeline.tsx) поддерживает создание, редактирование, переупорядочивание (drag-and-drop) и удаление событий хронологии в офлайне с идемпотентностью `23505`, оверлеем `fetchTimelineEventsWithOfflineOverlay` в [queries.ts](../../src/lib/queries.ts) и защитой от FK `23503` (при удалении главы в офлайне [useOutlineMutations.ts](../../src/lib/useOutlineMutations.ts) обнуляет `chapter_id` в кэше и `outbox`, а [offlineSync.ts](../../src/lib/offlineSync.ts) повторяет запись с `chapter_id: null`).
+- **Журнал и обзор конфликтов:** при разрешении конфликта версии главы (в [useChapterAutosave.ts](../../src/lib/useChapterAutosave.ts) и [offlineSync.ts](../../src/lib/offlineSync.ts)) запись фиксируется в `meta['offline-conflicts']` (`recordOfflineConflict`). В [OfflineBookCard.tsx](../../src/components/OfflineBookCard.tsx) на дашборде отображается список затронутых глав со ссылкой прямо в редактор и кнопками «Понятно» / «Отметить все решёнными».
+- **Локальный экстренный бэкап:** при наличии несинхронизированных правок (`pendingCount > 0`) в [OfflineBookCard.tsx](../../src/components/OfflineBookCard.tsx) доступна кнопка «Скачать бэкап», сохраняющая текущую очередь `outbox` книги в `.json`-файл (`buildOfflineBackupSnapshot`).

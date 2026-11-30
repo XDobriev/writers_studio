@@ -214,4 +214,50 @@ describe('useCharacterRelationships', () => {
       client.clear();
     }
   });
+
+  it('в офлайн-сессии мягко блокирует изменение связей без сетевых запросов', async () => {
+    let result: ReturnType<typeof useCharacterRelationships> | null = null;
+    const container = document.createElement('div');
+    const root = createRoot(container);
+
+    function OfflineTestComponent() {
+      result = useCharacterRelationships({
+        bookId: 'book-1',
+        userId: 'user-1',
+        activeId: 'char-1',
+        characters,
+        isOfflineSession: true,
+      });
+      return null;
+    }
+
+    act(() => {
+      root.render(
+        <MemoryRouter initialEntries={['/books/book-1/characters?character=char-1']}>
+          <QueryClientProvider client={client}>
+            <OfflineTestComponent />
+          </QueryClientProvider>
+        </MemoryRouter>,
+      );
+    });
+
+    try {
+      let ok = true;
+      await act(async () => {
+        ok = await result!.onCreate('char-2', 'Друг', 'Друг', false);
+      });
+      expect(ok).toBe(false);
+      expect(createRelationshipMock).not.toHaveBeenCalled();
+      expect(result!.error).toMatch(/подключении к сети/);
+
+      await act(async () => {
+        ok = await result!.onDelete('rel-1');
+      });
+      expect(ok).toBe(false);
+      expect(deleteRelationshipMock).not.toHaveBeenCalled();
+    } finally {
+      act(() => root.unmount());
+      client.clear();
+    }
+  });
 });

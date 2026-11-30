@@ -2,14 +2,18 @@
 //
 // Хранилища:
 // - chapters: тексты глав книги для мгновенного переключения без сети.
-// - outbox: персистентная очередь правок (create / update / delete для глав, сцен и заметок)
-//   со схлопыванием по ключу сущности (в т.ч. create + update → один create, create + delete → no-op).
-// - meta: служебные данные (владелец кэша, статус предзагрузки книги, кэш React Query).
+// - outbox: персистентная очередь правок (create / update / delete для глав, сцен,
+//   заметок, персонажей и событий хронологии) со схлопыванием по ключу сущности
+//   (в т.ч. create + update → один create, create + delete → no-op).
+// - meta: служебные данные (владелец кэша, статус предзагрузки книги, кэш React Query,
+//   журнал конфликтов после офлайн-синхронизации).
 
 import { useEffect, useState } from 'react';
 import type { ChapterPatch, ChapterStatus } from './chapters';
 import type { DraftScenePatch } from './draftScenes';
 import type { NoteKind } from './notes';
+import type { CharacterPatch, CharacterRole } from './characters';
+import type { TimelineEventPatch, TimelineEventType } from './timeline';
 import { clearAllDrafts } from './chapterDrafts';
 
 const DB_NAME = 'avtorstudio-offline';
@@ -20,6 +24,9 @@ const STORE_META = 'meta';
 
 export const OFFLINE_OUTBOX_EVENT = 'as-offline-outbox-change';
 const OFFLINE_CACHE_EVENT = 'as-offline-cache-change';
+const OFFLINE_CONFLICTS_EVENT = 'as-offline-conflicts-change';
+const CONFLICTS_META_KEY = 'offline-conflicts';
+const MAX_CONFLICTS_RECORDS = 50;
 
 interface CachedChapterRecord {
   id: string;
@@ -64,7 +71,54 @@ interface NoteUpdatePatch {
   custom_color: string | null;
 }
 
-export type OutboxItem =
+interface CharacterCreatePayload {
+  id: string;
+  name: string;
+  role: CharacterRole;
+  position: number;
+  age: number | null;
+  quote: string;
+  appearance: string;
+  personality: string;
+  interior_life: string;
+  exterior_life: string;
+  gap: string;
+  backstory: string;
+  notes: string;
+  avatar_url: string | null;
+  aliases: string[];
+}
+
+interface TimelineCreatePayload {
+  id: string;
+  era: string;
+  title: string;
+  description: string;
+  type: TimelineEventType;
+  chapter_id: string | null;
+  position: number;
+}
+
+export interface OfflineConflictRecord {
+  id: string;
+  bookId: string;
+  chapterId: string;
+  chapterTitle: string;
+  versionLabel: string;
+  createdAt: number;
+}
+
+interface OfflineBackupSnapshot {
+  format: 'avtorstudio-offline-backup';
+  version: 1;
+  exportedAt: string;
+  bookId: string | null;
+  bookTitle: string | null;
+  pendingCount: number;
+  items: OutboxItem[];
+}
+
+export type OutboxItem = (
   | {
       id: string;
       kind: 'chapter_create';
@@ -135,11 +189,58 @@ export type OutboxItem =
       entityId: string;
       bookId: string;
       queuedAt: number;
-    };
+    }
+  | {
+      id: string;
+      kind: 'character_create';
+      entityId: string;
+      bookId: string;
+      payload: CharacterCreatePayload;
+      queuedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'character_update';
+      entityId: string;
+      bookId: string;
+      patch: CharacterPatch;
+      queuedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'character_delete';
+      entityId: string;
+      bookId: string;
+      queuedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'timeline_create';
+      entityId: string;
+      bookId: string;
+      payload: TimelineCreatePayload;
+      queuedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'timeline_update';
+      entityId: string;
+      bookId: string;
+      patch: TimelineEventPatch;
+      queuedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'timeline_delete';
+      entityId: string;
+      bookId: string;
+      queuedAt: number;
+    }
+) & { rev?: number };
 
 export type OutboxDeleteItem = Extract<
   OutboxItem,
-  { kind: 'chapter_delete' | 'draft_delete' | 'note_delete' }
+  { kind: 'chapter_delete' | 'draft_delete' | 'note_delete' | 'character_delete' | 'timeline_delete' }
 >;
 
 interface BookOfflineMeta {
@@ -165,10 +266,20 @@ const memOutbox = new Map<string, OutboxItem>();
 const memMeta = new Map<string, unknown>();
 
 const knownOutboxKeys = new Set<string>();
+// Ключи *_create, которые прямо сейчас отправляются на сервер (чтобы удаление во время полёта ставило tombstone).
+const inFlightCreateKeys = new Set<string>();
 const keyChains = new Map<string, Promise<void>>();
 let ownerBarrier: Promise<void> = Promise.resolve();
 let idbWriteFailed = false;
 let dbPromise: Promise<IDBDatabase | null> | null = null;
+
+export function markOutboxCreateInFlight(id: string): void {
+  inFlightCreateKeys.add(id);
+}
+
+export function unmarkOutboxCreateInFlight(id: string): void {
+  inFlightCreateKeys.delete(id);
+}
 
 export function hasIndexedDb(): boolean {
   try {
@@ -280,6 +391,11 @@ function notifyCacheChanged(): void {
   window.dispatchEvent(new CustomEvent(OFFLINE_CACHE_EVENT));
 }
 
+function notifyConflictsChanged(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(OFFLINE_CONFLICTS_EVENT));
+}
+
 export function chapterOutboxKey(chapterId: string): string {
   return `chapter:${chapterId}`;
 }
@@ -290,6 +406,14 @@ export function draftOutboxKey(draftId: string): string {
 
 export function noteOutboxKey(noteId: string): string {
   return `note:${noteId}`;
+}
+
+export function characterOutboxKey(characterId: string): string {
+  return `character:${characterId}`;
+}
+
+export function timelineOutboxKey(eventId: string): string {
+  return `timeline:${eventId}`;
 }
 
 // ── Тексты глав ────────────────────────────────────────────────────
@@ -386,10 +510,21 @@ export async function deleteCachedChapterContent(chapterId: string): Promise<voi
 // ── Персистентная очередь синхронизации (Outbox) ───────────────────
 
 function isDeleteKind(kind: OutboxItem['kind']): boolean {
-  return kind === 'chapter_delete' || kind === 'draft_delete' || kind === 'note_delete';
+  return (
+    kind === 'chapter_delete'
+    || kind === 'draft_delete'
+    || kind === 'note_delete'
+    || kind === 'character_delete'
+    || kind === 'timeline_delete'
+  );
 }
 
-function mergeOutboxItem(existing: OutboxItem | undefined, next: OutboxItem): OutboxItem {
+function withNextRev(existing: OutboxItem | undefined, next: OutboxItem): OutboxItem {
+  const rev = Math.max(existing?.rev ?? 0, next.rev ?? 0) + 1;
+  return { ...next, rev };
+}
+
+function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem): OutboxItem {
   if (!existing) return next;
 
   // Защита tombstone: отложенное обновление никогда не должно воскрешать уже удалённую сущность.
@@ -441,6 +576,48 @@ function mergeOutboxItem(existing: OutboxItem | undefined, next: OutboxItem): Ou
     };
   }
 
+  // Персонаж, созданный в офлайне + правки карточки → один character_create!
+  if (existing.kind === 'character_create' && next.kind === 'character_update') {
+    const p = next.patch;
+    return {
+      ...existing,
+      payload: {
+        ...existing.payload,
+        ...(p.name !== undefined && { name: p.name }),
+        ...(p.role !== undefined && { role: p.role }),
+        ...(p.position !== undefined && { position: p.position }),
+        ...(p.age !== undefined && { age: p.age }),
+        ...(p.quote !== undefined && { quote: p.quote }),
+        ...(p.appearance !== undefined && { appearance: p.appearance }),
+        ...(p.personality !== undefined && { personality: p.personality }),
+        ...(p.interior_life !== undefined && { interior_life: p.interior_life }),
+        ...(p.exterior_life !== undefined && { exterior_life: p.exterior_life }),
+        ...(p.gap !== undefined && { gap: p.gap }),
+        ...(p.backstory !== undefined && { backstory: p.backstory }),
+        ...(p.notes !== undefined && { notes: p.notes }),
+        ...(p.avatar_url !== undefined && { avatar_url: p.avatar_url }),
+        ...(p.aliases !== undefined && { aliases: p.aliases }),
+      },
+    };
+  }
+
+  // Событие хронологии, созданное в офлайне + правки → один timeline_create!
+  if (existing.kind === 'timeline_create' && next.kind === 'timeline_update') {
+    const p = next.patch;
+    return {
+      ...existing,
+      payload: {
+        ...existing.payload,
+        ...(p.era !== undefined && { era: p.era }),
+        ...(p.title !== undefined && { title: p.title }),
+        ...(p.description !== undefined && { description: p.description }),
+        ...(p.type !== undefined && { type: p.type }),
+        ...(p.chapter_id !== undefined && { chapter_id: p.chapter_id }),
+        ...(p.position !== undefined && { position: p.position }),
+      },
+    };
+  }
+
   if (existing.kind !== next.kind) return next;
 
   if (existing.kind === 'chapter_update' && next.kind === 'chapter_update') {
@@ -466,11 +643,105 @@ function mergeOutboxItem(existing: OutboxItem | undefined, next: OutboxItem): Ou
       queuedAt: existing.queuedAt,
     };
   }
+  if (existing.kind === 'character_update' && next.kind === 'character_update') {
+    return {
+      ...next,
+      patch: { ...existing.patch, ...next.patch },
+      queuedAt: existing.queuedAt,
+    };
+  }
+  if (existing.kind === 'timeline_update' && next.kind === 'timeline_update') {
+    return {
+      ...next,
+      patch: { ...existing.patch, ...next.patch },
+      queuedAt: existing.queuedAt,
+    };
+  }
   return next;
 }
 
+function mergeOutboxItem(existing: OutboxItem | undefined, next: OutboxItem): OutboxItem {
+  const merged = mergeOutboxItemRaw(existing, next);
+  // Если tombstone проигнорировал запоздалый update — ревизию не трогаем.
+  if (existing && merged === existing) return existing;
+  return withNextRev(existing, merged);
+}
+
+/** Преобразует *_create в *_update, если за время полёта create на сервер пользователь допечатал новые поля. */
+function convertCreateToUpdate(item: OutboxItem): OutboxItem {
+  const nextRev = (item.rev ?? 0) + 1;
+  switch (item.kind) {
+    case 'chapter_create': {
+      const { id: _id, ...patch } = item.payload;
+      return {
+        id: item.id,
+        kind: 'chapter_update',
+        entityId: item.entityId,
+        bookId: item.bookId,
+        patch,
+        baseUpdatedAt: null,
+        queuedAt: item.queuedAt,
+        rev: nextRev,
+      };
+    }
+    case 'draft_create': {
+      const { id: _id, ...patch } = item.payload;
+      return {
+        id: item.id,
+        kind: 'draft_update',
+        entityId: item.entityId,
+        bookId: item.bookId,
+        patch,
+        baseUpdatedAt: null,
+        queuedAt: item.queuedAt,
+        rev: nextRev,
+      };
+    }
+    case 'note_create':
+      return {
+        id: item.id,
+        kind: 'note_update',
+        entityId: item.entityId,
+        bookId: item.bookId,
+        patch: {
+          kind: item.payload.kind,
+          text: item.payload.text,
+          custom_label: item.payload.custom_label,
+          custom_color: item.payload.custom_color,
+        },
+        queuedAt: item.queuedAt,
+        rev: nextRev,
+      };
+    case 'character_create': {
+      const { id: _id, ...patch } = item.payload;
+      return {
+        id: item.id,
+        kind: 'character_update',
+        entityId: item.entityId,
+        bookId: item.bookId,
+        patch,
+        queuedAt: item.queuedAt,
+        rev: nextRev,
+      };
+    }
+    case 'timeline_create': {
+      const { id: _id, ...patch } = item.payload;
+      return {
+        id: item.id,
+        kind: 'timeline_update',
+        entityId: item.entityId,
+        bookId: item.bookId,
+        patch,
+        queuedAt: item.queuedAt,
+        rev: nextRev,
+      };
+    }
+    default:
+      return item;
+  }
+}
+
 export function upsertOutboxItem(item: OutboxItem): Promise<void> {
-  const wasKnown = knownOutboxKeys.has(item.id);
   knownOutboxKeys.add(item.id);
 
   return enqueueByKey(item.id, async () => {
@@ -478,7 +749,7 @@ export function upsertOutboxItem(item: OutboxItem): Promise<void> {
     const db = await openDb();
     if (!db) {
       memOutbox.set(item.id, mergeOutboxItem(memOutbox.get(item.id), item));
-      if (!wasKnown) notifyOutboxChanged();
+      notifyOutboxChanged();
       return;
     }
     try {
@@ -499,77 +770,164 @@ export function upsertOutboxItem(item: OutboxItem): Promise<void> {
       });
       memOutbox.set(item.id, merged);
       idbWriteFailed = false;
-      if (!wasKnown) notifyOutboxChanged();
+      notifyOutboxChanged();
     } catch {
       idbWriteFailed = true;
       memOutbox.set(item.id, mergeOutboxItem(memOutbox.get(item.id), item));
-      if (!wasKnown) notifyOutboxChanged();
+      notifyOutboxChanged();
     }
   });
 }
 
 function isCreateKind(kind: OutboxItem['kind']): boolean {
-  return kind === 'chapter_create' || kind === 'draft_create' || kind === 'note_create';
+  return (
+    kind === 'chapter_create'
+    || kind === 'draft_create'
+    || kind === 'note_create'
+    || kind === 'character_create'
+    || kind === 'timeline_create'
+  );
 }
 
 /**
  * Постановка удаления в outbox:
- * если сущность была создана в офлайне (лежит *_create) и никогда не отправлялась на сервер,
- * просто отменяем её создание; иначе сохраняем *_delete для отправки при возврате сети.
+ * если сущность была создана в офлайне (лежит *_create) и её создание ещё не улетело на сервер,
+ * просто отменяем её создание; иначе сохраняем *_delete (tombstone) для отправки на сервер.
  */
 export function queueOfflineDelete(deleteItem: OutboxDeleteItem): Promise<void> {
   return enqueueByKey(deleteItem.id, async () => {
     await ownerBarrier;
+    const inFlightCreate = inFlightCreateKeys.has(deleteItem.id);
     const db = await openDb();
     if (!db) {
       const existing = memOutbox.get(deleteItem.id);
-      if (existing && isCreateKind(existing.kind)) {
+      if (existing && isCreateKind(existing.kind) && !inFlightCreate) {
         memOutbox.delete(deleteItem.id);
         knownOutboxKeys.delete(deleteItem.id);
       } else {
-        memOutbox.set(deleteItem.id, deleteItem);
+        const stamped = withNextRev(existing, deleteItem);
+        memOutbox.set(deleteItem.id, stamped);
         knownOutboxKeys.add(deleteItem.id);
       }
       notifyOutboxChanged();
       return;
     }
     try {
-      const cancelled = await new Promise<boolean>((resolve, reject) => {
+      const outcome = await new Promise<{ cancelled: boolean; stored?: OutboxItem }>((resolve, reject) => {
         const tx = db.transaction(STORE_OUTBOX, 'readwrite');
         const store = tx.objectStore(STORE_OUTBOX);
-        let didCancel = false;
+        let cancelled = false;
+        let stored: OutboxItem | undefined;
         const getReq = store.get(deleteItem.id);
         getReq.onsuccess = () => {
           const existing = getReq.result as OutboxItem | undefined;
-          if (existing && isCreateKind(existing.kind)) {
-            didCancel = true;
+          if (existing && isCreateKind(existing.kind) && !inFlightCreate) {
+            cancelled = true;
             store.delete(deleteItem.id);
           } else {
-            store.put(deleteItem);
+            stored = withNextRev(existing, deleteItem);
+            store.put(stored);
           }
         };
         getReq.onerror = () => reject(getReq.error);
-        tx.oncomplete = () => resolve(didCancel);
+        tx.oncomplete = () => resolve({ cancelled, stored });
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
       });
-      if (cancelled) {
+      if (outcome.cancelled) {
         memOutbox.delete(deleteItem.id);
         knownOutboxKeys.delete(deleteItem.id);
-      } else {
-        memOutbox.set(deleteItem.id, deleteItem);
+      } else if (outcome.stored) {
+        memOutbox.set(deleteItem.id, outcome.stored);
         knownOutboxKeys.add(deleteItem.id);
       }
       idbWriteFailed = false;
     } catch {
       idbWriteFailed = true;
       const existing = memOutbox.get(deleteItem.id);
-      if (existing && isCreateKind(existing.kind)) {
+      if (existing && isCreateKind(existing.kind) && !inFlightCreate) {
         memOutbox.delete(deleteItem.id);
         knownOutboxKeys.delete(deleteItem.id);
       } else {
-        memOutbox.set(deleteItem.id, deleteItem);
+        memOutbox.set(deleteItem.id, withNextRev(existing, deleteItem));
         knownOutboxKeys.add(deleteItem.id);
+      }
+    }
+    notifyOutboxChanged();
+  });
+}
+
+/**
+ * Атомарно завершает синхронизацию элемента outbox:
+ * - если за время сетевого запроса запись не менялась (rev совпал) — удаляет её;
+ * - если во время полёта *_create пользователь допечатал новые поля — переводит запись в *_update;
+ * - если за время полёта запись обновили или поставили tombstone *_delete — оставляет свежую запись в очереди.
+ */
+export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
+  const sentRev = sentItem.rev ?? 0;
+
+  const decideNext = (existing: OutboxItem | undefined): OutboxItem | null => {
+    if (!existing) return null;
+    if ((existing.rev ?? 0) === sentRev) return null;
+    if (isDeleteKind(existing.kind)) return existing;
+    if (isCreateKind(sentItem.kind) && isCreateKind(existing.kind)) {
+      return convertCreateToUpdate(existing);
+    }
+    return existing;
+  };
+
+  return enqueueByKey(sentItem.id, async () => {
+    await ownerBarrier;
+    const db = await openDb();
+    if (!db) {
+      const next = decideNext(memOutbox.get(sentItem.id));
+      if (next === null) {
+        memOutbox.delete(sentItem.id);
+        knownOutboxKeys.delete(sentItem.id);
+      } else {
+        memOutbox.set(sentItem.id, next);
+        knownOutboxKeys.add(sentItem.id);
+      }
+      notifyOutboxChanged();
+      return;
+    }
+    try {
+      const next = await new Promise<OutboxItem | null>((resolve, reject) => {
+        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
+        const store = tx.objectStore(STORE_OUTBOX);
+        let decided: OutboxItem | null = null;
+        const getReq = store.get(sentItem.id);
+        getReq.onsuccess = () => {
+          const existing = getReq.result as OutboxItem | undefined;
+          decided = decideNext(existing);
+          if (decided === null) {
+            store.delete(sentItem.id);
+          } else if (decided !== existing) {
+            store.put(decided);
+          }
+        };
+        getReq.onerror = () => reject(getReq.error);
+        tx.oncomplete = () => resolve(decided);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+      });
+      if (next === null) {
+        memOutbox.delete(sentItem.id);
+        knownOutboxKeys.delete(sentItem.id);
+      } else {
+        memOutbox.set(sentItem.id, next);
+        knownOutboxKeys.add(sentItem.id);
+      }
+      idbWriteFailed = false;
+    } catch {
+      idbWriteFailed = true;
+      const next = decideNext(memOutbox.get(sentItem.id));
+      if (next === null) {
+        memOutbox.delete(sentItem.id);
+        knownOutboxKeys.delete(sentItem.id);
+      } else {
+        memOutbox.set(sentItem.id, next);
+        knownOutboxKeys.add(sentItem.id);
       }
     }
     notifyOutboxChanged();
@@ -581,22 +939,88 @@ export function replaceOutboxItem(item: OutboxItem): Promise<void> {
 
   return enqueueByKey(item.id, async () => {
     await ownerBarrier;
-    memOutbox.set(item.id, item);
     const db = await openDb();
     if (!db) {
+      memOutbox.set(item.id, withNextRev(memOutbox.get(item.id), item));
       notifyOutboxChanged();
       return;
     }
     try {
-      const tx = db.transaction(STORE_OUTBOX, 'readwrite');
-      tx.objectStore(STORE_OUTBOX).put(item);
-      await txDone(tx);
+      const stored = await new Promise<OutboxItem>((resolve, reject) => {
+        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
+        const store = tx.objectStore(STORE_OUTBOX);
+        let resultItem = item;
+        const getReq = store.get(item.id);
+        getReq.onsuccess = () => {
+          resultItem = withNextRev(getReq.result as OutboxItem | undefined, item);
+          store.put(resultItem);
+        };
+        getReq.onerror = () => reject(getReq.error);
+        tx.oncomplete = () => resolve(resultItem);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+      });
+      memOutbox.set(item.id, stored);
       idbWriteFailed = false;
     } catch {
       idbWriteFailed = true;
+      memOutbox.set(item.id, withNextRev(memOutbox.get(item.id), item));
     }
     // Всегда уведомляем подписчиков (например, смена chapter_create → chapter_update разблокирует note_create).
     notifyOutboxChanged();
+  });
+}
+
+/** Атомарно трансформирует существующую запись в outbox (если она не удалена и предикат вернул новое значение). */
+function patchOutboxItemIfExists(
+  id: string,
+  transform: (existing: OutboxItem) => OutboxItem | null,
+): Promise<void> {
+  return enqueueByKey(id, async () => {
+    await ownerBarrier;
+    const db = await openDb();
+    if (!db) {
+      const existing = memOutbox.get(id);
+      if (!existing) return;
+      const updated = transform(existing);
+      if (!updated) return;
+      memOutbox.set(id, withNextRev(existing, updated));
+      notifyOutboxChanged();
+      return;
+    }
+    try {
+      const updated = await new Promise<OutboxItem | null>((resolve, reject) => {
+        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
+        const store = tx.objectStore(STORE_OUTBOX);
+        let nextItem: OutboxItem | null = null;
+        const getReq = store.get(id);
+        getReq.onsuccess = () => {
+          const existing = getReq.result as OutboxItem | undefined;
+          if (!existing) return;
+          const candidate = transform(existing);
+          if (!candidate) return;
+          nextItem = withNextRev(existing, candidate);
+          store.put(nextItem);
+        };
+        getReq.onerror = () => reject(getReq.error);
+        tx.oncomplete = () => resolve(nextItem);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+      });
+      if (updated) {
+        memOutbox.set(id, updated);
+        idbWriteFailed = false;
+        notifyOutboxChanged();
+      }
+    } catch {
+      idbWriteFailed = true;
+      const existing = memOutbox.get(id);
+      if (!existing) return;
+      const updated = transform(existing);
+      if (!updated) return;
+      memOutbox.set(id, withNextRev(existing, updated));
+      notifyOutboxChanged();
+    }
   });
 }
 
@@ -608,9 +1032,34 @@ export async function detachOutboxNotesFromChapter(bookId: string, chapterId: st
   const items = await listOutboxItems(bookId);
   for (const item of items) {
     if (item.kind === 'note_create' && item.payload.chapter_id === chapterId) {
-      await replaceOutboxItem({
-        ...item,
-        payload: { ...item.payload, chapter_id: null },
+      await patchOutboxItemIfExists(item.id, (cur) => (
+        cur.kind === 'note_create' && cur.payload.chapter_id === chapterId
+          ? { ...cur, payload: { ...cur.payload, chapter_id: null } }
+          : null
+      ));
+    }
+  }
+}
+
+/**
+ * Повторяет поведение FK `timeline_events.chapter_id ON DELETE SET NULL` для событий хронологии
+ * в outbox, когда их глава удаляется в офлайне — защищает от poison pill FK 23503.
+ */
+export async function detachOutboxTimelineFromChapter(bookId: string, chapterId: string): Promise<void> {
+  const items = await listOutboxItems(bookId);
+  for (const item of items) {
+    if (
+      (item.kind === 'timeline_create' && item.payload.chapter_id === chapterId)
+      || (item.kind === 'timeline_update' && item.patch.chapter_id === chapterId)
+    ) {
+      await patchOutboxItemIfExists(item.id, (cur) => {
+        if (cur.kind === 'timeline_create' && cur.payload.chapter_id === chapterId) {
+          return { ...cur, payload: { ...cur.payload, chapter_id: null } };
+        }
+        if (cur.kind === 'timeline_update' && cur.patch.chapter_id === chapterId) {
+          return { ...cur, patch: { ...cur.patch, chapter_id: null } };
+        }
+        return null;
       });
     }
   }
@@ -698,12 +1147,13 @@ async function countOutboxItems(bookId?: string): Promise<number> {
 // ── Служебные метаданные, статистика и изоляция пользователей ──────
 
 async function getMetaRaw<T>(key: string): Promise<T | null> {
+  if (idbWriteFailed) return (memMeta.get(key) as T | undefined) ?? null;
   const db = await openDb();
   if (!db) return (memMeta.get(key) as T | undefined) ?? null;
   try {
     const tx = db.transaction(STORE_META, 'readonly');
     const row = await txRequest<MetaRecord | undefined>(tx.objectStore(STORE_META).get(key));
-    return row ? (row.value as T) : null;
+    return row ? (row.value as T) : ((memMeta.get(key) as T | undefined) ?? null);
   } catch {
     return (memMeta.get(key) as T | undefined) ?? null;
   }
@@ -717,7 +1167,10 @@ async function setMetaRaw(key: string, value: unknown): Promise<void> {
     const tx = db.transaction(STORE_META, 'readwrite');
     tx.objectStore(STORE_META).put({ key, value } satisfies MetaRecord);
     await txDone(tx);
-  } catch { /* noop */ }
+    idbWriteFailed = false;
+  } catch {
+    idbWriteFailed = true;
+  }
 }
 
 async function deleteMetaRaw(key: string): Promise<void> {
@@ -728,7 +1181,10 @@ async function deleteMetaRaw(key: string): Promise<void> {
     const tx = db.transaction(STORE_META, 'readwrite');
     tx.objectStore(STORE_META).delete(key);
     await txDone(tx);
-  } catch { /* noop */ }
+    idbWriteFailed = false;
+  } catch {
+    idbWriteFailed = true;
+  }
 }
 
 // Хуки, которые вызываются при очистке офлайн-хранилища (например, отмена таймера персистера).
@@ -792,6 +1248,7 @@ async function clearStoresRaw(): Promise<void> {
   memOutbox.clear();
   memMeta.clear();
   knownOutboxKeys.clear();
+  inFlightCreateKeys.clear();
   idbWriteFailed = false;
   clearAllDrafts();
   try { localStorage.removeItem('REACT_QUERY_OFFLINE_CACHE'); } catch { /* noop */ }
@@ -799,6 +1256,7 @@ async function clearStoresRaw(): Promise<void> {
   if (!db) {
     notifyOutboxChanged();
     notifyCacheChanged();
+    notifyConflictsChanged();
     return;
   }
   try {
@@ -810,6 +1268,7 @@ async function clearStoresRaw(): Promise<void> {
   } catch { /* noop */ }
   notifyOutboxChanged();
   notifyCacheChanged();
+  notifyConflictsChanged();
 }
 
 /**
@@ -842,9 +1301,11 @@ export function useOfflinePendingCount(bookId?: string): number {
 
   useEffect(() => {
     let alive = true;
+    let reqId = 0;
     const refresh = () => {
+      const id = ++reqId;
       void countOutboxItems(bookId).then((n) => {
-        if (alive) setCount(n);
+        if (alive && id === reqId) setCount(n);
       });
     };
     refresh();
@@ -856,6 +1317,34 @@ export function useOfflinePendingCount(bookId?: string): number {
   }, [bookId]);
 
   return count;
+}
+
+/** Реактивный список записей outbox для книги (для оверлея кэша в useCharacters / useTimelineEvents). */
+export function useOutboxBookItems(bookId: string | undefined): OutboxItem[] {
+  const [items, setItems] = useState<OutboxItem[]>([]);
+
+  useEffect(() => {
+    if (!bookId) {
+      setItems([]);
+      return;
+    }
+    let alive = true;
+    let reqId = 0;
+    const refresh = () => {
+      const id = ++reqId;
+      void listOutboxItems(bookId).then((next) => {
+        if (alive && id === reqId) setItems(next);
+      });
+    };
+    refresh();
+    window.addEventListener(OFFLINE_OUTBOX_EVENT, refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener(OFFLINE_OUTBOX_EVENT, refresh);
+    };
+  }, [bookId]);
+
+  return items;
 }
 
 /** Реактивная статистика офлайн-кэша книги (для индикатора на дашборде). */
@@ -877,10 +1366,12 @@ export function useBookOfflineStats(
       return;
     }
     let alive = true;
+    let reqId = 0;
     const idSet = chapterIds ? new Set(chapterIds) : undefined;
     const refresh = () => {
+      const id = ++reqId;
       void getBookOfflineStats(bookId, idSet).then((next) => {
-        if (alive) setStats(next);
+        if (alive && id === reqId) setStats(next);
       });
     };
     refresh();
@@ -894,4 +1385,110 @@ export function useBookOfflineStats(
   }, [bookId, idsKey]);
 
   return stats;
+}
+
+// ── Журнал конфликтов после долгого офлайна ─────────────────────────
+
+/** Фиксирует конфликт синхронизации главы (серверная версия сохранена в «Версиях»). */
+export function recordOfflineConflict(
+  record: Omit<OfflineConflictRecord, 'id'>,
+): Promise<void> {
+  return enqueueByKey(`meta:${CONFLICTS_META_KEY}`, async () => {
+    await ownerBarrier;
+    const prev = (await getMetaRaw<OfflineConflictRecord[]>(CONFLICTS_META_KEY)) ?? [];
+    const existing = prev.find(
+      (c) => c.bookId === record.bookId && c.chapterId === record.chapterId,
+    );
+    const nextItem: OfflineConflictRecord = {
+      ...record,
+      id: existing?.id ?? newClientUuid(),
+    };
+    const filtered = prev.filter(
+      (c) => !(c.bookId === record.bookId && c.chapterId === record.chapterId),
+    );
+    const next = [nextItem, ...filtered].slice(0, MAX_CONFLICTS_RECORDS);
+    await setMetaRaw(CONFLICTS_META_KEY, next);
+    notifyConflictsChanged();
+  });
+}
+
+export async function listOfflineConflicts(bookId?: string): Promise<OfflineConflictRecord[]> {
+  await ownerBarrier;
+  const all = (await getMetaRaw<OfflineConflictRecord[]>(CONFLICTS_META_KEY)) ?? [];
+  const list = bookId ? all.filter((c) => c.bookId === bookId) : all;
+  return [...list].sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export function dismissOfflineConflict(conflictId: string): Promise<void> {
+  return enqueueByKey(`meta:${CONFLICTS_META_KEY}`, async () => {
+    await ownerBarrier;
+    const prev = (await getMetaRaw<OfflineConflictRecord[]>(CONFLICTS_META_KEY)) ?? [];
+    const next = prev.filter((c) => c.id !== conflictId);
+    if (next.length === prev.length) return;
+    await setMetaRaw(CONFLICTS_META_KEY, next);
+    notifyConflictsChanged();
+  });
+}
+
+export function dismissOfflineConflictByChapter(chapterId: string): Promise<void> {
+  return enqueueByKey(`meta:${CONFLICTS_META_KEY}`, async () => {
+    await ownerBarrier;
+    const prev = (await getMetaRaw<OfflineConflictRecord[]>(CONFLICTS_META_KEY)) ?? [];
+    const next = prev.filter((c) => c.chapterId !== chapterId);
+    if (next.length === prev.length) return;
+    await setMetaRaw(CONFLICTS_META_KEY, next);
+    notifyConflictsChanged();
+  });
+}
+
+export function clearBookOfflineConflicts(bookId: string): Promise<void> {
+  return enqueueByKey(`meta:${CONFLICTS_META_KEY}`, async () => {
+    await ownerBarrier;
+    const prev = (await getMetaRaw<OfflineConflictRecord[]>(CONFLICTS_META_KEY)) ?? [];
+    const next = prev.filter((c) => c.bookId !== bookId);
+    if (next.length === prev.length) return;
+    await setMetaRaw(CONFLICTS_META_KEY, next);
+    notifyConflictsChanged();
+  });
+}
+
+export function useOfflineConflicts(bookId?: string): OfflineConflictRecord[] {
+  const [items, setItems] = useState<OfflineConflictRecord[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    let reqId = 0;
+    const refresh = () => {
+      const id = ++reqId;
+      void listOfflineConflicts(bookId).then((next) => {
+        if (alive && id === reqId) setItems(next);
+      });
+    };
+    refresh();
+    window.addEventListener(OFFLINE_CONFLICTS_EVENT, refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener(OFFLINE_CONFLICTS_EVENT, refresh);
+    };
+  }, [bookId]);
+
+  return items;
+}
+
+// ── Локальный экстренный бэкап несинхронизированной очереди ────────
+
+export async function buildOfflineBackupSnapshot(
+  bookId?: string,
+  bookTitle?: string | null,
+): Promise<OfflineBackupSnapshot> {
+  const items = await listOutboxItems(bookId);
+  return {
+    format: 'avtorstudio-offline-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    bookId: bookId ?? null,
+    bookTitle: bookTitle ?? null,
+    pendingCount: items.length,
+    items,
+  };
 }

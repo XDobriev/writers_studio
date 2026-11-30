@@ -37,10 +37,13 @@ import {
 } from './chapterNumbering';
 import { clearDraft } from './chapterDrafts';
 import type { Note } from './notes';
+import type { TimelineEvent } from './timeline';
 import {
   chapterOutboxKey,
   deleteCachedChapterContent,
   detachOutboxNotesFromChapter,
+  detachOutboxTimelineFromChapter,
+  dismissOfflineConflictByChapter,
   draftOutboxKey,
   hasOutboxItemSync,
   newClientUuid,
@@ -153,12 +156,17 @@ export function useOutlineMutations({
     deleteChapterWithCache(queryClient, bookId, id);
     if (useOfflinePath) {
       clearDraft(id);
-      // Повторяем FK ON DELETE SET NULL для локальных заметок, привязанных к этой главе.
+      // Повторяем FK ON DELETE SET NULL для локальных заметок и событий хронологии, привязанных к этой главе.
       queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), (prev) =>
         prev ? prev.map((n) => (n.chapter_id === id ? { ...n, chapter_id: null } : n)) : prev,
       );
+      queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
+        prev ? prev.map((e) => (e.chapter_id === id ? { ...e, chapter_id: null } : e)) : prev,
+      );
       await detachOutboxNotesFromChapter(bookId, id);
+      await detachOutboxTimelineFromChapter(bookId, id);
       await deleteCachedChapterContent(id);
+      await dismissOfflineConflictByChapter(id);
       await queueOfflineDelete({
         id: chapterOutboxKey(id),
         kind: 'chapter_delete',

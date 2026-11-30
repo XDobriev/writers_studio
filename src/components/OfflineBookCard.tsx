@@ -1,9 +1,19 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { ChapterMeta } from '../lib/chapters';
+import { toLocalISODate } from '../lib/dates';
 import { plural } from '../lib/i18n';
-import { useBookOfflineStats, useOfflinePendingCount } from '../lib/offlineStore';
+import {
+  buildOfflineBackupSnapshot,
+  clearBookOfflineConflicts,
+  dismissOfflineConflict,
+  useBookOfflineStats,
+  useOfflineConflicts,
+  useOfflinePendingCount,
+} from '../lib/offlineStore';
 import { preloadBookChaptersOffline } from '../lib/offlinePreload';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { Icon } from './Icon';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} Б`;
@@ -14,16 +24,20 @@ function formatBytes(bytes: number): string {
 
 export function OfflineBookCard({
   bookId,
+  bookTitle,
   chapters,
 }: {
   bookId: string;
+  bookTitle?: string;
   chapters: ChapterMeta[];
 }) {
   const isOnline = useOnlineStatus();
   const chapterIds = useMemo(() => chapters.map((c) => c.id), [chapters]);
   const stats = useBookOfflineStats(bookId, chapterIds);
   const pendingCount = useOfflinePendingCount(bookId);
+  const conflicts = useOfflineConflicts(bookId);
   const [syncing, setSyncing] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const totalChapters = chapters.length;
@@ -40,6 +54,31 @@ export function OfflineBookCard({
       setError(e instanceof Error ? e.message : 'Не удалось загрузить главы для офлайна');
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleDownloadBackup = async () => {
+    if (backingUp) return;
+    setBackingUp(true);
+    setError(null);
+    try {
+      const snapshot = await buildOfflineBackupSnapshot(bookId, bookTitle ?? null);
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const dateStr = toLocalISODate(new Date());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `avtorstudio-backup-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось создать резервную копию');
+    } finally {
+      setBackingUp(false);
     }
   };
 
@@ -61,7 +100,7 @@ export function OfflineBookCard({
 
   const summary = totalChapters === 0
     ? (pendingCount > 0
-      ? `Новые главы сохраняются на устройстве${pendingSuffix}`
+      ? `Локальные правки сохранены на устройстве${pendingSuffix}`
       : 'Новые главы будут сохраняться на устройстве автоматически.')
     : `${cachedChapters} из ${totalChapters} ${plural(totalChapters, 'главы', 'глав', 'глав')} на устройстве`
       + (stats.totalBytes > 0 ? ` · ${formatBytes(stats.totalBytes)}` : '')
@@ -77,51 +116,165 @@ export function OfflineBookCard({
         padding: '16px 20px',
         marginBottom: 20,
         display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '12px 16px',
+        flexDirection: 'column',
+        gap: 14,
       }}
     >
-      <div style={{ minWidth: 0, flex: '1 1 240px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, font: '500 13px var(--font-ui)', color: 'var(--ink)' }}>
-          <span
-            aria-hidden="true"
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: dotColor,
-              flexShrink: 0,
-            }}
-          />
-          <span>{title}</span>
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4, lineHeight: 1.45 }}>
-          {summary}
-        </div>
-        {error && (
-          <div role="alert" style={{ fontSize: 12, color: 'var(--danger)', marginTop: 6 }}>
-            {error}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px 16px',
+        }}
+      >
+        <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, font: '500 13px var(--font-ui)', color: 'var(--ink)' }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: dotColor,
+                flexShrink: 0,
+              }}
+            />
+            <span>{title}</span>
           </div>
-        )}
+          <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4, lineHeight: 1.45 }}>
+            {summary}
+          </div>
+          {error && (
+            <div role="alert" style={{ fontSize: 12, color: 'var(--danger)', marginTop: 6 }}>
+              {error}
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
+          {pendingCount > 0 && (
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={backingUp}
+              onClick={() => { void handleDownloadBackup(); }}
+              style={{ fontSize: 12 }}
+              title="Скачать локальную резервную копию несинхронизированных правок в JSON"
+            >
+              <Icon name="download" size={13} />
+              {backingUp ? 'Сохранение…' : 'Скачать бэкап'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn--ghost"
+            disabled={!isOnline || syncing || totalChapters === 0}
+            onClick={() => { void handlePrepare(); }}
+            style={{ fontSize: 12 }}
+          >
+            {!isOnline
+              ? 'В офлайне'
+              : syncing
+                ? 'Загрузка…'
+                : isReady
+                  ? 'Обновить копию'
+                  : 'Скачать для офлайна'}
+          </button>
+        </div>
       </div>
 
-      <button
-        type="button"
-        className="btn btn--ghost"
-        disabled={!isOnline || syncing || totalChapters === 0}
-        onClick={() => { void handlePrepare(); }}
-        style={{ flexShrink: 0, fontSize: 12 }}
-      >
-        {!isOnline
-          ? 'В офлайне'
-          : syncing
-            ? 'Загрузка…'
-            : isReady
-              ? 'Обновить копию'
-              : 'Скачать для офлайна'}
-      </button>
+      {conflicts.length > 0 && (
+        <div
+          role="region"
+          aria-label="Конфликты после синхронизации"
+          style={{
+            borderTop: '1px solid var(--border-soft)',
+            paddingTop: 12,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div
+              aria-live="polite"
+              style={{ display: 'flex', alignItems: 'center', gap: 8, font: '500 12px var(--font-ui)', color: 'var(--ink)' }}
+            >
+              <span
+                aria-hidden="true"
+                style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--warn)', flexShrink: 0 }}
+              />
+              <span>
+                {conflicts.length === 1
+                  ? 'Конфликт после офлайна: другая версия сохранена в «Версиях»'
+                  : `Конфликты после офлайна (${conflicts.length}): другие версии сохранены в «Версиях»`}
+              </span>
+            </div>
+            {conflicts.length > 1 && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => { void clearBookOfflineConflicts(bookId); }}
+                style={{ fontSize: 12, padding: '6px 12px', minHeight: 34 }}
+              >
+                Отметить все решёнными
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {conflicts.map((c) => (
+              <div
+                key={c.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                  background: 'var(--surface-2)',
+                  border: '1px solid var(--border-soft)',
+                  borderRadius: 8,
+                  padding: '8px 12px',
+                }}
+              >
+                <div style={{ minWidth: 0, flex: '1 1 200px' }}>
+                  <div
+                    title={c.chapterTitle}
+                    style={{ font: '500 12px var(--font-ui)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  >
+                    {c.chapterTitle}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }}>
+                    В главе ваш текст · копия: {c.versionLabel}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  <Link
+                    to={`/books/${bookId}/editor?chapter=${c.chapterId}`}
+                    className="btn btn--ghost"
+                    style={{ textDecoration: 'none', fontSize: 12, padding: '6px 12px', minHeight: 34 }}
+                    aria-label={`Открыть главу «${c.chapterTitle}»`}
+                  >
+                    Открыть главу
+                  </Link>
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() => { void dismissOfflineConflict(c.id); }}
+                    style={{ fontSize: 12, padding: '6px 12px', minHeight: 34 }}
+                    aria-label={`Понятно: скрыть уведомление о конфликте для «${c.chapterTitle}»`}
+                  >
+                    Понятно
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

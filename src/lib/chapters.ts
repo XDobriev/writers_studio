@@ -5,6 +5,7 @@ import { readDraft } from './chapterDrafts';
 import {
   chapterOutboxKey,
   deleteCachedChapterContent,
+  dismissOfflineConflictByChapter,
   getCachedChapterContent,
   getOutboxItem,
   putCachedChapterContent,
@@ -283,6 +284,7 @@ export async function deleteChapter(id: string): Promise<void> {
   if (error) throw error;
   void deleteCachedChapterContent(id);
   void removeOutboxItem(chapterOutboxKey(id));
+  void dismissOfflineConflictByChapter(id);
 }
 
 export async function reorderChapters(updates: { id: string; position: number }[]): Promise<void> {

@@ -18,6 +18,7 @@ import { UpgradePrompt } from '../components/UpgradePrompt';
 import { useAuth } from '../lib/auth';
 import { getPlanLimits, isPlanLimitError } from '../lib/profiles';
 import {
+  DEFAULT_EVENT_TITLE,
   createTimelineEvent,
   deleteTimelineEvent,
   isBlankTimelineEvent,
@@ -27,6 +28,14 @@ import {
   type TimelineEventPatch,
   type TypeFilter,
 } from '../lib/timeline';
+import {
+  getOutboxItem,
+  hasOutboxItemSync,
+  newClientUuid,
+  queueOfflineDelete,
+  timelineOutboxKey,
+  upsertOutboxItem,
+} from '../lib/offlineStore';
 import { TimelineEventCard } from '../components/TimelineEventCard';
 import { TimelineFilters } from '../components/TimelineFilters';
 import { QUERY_KEYS, useBook, useChapters, useTimelineEvents, useProfile } from '../lib/queries';
@@ -38,7 +47,12 @@ type View = 'list' | 'lane';
 
 export default function Timeline() {
   const { id: bookId } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, isOfflineSession } = useAuth();
+  const offlineNow = useCallback(
+    () => (typeof navigator !== 'undefined' && navigator.onLine === false) || isOfflineSession,
+    [isOfflineSession],
+  );
+  const deletedIdsRef = useRef(new Set<string>());
 
   const queryClient = useQueryClient();
   const { data: profile } = useProfile(user?.id);
@@ -74,6 +88,32 @@ export default function Timeline() {
   // Ввод в карточках живёт в их локальном состоянии и доходит до кэша с задержкой, поэтому
   // «тронута ли» запись узнаём по самому факту ввода на странице (после создания).
   const typedSinceCreateRef = useRef(false);
+
+  const removeEventById = useCallback(async (id: string) => {
+    if (!bookId) return;
+    deletedIdsRef.current.add(id);
+    const outboxKey = timelineOutboxKey(id);
+    const queuedInOutbox = hasOutboxItemSync(outboxKey) || Boolean(await getOutboxItem(outboxKey));
+    const useOfflinePath = offlineNow() || queuedInOutbox;
+    if (useOfflinePath) {
+      queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
+        prev ? prev.filter((e) => e.id !== id) : prev,
+      );
+      await queueOfflineDelete({
+        id: outboxKey,
+        kind: 'timeline_delete',
+        entityId: id,
+        bookId,
+        queuedAt: Date.now(),
+      });
+      return;
+    }
+    await deleteTimelineEvent(id);
+    queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
+      prev ? prev.filter((e) => e.id !== id) : prev,
+    );
+  }, [bookId, offlineNow, queryClient]);
+
   const { markDraft } = useDiscardEmptyDraft({
     isEmpty: (id) => {
       const ev = events?.find((e) => e.id === id);
@@ -82,12 +122,10 @@ export default function Timeline() {
     discard: async (id) => {
       if (!bookId) return;
       try {
-        await deleteTimelineEvent(id);
-        queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
-          prev ? prev.filter((e) => e.id !== id) : prev
-        );
+        await removeEventById(id);
         setActiveEventId((cur) => (cur === id ? null : cur));
       } catch {
+        deletedIdsRef.current.delete(id);
         // Не удалось убрать пустышку — остаётся как раньше; пользователя это не касается.
       }
     },
@@ -99,6 +137,48 @@ export default function Timeline() {
     creatingRef.current = true;
     const position = events?.length ?? 0;
     try {
+      if (offlineNow()) {
+        const now = new Date().toISOString();
+        const id = newClientUuid();
+        const localEvent: TimelineEvent = {
+          id,
+          book_id: bookId,
+          user_id: user.id,
+          era: '',
+          title: DEFAULT_EVENT_TITLE,
+          description: '',
+          type: 'plot',
+          chapter_id: null,
+          position,
+          created_at: now,
+          updated_at: now,
+        };
+        queryClient.setQueryData<TimelineEvent[]>(
+          QUERY_KEYS.timelineEvents(bookId),
+          (prev) => [...(prev ?? []), localEvent],
+        );
+        await upsertOutboxItem({
+          id: timelineOutboxKey(id),
+          kind: 'timeline_create',
+          entityId: id,
+          bookId,
+          payload: {
+            id,
+            era: '',
+            title: DEFAULT_EVENT_TITLE,
+            description: '',
+            type: 'plot',
+            chapter_id: null,
+            position,
+          },
+          queuedAt: Date.now(),
+        });
+        typedSinceCreateRef.current = false;
+        markDraft(id);
+        setJustCreatedId(id);
+        return;
+      }
+
       const created = await createTimelineEvent(bookId, user.id, { position });
       queryClient.setQueryData<TimelineEvent[]>(
         QUERY_KEYS.timelineEvents(bookId),
@@ -116,7 +196,7 @@ export default function Timeline() {
     } finally {
       creatingRef.current = false;
     }
-  }, [bookId, user, events, queryClient, setError, markDraft]);
+  }, [bookId, user, events, offlineNow, queryClient, setError, markDraft]);
 
   const handleCreate = useCallback(() => {
     if ((events?.length ?? 0) >= limits.maxTimelineEvents) {
@@ -130,22 +210,46 @@ export default function Timeline() {
 
   const handleUpdate = useCallback(
     async (id: string, patch: TimelineEventPatch) => {
-      if (!bookId) return;
+      if (!bookId || deletedIdsRef.current.has(id)) return;
       queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
         prev ? prev.map((e) => (e.id === id ? ({ ...e, ...patch } as TimelineEvent) : e)) : prev
       );
+      const outboxKey = timelineOutboxKey(id);
+      const queuedInOutbox = hasOutboxItemSync(outboxKey) || Boolean(await getOutboxItem(outboxKey));
+      if (offlineNow() || queuedInOutbox) {
+        await upsertOutboxItem({
+          id: outboxKey,
+          kind: 'timeline_update',
+          entityId: id,
+          bookId,
+          patch,
+          queuedAt: Date.now(),
+        });
+        return;
+      }
       try {
         const updated = await updateTimelineEvent(id, patch);
         queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
           mergeConfirmedInList(prev, updated, patch as Partial<TimelineEvent>)
         );
       } catch (e) {
+        if (offlineNow()) {
+          await upsertOutboxItem({
+            id: outboxKey,
+            kind: 'timeline_update',
+            entityId: id,
+            bookId,
+            patch,
+            queuedAt: Date.now(),
+          });
+          return;
+        }
         // Набранное не откатываем: карточка вернёт патч в очередь и повторит запись.
         setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
         throw e;
       }
     },
-    [bookId, queryClient, setError]
+    [bookId, offlineNow, queryClient, setError]
   );
 
   const handleCloseDetail = useCallback(() => setActiveEventId(null), []);
@@ -160,14 +264,12 @@ export default function Timeline() {
     if (!bookId || !id) return;
     if (activeEventId === id) setActiveEventId(null);
     try {
-      await deleteTimelineEvent(id);
-      queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
-        prev ? prev.filter((e) => e.id !== id) : prev
-      );
+      await removeEventById(id);
     } catch (e) {
+      deletedIdsRef.current.delete(id);
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
     }
-  }, [bookId, confirmDeleteId, activeEventId, queryClient, setError]);
+  }, [bookId, confirmDeleteId, activeEventId, removeEventById, setError]);
 
   const handleDragEnd = useCallback(
     async (event: DragEndEvent) => {
@@ -183,14 +285,40 @@ export default function Timeline() {
 
       queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), reordered);
 
+      const queueReorderOffline = async () => {
+        for (const item of reordered) {
+          const prev = events.find((e) => e.id === item.id);
+          if (prev && prev.position === item.position) continue;
+          await upsertOutboxItem({
+            id: timelineOutboxKey(item.id),
+            kind: 'timeline_update',
+            entityId: item.id,
+            bookId,
+            patch: { position: item.position },
+            queuedAt: Date.now(),
+          });
+        }
+      };
+
+      const hasPendingInOutbox = reordered.some((e) => hasOutboxItemSync(timelineOutboxKey(e.id)))
+        || (await Promise.all(reordered.map((e) => getOutboxItem(timelineOutboxKey(e.id))))).some(Boolean);
+      if (offlineNow() || hasPendingInOutbox) {
+        await queueReorderOffline();
+        return;
+      }
+
       try {
         await reorderTimelineEvents(reordered.map((e) => ({ id: e.id, position: e.position })));
       } catch (e) {
+        if (offlineNow()) {
+          await queueReorderOffline();
+          return;
+        }
         setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.timelineEvents(bookId) });
       }
     },
-    [bookId, events, queryClient, setError]
+    [bookId, events, offlineNow, queryClient, setError]
   );
 
   const filtered = useMemo(() => {

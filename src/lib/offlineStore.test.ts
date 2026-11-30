@@ -8,24 +8,39 @@ vi.mock('./chapters', async (orig) => ({
 }));
 
 import {
+  buildOfflineBackupSnapshot,
   chapterOutboxKey,
+  characterOutboxKey,
+  clearBookOfflineConflicts,
   clearOfflineStore,
+  completeOutboxItem,
   deleteCachedChapterContent,
   detachOutboxNotesFromChapter,
+  detachOutboxTimelineFromChapter,
+  dismissOfflineConflict,
+  dismissOfflineConflictByChapter,
   draftOutboxKey,
   ensureOfflineStoreOwner,
   getBookOfflineStats,
   getCachedChapterContent,
   getOutboxItem,
   listCachedChaptersForBook,
+  listOfflineConflicts,
   listOutboxItems,
+  markOutboxCreateInFlight,
   noteOutboxKey,
   putCachedChapterContent,
   putCachedChapterContentsBulk,
   queueOfflineDelete,
+  recordOfflineConflict,
   removeOutboxItem,
+  timelineOutboxKey,
+  unmarkOutboxCreateInFlight,
   upsertOutboxItem,
 } from './offlineStore';
+import { applyCharactersOfflineOverlay, applyTimelineOfflineOverlay } from './queries';
+import type { Character } from './characters';
+import type { TimelineEvent } from './timeline';
 import { preloadBookChaptersOffline } from './offlinePreload';
 import { getChapterContentOfflineAware, type ChapterMeta } from './chapters';
 import { writeDraft } from './chapterDrafts';
@@ -276,6 +291,378 @@ describe('offlineStore', () => {
     if (detached?.kind === 'note_create') {
       expect(detached.payload.chapter_id).toBeNull();
     }
+  });
+
+  it('схлопывает character_create + character_update и аннулирует character_create + character_delete', async () => {
+    const key = characterOutboxKey('char-off-1');
+    await upsertOutboxItem({
+      id: key,
+      kind: 'character_create',
+      entityId: 'char-off-1',
+      bookId: 'book-1',
+      payload: {
+        id: 'char-off-1',
+        name: '',
+        role: 'protagonist',
+        position: 0,
+        age: null,
+        quote: '',
+        appearance: '',
+        personality: '',
+        interior_life: '',
+        exterior_life: '',
+        gap: '',
+        backstory: '',
+        notes: '',
+        avatar_url: null,
+        aliases: [],
+      },
+      queuedAt: 100,
+    });
+    await upsertOutboxItem({
+      id: key,
+      kind: 'character_update',
+      entityId: 'char-off-1',
+      bookId: 'book-1',
+      patch: { name: 'Арсений', role: 'secondary', quote: 'Ни шагу назад', aliases: ['Сеня'] },
+      queuedAt: 200,
+    });
+
+    const merged = await getOutboxItem(key);
+    expect(merged?.kind).toBe('character_create');
+    if (merged?.kind === 'character_create') {
+      expect(merged.payload.name).toBe('Арсений');
+      expect(merged.payload.role).toBe('secondary');
+      expect(merged.payload.quote).toBe('Ни шагу назад');
+      expect(merged.payload.aliases).toEqual(['Сеня']);
+    }
+
+    await queueOfflineDelete({
+      id: key,
+      kind: 'character_delete',
+      entityId: 'char-off-1',
+      bookId: 'book-1',
+      queuedAt: 300,
+    });
+    expect(await getOutboxItem(key)).toBeNull();
+
+    // Tombstone character_delete защищён от запоздалого character_update
+    const srvKey = characterOutboxKey('char-srv-1');
+    await queueOfflineDelete({
+      id: srvKey,
+      kind: 'character_delete',
+      entityId: 'char-srv-1',
+      bookId: 'book-1',
+      queuedAt: 400,
+    });
+    await upsertOutboxItem({
+      id: srvKey,
+      kind: 'character_update',
+      entityId: 'char-srv-1',
+      bookId: 'book-1',
+      patch: { name: 'Запоздалая правка' },
+      queuedAt: 500,
+    });
+    expect((await getOutboxItem(srvKey))?.kind).toBe('character_delete');
+  });
+
+  it('схлопывает timeline_create + timeline_update, отвязывает FK от удалённой главы и аннулирует при удалении', async () => {
+    const createKey = timelineOutboxKey('tl-off-1');
+    await upsertOutboxItem({
+      id: createKey,
+      kind: 'timeline_create',
+      entityId: 'tl-off-1',
+      bookId: 'book-1',
+      payload: {
+        id: 'tl-off-1',
+        era: '',
+        title: 'Событие',
+        description: '',
+        type: 'plot',
+        chapter_id: 'ch-del',
+        position: 0,
+      },
+      queuedAt: 100,
+    });
+    await upsertOutboxItem({
+      id: createKey,
+      kind: 'timeline_update',
+      entityId: 'tl-off-1',
+      bookId: 'book-1',
+      patch: { title: 'Битва на мосту', era: 'Осень 824', type: 'world' },
+      queuedAt: 200,
+    });
+
+    const updKey = timelineOutboxKey('tl-srv-2');
+    await upsertOutboxItem({
+      id: updKey,
+      kind: 'timeline_update',
+      entityId: 'tl-srv-2',
+      bookId: 'book-1',
+      patch: { chapter_id: 'ch-del', description: 'Описание' },
+      queuedAt: 250,
+    });
+
+    await detachOutboxTimelineFromChapter('book-1', 'ch-del');
+
+    const detachedCreate = await getOutboxItem(createKey);
+    expect(detachedCreate?.kind).toBe('timeline_create');
+    if (detachedCreate?.kind === 'timeline_create') {
+      expect(detachedCreate.payload.title).toBe('Битва на мосту');
+      expect(detachedCreate.payload.era).toBe('Осень 824');
+      expect(detachedCreate.payload.type).toBe('world');
+      expect(detachedCreate.payload.chapter_id).toBeNull();
+    }
+
+    const detachedUpd = await getOutboxItem(updKey);
+    expect(detachedUpd?.kind).toBe('timeline_update');
+    if (detachedUpd?.kind === 'timeline_update') {
+      expect(detachedUpd.patch.chapter_id).toBeNull();
+      expect(detachedUpd.patch.description).toBe('Описание');
+    }
+
+    await queueOfflineDelete({
+      id: createKey,
+      kind: 'timeline_delete',
+      entityId: 'tl-off-1',
+      bookId: 'book-1',
+      queuedAt: 300,
+    });
+    expect(await getOutboxItem(createKey)).toBeNull();
+  });
+
+  it('журнал конфликтов: сохраняет, дедуплицирует по главе, закрывает и очищается при clearOfflineStore', async () => {
+    await recordOfflineConflict({
+      bookId: 'book-1',
+      chapterId: 'ch-1',
+      chapterTitle: 'Глава 1',
+      versionLabel: 'Из другого окна · 10:00',
+      createdAt: 1000,
+    });
+    await recordOfflineConflict({
+      bookId: 'book-1',
+      chapterId: 'ch-2',
+      chapterTitle: 'Глава 2',
+      versionLabel: 'Из другого окна · 10:05',
+      createdAt: 2000,
+    });
+    // Повторный конфликт по ch-1 обновляет существующую запись, не плодит дубли
+    await recordOfflineConflict({
+      bookId: 'book-1',
+      chapterId: 'ch-1',
+      chapterTitle: 'Глава 1 (обновл.)',
+      versionLabel: 'Из другого окна · 10:15',
+      createdAt: 3000,
+    });
+    await recordOfflineConflict({
+      bookId: 'book-2',
+      chapterId: 'ch-9',
+      chapterTitle: 'Чужая глава',
+      versionLabel: 'Из другого окна · 10:20',
+      createdAt: 4000,
+    });
+
+    const book1 = await listOfflineConflicts('book-1');
+    expect(book1).toHaveLength(2);
+    expect(book1[0].chapterId).toBe('ch-1');
+    expect(book1[0].versionLabel).toBe('Из другого окна · 10:15');
+    expect(book1[1].chapterId).toBe('ch-2');
+
+    await dismissOfflineConflict(book1[0].id);
+    expect(await listOfflineConflicts('book-1')).toHaveLength(1);
+
+    await clearBookOfflineConflicts('book-1');
+    expect(await listOfflineConflicts('book-1')).toHaveLength(0);
+    expect(await listOfflineConflicts('book-2')).toHaveLength(1);
+
+    await clearOfflineStore();
+    expect(await listOfflineConflicts()).toHaveLength(0);
+  });
+
+  it('buildOfflineBackupSnapshot формирует структурированный JSON-снимок ожидающих правок книги', async () => {
+    await upsertOutboxItem({
+      id: chapterOutboxKey('ch-b1'),
+      kind: 'chapter_update',
+      entityId: 'ch-b1',
+      bookId: 'book-1',
+      patch: { content: '<p>Текст</p>', words: 1 },
+      baseUpdatedAt: 'v1',
+      queuedAt: 50,
+    });
+    await upsertOutboxItem({
+      id: characterOutboxKey('char-b2'),
+      kind: 'character_update',
+      entityId: 'char-b2',
+      bookId: 'book-2',
+      patch: { name: 'Другой' },
+      queuedAt: 60,
+    });
+
+    const snap = await buildOfflineBackupSnapshot('book-1', 'Моя книга');
+    expect(snap.format).toBe('avtorstudio-offline-backup');
+    expect(snap.version).toBe(1);
+    expect(snap.bookId).toBe('book-1');
+    expect(snap.bookTitle).toBe('Моя книга');
+    expect(snap.pendingCount).toBe(1);
+    expect(snap.items).toHaveLength(1);
+    expect(snap.items[0].entityId).toBe('ch-b1');
+  });
+
+  it('completeOutboxItem защищает свежие правки и tombstone от гонки с in-flight запросом', async () => {
+    // 1. Допечатка во время полёта character_create → преобразует запись в character_update вместо удаления
+    const cKey = characterOutboxKey('race-char-1');
+    await upsertOutboxItem({
+      id: cKey,
+      kind: 'character_create',
+      entityId: 'race-char-1',
+      bookId: 'book-1',
+      payload: {
+        id: 'race-char-1',
+        name: 'Черновик',
+        role: 'protagonist',
+        position: 0,
+        age: null,
+        quote: '',
+        appearance: '',
+        personality: '',
+        interior_life: '',
+        exterior_life: '',
+        gap: '',
+        backstory: '',
+        notes: '',
+        avatar_url: null,
+        aliases: [],
+      },
+      queuedAt: 100,
+    });
+    const sentCreate = (await getOutboxItem(cKey))!;
+    // Пока create в полёте, автор допечатал имя
+    await upsertOutboxItem({
+      id: cKey,
+      kind: 'character_update',
+      entityId: 'race-char-1',
+      bookId: 'book-1',
+      patch: { name: 'Итоговое имя' },
+      queuedAt: 200,
+    });
+    await completeOutboxItem(sentCreate);
+    const afterCreate = await getOutboxItem(cKey);
+    expect(afterCreate?.kind).toBe('character_update');
+    if (afterCreate?.kind === 'character_update') {
+      expect(afterCreate.patch.name).toBe('Итоговое имя');
+    }
+    // После отправки нового update без правок — запись чисто удаляется
+    await completeOutboxItem(afterCreate!);
+    expect(await getOutboxItem(cKey)).toBeNull();
+
+    // 2. Удаление во время in-flight create ставит tombstone и не стирается по завершении create
+    const tKey = timelineOutboxKey('race-tl-1');
+    await upsertOutboxItem({
+      id: tKey,
+      kind: 'timeline_create',
+      entityId: 'race-tl-1',
+      bookId: 'book-1',
+      payload: {
+        id: 'race-tl-1',
+        era: '',
+        title: 'Событие',
+        description: '',
+        type: 'plot',
+        chapter_id: null,
+        position: 0,
+      },
+      queuedAt: 300,
+    });
+    const sentTlCreate = (await getOutboxItem(tKey))!;
+    markOutboxCreateInFlight(tKey);
+    await queueOfflineDelete({
+      id: tKey,
+      kind: 'timeline_delete',
+      entityId: 'race-tl-1',
+      bookId: 'book-1',
+      queuedAt: 350,
+    });
+    unmarkOutboxCreateInFlight(tKey);
+    await completeOutboxItem(sentTlCreate);
+    expect((await getOutboxItem(tKey))?.kind).toBe('timeline_delete');
+
+    // 3. dismissOfflineConflictByChapter удаляет конфликт удалённой главы
+    await recordOfflineConflict({
+      bookId: 'book-1',
+      chapterId: 'ch-gone',
+      chapterTitle: 'Удалённая глава',
+      versionLabel: 'Из другого окна · 12:00',
+      createdAt: 500,
+    });
+    await dismissOfflineConflictByChapter('ch-gone');
+    expect(await listOfflineConflicts('book-1')).toHaveLength(0);
+  });
+
+  it('applyCharactersOfflineOverlay и applyTimelineOfflineOverlay корректно накладывают outbox поверх кэша', async () => {
+    const serverChars: Character[] = [
+      { id: 'c1', book_id: 'b1', user_id: 'u1', name: 'Старое имя', role: 'protagonist', position: 0 } as Character,
+      { id: 'c2', book_id: 'b1', user_id: 'u1', name: 'Удаляемый', role: 'minor', position: 1 } as Character,
+    ];
+    await upsertOutboxItem({
+      id: characterOutboxKey('c1'),
+      kind: 'character_update',
+      entityId: 'c1',
+      bookId: 'b1',
+      patch: { name: 'Новое имя' },
+      queuedAt: 10,
+    });
+    await queueOfflineDelete({
+      id: characterOutboxKey('c2'),
+      kind: 'character_delete',
+      entityId: 'c2',
+      bookId: 'b1',
+      queuedAt: 20,
+    });
+    await upsertOutboxItem({
+      id: characterOutboxKey('c3'),
+      kind: 'character_create',
+      entityId: 'c3',
+      bookId: 'b1',
+      payload: {
+        id: 'c3',
+        name: 'Офлайн-герой',
+        role: 'secondary',
+        position: 2,
+        age: 30,
+        quote: '',
+        appearance: '',
+        personality: '',
+        interior_life: '',
+        exterior_life: '',
+        gap: '',
+        backstory: '',
+        notes: '',
+        avatar_url: null,
+        aliases: [],
+      },
+      queuedAt: 30,
+    });
+
+    const outbox = await listOutboxItems('b1');
+    const overlaidChars = applyCharactersOfflineOverlay('b1', serverChars, outbox);
+    expect(overlaidChars.map((c) => [c.id, c.name])).toEqual([
+      ['c1', 'Новое имя'],
+      ['c3', 'Офлайн-герой'],
+    ]);
+
+    const serverEvents: TimelineEvent[] = [
+      { id: 'e1', book_id: 'b1', user_id: 'u1', era: '', title: 'А', description: '', type: 'plot', chapter_id: null, position: 1, created_at: '2026-01-01', updated_at: '2026-01-01' },
+    ];
+    await upsertOutboxItem({
+      id: timelineOutboxKey('e2'),
+      kind: 'timeline_create',
+      entityId: 'e2',
+      bookId: 'b1',
+      payload: { id: 'e2', era: '820', title: 'Б', description: '', type: 'world', chapter_id: null, position: 0 },
+      queuedAt: 40,
+    });
+    const overlaidEvents = applyTimelineOfflineOverlay('b1', serverEvents, await listOutboxItems('b1'));
+    expect(overlaidEvents.map((e) => e.id)).toEqual(['e2', 'e1']);
   });
 });
 
