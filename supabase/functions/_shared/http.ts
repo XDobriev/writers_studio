@@ -2,7 +2,7 @@
 //
 // CORS только для функций, которые вызывает браузер (create-payment-url, process-refund,
 // cancel-subscription, telegram-auth, vk-auth) — белый список origin вместо '*'.
-// Вебхуки и cron (robokassa-webhook, payment-result2, billing-scheduler, retention-email,
+// Вебхуки и cron (robokassa-webhook, billing-scheduler, retention-email,
 // payment-confirmation, new-user-notify) браузеру не нужны — без CORS-заголовков.
 
 const ALLOWED_ORIGINS = new Set([

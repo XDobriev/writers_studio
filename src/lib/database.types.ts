@@ -869,6 +869,7 @@ export type Database = {
       }
       payments: {
         Row: {
+          manual_refund_required: boolean
           amount: number
           confirmed_at: string | null
           duplicate_reason: string | null
@@ -878,13 +879,24 @@ export type Database = {
           op_key: string | null
           paid_at: string
           plan: string
+          pro_expires_after: string | null
+          pro_expires_before: string | null
+          pro_interval_before: string | null
           recurring: boolean | null
+          recurring_checked_at: string | null
+          refund_checked_at: string | null
+          refund_claimed_expiry: string | null
+          refund_claimed_mandate: string | null
+          refund_finalized_at: string | null
           refund_request_id: string | null
+          refund_review_reason: string | null
           refunded_at: string | null
+          retry_safe_at: string | null
           source: string
           user_id: string | null
         }
         Insert: {
+          manual_refund_required?: boolean
           amount?: number
           confirmed_at?: string | null
           duplicate_reason?: string | null
@@ -894,13 +906,24 @@ export type Database = {
           op_key?: string | null
           paid_at?: string
           plan?: string
+          pro_expires_after?: string | null
+          pro_expires_before?: string | null
+          pro_interval_before?: string | null
           recurring?: boolean | null
+          recurring_checked_at?: string | null
+          refund_checked_at?: string | null
+          refund_claimed_expiry?: string | null
+          refund_claimed_mandate?: string | null
+          refund_finalized_at?: string | null
           refund_request_id?: string | null
+          refund_review_reason?: string | null
           refunded_at?: string | null
+          retry_safe_at?: string | null
           source?: string
           user_id?: string | null
         }
         Update: {
+          manual_refund_required?: boolean
           amount?: number
           confirmed_at?: string | null
           duplicate_reason?: string | null
@@ -910,9 +933,19 @@ export type Database = {
           op_key?: string | null
           paid_at?: string
           plan?: string
+          pro_expires_after?: string | null
+          pro_expires_before?: string | null
+          pro_interval_before?: string | null
           recurring?: boolean | null
+          recurring_checked_at?: string | null
+          refund_checked_at?: string | null
+          refund_claimed_expiry?: string | null
+          refund_claimed_mandate?: string | null
+          refund_finalized_at?: string | null
           refund_request_id?: string | null
+          refund_review_reason?: string | null
           refunded_at?: string | null
+          retry_safe_at?: string | null
           source?: string
           user_id?: string | null
         }
@@ -920,6 +953,8 @@ export type Database = {
       }
       profiles: {
         Row: {
+          annual_renewal_amount: number | null
+          annual_renewal_at: string | null
           avatar_url: string | null
           billing_attempts: number
           billing_email: string | null
@@ -948,6 +983,8 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          annual_renewal_amount?: number | null
+          annual_renewal_at?: string | null
           avatar_url?: string | null
           billing_attempts?: number
           billing_email?: string | null
@@ -976,6 +1013,8 @@ export type Database = {
           user_id: string
         }
         Update: {
+          annual_renewal_amount?: number | null
+          annual_renewal_at?: string | null
           avatar_url?: string | null
           billing_attempts?: number
           billing_email?: string | null
@@ -1137,6 +1176,44 @@ export type Database = {
         }
         Relationships: []
       }
+      writing_daily_progress: {
+        Row: {
+          book_id: string
+          date: string
+          doc_id: string
+          doc_kind: string
+          net_delta: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          book_id: string
+          date: string
+          doc_id: string
+          doc_kind: string
+          net_delta?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          book_id?: string
+          date?: string
+          doc_id?: string
+          doc_kind?: string
+          net_delta?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "writing_daily_progress_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "books"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       writing_snapshots: {
         Row: {
           book_id: string
@@ -1145,6 +1222,7 @@ export type Database = {
           id: string
           user_id: string
           words: number
+          written_words: number | null
         }
         Insert: {
           book_id: string
@@ -1153,6 +1231,7 @@ export type Database = {
           id?: string
           user_id: string
           words: number
+          written_words?: number | null
         }
         Update: {
           book_id?: string
@@ -1161,6 +1240,7 @@ export type Database = {
           id?: string
           user_id?: string
           words?: number
+          written_words?: number | null
         }
         Relationships: [
           {
@@ -1195,22 +1275,43 @@ export type Database = {
         Args: { p_payment_id: string; p_request_id: string }
         Returns: Json
       }
+      claim_customer_refund: {
+        Args: { p_payment_id: string; p_user_id: string }
+        Returns: string
+      }
+      can_recover_declined_annual_renewal: {
+        Args: { p_expected_expiry: string; p_user_id: string }
+        Returns: boolean
+      }
       claim_billing_attempt: {
-        Args: { p_expiry: string; p_max_attempts?: number; p_user_id: string }
+        Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_max_attempts?: number; p_user_id: string }
         Returns: number
       }
       claim_billing_failure_notice: {
         Args: { p_expiry: string; p_user_id: string }
         Returns: boolean
       }
+      claim_recurring_reconciliation_page: {
+        Args: { p_run_started_at: string }
+        Returns: {
+          amount: number
+          billing_email: string | null
+          can_retry: boolean
+          email: string | null
+          inv_id: string
+          plan: string
+          plan_expires_at: string | null
+          user_id: string
+        }[]
+      }
       claim_renewal_reminder: {
-        Args: { p_expiry: string; p_user_id: string }
+        Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_user_id: string }
         Returns: boolean
       }
       compute_synopsis: { Args: { html: string }; Returns: string }
       decrement_lifetime_slot: { Args: never; Returns: boolean }
       downgrade_expired_subscriptions: {
-        Args: { p_grace?: string }
+        Args: { p_grace?: string; p_max_attempts?: number }
         Returns: {
           old_expires_at: string
           reason: string
@@ -1291,6 +1392,7 @@ export type Database = {
           pending_inv_id: string
           plan_expires_at: string
           plan_interval: string
+          renewal_amount: number | null
           recurring_inv_id: string
           user_id: string
         }[]
@@ -1312,6 +1414,31 @@ export type Database = {
         }[]
       }
       get_public_stats: { Args: never; Returns: Json }
+      get_pending_customer_refunds: {
+        Args: never
+        Returns: {
+          id: string
+          inv_id: string
+          refund_claimed_expiry: string | null
+          refund_claimed_mandate: string | null
+          refund_request_id: string | null
+          refunded_at: string
+          user_id: string
+        }[]
+      }
+      get_recurring_reconciliation_due: {
+        Args: never
+        Returns: {
+          amount: number
+          billing_email: string | null
+          can_retry: boolean
+          email: string | null
+          inv_id: string
+          plan: string
+          plan_expires_at: string | null
+          user_id: string
+        }[]
+      }
       get_renewal_reminders_due: {
         Args: never
         Returns: {
@@ -1320,6 +1447,7 @@ export type Database = {
           grandfathered: boolean
           plan_expires_at: string
           plan_interval: string
+          renewal_amount: number | null
           user_id: string
         }[]
       }
@@ -1330,12 +1458,41 @@ export type Database = {
       }
       is_admin: { Args: never; Returns: boolean }
       is_paid: { Args: { p_user_id: string }; Returns: boolean }
+      mark_recurring_retry_safe: {
+        Args: { p_inv_id: string }
+        Returns: undefined
+      }
+      record_writing_progress: {
+        Args: {
+          p_book_id: string
+          p_date: string
+          p_delta: number
+          p_doc_id: string
+          p_doc_kind: string
+        }
+        Returns: number
+      }
+      record_writing_progress_once: {
+        Args: {
+          p_book_id: string
+          p_date: string
+          p_delta: number
+          p_doc_id: string
+          p_doc_kind: string
+          p_operation_id: string
+        }
+        Returns: number
+      }
+      release_declined_annual_renewal: {
+        Args: { p_expected_expiry: string; p_user_id: string }
+        Returns: boolean
+      }
       release_billing_failure_notice: {
         Args: { p_expiry: string; p_user_id: string }
         Returns: undefined
       }
       release_renewal_reminder: {
-        Args: { p_expiry: string; p_user_id: string }
+        Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_user_id: string }
         Returns: undefined
       }
       remap_character_avatars: {
@@ -1349,6 +1506,19 @@ export type Database = {
       reorder_chapters: { Args: { updates: Json }; Returns: undefined }
       reorder_notes: { Args: { updates: Json }; Returns: undefined }
       reorder_timeline_events: { Args: { updates: Json }; Returns: undefined }
+      schedule_annual_pro_renewal: {
+        Args: {
+          p_amount: number | null
+          p_consent_text: string | null
+          p_consent_version: string
+          p_expected_expiry: string
+          p_expected_grandfathered: boolean | null
+          p_ip: string | null
+          p_user_agent: string | null
+          p_user_id: string
+        }
+        Returns: Json
+      }
       set_feature_flag: {
         Args: { p_enabled: boolean; p_key: string }
         Returns: undefined

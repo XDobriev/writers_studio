@@ -11,7 +11,7 @@ describe('retryDecision', () => {
     expect(retryDecision({ resultCode: 0, stateCode: 100 })).toBe('paid');
   });
 
-  it.each([5, 50, 80])('прошлый счёт в обработке (State %i) — не списываем', (stateCode) => {
+  it.each([5, 20, 50, 80])('прошлый счёт в обработке (State %i) — не списываем', (stateCode) => {
     expect(retryDecision({ resultCode: 0, stateCode })).toBe('in_flight');
   });
 
@@ -19,8 +19,11 @@ describe('retryDecision', () => {
     expect(retryDecision({ resultCode: 0, stateCode: 10 })).toBe('charge');
   });
 
-  it('операции нет у Робокассы (Result ≠ 0) — можно списывать', () => {
+  it('операции нет у Робокассы (Result 3) — можно списывать', () => {
     expect(retryDecision({ resultCode: 3, stateCode: null })).toBe('charge');
+  });
+  it.each([1, 2, 4, 1000])('ошибка запроса (Result %i) откладывает повтор', (resultCode) => {
+    expect(retryDecision({ resultCode, stateCode: null })).toBe('postpone');
   });
 });
 

@@ -41,10 +41,18 @@ export function minPrice(plan: PaidPlan): number {
  * Версия и текст согласия на рекуррентные списания, которые сохраняются в
  * recurring_consents. Менять версию при каждой правке текста оферты о продлении.
  */
-export const RECURRING_CONSENT_VERSION = '2026-10-22';
+export const RECURRING_CONSENT_VERSION = '2026-11-29';
 
 export function recurringConsentText(plan: 'pro' | 'pro_annual'): string {
   return plan === 'pro_annual'
     ? 'Согласен на автоматические ежегодные списания согласно условиям оферты'
     : 'Согласен на автоматические ежемесячные списания согласно условиям оферты';
+}
+
+/** Цена для писем. Копейки отображаются только у дробной суммы. */
+export function formatRubles(amount: number): string {
+  return amount.toLocaleString('ru-RU', {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }) + ' ₽';
 }

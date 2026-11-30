@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
 
   const { data: profile, error: profileErr } = await db
     .from('profiles')
-    .select('plan, plan_expires_at, grandfathered, recurring_inv_id, cancel_at_period_end, billing_email')
+    .select('plan, plan_expires_at, grandfathered, recurring_inv_id, cancel_at_period_end, billing_email, renewal_pending, annual_renewal_at')
     .eq('user_id', user.id)
     .single();
   if (profileErr || !profile) {
@@ -76,6 +76,7 @@ Deno.serve(async (req) => {
     return json(500, { error: 'db error' }, cors);
   }
 
+  if (profile.renewal_pending) return json(409, { error: 'renewal_pending' }, cors);
   if (profile.plan === 'lifetime') return json(409, { error: 'already_lifetime' }, cors);
 
   const proActive = profile.plan === 'pro'
@@ -106,6 +107,15 @@ Deno.serve(async (req) => {
   }
   const sendRecurring = isPro && recurringEnabled && consent;
 
+  const recoveryExpiry = !proActive && profile.annual_renewal_at ? profile.plan_expires_at : null;
+  if (recoveryExpiry) {
+    const { data: canRecover, error } = await db.rpc('can_recover_declined_annual_renewal', {
+      p_user_id: user.id, p_expected_expiry: recoveryExpiry,
+    });
+    if (error) return json(500, { error: 'db error' }, cors);
+    if (!canRecover) return json(409, { error: 'renewal_pending' }, cors);
+  }
+
   const invId     = newInvId();
 
   if (sendRecurring) {
@@ -130,6 +140,7 @@ Deno.serve(async (req) => {
     amount: parseFloat(outSum),
     plan,
     source: 'checkout',
+    for_expiry: isPro ? recoveryExpiry : null,
     recurring: sendRecurring,
   });
   if (payErr) {

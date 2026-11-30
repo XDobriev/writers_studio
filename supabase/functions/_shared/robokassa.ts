@@ -302,7 +302,7 @@ export async function fetchOpState(
   for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 1500));
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
       if (!res.ok) continue;
       const xml = await res.text();
       const result = xml.match(/<Result>\s*<Code>(\d+)<\/Code>/);
