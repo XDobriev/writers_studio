@@ -31,6 +31,7 @@ import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { type ChapterActions } from '../lib/chapters';
 import { type Note, type NoteKind } from '../lib/notes';
 import { useBook, useChapters, useNotes } from '../lib/queries';
+import { useAuth } from '../lib/auth';
 import { useNoteMutations } from '../lib/useNoteMutations';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 
@@ -244,11 +245,12 @@ export default function Notes() {
   const { isMobile } = useResponsive();
   const [sbOpen, setSbOpen] = useState(false);
 
+  const { user } = useAuth();
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const { data: notes, error: notesError } = useNotes(bookId);
   const { error, setError, clearError } = useErrorState();
-  const { isSaving, onAdd, onUpdate, onDelete, onReorder } = useNoteMutations({ bookId, setError });
+  const { isSaving, onAdd, onUpdate, onDelete, onReorder } = useNoteMutations({ bookId, userId: user?.id, setError });
   const { patchChapter, changeChapterType, deleteChapter } = useOutlineMutations({
     bookId,
     userId: book?.user_id,

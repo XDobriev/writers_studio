@@ -13,12 +13,13 @@ import { Icon } from './Icon';
 
 const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
-export function CharacterHeroBlock({ character, bookId, onChange, onError, isMobile = false }: {
+export function CharacterHeroBlock({ character, bookId, onChange, onError, isMobile = false, isOfflineSession = false }: {
   character: Character;
   bookId: string;
   onChange: (patch: CharacterPatch) => void;
   onError: (msg: string) => void;
   isMobile?: boolean;
+  isOfflineSession?: boolean;
 }) {
   const [name, setName] = useState(character.name);
   const [quote, setQuote] = useState(character.quote);
@@ -46,6 +47,12 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   useEffect(() => { setName(character.name); }, [character.id, character.name]);
   useEffect(() => { setQuote(character.quote); }, [character.id, character.quote]);
   useEffect(() => { setAliases(character.aliases ?? []); setAliasInput(''); setSuggestions(null); }, [character.id, character.aliases]);
+  useEffect(() => () => {
+    if (aliasTimerRef.current) {
+      clearTimeout(aliasTimerRef.current);
+      aliasTimerRef.current = null;
+    }
+  }, [character.id]);
   useEffect(() => { setAvatarLoadFailed(false); }, [character.id, character.avatar_url]);
   useEffect(() => {
     if (editingQuote && quoteRef.current) {
@@ -121,6 +128,10 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
 
   const onAvatarDelete = async () => {
     if (!character.avatar_url) return;
+    if ((typeof navigator !== 'undefined' && navigator.onLine === false) || isOfflineSession) {
+      onError('Загрузка и удаление портрета доступны при подключении к сети.');
+      return;
+    }
     setAvatarDeleting(true);
     try {
       await deleteCharacterAvatar(character.id, character.avatar_url);
@@ -136,6 +147,10 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
+    if ((typeof navigator !== 'undefined' && navigator.onLine === false) || isOfflineSession) {
+      onError('Загрузка и удаление портрета доступны при подключении к сети.');
+      return;
+    }
     if (file.size > AVATAR_MAX_FILE_BYTES) { onError('Файл слишком большой. Максимум 2 МБ.'); return; }
     setAvatarUploading(true);
     try {

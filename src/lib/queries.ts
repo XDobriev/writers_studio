@@ -3,7 +3,7 @@ import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
 import type { Book } from './supabase';
-import { listChaptersMeta, getChapterContent, type ChapterMeta } from './chapters';
+import { listChaptersMeta, getChapterContentOfflineAware, type ChapterMeta } from './chapters';
 import { hasAnyCharacter, listCharactersPage, searchCharactersServer, type Character } from './characters';
 import type { CharacterRole } from './characters';
 import { listRelationships, type CharacterRelationship } from './relationships';
@@ -17,6 +17,7 @@ import { toLocalISODate } from './dates';
 import { listChapterCharacters, listChapterMembers, type ChapterCharacterRow, type ChapterMemberRow } from './crossrefs';
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
+import { listOutboxItems, useOutboxBookItems, type OutboxItem } from './offlineStore';
 
 const CHARACTERS_PAGE_SIZE = 50;
 
@@ -74,12 +75,72 @@ export function useChapters(bookId: string | undefined) {
   ));
 }
 
-export function useChapterContent(chapterId: string | undefined) {
-  return useQuery<{ id: string; content: string }>(makeQuery(
-    chapterId ? QUERY_KEYS.chapterContent(chapterId) : ['chapter-content', null],
-    () => getChapterContent(chapterId!),
-    30_000,
-  ));
+export function useChapterContent(chapterId: string | undefined, bookId?: string) {
+  return useQuery<{ id: string; content: string }>({
+    ...makeQuery(
+      chapterId ? QUERY_KEYS.chapterContent(chapterId) : ['chapter-content', null],
+      () => getChapterContentOfflineAware(chapterId!, bookId),
+      30_000,
+    ),
+    // offlineFirst: в офлайне queryFn всё равно выполняется и читает текст главы из IndexedDB.
+    networkMode: 'offlineFirst',
+  });
+}
+
+export function applyCharactersOfflineOverlay(
+  bookId: string,
+  serverChars: Character[],
+  outbox: readonly OutboxItem[],
+): Character[] {
+  if (outbox.length === 0) return serverChars;
+
+  const deletedIds = new Set<string>();
+  const updates = new Map<string, Extract<OutboxItem, { kind: 'character_update' }>['patch']>();
+  const creates: Character[] = [];
+
+  for (const item of outbox) {
+    if (item.bookId !== bookId) continue;
+    if (item.kind === 'character_delete') {
+      deletedIds.add(item.entityId);
+    } else if (item.kind === 'character_update') {
+      updates.set(item.entityId, item.patch);
+    } else if (item.kind === 'character_create') {
+      const ts = new Date(item.queuedAt).toISOString();
+      creates.push({
+        id: item.payload.id,
+        book_id: bookId,
+        user_id: '',
+        name: item.payload.name,
+        role: item.payload.role,
+        position: item.payload.position,
+        age: item.payload.age,
+        quote: item.payload.quote,
+        appearance: item.payload.appearance,
+        personality: item.payload.personality,
+        interior_life: item.payload.interior_life,
+        exterior_life: item.payload.exterior_life,
+        gap: item.payload.gap,
+        backstory: item.payload.backstory,
+        notes: item.payload.notes,
+        avatar_url: item.payload.avatar_url,
+        aliases: item.payload.aliases,
+        created_at: ts,
+        updated_at: ts,
+      });
+    }
+  }
+
+  if (deletedIds.size === 0 && updates.size === 0 && creates.length === 0) return serverChars;
+
+  const serverIds = new Set(serverChars.map((c) => c.id));
+  const mergedServer = serverChars
+    .filter((c) => !deletedIds.has(c.id))
+    .map((c) => {
+      const p = updates.get(c.id);
+      return p ? ({ ...c, ...p } as Character) : c;
+    });
+  const pendingCreates = creates.filter((c) => !serverIds.has(c.id) && !deletedIds.has(c.id));
+  return [...mergedServer, ...pendingCreates];
 }
 
 export function useCharacters(bookId: string | undefined) {
@@ -95,7 +156,11 @@ export function useCharacters(bookId: string | undefined) {
     enabled: !!bookId,
     staleTime: 2 * 60_000,
   });
-  const data = useMemo(() => result.data?.pages.flat(), [result.data]);
+  const outbox = useOutboxBookItems(bookId);
+  const data = useMemo(() => {
+    if (!result.data || !bookId) return undefined;
+    return applyCharactersOfflineOverlay(bookId, result.data.pages.flat(), outbox);
+  }, [result.data, bookId, outbox]);
   return {
     ...result,
     data,
@@ -105,11 +170,55 @@ export function useCharacters(bookId: string | undefined) {
   };
 }
 
+async function fetchNotesWithOfflineOverlay(bookId: string): Promise<Note[]> {
+  const [serverNotes, outbox] = await Promise.all([
+    fetchNotes(bookId),
+    listOutboxItems(bookId),
+  ]);
+  if (outbox.length === 0) return serverNotes;
+
+  const deletedIds = new Set<string>();
+  const updates = new Map<string, Extract<(typeof outbox)[number], { kind: 'note_update' }>['patch']>();
+  const creates: Note[] = [];
+
+  for (const item of outbox) {
+    if (item.kind === 'note_delete') {
+      deletedIds.add(item.entityId);
+    } else if (item.kind === 'note_update') {
+      updates.set(item.entityId, item.patch);
+    } else if (item.kind === 'note_create') {
+      creates.push({
+        id: item.payload.id,
+        book_id: bookId,
+        user_id: '',
+        chapter_id: item.payload.chapter_id,
+        kind: item.payload.kind,
+        text: item.payload.text,
+        custom_label: item.payload.custom_label,
+        custom_color: item.payload.custom_color,
+        position: item.payload.position,
+        created_at: new Date(item.queuedAt).toISOString(),
+      });
+    }
+  }
+
+  const serverIds = new Set(serverNotes.map((n) => n.id));
+  const mergedServer = serverNotes
+    .filter((n) => !deletedIds.has(n.id))
+    .map((n) => {
+      const p = updates.get(n.id);
+      return p ? { ...n, ...p } : n;
+    });
+  const pendingCreates = creates.filter((n) => !serverIds.has(n.id) && !deletedIds.has(n.id));
+  return [...pendingCreates, ...mergedServer];
+}
+
 export function useNotes(bookId: string | undefined) {
   // Быстрый reload может восстановить кэш до последней записи persister.
+  // Накладываем pending-заметки из outbox, чтобы рефетч при возврате сети их не стирал.
   return useQuery<Note[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.notes(bookId) : ['notes', null],
-    () => fetchNotes(bookId!),
+    () => fetchNotesWithOfflineOverlay(bookId!),
     2 * 60_000,
   ), refetchOnMount: 'always' });
 }
@@ -145,13 +254,76 @@ export function useLocations(bookId: string | undefined) {
   ));
 }
 
+export function applyTimelineOfflineOverlay(
+  bookId: string,
+  serverEvents: TimelineEvent[],
+  outbox: readonly OutboxItem[],
+): TimelineEvent[] {
+  if (outbox.length === 0) return serverEvents;
+
+  const deletedIds = new Set<string>();
+  const updates = new Map<string, Extract<OutboxItem, { kind: 'timeline_update' }>['patch']>();
+  const creates: TimelineEvent[] = [];
+
+  for (const item of outbox) {
+    if (item.bookId !== bookId) continue;
+    if (item.kind === 'timeline_delete') {
+      deletedIds.add(item.entityId);
+    } else if (item.kind === 'timeline_update') {
+      updates.set(item.entityId, item.patch);
+    } else if (item.kind === 'timeline_create') {
+      const ts = new Date(item.queuedAt).toISOString();
+      creates.push({
+        id: item.payload.id,
+        book_id: bookId,
+        user_id: '',
+        era: item.payload.era,
+        title: item.payload.title,
+        description: item.payload.description,
+        type: item.payload.type,
+        chapter_id: item.payload.chapter_id,
+        position: item.payload.position,
+        created_at: ts,
+        updated_at: ts,
+      });
+    }
+  }
+
+  if (deletedIds.size === 0 && updates.size === 0 && creates.length === 0) return serverEvents;
+
+  const serverIds = new Set(serverEvents.map((e) => e.id));
+  const mergedServer = serverEvents
+    .filter((e) => !deletedIds.has(e.id))
+    .map((e) => {
+      const p = updates.get(e.id);
+      return p ? ({ ...e, ...p } as TimelineEvent) : e;
+    });
+  const pendingCreates = creates.filter((e) => !serverIds.has(e.id) && !deletedIds.has(e.id));
+  return [...mergedServer, ...pendingCreates].sort((a, b) => a.position - b.position);
+}
+
+async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Promise<TimelineEvent[]> {
+  const [serverEvents, outbox] = await Promise.all([
+    listTimelineEvents(bookId),
+    listOutboxItems(bookId),
+  ]);
+  return applyTimelineOfflineOverlay(bookId, serverEvents, outbox);
+}
+
 export function useTimelineEvents(bookId: string | undefined) {
   // Быстрый reload может восстановить кэш до последней записи persister.
-  return useQuery<TimelineEvent[]>({ ...makeQuery(
+  // Накладываем pending-события из outbox и при fetch, и поверх кэша в офлайне.
+  const query = useQuery<TimelineEvent[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.timelineEvents(bookId) : ['timeline-events', null],
-    () => listTimelineEvents(bookId!),
+    () => fetchTimelineEventsWithOfflineOverlay(bookId!),
     2 * 60_000,
   ), refetchOnMount: 'always' });
+  const outbox = useOutboxBookItems(bookId);
+  const data = useMemo(() => {
+    if (!query.data || !bookId) return query.data;
+    return applyTimelineOfflineOverlay(bookId, query.data, outbox);
+  }, [query.data, bookId, outbox]);
+  return { ...query, data };
 }
 
 export function useConnections(bookId: string | undefined) {

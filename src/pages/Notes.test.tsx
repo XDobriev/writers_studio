@@ -32,6 +32,11 @@ vi.mock('../lib/supabase', () => ({
   ensureAuthReady: vi.fn(),
 }));
 
+vi.mock('../lib/auth', async (orig) => ({
+  ...(await orig<typeof import('../lib/auth')>()),
+  useAuth: () => ({ user: { id: 'user-1' } }),
+}));
+
 vi.mock('../lib/books', () => ({
   getBook: (...args: unknown[]) => getBookMock(...args),
   listBooks: vi.fn(() => Promise.resolve([])),

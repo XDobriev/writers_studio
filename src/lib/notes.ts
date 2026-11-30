@@ -24,22 +24,31 @@ export async function createNote(
   customLabel?: string,
   customColor?: string,
   chapterId?: string,
+  options?: { id?: string; userId?: string; position?: number },
 ): Promise<Note> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('not authenticated');
+  let uid = options?.userId;
+  if (!uid) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('not authenticated');
+    uid = user.id;
+  }
   const { data, error } = await supabase
     .from('notes')
     .insert({
+      ...(options?.id !== undefined && { id: options.id }),
       book_id: bookId,
-      user_id: user.id,
+      user_id: uid,
       kind,
       text,
-      position: 0,
+      position: options?.position ?? 0,
       ...(kind === 'custom' && { custom_label: customLabel, custom_color: customColor }),
       ...(chapterId && { chapter_id: chapterId }),
     })
     .select()
     .single();
+  if (error && options?.id && (error as { code?: string }).code === '23505') {
+    return updateNote(options.id, kind, text, customLabel, customColor);
+  }
   if (error) throw error;
   return data as Note;
 }

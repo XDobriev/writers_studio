@@ -16,7 +16,7 @@ import { RichEditor, type Editor } from './RichEditor';
 import { EditorToolbar, ModeSegment } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import type { Book } from '../lib/supabase';
-import { countChars, type ChapterMeta, type ChapterActions } from '../lib/chapters';
+import { countChars, type ChapterMeta, type ChapterActions, type SaveState } from '../lib/chapters';
 import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConvertDraftModal, InsertDraftModal } from './DraftModals';
@@ -34,7 +34,6 @@ import { plural } from '../lib/i18n';
 import type { Character } from '../lib/characters';
 
 type Mode = 'studio' | 'left' | 'right' | 'page';
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 interface ChapterSheetProps {
   chapter: ChapterMeta;
@@ -384,6 +383,7 @@ function formatTime(d: Date): string {
 
 function saveLabel(state: SaveState, savedAt: Date | null): string {
   if (state === 'saving') return 'Сохранение…';
+  if (state === 'offline') return savedAt ? `Сохранено локально · ${formatTime(savedAt)}` : 'Офлайн · на устройстве';
   if (state === 'error') return 'Нет соединения · текст в памяти';
   if (state === 'saved' && savedAt) return `Сохранено · ${formatTime(savedAt)}`;
   if (savedAt) return `Сохранено · ${formatTime(savedAt)}`;
@@ -737,7 +737,7 @@ export function EditorHybrid({
             bookId={book?.id}
             chapterId={activeChapter?.id}
             chapterTitle={activeChapter?.title}
-            userId={activeChapter?.user_id}
+            userId={user?.id ?? book?.user_id ?? activeChapter?.user_id}
             currentContent={activeContent}
             isPro={isPro}
             onRestoreContent={restoreContent}
@@ -834,7 +834,7 @@ export function EditorHybrid({
               bookId={book?.id}
               chapterId={activeChapter?.id}
               chapterTitle={activeChapter?.title}
-              userId={activeChapter?.user_id}
+              userId={user?.id ?? book?.user_id ?? activeChapter?.user_id}
               currentContent={activeContent}
               isPro={isPro}
               onRestoreContent={restoreContent}

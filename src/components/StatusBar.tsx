@@ -7,13 +7,14 @@ import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { AmbientSoundControl } from './AmbientSoundControl';
 import { ShareProgressModal } from './ShareProgressModal';
 import { EDITOR_FONTS, getStoredEditorFont, applyEditorFont, EDITOR_FONT_EVENT, type EditorFontId } from '../lib/editorFont';
+import type { SaveState } from '../lib/chapters';
 
 interface StatusBarProps {
   words?: number;
   chars?: number;
   savedAt?: string;
   statusLabel?: string;
-  saveState?: 'idle' | 'saving' | 'saved' | 'error';
+  saveState?: SaveState;
   todayWords?: number;
   goalWords?: number;
   streak?: number;
@@ -89,7 +90,7 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>
     <div className="status" ref={barRef}>
-      <span><span className="status-dot" style={{ display: 'inline-block', marginRight: 6, verticalAlign: 'middle', background: saveState === 'error' ? 'var(--danger)' : saveState === 'saving' ? 'var(--accent-2)' : 'var(--ok)' }} />{statusLabel ?? (savedAt ? `Сохранено · ${savedAt}` : 'Сохранение…')}</span>
+      <span><span className="status-dot" style={{ display: 'inline-block', marginRight: 6, verticalAlign: 'middle', background: saveState === 'error' ? 'var(--danger)' : saveState === 'offline' ? 'var(--warn)' : saveState === 'saving' ? 'var(--accent-2)' : 'var(--ok)' }} />{statusLabel ?? (savedAt ? `Сохранено · ${savedAt}` : 'Сохранение…')}</span>
       {!isNarrow && (
         <>
           <span style={{ color: 'var(--ink-4)' }}>·</span>

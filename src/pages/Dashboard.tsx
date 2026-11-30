@@ -14,6 +14,7 @@ import { DbError } from '../lib/repository';
 import { READING_WPM, type Chapter, type ChapterActions } from '../lib/chapters';
 import { plural, pluralDays, fmtNumber } from '../lib/i18n';
 import { QUERY_KEYS, useBook, useChapters, useCharacters, useWritingSnapshots } from '../lib/queries';
+import { useOfflineBookPreload } from '../lib/offlinePreload';
 import { useErrorState } from '../lib/useErrorState';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { useResponsive } from '../lib/useResponsive';
@@ -21,6 +22,7 @@ import { computeActivityData } from '../lib/activity';
 import { toLocalISODate } from '../lib/dates';
 import { parseLocalISODate, useLocalDateKey } from '../lib/useLocalDateKey';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
+import { OfflineBookCard } from '../components/OfflineBookCard';
 import { trapTab } from '../lib/useModalFocus';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 
@@ -50,6 +52,7 @@ export default function Dashboard() {
   const { data: chapters, error: chaptersError } = useChapters(id);
   const { data: characters, error: charsError } = useCharacters(id);
   const { data: snapshots, error: snapsError } = useWritingSnapshots(id);
+  useOfflineBookPreload(id, chapters);
   const error = (bookError ?? chaptersError ?? charsError ?? snapsError)?.message ?? null;
   const isBookNotFound = bookError instanceof DbError && bookError.code === 'PGRST116';
 
@@ -360,6 +363,8 @@ export default function Dashboard() {
             <div style={{ marginBottom: 20 }}>
               <ActivityHeatmap activityData={activityData} />
             </div>
+
+            <OfflineBookCard bookId={id} bookTitle={book.title} chapters={chapters} />
 
             <div style={{ font: '500 10.5px var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 10, marginTop: 4 }}>
               Быстрые действия

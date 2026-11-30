@@ -5,8 +5,14 @@ import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/r
 import { expect, it, vi } from 'vitest';
 import { useCharacterMutations } from './useCharacterMutations';
 import type { Character } from './characters';
-const { deleteCharacter, createRelationship } = vi.hoisted(() => ({ deleteCharacter: vi.fn().mockResolvedValue(undefined), createRelationship: vi.fn().mockResolvedValue({ id: 'r' }) }));
-vi.mock('./characters', () => ({ deleteCharacter, createCharacter: vi.fn(), updateCharacter: vi.fn() }));
+import { characterOutboxKey, clearOfflineStore, getOutboxItem } from './offlineStore';
+const { deleteCharacter, createRelationship, createCharacter, updateCharacter } = vi.hoisted(() => ({
+  deleteCharacter: vi.fn().mockResolvedValue(undefined),
+  createRelationship: vi.fn().mockResolvedValue({ id: 'r' }),
+  createCharacter: vi.fn(),
+  updateCharacter: vi.fn(),
+}));
+vi.mock('./characters', () => ({ deleteCharacter, createCharacter, updateCharacter }));
 vi.mock('./relationships', () => ({ createRelationship, deleteRelationship: vi.fn(), updateRelationshipLabels: vi.fn() }));
 vi.mock('./profiles', () => ({ isPlanLimitError: () => false }));
 vi.mock('./crossrefs', () => ({ syncCharacterAcrossAllChapters: vi.fn() }));
@@ -19,11 +25,76 @@ it('удаление на неполном списке не превращае�
   const characters = Array.from({ length: 50 }, (_, i) => ({ id: `c${i}` } as Character));
   client.setQueryData(['characters', 'book'], { pages: [characters], pageParams: [0] });
   let api: ReturnType<typeof useCharacterMutations>;
-  function Harness() { api = useCharacterMutations({ bookId: 'book', userId: 'user', characters, active: characters[0], hasNextPage: true, cancelSave: vi.fn(), onError: vi.fn(), onCreated: vi.fn(), onDeleted: vi.fn() }); return null; }
+  function Harness() { api = useCharacterMutations({ bookId: 'book', userId: 'user', characters, hasNextPage: true, cancelSave: vi.fn(), onError: vi.fn(), onCreated: vi.fn(), onDeleted: vi.fn() }); return null; }
   const root = createRoot(document.createElement('div'));
   act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Harness))));
   await act(async () => api.onDeleteConfirmed('c0'));
   expect(client.getQueryData<InfiniteData<Character[]>>(['characters', 'book'])!.pages[0]).toHaveLength(50);
   expect(client.getQueryState(['characters', 'book'])!.isInvalidated).toBe(true);
   act(() => root.unmount()); client.clear();
+});
+
+it('в офлайне создаёт, редактирует и удаляет персонажа локально через outbox без сетевых вызовов', async () => {
+  await clearOfflineStore();
+  createCharacter.mockClear();
+  updateCharacter.mockClear();
+  deleteCharacter.mockClear();
+
+  const client = new QueryClient();
+  client.setQueryData<InfiniteData<Character[]>>(['characters', 'book'], { pages: [[]], pageParams: [0] });
+  const createdIds: string[] = [];
+  let api!: ReturnType<typeof useCharacterMutations>;
+  let currentChars: Character[] = [];
+
+  function Harness() {
+    api = useCharacterMutations({
+      bookId: 'book',
+      userId: 'user',
+      characters: currentChars,
+      isOfflineSession: true,
+      cancelSave: vi.fn(),
+      onError: vi.fn(),
+      onCreated: (id) => { createdIds.push(id); },
+      onDeleted: vi.fn(),
+    });
+    return null;
+  }
+
+  const root = createRoot(document.createElement('div'));
+  act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Harness))));
+
+  await act(async () => api.onCreate());
+  expect(createCharacter).not.toHaveBeenCalled();
+  expect(createdIds).toHaveLength(1);
+  const newId = createdIds[0];
+
+  const cachedAfterCreate = client.getQueryData<InfiniteData<Character[]>>(['characters', 'book'])!.pages[0];
+  expect(cachedAfterCreate).toHaveLength(1);
+  expect(cachedAfterCreate[0].id).toBe(newId);
+  currentChars = cachedAfterCreate;
+  act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Harness))));
+
+  let updateRes!: { character?: Character; offline: boolean };
+  await act(async () => {
+    updateRes = await api.onUpdate(newId, { name: 'Елена', quote: 'Ветер перемен' });
+  });
+  expect(updateCharacter).not.toHaveBeenCalled();
+  expect(updateRes.offline).toBe(true);
+
+  const outboxItem = await getOutboxItem(characterOutboxKey(newId));
+  expect(outboxItem?.kind).toBe('character_create');
+  if (outboxItem?.kind === 'character_create') {
+    expect(outboxItem.payload.name).toBe('Елена');
+    expect(outboxItem.payload.quote).toBe('Ветер перемен');
+  }
+
+  // Удаление офлайн-созданного персонажа аннулирует character_create в outbox
+  await act(async () => api.onDeleteConfirmed(newId));
+  expect(deleteCharacter).not.toHaveBeenCalled();
+  expect(await getOutboxItem(characterOutboxKey(newId))).toBeNull();
+  expect(client.getQueryData<InfiniteData<Character[]>>(['characters', 'book'])!.pages[0]).toHaveLength(0);
+
+  act(() => root.unmount());
+  client.clear();
+  await clearOfflineStore();
 });
