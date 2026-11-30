@@ -29,13 +29,14 @@ export interface ChapterMemberRow {
   character_id: string;
   is_pov: boolean;
   auto_detected: boolean;
-  characters: { name: string; avatar_url: string | null; position: number } | null;
+  manually_added: boolean;
+  characters: Character | null;
 }
 
 export async function listChapterMembers(chapterId: string): Promise<ChapterMemberRow[]> {
   const { data, error } = await supabase
     .from('chapter_characters')
-    .select('character_id, is_pov, auto_detected, characters(name, avatar_url, position)')
+    .select('character_id, is_pov, auto_detected, manually_added, characters(*)')
     .eq('chapter_id', chapterId);
   if (error) throw error;
   const rows = (data ?? []) as unknown as ChapterMemberRow[];
@@ -148,17 +149,25 @@ export async function syncBacklinks(
   if (foundRows.length > 0) {
     const { error: upsertErr } = await supabase
       .from('chapter_characters')
-      .upsert(foundRows, { onConflict: 'chapter_id,character_id', ignoreDuplicates: true });
+      .upsert(foundRows, { onConflict: 'chapter_id,character_id' });
     if (upsertErr) throw upsertErr;
   }
 
   if (notFoundIds.length > 0) {
+    const { error: updateErr } = await supabase
+      .from('chapter_characters')
+      .update({ auto_detected: false })
+      .eq('chapter_id', chapterId)
+      .in('character_id', notFoundIds)
+      .eq('auto_detected', true);
+    if (updateErr) throw updateErr;
     const { error: deleteErr } = await supabase
       .from('chapter_characters')
       .delete()
       .eq('chapter_id', chapterId)
       .in('character_id', notFoundIds)
-      .eq('auto_detected', true)
+      .eq('auto_detected', false)
+      .eq('manually_added', false)
       .eq('is_pov', false);
     if (deleteErr) throw deleteErr;
   }

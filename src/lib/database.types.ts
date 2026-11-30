@@ -217,6 +217,7 @@ export type Database = {
           created_at: string
           id: string
           is_pov: boolean
+          manually_added: boolean
           user_id: string
         }
         Insert: {
@@ -227,6 +228,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_pov?: boolean
+          manually_added?: boolean
           user_id: string
         }
         Update: {
@@ -237,6 +239,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_pov?: boolean
+          manually_added?: boolean
           user_id?: string
         }
         Relationships: [
@@ -1307,6 +1310,17 @@ export type Database = {
       claim_renewal_reminder: {
         Args: { p_expiry: string; p_expected_amount?: number; p_expected_interval?: string; p_user_id: string }
         Returns: boolean
+      }
+      change_chapter_character_links: {
+        Args: {
+          p_chapter_ids: string[]
+          p_character_id: string
+          p_enabled: boolean
+          p_link: string
+          p_previous_pov_id?: string
+          p_replace?: boolean
+        }
+        Returns: undefined
       }
       compute_synopsis: { Args: { html: string }; Returns: string }
       decrement_lifetime_slot: { Args: never; Returns: boolean }

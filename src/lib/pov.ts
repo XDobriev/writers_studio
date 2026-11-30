@@ -42,102 +42,37 @@ export async function listBookPovEntries(bookId: string): Promise<PovEntry[]> {
   }));
 }
 
-export async function setPovCharacter(
-  chapterId: string,
-  characterId: string,
-  bookId: string,
-  userId: string,
-): Promise<void> {
-  // Существующая строка (персонаж уже упоминается) — только флаг POV:
-  // auto_detected не трогаем, иначе снятие POV удалило бы и запись об упоминании.
-  const { data: updated, error: updErr } = await supabase
-    .from('chapter_characters')
-    .update({ is_pov: true })
-    .eq('chapter_id', chapterId)
-    .eq('character_id', characterId)
-    .select('id');
-  if (updErr) throw updErr;
-  if (updated && updated.length > 0) return;
-  const { error } = await supabase
-    .from('chapter_characters')
-    .upsert(
-      { chapter_id: chapterId, character_id: characterId, book_id: bookId, user_id: userId, is_pov: true, auto_detected: false },
-      { onConflict: 'chapter_id,character_id', ignoreDuplicates: true },
-    );
-  if (error) throw error;
-}
-
-export async function setPovForAllChapters(
+async function changeChapterCharacterLinks(
   chapterIds: string[],
   characterId: string,
-  bookId: string,
-  userId: string,
+  link: 'pov' | 'manual',
+  enabled: boolean,
+  options: { replaceAll?: boolean; previousPovId?: string } = {},
 ): Promise<void> {
   if (chapterIds.length === 0) return;
-  // «Один POV на все главы» — заменить, а не добавить: прежние POV снимаются.
-  // Строки «только POV» удаляются, у найденных в тексте снимается лишь флаг.
-  const { error: delErr } = await supabase
-    .from('chapter_characters')
-    .delete()
-    .in('chapter_id', chapterIds)
-    .neq('character_id', characterId)
-    .eq('is_pov', true)
-    .eq('auto_detected', false);
-  if (delErr) throw delErr;
-  const { error: unsetErr } = await supabase
-    .from('chapter_characters')
-    .update({ is_pov: false })
-    .in('chapter_id', chapterIds)
-    .neq('character_id', characterId)
-    .eq('is_pov', true);
-  if (unsetErr) throw unsetErr;
-  const { error: setErr } = await supabase
-    .from('chapter_characters')
-    .update({ is_pov: true })
-    .in('chapter_id', chapterIds)
-    .eq('character_id', characterId);
-  if (setErr) throw setErr;
-  const rows = chapterIds.map((chapter_id) => ({
-    chapter_id,
-    character_id: characterId,
-    book_id: bookId,
-    user_id: userId,
-    is_pov: true,
-    auto_detected: false,
-  }));
-  const { error } = await supabase
-    .from('chapter_characters')
-    .upsert(rows, { onConflict: 'chapter_id,character_id', ignoreDuplicates: true });
+  const { error } = await supabase.rpc('change_chapter_character_links', {
+    p_chapter_ids: chapterIds,
+    p_character_id: characterId,
+    p_link: link,
+    p_enabled: enabled,
+    p_replace: options.replaceAll ?? false,
+    ...(options.previousPovId && { p_previous_pov_id: options.previousPovId }),
+  });
   if (error) throw error;
 }
 
-export async function removePovCharacter(
-  chapterId: string,
-  characterId: string,
-): Promise<void> {
-  const { data: existing, error: selErr } = await supabase
-    .from('chapter_characters')
-    .select('id, auto_detected')
-    .eq('chapter_id', chapterId)
-    .eq('character_id', characterId)
-    .maybeSingle();
-  if (selErr) throw selErr;
+export function setPovCharacter(chapterId: string, characterId: string, previousPovId?: string): Promise<void> {
+  return changeChapterCharacterLinks([chapterId], characterId, 'pov', true, { previousPovId });
+}
 
-  if (!existing) return;
+export function setPovForAllChapters(chapterIds: string[], characterId: string): Promise<void> {
+  return changeChapterCharacterLinks(chapterIds, characterId, 'pov', true, { replaceAll: true });
+}
 
-  if (existing.auto_detected) {
-    const { error: updateError } = await supabase
-      .from('chapter_characters')
-      .update({ is_pov: false })
-      .eq('chapter_id', chapterId)
-      .eq('character_id', characterId);
-    if (updateError) throw updateError;
-  } else {
-    const { error: deleteError } = await supabase
-      .from('chapter_characters')
-      .delete()
-      .eq('chapter_id', chapterId)
-      .eq('character_id', characterId);
-    if (deleteError) throw deleteError;
-  }
+export function removePovCharacter(chapterId: string, characterId: string): Promise<void> {
+  return changeChapterCharacterLinks([chapterId], characterId, 'pov', false);
+}
+
+export function setChapterMember(chapterId: string, characterId: string, enabled: boolean): Promise<void> {
+  return changeChapterCharacterLinks([chapterId], characterId, 'manual', enabled);
 }

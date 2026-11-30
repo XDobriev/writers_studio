@@ -22,7 +22,7 @@ import {
   type DraftConvertPlacement,
   type DraftInsertPosition,
 } from './draftScenes';
-import { QUERY_KEYS } from './queries';
+import { invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import {
   createChapterWithCache,
   deleteChapterWithCache,
@@ -132,7 +132,7 @@ export function useOutlineMutations({
   }, [bookId, chapters, queryClient, setError]);
 
   const onPovChanged = useCallback(() => {
-    if (bookId) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterPovMap(bookId) });
+    if (bookId) void invalidateChapterCharacterLinks(queryClient, bookId);
   }, [queryClient, bookId]);
 
   const onRenumber = useCallback(async () => {
