@@ -128,8 +128,17 @@ describe('экспорт глав с картинками', () => {
     expect(zip.file('OEBPS/images/ch-1.png')).toBeTruthy();
     expect(await zip.file('OEBPS/content.opf')!.async('string')).toContain('href="images/ch-1.png" media-type="image/png"');
     const xhtml = await zip.file('OEBPS/ch001.xhtml')!.async('string');
-    expect(xhtml).toContain('<img src="images/ch-1.png" alt=""/>');
+    expect(xhtml).toContain('<img src="images/ch-1.png" alt="" width="1" height="1"/>');
     expect(xhtml).not.toContain('missing.png');
+  });
+
+  it('EPUB: ограничивает размер высокой иллюстрации, сохраняя пропорции', async () => {
+    const zip = buildEpubZip(book, chapters, {
+      ...opts,
+      chapterImages: new Map([[URL_1, { ...img, width: 800, height: 1600 }]]),
+    });
+    const xhtml = await zip.file('OEBPS/ch001.xhtml')!.async('string');
+    expect(xhtml).toContain('<img src="images/ch-1.png" alt="" width="150" height="300"/>');
   });
 
   it('FB2: <image> и <binary> на месте, без дублей', () => {
