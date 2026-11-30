@@ -1,15 +1,13 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDropdownPosition } from '../../lib/useDropdownPosition';
 import { Icon } from '../Icon';
 import { LogoMark } from '../LogoMark';
 import { NOVEL } from '../../data/sample';
-import { type ChapterMeta, type ChapterStatus, type ChapterActions, renumberChapters } from '../../lib/chapters';
+import { type ChapterMeta, type ChapterStatus, type ChapterActions } from '../../lib/chapters';
 import { type DraftScene, type DraftSceneActions } from '../../lib/draftScenes';
-import { computeChapterRanks, recalculateBookChapterTitles, type ChapterType } from '../../lib/chapterNumbering';
-import { invalidateChaptersCache } from '../../lib/chapterMutations';
-import { useMemo, useCallback } from 'react';
+import { computeChapterRanks } from '../../lib/chapterNumbering';
 import type { Book } from '../../lib/supabase';
 import { updateBook } from '../../lib/books';
 import { Skeleton } from '../Skeleton';
@@ -18,6 +16,7 @@ import { SidebarFoot } from './SidebarFoot';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { ConvertDraftModal, InsertDraftModal } from '../DraftModals';
 import { useFeatureFlag } from '../../lib/useFeatureFlag';
+import { useEscapeToClose } from '../../lib/useEscapeToClose';
 import { useErrorState } from '../../lib/useErrorState';
 import { ErrorBanner } from '../ErrorBanner';
 import { useProfile, QUERY_KEYS } from '../../lib/queries';
@@ -74,25 +73,9 @@ export function Sidebar({
   const [insertDraftId, setInsertDraftId] = useState<string | null>(null);
   const [deleteDraftId, setDeleteDraftId] = useState<string | null>(null);
   const statusMenuRef = useRef<HTMLButtonElement>(null);
-  const draftMenuRef = useRef<HTMLButtonElement>(null);
-  const chapterRanks = useMemo(() => computeChapterRanks(chapters ?? []), [chapters]);
-
-  const handleTypeChange = useCallback(async (chapterId: string, type: ChapterType) => {
-    if (onTypeChange) {
-      onTypeChange(chapterId, type);
-      return;
-    }
-    if (!book?.id || !chapters) return;
-    const { updates, nextChapters } = recalculateBookChapterTitles(chapters, chapterId, type);
-    if (updates.length === 0) return;
-
-    queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(book.id), nextChapters);
-    try {
-      await renumberChapters(updates);
-    } catch {
-      invalidateChaptersCache(queryClient, book.id);
-    }
-  }, [onTypeChange, book?.id, chapters, queryClient]);
+  const draftMenuRef = useRef<HTMLButtonElement>(null);
+  const chapterRanks = useMemo(() => computeChapterRanks(chapters ?? []), [chapters]);
+  const hasChapterMenu = Boolean(onStatusChange || onTypeChange || onDeleteChapter);
   const dropdownStyle = useDropdownPosition(statusMenuRef, statusMenuFor, { estimatedHeight: 360 });
   const draftDropdownStyle = useDropdownPosition(draftMenuRef, draftMenuFor, { estimatedHeight: 130 });
   const draftList = draftScenes ?? [];
@@ -101,17 +84,10 @@ export function Sidebar({
     if (activeDraftId) setDraftsExpanded(true);
   }, [activeDraftId]);
 
-  useEffect(() => {
-    if (!draftMenuFor) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setDraftMenuFor(null);
-        draftMenuRef.current?.focus();
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [draftMenuFor]);
+  useEscapeToClose(Boolean(draftMenuFor), () => {
+    setDraftMenuFor(null);
+    draftMenuRef.current?.focus();
+  });
   const [shareToken, setShareToken] = useState<string | null>(book?.share_token ?? null);
   // Синхронизация со свежими данными книги — без неё устаревший persisted-кэш
   // (react-query показывает старое значение, потом тихо ревалидирует в фоне)
@@ -169,14 +145,14 @@ export function Sidebar({
   useEffect(() => {
     if (!statusMenuFor) {
       setDeleteConfirmFor(null);
-      return;
     }
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setStatusMenuFor(null); setDeleteConfirmFor(null); }
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
   }, [statusMenuFor]);
+
+  useEscapeToClose(Boolean(statusMenuFor), () => {
+    setStatusMenuFor(null);
+    setDeleteConfirmFor(null);
+    statusMenuRef.current?.focus();
+  });
 
   // Активная глава может оказаться ниже края — на невысоком окне до неё не видно ни одной строки.
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -298,92 +274,127 @@ export function Sidebar({
                   <span className="sb-item-title" title={c.title || 'Без названия'}>{c.title || 'Без названия'}</span>
                 </button>
                 <div style={{ position: 'relative', flexShrink: 0, marginRight: 10 }}>
-                  <button
-                    ref={statusMenuFor === c.id ? statusMenuRef : null}
-                    type="button"
-                    onClick={() => setStatusMenuFor(statusMenuFor === c.id ? null : c.id)}
-                    title={`Статус: ${SB_STATUS_LABEL[c.status]}`}
-                    aria-label={`Статус главы: ${SB_STATUS_LABEL[c.status]}`}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, margin: -4, background: 'none', border: 'none', cursor: 'pointer', borderRadius: 4 }}
-                  >
-                    <span style={{ width: 6, height: 6, borderRadius: 999, background: SB_STATUS_COLOR[c.status], display: 'block' }} />
-                  </button>
-                  {statusMenuFor === c.id && (
+                  {hasChapterMenu ? (
                     <>
-                      <div
-                        style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }}
-                        onMouseDown={() => { setStatusMenuFor(null); setDeleteConfirmFor(null); }}
-                      />
-                      {dropdownStyle && <div style={{ ...dropdownStyle, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 6, padding: 4, minWidth: 154, boxShadow: '0 4px 20px oklch(0.05 0.01 50 / 0.18)', animation: 'dropdown-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both', overscrollBehavior: 'contain' }}>
-                      <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Статус</div>
-                      {(['draft', 'progress', 'done'] as ChapterStatus[]).map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => { onStatusChange?.(c.id, s); setStatusMenuFor(null); }}
-                          className="ctx-item"
-                          style={c.status === s ? { background: 'var(--bg-deep)' } : undefined}
-                        >
-                          <span style={{ width: 6, height: 6, borderRadius: 999, background: SB_STATUS_COLOR[s], flexShrink: 0 }} />
-                          {SB_STATUS_LABEL[s]}
-                          {c.status === s && <span style={{ marginLeft: 'auto', font: '400 10px var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
-                        </button>
-                      ))}
-                      <div style={{ height: 1, background: 'var(--border-soft)', margin: '4px 0' }} />
-                      <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Тип главы</div>
-                      {(
-                        [
-                          { type: 'regular', label: 'Обычная глава' },
-                          { type: 'prologue', label: 'Пролог' },
-                          { type: 'epilogue', label: 'Эпилог' },
-                          { type: 'interlude', label: 'Интерлюдия' },
-                          { type: 'special', label: 'Без номера' },
-                        ] as const
-                      ).map((t) => {
-                        const isCurrent = (chapterRanks.get(c.id)?.type ?? 'regular') === t.type;
-                        return (
-                          <button
-                            key={t.type}
-                            type="button"
-                            onClick={() => { void handleTypeChange(c.id, t.type); setStatusMenuFor(null); }}
-                            className="ctx-item"
-                            style={isCurrent ? { background: 'var(--bg-deep)' } : undefined}
-                          >
-                            {t.label}
-                            {isCurrent && <span style={{ marginLeft: 'auto', font: '400 10px var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
-                          </button>
-                        );
-                      })}
-                      <div style={{ height: 1, background: 'var(--border-soft)', margin: '4px 0' }} />
-                      {deleteConfirmFor === c.id ? (
-                        <div style={{ padding: '6px 8px' }}>
-                          <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
-                            Удалить главу? Текст будет потерян.
-                          </div>
-                          <div style={{ display: 'flex', gap: 4 }}>
-                            <button
-                              type="button"
-                              onClick={() => { onDeleteChapter?.(c.id); setStatusMenuFor(null); setDeleteConfirmFor(null); }}
-                              className="btn-inline-danger"
-                            >Удалить</button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteConfirmFor(null)}
-                              style={{ flex: 1, fontSize: 11, padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 4, cursor: 'pointer', font: '400 11px var(--font-ui)' }}
-                            >Отмена</button>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setDeleteConfirmFor(c.id)}
-                          className="ctx-item ctx-item--danger"
-                        >
-                          Удалить главу
-                        </button>
+                      <button
+                        ref={statusMenuFor === c.id ? statusMenuRef : null}
+                        type="button"
+                        onClick={() => setStatusMenuFor(statusMenuFor === c.id ? null : c.id)}
+                        title={`Статус: ${SB_STATUS_LABEL[c.status]}`}
+                        aria-label={`Статус главы: ${SB_STATUS_LABEL[c.status]}`}
+                        aria-haspopup="menu"
+                        aria-expanded={statusMenuFor === c.id}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, margin: -4, background: 'none', border: 'none', cursor: 'pointer', borderRadius: 4 }}
+                      >
+                        <span style={{ width: 6, height: 6, borderRadius: 999, background: SB_STATUS_COLOR[c.status], display: 'block' }} />
+                      </button>
+                      {statusMenuFor === c.id && (
+                        <>
+                          <div
+                            style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }}
+                            onMouseDown={() => { setStatusMenuFor(null); setDeleteConfirmFor(null); }}
+                          />
+                          {dropdownStyle && (
+                            <div
+                              role="menu"
+                              aria-label="Действия с главой"
+                              style={{ ...dropdownStyle, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 6, padding: 4, minWidth: 154, boxShadow: '0 4px 20px oklch(0.05 0.01 50 / 0.18)', animation: 'dropdown-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both', overscrollBehavior: 'contain' }}
+                            >
+                              {onStatusChange && (
+                                <>
+                                  <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Статус</div>
+                                  {(['draft', 'progress', 'done'] as ChapterStatus[]).map((s) => (
+                                    <button
+                                      key={s}
+                                      type="button"
+                                      onClick={() => { onStatusChange(c.id, s); setStatusMenuFor(null); }}
+                                      className="ctx-item"
+                                      style={c.status === s ? { background: 'var(--bg-deep)' } : undefined}
+                                    >
+                                      <span style={{ width: 6, height: 6, borderRadius: 999, background: SB_STATUS_COLOR[s], flexShrink: 0 }} />
+                                      {SB_STATUS_LABEL[s]}
+                                      {c.status === s && <span style={{ marginLeft: 'auto', font: '400 10px var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
+                                    </button>
+                                  ))}
+                                </>
+                              )}
+                              {onStatusChange && (onTypeChange || onDeleteChapter) && (
+                                <div role="separator" style={{ height: 1, background: 'var(--border-soft)', margin: '4px 0' }} />
+                              )}
+                              {onTypeChange && (
+                                <>
+                                  <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Тип главы</div>
+                                  {(
+                                    [
+                                      { type: 'regular', label: 'Обычная глава' },
+                                      { type: 'prologue', label: 'Пролог' },
+                                      { type: 'epilogue', label: 'Эпилог' },
+                                      { type: 'interlude', label: 'Интерлюдия' },
+                                      { type: 'special', label: 'Без номера' },
+                                    ] as const
+                                  ).map((t) => {
+                                    const isCurrent = (chapterRanks.get(c.id)?.type ?? 'regular') === t.type;
+                                    return (
+                                      <button
+                                        key={t.type}
+                                        type="button"
+                                        onClick={() => { onTypeChange(c.id, t.type); setStatusMenuFor(null); }}
+                                        className="ctx-item"
+                                        style={isCurrent ? { background: 'var(--bg-deep)' } : undefined}
+                                      >
+                                        {t.label}
+                                        {isCurrent && <span style={{ marginLeft: 'auto', font: '400 10px var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
+                                      </button>
+                                    );
+                                  })}
+                                </>
+                              )}
+                              {onTypeChange && onDeleteChapter && (
+                                <div role="separator" style={{ height: 1, background: 'var(--border-soft)', margin: '4px 0' }} />
+                              )}
+                              {onDeleteChapter && (
+                                deleteConfirmFor === c.id ? (
+                                  <div style={{ padding: '6px 8px' }}>
+                                    <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
+                                      Удалить главу? Текст будет потерян.
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 4 }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => { onDeleteChapter(c.id); setStatusMenuFor(null); setDeleteConfirmFor(null); }}
+                                        className="btn-inline-danger"
+                                      >Удалить</button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setDeleteConfirmFor(null)}
+                                        style={{ flex: 1, fontSize: 11, padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 4, cursor: 'pointer', font: '400 11px var(--font-ui)' }}
+                                      >Отмена</button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteConfirmFor(c.id)}
+                                    className="ctx-item ctx-item--danger"
+                                  >
+                                    Удалить главу
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          )}
+                        </>
                       )}
-                      </div>}
                     </>
+                  ) : (
+                    <span
+                      role="img"
+                      title={`Статус: ${SB_STATUS_LABEL[c.status]}`}
+                      aria-label={`Статус: ${SB_STATUS_LABEL[c.status]}`}
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, margin: -4 }}
+                    >
+                      <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 999, background: SB_STATUS_COLOR[c.status], display: 'block' }} />
+                    </span>
                   )}
                 </div>
               </div>

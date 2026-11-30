@@ -55,6 +55,7 @@ import {
   clearOfflineStore,
   getCachedChapterContent,
   getOutboxItem,
+  queueOfflineDelete,
   upsertOutboxItem,
 } from './offlineStore';
 
@@ -661,5 +662,112 @@ describe('useChapterAutosave', () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it('cancelChapter отменяет отложенное сохранение главы, чистит локальный черновик и не мешает другой главе', async () => {
+    updateChapterMeta.mockImplementation(async (id) => meta(id, 'w2'));
+    writeDraft('c1', '<p>Старый черновик</p>', 'v1');
+
+    act(() => {
+      api.scheduleContent('c1', '<p>Удаляемая глава</p>');
+      api.scheduleContent('c2', '<p>Остающаяся глава</p>');
+    });
+    act(() => api.cancelChapter('c1'));
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+
+    expect(updateChapterMeta).toHaveBeenCalledTimes(1);
+    expect(updateChapterMeta.mock.calls[0][0]).toBe('c2');
+    expect(readDraft('c1')).toBeNull();
+  });
+
+  it('cancelChapter при пустой очереди отменяет таймер, чистит локальный черновик и сбрасывает saveState из saving в idle', async () => {
+    act(() => api.scheduleContent('c1', '<p>Несохранённый текст</p>'));
+    expect(api.saveState).toBe('saving');
+
+    act(() => api.cancelChapter('c1'));
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+
+    expect(updateChapterMeta).not.toHaveBeenCalled();
+    expect(readDraft('c1')).toBeNull();
+    expect(api.saveState).toBe('idle');
+  });
+
+  it('cancelChapter во время in-flight PATCH игнорирует null-ответ (без ложного SaveNotice и без черновика) и сбрасывает hasUnsaved', async () => {
+    let resolvePatch!: (v: ReturnType<typeof meta> | null) => void;
+    updateChapterMeta.mockImplementationOnce(
+      () => new Promise((r) => { resolvePatch = r; }),
+    );
+    getChapterState.mockResolvedValue(null);
+
+    act(() => api.scheduleContent('c1', '<p>Текст перед удалением</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(updateChapterMeta).toHaveBeenCalledTimes(1);
+    expect(api.hasUnsaved()).toBe(true);
+
+    act(() => api.cancelChapter('c1'));
+    expect(api.hasUnsaved()).toBe(false);
+    expect(api.saveState).toBe('idle');
+
+    await act(async () => {
+      resolvePatch(null);
+      await Promise.resolve();
+    });
+
+    expect(getChapterState).not.toHaveBeenCalled();
+    expect(api.notice).toBeNull();
+    expect(readDraft('c1')).toBeNull();
+    expect(api.saveState).toBe('idle');
+  });
+
+  it('ставит удаление в очередь, если создание офлайн-главы уже отправлено на сервер', async () => {
+    const id = 'c1';
+    const key = chapterOutboxKey(id);
+    await upsertOutboxItem({
+      id: key, kind: 'chapter_create', entityId: id, bookId: 'b1',
+      payload: { id, title: 'Глава', content: '', words: 0, position: 0, synopsis: '', status: 'draft' },
+      queuedAt: Date.now(),
+    });
+    let finishCreate!: () => void;
+    createChapterMock.mockImplementationOnce(() => new Promise((resolve) => {
+      finishCreate = () => resolve({ ...meta(id, 'v2'), content: '<p>Текст</p>' });
+    }));
+
+    act(() => api.scheduleContent(id, '<p>Текст</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(createChapterMock).toHaveBeenCalledOnce();
+    act(() => api.cancelChapter(id, { clearOutbox: false }));
+    await queueOfflineDelete({
+      id: key, kind: 'chapter_delete', entityId: id, bookId: 'b1', queuedAt: Date.now(),
+    });
+    await act(async () => { finishCreate(); });
+
+    expect(await getOutboxItem(key)).toMatchObject({ kind: 'chapter_delete' });
+    expect(api.hasUnsaved()).toBe(false);
+  });
+
+  it('cancelChapter во время in-flight PATCH игнорирует reject (без возврата в очередь, без saveState=error и без ретраев)', async () => {
+    let rejectPatch!: (e: Error) => void;
+    updateChapterMeta.mockImplementationOnce(
+      () => new Promise((_r, rej) => { rejectPatch = rej; }),
+    );
+
+    act(() => api.scheduleContent('c1', '<p>Текст перед удалением</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+
+    act(() => api.cancelChapter('c1'));
+
+    await act(async () => {
+      rejectPatch(new Error('Network down'));
+      await Promise.resolve();
+    });
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+
+    expect(updateChapterMeta).toHaveBeenCalledTimes(1);
+    expect(api.saveState).toBe('idle');
+    expect(api.hasUnsaved()).toBe(false);
+    expect(readDraft('c1')).toBeNull();
   });
 });

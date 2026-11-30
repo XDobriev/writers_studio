@@ -24,8 +24,10 @@ import {
 } from './draftScenes';
 import { QUERY_KEYS } from './queries';
 import {
+  clearStoredLastChapterIfMatches,
   createChapterWithCache,
-  deleteChapterWithCache,
+  removeChapterFromCache,
+  invalidateAfterChapterDelete,
   invalidateChaptersCache,
   updateChaptersTitlesWithCache,
 } from './chapterMutations';
@@ -152,9 +154,17 @@ export function useOutlineMutations({
     if (!bookId) return false;
     const queuedInOutbox = hasOutboxItemSync(chapterOutboxKey(id));
     const useOfflinePath = isOfflineNow() || queuedInOutbox;
-    onCancelChapterSave?.(id, { clearOutbox: !useOfflinePath });
-    deleteChapterWithCache(queryClient, bookId, id);
+    if (useOfflinePath) onCancelChapterSave?.(id, { clearOutbox: false });
+    else onCancelChapterSave?.(id);
+    const prevChapters = queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId));
+    const removedIndex = prevChapters ? prevChapters.findIndex((c) => c.id === id) : -1;
+    const removedChapter = removedIndex >= 0 && prevChapters ? prevChapters[removedIndex] : undefined;
+    const prevContent = queryClient.getQueryData<{ id: string; content: string }>(
+      QUERY_KEYS.chapterContent(id),
+    );
+    removeChapterFromCache(queryClient, bookId, id);
     if (useOfflinePath) {
+      clearStoredLastChapterIfMatches(bookId, id);
       clearDraft(id);
       // Повторяем FK ON DELETE SET NULL для локальных заметок и событий хронологии, привязанных к этой главе.
       queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), (prev) =>
@@ -178,12 +188,24 @@ export function useOutlineMutations({
     }
     try {
       await deleteChapter(id);
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-      void queryClient.invalidateQueries({ queryKey: ['books'] });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
+      clearStoredLastChapterIfMatches(bookId, id);
+      invalidateAfterChapterDelete(queryClient, bookId);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      if (removedChapter) {
+        queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) => {
+          if (!prev) return prev;
+          if (prev.some((c) => c.id === id)) return prev;
+          const next = [...prev];
+          const insertAt = Math.min(Math.max(removedIndex, 0), next.length);
+          next.splice(insertAt, 0, removedChapter);
+          return next;
+        });
+      }
+      if (prevContent !== undefined) {
+        queryClient.setQueryData(QUERY_KEYS.chapterContent(id), prevContent);
+      }
       invalidateChaptersCache(queryClient, bookId);
       return false;
     }

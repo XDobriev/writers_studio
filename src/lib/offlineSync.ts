@@ -14,6 +14,7 @@ import { useOnlineStatus } from './useOnlineStatus';
 import { countWords, createChapter, deleteChapter, getChapterState, updateChapterMeta, type ChapterMeta } from './chapters';
 import { createVersion } from './versions';
 import { clearDraft } from './chapterDrafts';
+import { invalidateAfterChapterDelete } from './chapterMutations';
 import { createDraftScene, deleteDraftScene, updateDraftScene } from './draftScenes';
 import { createNote, deleteNote, updateNote } from './notes';
 import { createCharacter, deleteCharacter, updateCharacter } from './characters';
@@ -181,6 +182,7 @@ async function syncOneBackgroundItem(
 
     case 'chapter_delete': {
       await deleteChapter(item.entityId);
+      invalidateAfterChapterDelete(queryClient, item.bookId);
       clearDraft(item.entityId);
       await deleteCachedChapterContent(item.entityId);
       await completeOutboxItem(item);

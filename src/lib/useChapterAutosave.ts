@@ -57,6 +57,13 @@ const KEEPALIVE_BUDGET = 60_000;
 
 const timeLabel = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
+type ChapterFlight = {
+  id: string;
+  patch: ChapterPatch;
+  cancelled: boolean;
+  createBookId?: string;
+};
+
 type WordPatch = { content?: string; words?: number };
 type ProgressDocument = Pick<WritingProgressOperation, 'bookId' | 'docKind' | 'docId'> & {
   words: number | undefined;
@@ -112,8 +119,8 @@ export function useChapterAutosave({
   }, [bookId]);
 
   const pendingRef = useRef(new Map<string, ChapterPatch>());
-  const inFlightRef = useRef<{ id: string; patch: ChapterPatch } | null>(null);
-  const loopRef = useRef<Promise<void> | null>(null);
+  const inFlightRef = useRef<ChapterFlight | null>(null);
+  const loopRef = useRef<Promise<boolean> | null>(null);
   const baseRef = useRef(new Map<string, string>());
   const chapterProgressRef = useRef(new Map<string, ProgressDocument>());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -149,7 +156,9 @@ export function useChapterAutosave({
     const t = draftTimersRef.current.get(id);
     if (t) { clearTimeout(t); draftTimersRef.current.delete(id); }
     const patch = pendingRef.current.get(id)
-      ?? (inFlightRef.current?.id === id ? inFlightRef.current.patch : undefined);
+      ?? (inFlightRef.current?.id === id && !inFlightRef.current.cancelled
+        ? inFlightRef.current.patch
+        : undefined);
     if (!patch) return;
     const base = baseOf(id);
     const b = ctxRef.current.bookId ?? '';
@@ -214,14 +223,20 @@ export function useChapterAutosave({
 
   // Конфликт: глава изменилась на сервере с момента загрузки.
   // Серверный текст сохраняем именованной версией, затем пишем свой без условия.
-  const resolveConflict = useCallback(async (id: string, patch: ChapterPatch): Promise<ChapterMeta | null> => {
+  const resolveConflict = useCallback(async (
+    id: string,
+    patch: ChapterPatch,
+    isCancelled: () => boolean,
+  ): Promise<ChapterMeta | null> => {
     // Прежде чем считать 0 строк конфликтом/удалением (RLS с ролью anon тоже даёт 0 строк!),
     // убеждаемся, что у клиента есть действующая сессия. Иначе бросаем ошибку для ретрая.
     const { data: sessionData } = await supabase.auth.getSession();
+    if (isCancelled()) return null;
     if (!sessionData.session?.access_token) {
       throw new Error('Auth session not ready');
     }
     const server = await getChapterState(id);
+    if (isCancelled()) return null;
     if (!server) {
       // Глава удалена в другом окне: писать некуда, текст остаётся в локальном черновике,
       // а запись в outbox убираем, чтобы баннер синхронизации не зависал вечно.
@@ -234,6 +249,7 @@ export function useChapterAutosave({
     if (uId && server.content && server.content !== patch.content) {
       const versionLabel = `Из другого окна · ${timeLabel(new Date())}`;
       await createVersion(id, uId, server.content, countWords(server.content), 'manual', versionLabel);
+      if (isCancelled()) return null;
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(id) });
       if (bId) {
         const chapterTitle =
@@ -285,14 +301,17 @@ export function useChapterAutosave({
     }
   }, [queryClient]);
 
-  const sendOne = useCallback(async (id: string, patch: ChapterPatch) => {
+  const sendOne = useCallback(async (flight: ChapterFlight): Promise<boolean> => {
+    const { id, patch } = flight;
     const b = ctxRef.current.bookId ?? '';
     const uId = ctxRef.current.userId;
     const queued = await getOutboxItem(chapterOutboxKey(id));
+    if (flight.cancelled) return false;
     let meta: ChapterMeta | null;
 
     if (queued?.kind === 'chapter_create') {
       if (!b || !uId) throw new Error('Auth user not ready');
+      flight.createBookId = b;
       const created = await createChapter(b, uId, {
         ...queued.payload,
         ...patch,
@@ -303,19 +322,21 @@ export function useChapterAutosave({
     } else {
       const guarded = patch.content !== undefined;
       meta = await updateChapterMeta(id, patch, guarded ? baseOf(id) : undefined);
-      if (!meta && guarded) meta = await resolveConflict(id, patch);
+      if (flight.cancelled) return false;
+      if (!meta && guarded) meta = await resolveConflict(id, patch, () => flight.cancelled);
     }
 
-    if (!meta) return;
+    if (flight.cancelled || !meta) return false;
     baseRef.current.set(id, meta.updated_at);
     mergeMetaFromServer(meta);
-    const pendingForChapter = pendingRef.current.get(id);
     const resolvedBookId = meta.book_id || b;
     if (patch.content !== undefined || patch.words !== undefined) {
       const doc = chapterProgressRef.current.get(id);
       if (doc) await recordSavedProgress(doc, patch, meta.words);
+      if (flight.cancelled) return false;
       if (resolvedBookId) syncBookWordsCache(resolvedBookId);
     }
+    const pendingForChapter = pendingRef.current.get(id);
     if (patch.content !== undefined) {
       const newer = pendingForChapter?.content;
       if (newer === undefined) clearDraft(id);
@@ -350,28 +371,44 @@ export function useChapterAutosave({
         queuedAt: Date.now(),
       });
     }
+    return true;
   }, [baseOf, mergeMetaFromServer, recordSavedProgress, resolveConflict, runBacklinks, syncBookWordsCache]);
 
-  const drain = useCallback(async () => {
+  const drain = useCallback(async (): Promise<boolean> => {
+    let savedAny = false;
     while (pendingRef.current.size > 0) {
-      if (shouldHoldNetworkSync()) return;
+      if (shouldHoldNetworkSync()) break;
       const [id, patch] = pendingRef.current.entries().next().value as [string, ChapterPatch];
       pendingRef.current.delete(id);
-      inFlightRef.current = { id, patch };
+      const flight: ChapterFlight = { id, patch, cancelled: false };
+      inFlightRef.current = flight;
       if (mountedRef.current) setSaveState('saving');
       try {
-        await sendOne(id, patch);
+        const saved = await sendOne(flight);
+        if (saved) savedAny = true;
         failuresRef.current = 0;
       } catch (e) {
+        if (flight.cancelled) continue;
         // Вернуть патч в очередь, не затирая то, что напечатали за время запроса.
         const newer = pendingRef.current.get(id);
         pendingRef.current.set(id, { ...patch, ...(newer ?? {}) });
         persistDraft(id);
         throw e;
       } finally {
-        inFlightRef.current = null;
+        if (flight.cancelled && flight.createBookId) {
+          // Создание уже ушло на сервер. Поставить удаление после ответа на INSERT.
+          await upsertOutboxItem({
+            id: chapterOutboxKey(id),
+            kind: 'chapter_delete',
+            entityId: id,
+            bookId: flight.createBookId,
+            queuedAt: Date.now(),
+          });
+        }
+        if (inFlightRef.current === flight) inFlightRef.current = null;
       }
     }
+    return savedAny;
   }, [sendOne, persistDraft]);
 
   const flush = useCallback(async (): Promise<void> => {
@@ -391,10 +428,14 @@ export function useChapterAutosave({
     const loop = drain();
     loopRef.current = loop;
     try {
-      await loop;
+      const savedAny = await loop;
       if (mountedRef.current && pendingRef.current.size === 0) {
-        setSaveState('saved');
-        setSavedAt(new Date());
+        if (savedAny) {
+          setSaveState('saved');
+          setSavedAt(new Date());
+        } else {
+          setSaveState((prev) => (prev === 'saving' || prev === 'error' ? 'idle' : prev));
+        }
       } else if (mountedRef.current && shouldHoldNetworkSync()) {
         setSaveState('offline');
       }
@@ -501,21 +542,34 @@ export function useChapterAutosave({
     chapterProgressRef.current.delete(id);
   }, [baseOf]);
 
-  // Отмена отложенного автосохранения главы (например, при удалении главы в офлайне).
-  // clearOutbox=false позволяет queueOfflineDelete самому увидеть chapter_create и аннулировать его.
+  // При удалении главы: отменить отложенное и летящее сохранение и локальный черновик,
+  // чтобы после DELETE в БД не улетел запоздалый PATCH и не всплыли ложные баннеры.
+  // clearOutbox=false сохраняет очередь до обработки офлайн-удаления.
   const cancelChapter = useCallback((id: string, opts?: { clearOutbox?: boolean }) => {
-    const t = draftTimersRef.current.get(id);
-    if (t) { clearTimeout(t); draftTimersRef.current.delete(id); }
     pendingRef.current.delete(id);
-    baseRef.current.delete(id);
-    chapterProgressRef.current.delete(id);
-    clearDraft(id);
-    if (opts?.clearOutbox !== false) {
-      void removeOutboxItem(chapterOutboxKey(id));
+    if (inFlightRef.current?.id === id) {
+      inFlightRef.current.cancelled = true;
     }
     if (pendingRef.current.size === 0 && timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
+    }
+    const draftTimer = draftTimersRef.current.get(id);
+    if (draftTimer) {
+      clearTimeout(draftTimer);
+      draftTimersRef.current.delete(id);
+    }
+    clearDraft(id);
+    baseRef.current.delete(id);
+    chapterProgressRef.current.delete(id);
+    if (opts?.clearOutbox !== false) {
+      void removeOutboxItem(chapterOutboxKey(id));
+    }
+    if (pendingRef.current.size === 0 && (!inFlightRef.current || inFlightRef.current.cancelled)) {
+      failuresRef.current = 0;
+      if (mountedRef.current) {
+        setSaveState((prev) => (prev === 'saving' || prev === 'error' ? 'idle' : prev));
+      }
     }
   }, []);
 
@@ -529,7 +583,7 @@ export function useChapterAutosave({
   }, []);
 
   const hasUnsaved = useCallback(
-    () => pendingRef.current.size > 0 || inFlightRef.current !== null,
+    () => pendingRef.current.size > 0 || (inFlightRef.current !== null && !inFlightRef.current.cancelled),
     [],
   );
 
@@ -903,7 +957,7 @@ export function useChapterAutosave({
     const onHidden = () => {
       if (document.visibilityState !== 'hidden') return;
       for (const id of pendingRef.current.keys()) persistDraft(id);
-      if (inFlightRef.current) persistDraft(inFlightRef.current.id);
+      if (inFlightRef.current && !inFlightRef.current.cancelled) persistDraft(inFlightRef.current.id);
       if (!shouldHoldNetworkSync()) {
         void flush();
         void flushDraft();
@@ -911,7 +965,7 @@ export function useChapterAutosave({
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       const items: { id: string; patch: ChapterPatch }[] = [];
-      if (inFlightRef.current) items.push(inFlightRef.current);
+      if (inFlightRef.current && !inFlightRef.current.cancelled) items.push(inFlightRef.current);
       for (const [id, patch] of pendingRef.current) items.push({ id, patch });
 
       const draftItems: { id: string; patch: DraftScenePatch }[] = [];
@@ -1006,7 +1060,11 @@ export function useChapterAutosave({
           }
         }
       };
-      sendOutstanding(chapterProgressRef.current, inFlightRef.current, pendingRef.current);
+      sendOutstanding(
+        chapterProgressRef.current,
+        inFlightRef.current && !inFlightRef.current.cancelled ? inFlightRef.current : null,
+        pendingRef.current,
+      );
       sendOutstanding(draftProgressRef.current, inFlightDraftRef.current, pendingDraftRef.current);
     };
     window.addEventListener('online', onOnline);

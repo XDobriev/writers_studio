@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Sidebar } from './Sidebar';
-import type { ChapterMeta } from '../../lib/chapters';
+import type { ChapterActions, ChapterMeta } from '../../lib/chapters';
 import type { DraftScene, DraftSceneActions } from '../../lib/draftScenes';
 
 vi.mock('../../lib/useFeatureFlag', () => ({
@@ -394,5 +394,204 @@ describe('Sidebar — секция «Черновики / Свободные с�
 
     expect(container?.querySelector('.ctx-menu')).toBeNull();
     expect(document.activeElement).toBe(menuTrigger);
+  });
+});
+
+describe('Sidebar — меню статуса, типа и удаления главы', () => {
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+  let queryClient: QueryClient;
+
+  beforeEach(() => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    if (root) {
+      act(() => {
+        root?.unmount();
+      });
+    }
+    container?.remove();
+  });
+
+  function renderSidebar(props: {
+    chapters?: ChapterMeta[];
+    chapterActions?: ChapterActions;
+  }) {
+    act(() => {
+      root?.render(
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(MemoryRouter, null, createElement(Sidebar, { ...props, demo: true })),
+        ),
+      );
+    });
+  }
+
+  it('при полном наборе chapterActions рендерит все 3 секции, 2 разделителя и вызывает колбэки', () => {
+    const onSelectChapter = vi.fn();
+    const onStatusChange = vi.fn();
+    const onTypeChange = vi.fn();
+    const onDeleteChapter = vi.fn();
+
+    renderSidebar({
+      chapters: [makeChapter('c1', 0, 'Глава 1')],
+      chapterActions: { onSelectChapter, onStatusChange, onTypeChange, onDeleteChapter },
+    });
+
+    const trigger = container!.querySelector('button[aria-label^="Статус главы"]') as HTMLButtonElement;
+    expect(trigger).toBeTruthy();
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+    // Открываем меню
+    act(() => {
+      trigger.click();
+    });
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    const menu = container!.querySelector('div[role="menu"][aria-label="Действия с главой"]')!;
+    expect(menu).toBeTruthy();
+    expect(menu.textContent).toContain('Статус');
+    expect(menu.textContent).toContain('Тип главы');
+    expect(menu.textContent).toContain('Удалить главу');
+    expect(menu.querySelectorAll('[role="separator"]').length).toBe(2);
+
+    // 1. Смена статуса
+    const doneBtn = Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('Готово'),
+    )!;
+    act(() => {
+      doneBtn.click();
+    });
+    expect(onStatusChange).toHaveBeenCalledWith('c1', 'done');
+    expect(container!.querySelector('div[role="menu"]')).toBeNull();
+
+    // 2. Смена типа главы
+    act(() => {
+      trigger.click();
+    });
+    const prologueBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('div[role="menu"] button')).find(
+      (b) => b.textContent?.includes('Пролог'),
+    )!;
+    act(() => {
+      prologueBtn.click();
+    });
+    expect(onTypeChange).toHaveBeenCalledWith('c1', 'prologue');
+    expect(container!.querySelector('div[role="menu"]')).toBeNull();
+
+    // 3. Удаление главы: сначала Отмена, затем подтверждение
+    act(() => {
+      trigger.click();
+    });
+    const deleteTrigger = Array.from(container!.querySelectorAll<HTMLButtonElement>('div[role="menu"] button')).find(
+      (b) => b.textContent?.trim() === 'Удалить главу',
+    )!;
+    act(() => {
+      deleteTrigger.click();
+    });
+    expect(container!.textContent).toContain('Удалить главу? Текст будет потерян.');
+    expect(onDeleteChapter).not.toHaveBeenCalled();
+
+    const cancelBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('div[role="menu"] button')).find(
+      (b) => b.textContent?.trim() === 'Отмена',
+    )!;
+    act(() => {
+      cancelBtn.click();
+    });
+    expect(onDeleteChapter).not.toHaveBeenCalled();
+    expect(container!.textContent).toContain('Удалить главу');
+
+    const deleteTrigger2 = Array.from(container!.querySelectorAll<HTMLButtonElement>('div[role="menu"] button')).find(
+      (b) => b.textContent?.trim() === 'Удалить главу',
+    )!;
+    act(() => {
+      deleteTrigger2.click();
+    });
+    const confirmDeleteBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('div[role="menu"] button')).find(
+      (b) => b.textContent?.trim() === 'Удалить',
+    )!;
+    act(() => {
+      confirmDeleteBtn.click();
+    });
+    expect(onDeleteChapter).toHaveBeenCalledWith('c1');
+    expect(container!.querySelector('div[role="menu"]')).toBeNull();
+  });
+
+  it('закрывает меню главы по Escape и возвращает фокус на кнопку', () => {
+    renderSidebar({
+      chapters: [makeChapter('c1', 0, 'Глава 1')],
+      chapterActions: { onDeleteChapter: vi.fn() },
+    });
+
+    const trigger = container!.querySelector('button[aria-label^="Статус главы"]') as HTMLButtonElement;
+    act(() => {
+      trigger.click();
+    });
+    expect(container!.querySelector('div[role="menu"]')).toBeTruthy();
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(container!.querySelector('div[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('при частичном наборе chapterActions рендерит только переданные секции без лишних разделителей', () => {
+    const cases: Array<{
+      actions: { onStatusChange?: () => void; onTypeChange?: () => void; onDeleteChapter?: () => void };
+      hasStatus: boolean;
+      hasType: boolean;
+      hasDelete: boolean;
+      separators: number;
+    }> = [
+      { actions: { onDeleteChapter: vi.fn() }, hasStatus: false, hasType: false, hasDelete: true, separators: 0 },
+      { actions: { onStatusChange: vi.fn() }, hasStatus: true, hasType: false, hasDelete: false, separators: 0 },
+      { actions: { onTypeChange: vi.fn() }, hasStatus: false, hasType: true, hasDelete: false, separators: 0 },
+      { actions: { onStatusChange: vi.fn(), onTypeChange: vi.fn() }, hasStatus: true, hasType: true, hasDelete: false, separators: 1 },
+      { actions: { onStatusChange: vi.fn(), onDeleteChapter: vi.fn() }, hasStatus: true, hasType: false, hasDelete: true, separators: 1 },
+      { actions: { onTypeChange: vi.fn(), onDeleteChapter: vi.fn() }, hasStatus: false, hasType: true, hasDelete: true, separators: 1 },
+    ];
+
+    for (const c of cases) {
+      // Закрываем меню через свежий перерендер со сменой ключа (размонтирование)
+      act(() => { root?.unmount(); });
+      root = createRoot(container!);
+      renderSidebar({
+        chapters: [makeChapter('c1', 0, 'Глава 1')],
+        chapterActions: c.actions,
+      });
+      act(() => {
+        (container!.querySelector('button[aria-label^="Статус главы"]') as HTMLButtonElement).click();
+      });
+      const menu = container!.querySelector('div[role="menu"]')!;
+      expect(menu).toBeTruthy();
+      expect(menu.textContent?.includes('Статус') ?? false).toBe(c.hasStatus);
+      expect(menu.textContent?.includes('Тип главы') ?? false).toBe(c.hasType);
+      expect(menu.textContent?.includes('Удалить главу') ?? false).toBe(c.hasDelete);
+      expect(menu.querySelectorAll('[role="separator"]').length).toBe(c.separators);
+    }
+  });
+
+  it('без мутирующих chapterActions (или только с onSelectChapter) рендерит неинтерактивный span с role="img" без меню', () => {
+    renderSidebar({
+      chapters: [makeChapter('c1', 0, 'Глава 1')],
+      chapterActions: { onSelectChapter: vi.fn() },
+    });
+
+    expect(container!.querySelector('button[aria-label^="Статус главы"]')).toBeNull();
+    const indicator = container!.querySelector('span[role="img"][aria-label="Статус: Черновик"]') as HTMLSpanElement;
+    expect(indicator).toBeTruthy();
+    expect(indicator.getAttribute('title')).toBe('Статус: Черновик');
+
+    act(() => {
+      indicator.click();
+    });
+    expect(container!.querySelector('div[role="menu"]')).toBeNull();
   });
 });
