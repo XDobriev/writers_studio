@@ -300,7 +300,7 @@ export async function deleteBook(id: string): Promise<void> {
 
 export type WritingSnapshot = Pick<Tables<'writing_snapshots'>, 'date' | 'words' | 'written_words'>;
 
-export type WritingProgressDocKind = 'chapter' | 'draft';
+type WritingProgressDocKind = 'chapter' | 'draft';
 
 export interface WritingProgressOperation {
   bookId: string;
