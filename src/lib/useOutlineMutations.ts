@@ -24,8 +24,10 @@ import {
 } from './draftScenes';
 import { QUERY_KEYS } from './queries';
 import {
+  clearStoredLastChapterIfMatches,
   createChapterWithCache,
-  deleteChapterWithCache,
+  removeChapterFromCache,
+  invalidateAfterChapterDelete,
   invalidateChaptersCache,
   updateChaptersTitlesWithCache,
 } from './chapterMutations';
@@ -43,6 +45,7 @@ export interface UseOutlineMutationsOptions {
   draftScenes?: DraftScene[];
   navigate?: NavigateFunction;
   setError?: (msg: string) => void;
+  onCancelChapterSave?: (id: string) => void;
   onCancelDraftSave?: (id: string) => void;
   onRebaseChapter?: (chapterId: string, updatedAt: string, words?: number) => void;
 }
@@ -54,6 +57,7 @@ export function useOutlineMutations({
   draftScenes,
   navigate,
   setError = () => {},
+  onCancelChapterSave,
   onCancelDraftSave,
   onRebaseChapter,
 }: UseOutlineMutationsOptions) {
@@ -84,19 +88,38 @@ export function useOutlineMutations({
 
   const deleteChapterAction = useCallback(async (id: string): Promise<boolean> => {
     if (!bookId) return false;
-    deleteChapterWithCache(queryClient, bookId, id);
+    onCancelChapterSave?.(id);
+    const prevChapters = queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId));
+    const removedIndex = prevChapters ? prevChapters.findIndex((c) => c.id === id) : -1;
+    const removedChapter = removedIndex >= 0 && prevChapters ? prevChapters[removedIndex] : undefined;
+    const prevContent = queryClient.getQueryData<{ id: string; content: string }>(
+      QUERY_KEYS.chapterContent(id),
+    );
+    removeChapterFromCache(queryClient, bookId, id);
     try {
       await deleteChapter(id);
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-      void queryClient.invalidateQueries({ queryKey: ['books'] });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
+      clearStoredLastChapterIfMatches(bookId, id);
+      invalidateAfterChapterDelete(queryClient, bookId);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      if (removedChapter) {
+        queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) => {
+          if (!prev) return prev;
+          if (prev.some((c) => c.id === id)) return prev;
+          const next = [...prev];
+          const insertAt = Math.min(Math.max(removedIndex, 0), next.length);
+          next.splice(insertAt, 0, removedChapter);
+          return next;
+        });
+      }
+      if (prevContent !== undefined) {
+        queryClient.setQueryData(QUERY_KEYS.chapterContent(id), prevContent);
+      }
       invalidateChaptersCache(queryClient, bookId);
       return false;
     }
-  }, [bookId, queryClient, setError]);
+  }, [bookId, onCancelChapterSave, queryClient, setError]);
 
   // Правка метаданных главы (название, статус, синопсис) с оптимистичным кэшем.
   const onPatch = useCallback(async (id: string, patch: Omit<ChapterPatch, 'content' | 'words'>) => {

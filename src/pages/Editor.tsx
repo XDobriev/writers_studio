@@ -10,8 +10,10 @@ import { updateBook } from '../lib/books';
 import {
   countWords,
   getChapterContent,
+  type ChapterMeta,
   type ChapterStatus,
 } from '../lib/chapters';
+import { lastChapterStorageKey } from '../lib/chapterMutations';
 import {
   type DraftConvertPlacement,
   type DraftInsertPosition,
@@ -24,7 +26,7 @@ import { useChapterVersioning } from '../lib/useChapterVersioning';
 import { useChapterAutosave, useRecoveredChapterContent } from '../lib/useChapterAutosave';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 
-const LAST_CHAPTER_KEY = (bookId: string) => `lastChapter_${bookId}`;
+const LAST_CHAPTER_KEY = lastChapterStorageKey;
 
 export default function Editor() {
   const { id: bookId } = useParams<{ id: string }>();
@@ -58,6 +60,9 @@ export default function Editor() {
 
   const activeDraftId = search.get('draft');
   const activeId = activeDraftId ? null : search.get('chapter');
+  const activeIdRef = useRef<string | null>(activeId);
+  activeIdRef.current = activeId;
+  const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
 
   const { plan } = useUserDisplay();
   const isPro = plan === 'pro' || plan === 'lifetime';
@@ -93,6 +98,7 @@ export default function Editor() {
       return;
     }
     if (!chapters || chapters.length === 0) return;
+    if (deletingChapterId && activeId === deletingChapterId) return;
     const exists = activeId && chapters.some((c) => c.id === activeId);
     if (!exists) {
       const firstId = chapters[0].id;
@@ -101,7 +107,7 @@ export default function Editor() {
       next.set('chapter', firstId);
       setSearch(next, { replace: true });
     }
-  }, [chapters, activeId, activeDraftId, draftScenes, draftsLoaded, search, setSearch, bookId]);
+  }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId]);
 
   const activeChapter = useMemo(
     () => (chapters && activeId ? chapters.find((c) => c.id === activeId) ?? null : null),
@@ -137,6 +143,7 @@ export default function Editor() {
     chapters,
     draftScenes,
     setError,
+    onCancelChapterSave: autosave.cancelChapter,
     onCancelDraftSave: cancelDraftSave,
     onRebaseChapter: autosave.rebase,
   });
@@ -301,15 +308,40 @@ export default function Editor() {
   }, [queryClient]);
 
   const onDeleteChapter = useCallback(async (id: string) => {
-    const remaining = (chapters ?? []).filter((c) => c.id !== id);
-    await autosave.discard(id, true);
-    const ok = await bookStructure.deleteChapter(id);
-    if (ok && id === activeId && remaining.length > 0) {
-      const next = new URLSearchParams(search);
-      next.set('chapter', remaining[0].id);
-      setSearch(next, { replace: false });
+    setDeletingChapterId(id);
+    const prevLastActiveId = lastActiveIdRef.current;
+    if (id === activeIdRef.current && prevLastActiveId === id) {
+      lastActiveIdRef.current = null;
     }
-  }, [autosave, chapters, bookStructure, activeId, search, setSearch]);
+    try {
+      const ok = await bookStructure.deleteChapter(id);
+      if (!ok) {
+        if (lastActiveIdRef.current === null && activeIdRef.current === id) {
+          lastActiveIdRef.current = prevLastActiveId;
+        }
+        return;
+      }
+      const latestChapters = (bookId
+        ? queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))
+        : undefined) ?? [];
+      const remaining = latestChapters.filter((c) => c.id !== id);
+      if (activeIdRef.current === id) {
+        if (bookId) {
+          if (remaining.length > 0) localStorage.setItem(LAST_CHAPTER_KEY(bookId), remaining[0].id);
+          else localStorage.removeItem(LAST_CHAPTER_KEY(bookId));
+        }
+        setSearch((prev) => {
+          if (prev.get('chapter') !== id) return prev;
+          const next = new URLSearchParams(prev);
+          if (remaining.length > 0) next.set('chapter', remaining[0].id);
+          else next.delete('chapter');
+          return next;
+        }, { replace: true });
+      }
+    } finally {
+      setDeletingChapterId((cur) => (cur === id ? null : cur));
+    }
+  }, [bookStructure, bookId, queryClient, setSearch]);
 
   const handleManualSave = useCallback(() => {
     if (activeDraft) void flushDraftSave();
