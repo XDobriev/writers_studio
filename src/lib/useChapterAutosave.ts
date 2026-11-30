@@ -80,8 +80,8 @@ export function useChapterAutosave({
   ctxRef.current = { bookId, userId, isPro };
 
   const pendingRef = useRef(new Map<string, ChapterPatch>());
-  const inFlightRef = useRef<{ id: string; patch: ChapterPatch } | null>(null);
-  const loopRef = useRef<Promise<void> | null>(null);
+  const inFlightRef = useRef<{ id: string; patch: ChapterPatch; cancelled: boolean } | null>(null);
+  const loopRef = useRef<Promise<boolean> | null>(null);
   const baseRef = useRef(new Map<string, string>());
   const chapterProgressRef = useRef(new Map<string, ProgressDocument>());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -128,7 +128,9 @@ export function useChapterAutosave({
     const t = draftTimersRef.current.get(id);
     if (t) { clearTimeout(t); draftTimersRef.current.delete(id); }
     const content = pendingRef.current.get(id)?.content
-      ?? (inFlightRef.current?.id === id ? inFlightRef.current.patch.content : undefined);
+      ?? (inFlightRef.current?.id === id && !inFlightRef.current.cancelled
+        ? inFlightRef.current.patch.content
+        : undefined);
     if (content !== undefined) writeDraft(id, content, baseOf(id));
   }, [baseOf]);
 
@@ -170,8 +172,13 @@ export function useChapterAutosave({
 
   // Конфликт: глава изменилась на сервере с момента загрузки.
   // Серверный текст сохраняем именованной версией, затем пишем свой без условия.
-  const resolveConflict = useCallback(async (id: string, patch: ChapterPatch): Promise<ChapterMeta | null> => {
+  const resolveConflict = useCallback(async (
+    id: string,
+    patch: ChapterPatch,
+    isCancelled: () => boolean,
+  ): Promise<ChapterMeta | null> => {
     const server = await getChapterState(id);
+    if (isCancelled()) return null;
     if (!server) {
       // Глава удалена в другом окне: писать некуда, текст остаётся в локальном черновике.
       persistDraft(id);
@@ -182,6 +189,7 @@ export function useChapterAutosave({
     if (uId && server.content && server.content !== patch.content) {
       await createVersion(id, uId, server.content, countWords(server.content), 'manual',
         `Из другого окна · ${timeLabel(new Date())}`);
+      if (isCancelled()) return null;
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(id) });
     }
     setNotice('Эту главу меняли в другом окне или на другом устройстве. Их версия сохранена в «Версиях», в главе — ваш текст.');
@@ -220,11 +228,13 @@ export function useChapterAutosave({
     }
   }, [queryClient]);
 
-  const sendOne = useCallback(async (id: string, patch: ChapterPatch) => {
+  const sendOne = useCallback(async (flight: { id: string; patch: ChapterPatch; cancelled: boolean }): Promise<boolean> => {
+    const { id, patch } = flight;
     const guarded = patch.content !== undefined;
     let meta = await updateChapterMeta(id, patch, guarded ? baseOf(id) : undefined);
-    if (!meta && guarded) meta = await resolveConflict(id, patch);
-    if (!meta) return;
+    if (flight.cancelled) return false;
+    if (!meta && guarded) meta = await resolveConflict(id, patch, () => flight.cancelled);
+    if (flight.cancelled || !meta) return false;
     baseRef.current.set(id, meta.updated_at);
     mergeMetaFromServer(meta);
     const b = meta.book_id || ctxRef.current.bookId;
@@ -239,27 +249,33 @@ export function useChapterAutosave({
       else writeDraft(id, newer, meta.updated_at);
       void runBacklinks(id, patch.content, b).catch(() => { /* бэклинки некритичны */ });
     }
+    return true;
   }, [baseOf, mergeMetaFromServer, recordSavedProgress, resolveConflict, runBacklinks, syncBookWordsCache]);
 
-  const drain = useCallback(async () => {
+  const drain = useCallback(async (): Promise<boolean> => {
+    let savedAny = false;
     while (pendingRef.current.size > 0) {
       const [id, patch] = pendingRef.current.entries().next().value as [string, ChapterPatch];
       pendingRef.current.delete(id);
-      inFlightRef.current = { id, patch };
+      const flight = { id, patch, cancelled: false };
+      inFlightRef.current = flight;
       if (mountedRef.current) setSaveState('saving');
       try {
-        await sendOne(id, patch);
+        const saved = await sendOne(flight);
+        if (saved) savedAny = true;
         failuresRef.current = 0;
       } catch (e) {
+        if (flight.cancelled) continue;
         // Вернуть патч в очередь, не затирая то, что напечатали за время запроса.
         const newer = pendingRef.current.get(id);
         pendingRef.current.set(id, { ...patch, ...(newer ?? {}) });
         persistDraft(id);
         throw e;
       } finally {
-        inFlightRef.current = null;
+        if (inFlightRef.current === flight) inFlightRef.current = null;
       }
     }
+    return savedAny;
   }, [sendOne, persistDraft]);
 
   const flush = useCallback(async (): Promise<void> => {
@@ -272,10 +288,14 @@ export function useChapterAutosave({
     const loop = drain();
     loopRef.current = loop;
     try {
-      await loop;
+      const savedAny = await loop;
       if (mountedRef.current && pendingRef.current.size === 0) {
-        setSaveState('saved');
-        setSavedAt(new Date());
+        if (savedAny) {
+          setSaveState('saved');
+          setSavedAt(new Date());
+        } else {
+          setSaveState((prev) => (prev === 'saving' || prev === 'error' ? 'idle' : prev));
+        }
       }
     } catch {
       failuresRef.current += 1;
@@ -348,6 +368,33 @@ export function useChapterAutosave({
     chapterProgressRef.current.delete(id);
   }, []);
 
+  // При удалении главы: отменить отложенное и летящее сохранение и локальный черновик,
+  // чтобы после DELETE в БД не улетел запоздалый PATCH и не всплыли ложные баннеры.
+  const cancelChapter = useCallback((id: string) => {
+    pendingRef.current.delete(id);
+    if (inFlightRef.current?.id === id) {
+      inFlightRef.current.cancelled = true;
+    }
+    if (pendingRef.current.size === 0 && timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const draftTimer = draftTimersRef.current.get(id);
+    if (draftTimer) {
+      clearTimeout(draftTimer);
+      draftTimersRef.current.delete(id);
+    }
+    clearDraft(id);
+    baseRef.current.delete(id);
+    chapterProgressRef.current.delete(id);
+    if (pendingRef.current.size === 0 && (!inFlightRef.current || inFlightRef.current.cancelled)) {
+      failuresRef.current = 0;
+      if (mountedRef.current) {
+        setSaveState((prev) => (prev === 'saving' || prev === 'error' ? 'idle' : prev));
+      }
+    }
+  }, []);
+
   // Глава записана мимо очереди (восстановление версии, вставка черновика):
   // новая точка отсчёта для блокировки и для дельты слов.
   const rebase = useCallback((id: string, updatedAt: string, words?: number) => {
@@ -358,7 +405,7 @@ export function useChapterAutosave({
   }, []);
 
   const hasUnsaved = useCallback(
-    () => pendingRef.current.size > 0 || inFlightRef.current !== null,
+    () => pendingRef.current.size > 0 || (inFlightRef.current !== null && !inFlightRef.current.cancelled),
     [],
   );
 
@@ -475,13 +522,13 @@ export function useChapterAutosave({
     const onHidden = () => {
       if (document.visibilityState !== 'hidden') return;
       for (const id of pendingRef.current.keys()) persistDraft(id);
-      if (inFlightRef.current) persistDraft(inFlightRef.current.id);
+      if (inFlightRef.current && !inFlightRef.current.cancelled) persistDraft(inFlightRef.current.id);
       void flush();
       void flushDraft();
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       const items: { id: string; patch: ChapterPatch }[] = [];
-      if (inFlightRef.current) items.push(inFlightRef.current);
+      if (inFlightRef.current && !inFlightRef.current.cancelled) items.push(inFlightRef.current);
       for (const [id, patch] of pendingRef.current) items.push({ id, patch });
 
       const draftItems: { id: string; patch: DraftScenePatch }[] = [];
@@ -573,7 +620,11 @@ export function useChapterAutosave({
           }
         }
       };
-      sendOutstanding(chapterProgressRef.current, inFlightRef.current, pendingRef.current);
+      sendOutstanding(
+        chapterProgressRef.current,
+        inFlightRef.current && !inFlightRef.current.cancelled ? inFlightRef.current : null,
+        pendingRef.current,
+      );
       sendOutstanding(draftProgressRef.current, inFlightDraftRef.current, pendingDraftRef.current);
     };
     window.addEventListener('online', onOnline);
@@ -608,6 +659,7 @@ export function useChapterAutosave({
     scheduleContent,
     flush,
     discard,
+    cancelChapter,
     rebase,
     hasUnsaved,
     saveState,

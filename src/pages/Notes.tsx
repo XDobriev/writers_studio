@@ -28,9 +28,11 @@ import { SectionEmptyState } from '../components/SectionEmptyState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { WithMode, Sidebar } from '../components/Chrome';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
+import { type ChapterActions } from '../lib/chapters';
 import { type Note, type NoteKind } from '../lib/notes';
 import { useBook, useChapters, useNotes } from '../lib/queries';
 import { useNoteMutations } from '../lib/useNoteMutations';
+import { useOutlineMutations } from '../lib/useOutlineMutations';
 
 type BaseKind = 'idea' | 'question' | 'todo' | 'important';
 
@@ -247,6 +249,12 @@ export default function Notes() {
   const { data: notes, error: notesError } = useNotes(bookId);
   const { error, setError, clearError } = useErrorState();
   const { isSaving, onAdd, onUpdate, onDelete, onReorder } = useNoteMutations({ bookId, setError });
+  const { patchChapter, changeChapterType, deleteChapter } = useOutlineMutations({
+    bookId,
+    userId: book?.user_id,
+    chapters,
+    setError,
+  });
   const queryError = (bookError ?? chaptersError ?? notesError)?.message ?? null;
 
   // Форма создания
@@ -271,6 +279,7 @@ export default function Notes() {
 
   const [filterKind, setFilterKind] = useState<NoteKind | 'all'>('all');
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
+  const lastActiveChapterTitleRef = useRef<{ id: string | null; title: string | null }>({ id: null, title: null });
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; text: string } | null>(null);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -283,6 +292,25 @@ export default function Notes() {
   const handleSelectChapter = useCallback((id: string) => {
     setActiveChapterId(prev => prev === id ? null : id);
   }, []);
+
+  const handleDeleteChapter = useCallback(async (chapterId: string) => {
+    const ok = await deleteChapter(chapterId);
+    if (ok) {
+      setActiveChapterId((prev) => (prev === chapterId ? null : prev));
+    }
+  }, [deleteChapter]);
+
+  const chapterActions = useMemo<ChapterActions>(() => ({
+    onSelectChapter: handleSelectChapter,
+    onStatusChange: (cid, status) => { void patchChapter(cid, { status }); },
+    onTypeChange: (cid, type) => { void changeChapterType(cid, type); },
+    onDeleteChapter: (cid) => { void handleDeleteChapter(cid); },
+  }), [handleSelectChapter, patchChapter, changeChapterType, handleDeleteChapter]);
+
+  const mobileChapterActions = useMemo<ChapterActions>(() => ({
+    ...chapterActions,
+    onSelectChapter: (id) => { handleSelectChapter(id); setSbOpen(false); },
+  }), [chapterActions, handleSelectChapter]);
 
   const handleAdd = async () => {
     if (!formText.trim()) return;
@@ -363,7 +391,15 @@ export default function Notes() {
 
   const chapterFiltered = activeChapterId ? notes.filter(n => n.chapter_id === activeChapterId) : notes;
   const filtered = filterKind === 'all' ? chapterFiltered : chapterFiltered.filter((n) => n.kind === filterKind);
-  const activeChapterTitle = activeChapterId ? (chapterMap.get(activeChapterId) ?? 'Без названия') : null;
+  const liveChapterTitle = activeChapterId ? chapterMap.get(activeChapterId) : undefined;
+  if (activeChapterId && liveChapterTitle !== undefined) {
+    lastActiveChapterTitleRef.current = { id: activeChapterId, title: liveChapterTitle };
+  } else if (!activeChapterId) {
+    lastActiveChapterTitleRef.current = { id: null, title: null };
+  }
+  const activeChapterTitle = activeChapterId
+    ? (liveChapterTitle ?? (lastActiveChapterTitleRef.current.id === activeChapterId ? lastActiveChapterTitleRef.current.title : null) ?? 'Без названия')
+    : null;
 
   const colorSwatch = (color: BaseKind, selected: string, onSelect: (c: BaseKind) => void) => (
     <button
@@ -431,7 +467,7 @@ export default function Notes() {
             book={book}
             chapters={chapters}
             activeChapterId={activeChapterId}
-            chapterActions={{ onSelectChapter: handleSelectChapter }}
+            chapterActions={chapterActions}
             subtitle={`заметки · ${filtered.length}`}
           />
         )}
@@ -482,9 +518,9 @@ export default function Notes() {
           </header>
 
           {/* статичная область: ошибки + форма */}
-          {(error || showForm) && (
+          {((error && !(isMobile && sbOpen)) || showForm) && (
             <div style={{ flexShrink: 0, padding: '16px 24px 0' }}>
-              {error && (
+              {error && !(isMobile && sbOpen) && (
                 <ErrorBanner message={error} onDismiss={clearError} style={{ marginBottom: 12 }} />
               )}
               {showForm && (
@@ -737,9 +773,16 @@ export default function Notes() {
         book={book}
         chapters={chapters}
         activeChapterId={activeChapterId}
-        chapterActions={{ onSelectChapter: (id) => { handleSelectChapter(id); setSbOpen(false); } }}
+        chapterActions={mobileChapterActions}
         subtitle={`заметки · ${filtered.length}`}
       />
+      {isMobile && sbOpen && error && (
+        <ErrorBanner
+          message={error}
+          onDismiss={clearError}
+          style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'var(--z-toast)', borderRadius: 0 }}
+        />
+      )}
     </WithMode>
   );
 }

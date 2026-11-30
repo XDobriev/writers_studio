@@ -9,6 +9,7 @@ import type { DraftScene } from './draftScenes';
 import { QUERY_KEYS } from './queries';
 
 const createChapterMock = vi.fn();
+const deleteChapterMock = vi.fn();
 const renumberChaptersMock = vi.fn();
 const createDraftSceneMock = vi.fn();
 const deleteDraftSceneMock = vi.fn();
@@ -23,6 +24,7 @@ vi.mock('./supabase', () => ({
 vi.mock('./chapters', async (orig) => ({
   ...(await orig<typeof import('./chapters')>()),
   createChapter: (...args: unknown[]) => createChapterMock(...args),
+  deleteChapter: (...args: unknown[]) => deleteChapterMock(...args),
   renumberChapters: (...args: unknown[]) => renumberChaptersMock(...args),
 }));
 
@@ -69,18 +71,24 @@ describe('useOutlineMutations chapter types & numbering', () => {
     draftScenes: DraftScene[] = [],
     onCancelDraftSave?: (id: string) => void,
     onRebaseChapter?: (chapterId: string, updatedAt: string, words?: number) => void,
+    onCancelChapterSave?: (id: string) => void,
+    bookId: string | null = 'book-1',
   ) {
-    queryClient.setQueryData(QUERY_KEYS.chapters('book-1'), chapters);
-    queryClient.setQueryData(QUERY_KEYS.draftScenes('book-1'), draftScenes);
+    const resolvedBookId = bookId ?? undefined;
+    if (resolvedBookId) {
+      queryClient.setQueryData(QUERY_KEYS.chapters(resolvedBookId), chapters);
+      queryClient.setQueryData(QUERY_KEYS.draftScenes(resolvedBookId), draftScenes);
+    }
 
     function TestComponent() {
       mutations = useOutlineMutations({
-        bookId: 'book-1',
+        bookId: resolvedBookId,
         userId: 'user-1',
         chapters,
         draftScenes,
         navigate: navigateMock,
         setError: setErrorMock,
+        onCancelChapterSave,
         onCancelDraftSave,
         onRebaseChapter,
       });
@@ -402,5 +410,151 @@ describe('useOutlineMutations chapter types & numbering', () => {
     });
     expect(queryClient.getQueryState(QUERY_KEYS.book('book-1'))?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(QUERY_KEYS.writingSnapshots('book-1'))?.isInvalidated).toBe(true);
+  });
+
+  it('deleteChapter выполняет двухфазное удаление: отменяет autosave и чистит кэш главы до await, а зависимые кэши инвалидирует только после resolve', async () => {
+    const chapters: ChapterMeta[] = [
+      {
+        id: 'c-1',
+        book_id: 'book-1',
+        user_id: 'user-1',
+        title: 'Глава 1',
+        position: 0,
+        words: 500,
+        status: 'draft',
+        synopsis: '',
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      },
+      {
+        id: 'c-2',
+        book_id: 'book-1',
+        user_id: 'user-1',
+        title: 'Глава 2',
+        position: 1,
+        words: 300,
+        status: 'progress',
+        synopsis: '',
+        created_at: '2026-01-02',
+        updated_at: '2026-01-02',
+      },
+    ];
+    const cancelChapterMock = vi.fn();
+    setup(chapters, [], undefined, undefined, cancelChapterMock);
+    queryClient.setQueryData(QUERY_KEYS.chapterContent('c-1'), { id: 'c-1', content: '<p>Текст</p>' });
+    queryClient.setQueryData(QUERY_KEYS.book('book-1'), { id: 'book-1', words: 800 });
+    queryClient.setQueryData(QUERY_KEYS.writingSnapshots('book-1'), [{ date: '2026-11-30', words: 800 }]);
+    queryClient.setQueryData(QUERY_KEYS.notes('book-1'), []);
+    queryClient.setQueryData(['relationship-events', 'book-1'], []);
+
+    let resolveDelete!: () => void;
+    deleteChapterMock.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { resolveDelete = resolve; }),
+    );
+
+    let pendingPromise!: Promise<boolean>;
+    act(() => {
+      pendingPromise = mutations!.deleteChapter('c-1');
+    });
+
+    // Фаза 1 (до resolve deleteChapter): autosave отменён, глава и контент удалены из кэша,
+    // но зависимые кэши ещё НЕ инвалидированы (нет гонки с БД).
+    expect(cancelChapterMock).toHaveBeenCalledExactlyOnceWith('c-1');
+    expect(deleteChapterMock).toHaveBeenCalledExactlyOnceWith('c-1');
+    expect(queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters('book-1'))?.map((c) => c.id)).toEqual(['c-2']);
+    expect(queryClient.getQueryState(QUERY_KEYS.chapterContent('c-1'))).toBeUndefined();
+    expect(queryClient.getQueryState(QUERY_KEYS.book('book-1'))?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(QUERY_KEYS.writingSnapshots('book-1'))?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(QUERY_KEYS.notes('book-1'))?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(['relationship-events', 'book-1'])?.isInvalidated).toBe(false);
+
+    // Фаза 2 (после resolve): зависимые кэши инвалидированы.
+    let result = false;
+    await act(async () => {
+      resolveDelete();
+      result = await pendingPromise;
+    });
+
+    expect(result).toBe(true);
+    expect(setErrorMock).not.toHaveBeenCalled();
+    expect(queryClient.getQueryState(QUERY_KEYS.book('book-1'))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(QUERY_KEYS.writingSnapshots('book-1'))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(QUERY_KEYS.notes('book-1'))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['relationship-events', 'book-1'])?.isInvalidated).toBe(true);
+  });
+
+  it('deleteChapter при ошибке показывает ошибку, инвалидирует chapters для отката и не инвалидирует зависимые кэши', async () => {
+    const chapters: ChapterMeta[] = [
+      {
+        id: 'c-1',
+        book_id: 'book-1',
+        user_id: 'user-1',
+        title: 'Глава 1',
+        position: 0,
+        words: 500,
+        status: 'draft',
+        synopsis: '',
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      },
+    ];
+    setup(chapters);
+    queryClient.setQueryData(QUERY_KEYS.book('book-1'), { id: 'book-1', words: 500 });
+    queryClient.setQueryData(QUERY_KEYS.writingSnapshots('book-1'), [{ date: '2026-11-30', words: 500 }]);
+
+    deleteChapterMock.mockRejectedValueOnce(new Error('Нет прав на удаление'));
+
+    let result = true;
+    await act(async () => {
+      result = (await mutations?.deleteChapter('c-1')) ?? true;
+    });
+
+    expect(result).toBe(false);
+    expect(setErrorMock).toHaveBeenCalledWith('Нет прав на удаление');
+    // Точечный откат возвращает удалённую главу в кэш даже при офлайн-ошибке (без рефетча)
+    expect(queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters('book-1'))?.map((c) => c.id)).toEqual(['c-1']);
+    expect(queryClient.getQueryState(QUERY_KEYS.chapters('book-1'))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(QUERY_KEYS.book('book-1'))?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(QUERY_KEYS.writingSnapshots('book-1'))?.isInvalidated).toBe(false);
+  });
+
+  it('deleteChapter очищает lastChapter_<bookId> из localStorage после успешного удаления (с любой страницы)', async () => {
+    const chapters: ChapterMeta[] = [
+      {
+        id: 'c-1',
+        book_id: 'book-1',
+        user_id: 'user-1',
+        title: 'Глава 1',
+        position: 0,
+        words: 500,
+        status: 'draft',
+        synopsis: '',
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      },
+    ];
+    localStorage.setItem('lastChapter_book-1', 'c-1');
+    setup(chapters);
+    deleteChapterMock.mockResolvedValueOnce(undefined);
+
+    await act(async () => {
+      await mutations?.deleteChapter('c-1');
+    });
+
+    expect(localStorage.getItem('lastChapter_book-1')).toBeNull();
+  });
+
+  it('deleteChapter возвращает false без вызова API, если bookId не задан', async () => {
+    const cancelChapterMock = vi.fn();
+    setup([], [], undefined, undefined, cancelChapterMock, null);
+
+    let result = true;
+    await act(async () => {
+      result = (await mutations?.deleteChapter('c-1')) ?? true;
+    });
+
+    expect(result).toBe(false);
+    expect(cancelChapterMock).not.toHaveBeenCalled();
+    expect(deleteChapterMock).not.toHaveBeenCalled();
   });
 });

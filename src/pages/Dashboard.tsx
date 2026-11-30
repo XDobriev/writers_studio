@@ -7,12 +7,15 @@ import { Icon } from '../components/Icon';
 import { Sidebar, WithMode } from '../components/Chrome';
 import { Skeleton } from '../components/Skeleton';
 import { EditBookModal } from '../components/EditBookModal';
+import { ErrorBanner } from '../components/ErrorBanner';
 import { updateBook, uploadBookCover } from '../lib/books';
 import { type Book } from '../lib/supabase';
 import { DbError } from '../lib/repository';
-import { READING_WPM, type Chapter } from '../lib/chapters';
+import { READING_WPM, type Chapter, type ChapterActions } from '../lib/chapters';
 import { plural, pluralDays, fmtNumber } from '../lib/i18n';
 import { QUERY_KEYS, useBook, useChapters, useCharacters, useWritingSnapshots } from '../lib/queries';
+import { useErrorState } from '../lib/useErrorState';
+import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { useResponsive } from '../lib/useResponsive';
 import { computeActivityData } from '../lib/activity';
 import { toLocalISODate } from '../lib/dates';
@@ -52,8 +55,23 @@ export default function Dashboard() {
 
   const [editOpen, setEditOpen] = useState(false);
   const [weeklyToast, setWeeklyToast] = useState<string | null>(null);
+  const { error: mutationError, setError: setMutationError, clearError: clearMutationError } = useErrorState();
 
   const navigate = useNavigate();
+
+  const { patchChapter, changeChapterType, deleteChapter } = useOutlineMutations({
+    bookId: id,
+    userId: book?.user_id,
+    chapters,
+    setError: setMutationError,
+  });
+
+  const chapterActions = useMemo<ChapterActions>(() => ({
+    onSelectChapter: (cid) => navigate(`/books/${id}/editor?chapter=${cid}`),
+    onStatusChange: (cid, status) => { void patchChapter(cid, { status }); },
+    onTypeChange: (cid, type) => { void changeChapterType(cid, type); },
+    onDeleteChapter: (cid) => { void deleteChapter(cid); },
+  }), [navigate, id, patchChapter, changeChapterType, deleteChapter]);
 
   const { isMobile } = useResponsive();
   const [showMobileSb, setShowMobileSb] = useState(false);
@@ -267,7 +285,7 @@ export default function Dashboard() {
           <Sidebar
             book={book}
             chapters={chapters}
-            chapterActions={{ onSelectChapter: (cid) => navigate(`/books/${id}/editor?chapter=${cid}`) }}
+            chapterActions={chapterActions}
           />
         )}
 
@@ -302,6 +320,12 @@ export default function Dashboard() {
               </Link>
             </div>
           </div>
+
+          {mutationError && !(isMobile && showMobileSb) && (
+            <div style={{ flexShrink: 0, padding: isMobile ? '12px 16px 0' : '16px 32px 0' }}>
+              <ErrorBanner message={mutationError} onDismiss={clearMutationError} />
+            </div>
+          )}
 
           <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: isMobile ? '20px 16px 40px' : '28px 32px 40px' }}>
             {isEmpty ? (
@@ -455,9 +479,16 @@ export default function Dashboard() {
             <Sidebar
               book={book}
               chapters={chapters}
-              chapterActions={{ onSelectChapter: (cid) => navigate(`/books/${id}/editor?chapter=${cid}`) }}
+              chapterActions={chapterActions}
             />
           </div>
+          {mutationError && (
+            <ErrorBanner
+              message={mutationError}
+              onDismiss={clearMutationError}
+              style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'var(--z-toast)', borderRadius: 0 }}
+            />
+          )}
         </>
       )}
     </WithMode>
