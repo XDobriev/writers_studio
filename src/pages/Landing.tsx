@@ -33,15 +33,16 @@ export default function Landing() {
       <main>
         <LandingHero />
         <LandingTrust />
-        <LandingFeatures />
-        <LandingProcess />
-        <LandingPrinciples />
-        <LandingEmailCapture />
-        <LandingPricing />
-        <LandingFAQ />
-        <LandingCTA />
+        {/* Секции ниже первого экрана: браузер не считает их стили и раскладку, пока их не прокрутят. */}
+        <div className="lnd-defer"><LandingFeatures /></div>
+        <div className="lnd-defer"><LandingProcess /></div>
+        <div className="lnd-defer"><LandingPrinciples /></div>
+        <div className="lnd-defer"><LandingEmailCapture /></div>
+        <div className="lnd-defer"><LandingPricing /></div>
+        <div className="lnd-defer"><LandingFAQ /></div>
+        <div className="lnd-defer"><LandingCTA /></div>
       </main>
-      <LandingFooter />
+      <div className="lnd-defer"><LandingFooter /></div>
       {exitIntentEnabled && <ExitIntentPopup />}
     </div>
   );
