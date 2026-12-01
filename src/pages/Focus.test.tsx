@@ -18,7 +18,7 @@ vi.mock('../lib/supabase', () => ({
   },
 }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
-vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ plan: 'pro' }) }));
+vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ plan: 'pro', isPro: true }) }));
 vi.mock('../components/RichEditor', () => ({
   RichEditor: () => <div data-testid="mock-rich-editor" />,
 }));

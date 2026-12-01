@@ -17,8 +17,7 @@ export default function Focus() {
   const [search] = useSearchParams();
   const navigate = useNavigate();
   const { user, isOfflineSession } = useAuth();
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
+  const { isPro } = useUserDisplay();
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);

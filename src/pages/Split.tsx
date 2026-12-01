@@ -24,8 +24,7 @@ export default function Split() {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const { user, isOfflineSession } = useAuth();
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
+  const { isPro } = useUserDisplay();
 
   useEffect(() => {
     if (isMobile && bookId) navigate(`/books/${bookId}/editor`, { replace: true });
