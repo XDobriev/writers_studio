@@ -1,5 +1,40 @@
 import { test, expect } from '@playwright/test';
 
+test.beforeEach(async ({ page, baseURL }) => {
+  // Demo state is in memory; prevent every external request, including database calls.
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === new URL(baseURL!).origin
+      ? route.continue()
+      : route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+  );
+  await page.addInitScript(() => localStorage.setItem('cookie_consent_v1', 'rejected'));
+});
+
+test('desktop formatting is centered above the manuscript in each editing mode', async ({ page }) => {
+  await page.setViewportSize({ width: 1854, height: 900 });
+  await page.goto('/demo');
+  await expect(page.locator('.tiptap')).toBeVisible();
+
+  const sheet = page.locator('.sheet');
+  const firstTool = page.getByRole('button', { name: 'Отменить (Ctrl+Z)', exact: true });
+  const lastTool = page.getByRole('button', { name: 'Ссылка', exact: true });
+  const studioMode = page.getByRole('button', { name: /^Студия —/ });
+
+  for (const mode of [/^Студия —/, /^Рукопись —/, /^Сплит —/]) {
+    await page.getByRole('button', { name: mode }).click();
+    await expect.poll(async () => {
+      const [paper, first, last] = await Promise.all([
+        sheet.boundingBox(), firstTool.boundingBox(), lastTool.boundingBox(),
+      ]);
+      return Math.abs((first!.x + last!.x + last!.width) / 2 - (paper!.x + paper!.width / 2));
+    }).toBeLessThanOrEqual(1);
+    await expect(firstTool).toBeInViewport({ ratio: 1 });
+    await expect(lastTool).toBeInViewport({ ratio: 1 });
+    expect((await lastTool.boundingBox())!.x + (await lastTool.boundingBox())!.width)
+      .toBeLessThan((await studioMode.boundingBox())!.x);
+  }
+});
+
 const viewports = [
   [320, 568], [360, 640], [375, 667], [390, 844], [412, 915],
   [479, 800], [480, 800], [568, 320], [639, 800], [640, 800],
@@ -9,15 +44,8 @@ const viewports = [
 ];
 
 for (const [width, height] of viewports) {
-  test(`demo toolbar link stays clickable and within viewport (${width}x${height})`, async ({ page, baseURL }) => {
+  test(`demo toolbar link stays clickable and within viewport (${width}x${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    // Demo state is in memory; prevent every external request, including database calls.
-    await page.route('**/*', (route) =>
-      new URL(route.request().url()).origin === new URL(baseURL!).origin
-        ? route.continue()
-        : route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
-    );
-    await page.addInitScript(() => localStorage.setItem('cookie_consent_v1', 'rejected'));
     await page.goto('/demo');
     await expect(page.locator('.tiptap')).toBeVisible();
     await page.getByRole('button', { name: 'Ссылка', exact: true }).click();

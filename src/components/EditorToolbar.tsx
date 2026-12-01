@@ -638,29 +638,14 @@ export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showM
 
   if (variant === 'studio') {
     return (
-      <div style={{
-        height: 44, flexShrink: 0,
-        background: 'var(--bg)',
-        borderBottom: '1px solid var(--border-soft)',
-        display: 'flex', alignItems: 'center',
-        position: 'relative',
-      }}>
-        <div style={{ flex: 1, display: 'flex', justifyContent: isMobile ? 'flex-start' : 'center', minWidth: 0, overflow: 'hidden', position: 'relative' }}>
-          <div ref={scrollRef} className="tb" style={{ width: isMobile ? '100%' : 680, maxWidth: '100%', flex: 'none', height: '100%', background: 'transparent', borderBottom: 'none' } as React.CSSProperties}>
+      <div className={'editor-toolbar' + (isMobile ? ' editor-toolbar--mobile' : '')}>
+        <div className="editor-toolbar__formatting">
+          <div ref={scrollRef} className="tb">
             {buttons}
           </div>
-          {/* Индикатор скролла тулбара: fade у правого края. Над пустым местом
-              (десктоп, тулбар центрирован и не переполнен) невидим — transparent→--bg
-              поверх --bg. Виден ровно когда контент доходит до края, т.е. при overflow
-              (планшет/узкий десктоп/мобилка). pointer-events:none, aria-hidden. */}
-          <div aria-hidden style={{
-            position: 'absolute', right: 0, top: 0, bottom: 0, width: 40,
-            pointerEvents: 'none',
-            background: 'linear-gradient(to right, transparent, var(--bg))',
-          }} />
         </div>
         {showModes && mode && setMode && (
-          <div style={{ flexShrink: 0, margin: '0 14px 0 8px' }}>
+          <div className="editor-toolbar__modes">
             <ModeSegment mode={mode} setMode={setMode} />
           </div>
         )}
