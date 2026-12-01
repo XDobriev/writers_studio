@@ -418,6 +418,30 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   scrollbar-width: none;
 }
 .tb::-webkit-scrollbar { display: none; }
+.editor-toolbar {
+  display: grid;
+  /* Боковые колонки уравновешивают друг друга, пока хватает места. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  align-items: center;
+  min-height: 44px;
+  flex-shrink: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-soft);
+}
+.editor-toolbar__formatting { grid-column: 2; grid-row: 1; min-width: 0; position: relative; }
+.editor-toolbar__formatting > .tb { height: auto; border-bottom: 0; }
+.editor-toolbar__formatting::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 14px;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, var(--bg));
+}
+.editor-toolbar__modes { grid-column: 3; grid-row: 1; justify-self: end; margin: 0 14px 0 8px; }
+.editor-toolbar--mobile { grid-template-columns: minmax(0, 1fr); }
+.editor-toolbar--mobile .editor-toolbar__formatting { grid-column: 1; }
+.editor-toolbar--mobile .editor-toolbar__formatting::after { width: 40px; }
 .workspace-main {
   display: flex; flex-direction: column; min-width: 0; min-height: 0;
   overflow: hidden; background: var(--bg);
