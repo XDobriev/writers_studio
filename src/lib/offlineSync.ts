@@ -8,15 +8,14 @@
 
 import { useEffect, useRef } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { supabase } from './supabase';
 import { useAuth } from './auth';
 import { isNavigatorOffline, useOnlineStatus } from './useOnlineStatus';
-import { countWords, createChapter, deleteChapter, getChapterState, updateChapterMeta, type Chapter, type ChapterMeta } from './chapters';
-import { createVersion } from './versions';
+import { createChapter, deleteChapter, type Chapter, type ChapterMeta } from './chapters';
+import { errorCode, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './chapterSync';
 import { clearDraft } from './chapterDrafts';
 import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
 import type { OfflineEntityName } from './offlineEntities';
-import { createDraftScene, deleteDraftScene, updateDraftScene } from './draftScenes';
+import { deleteDraftScene } from './draftScenes';
 import { createNote, deleteNote, updateNote } from './notes';
 import { createCharacter, deleteCharacter, updateCharacter } from './characters';
 import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent } from './timeline';
@@ -28,7 +27,6 @@ import {
   listOutboxItems,
   markOutboxCreateInFlight,
   putCachedChapterContent,
-  recordOfflineConflict,
   unmarkOutboxCreateInFlight,
   type OutboxItem,
 } from './offlineStore';
@@ -67,8 +65,6 @@ const SYNC_PRIORITY: Record<OutboxItem['kind'], number> = {
   chapter_delete: 5,
 };
 
-const timeLabel = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-
 function isEditorManagedItem(item: OutboxItem): boolean {
   return (
     item.kind === 'chapter_create'
@@ -76,11 +72,6 @@ function isEditorManagedItem(item: OutboxItem): boolean {
     || item.kind === 'draft_create'
     || item.kind === 'draft_update'
   );
-}
-
-async function hasActiveSession(): Promise<boolean> {
-  const { data } = await supabase.auth.getSession();
-  return Boolean(data.session?.access_token);
 }
 
 async function withCreateInFlight<T>(id: string, fn: () => Promise<T>): Promise<T> {
@@ -91,8 +82,6 @@ async function withCreateInFlight<T>(id: string, fn: () => Promise<T>): Promise<
     unmarkOutboxCreateInFlight(id);
   }
 }
-
-const errorCode = (err: unknown) => (err as { code?: string } | null)?.code;
 
 /** `sent` — запись завершена (в т.ч. отброшена как безнадёжная); `skip` — оставить в очереди. */
 type ReplayOutcome = 'sent' | 'skip';
@@ -124,11 +113,11 @@ async function sendOrDrop(
         await send(true);
         return true;
       } catch (retryErr) {
-        if (errorCode(retryErr) === goneCode && await hasActiveSession()) return false;
+        if (await isGoneOnServer(retryErr, goneCode)) return false;
         throw retryErr;
       }
     }
-    if (errorCode(err) === goneCode && await hasActiveSession()) return false;
+    if (await isGoneOnServer(err, goneCode)) return false;
     throw err;
   }
 }
@@ -158,47 +147,26 @@ const REPLAY: ReplayTable = {
   },
 
   async chapter_update(item, { userId, queryClient }) {
-    const guarded = item.patch.content !== undefined;
-    let meta = await updateChapterMeta(item.entityId, item.patch, guarded ? item.baseUpdatedAt : undefined);
-    if (!meta && guarded) {
-      if (!(await hasActiveSession())) throw new Error('Auth session not ready');
-
-      const server = await getChapterState(item.entityId);
-      if (!server) return 'sent';
-      if (server.content && server.content !== item.patch.content) {
-        const versionLabel = `Из другого окна · ${timeLabel(new Date())}`;
-        await createVersion(
-          item.entityId,
-          userId,
-          server.content,
-          countWords(server.content),
-          'manual',
-          versionLabel,
-        );
-        if (item.bookId) {
-          const chapterTitle =
-            queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
-              ?.find((c) => c.id === item.entityId)?.title
-            ?? 'Глава';
-          await recordOfflineConflict({
-            bookId: item.bookId,
-            chapterId: item.entityId,
-            chapterTitle,
-            versionLabel,
-            createdAt: Date.now(),
-          });
-        }
-      }
-      meta = await updateChapterMeta(item.entityId, item.patch);
-    }
-    if (!meta) return 'skip';
+    const result = await sendChapterPatch({
+      id: item.entityId,
+      bookId: item.bookId,
+      userId,
+      patch: item.patch,
+      baseUpdatedAt: item.baseUpdatedAt,
+      chapterTitle: () =>
+        queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
+          ?.find((c) => c.id === item.entityId)?.title
+        ?? 'Глава',
+    });
+    if (result.status === 'gone') return 'sent';
+    if (result.status !== 'saved') return 'skip';
     if (item.patch.content !== undefined) {
       clearDraft(item.entityId);
       await putCachedChapterContent({
         id: item.entityId,
         bookId: item.bookId,
         content: item.patch.content,
-        updatedAt: meta.updated_at,
+        updatedAt: result.meta.updated_at,
         cachedAt: Date.now(),
       });
     }
@@ -215,14 +183,20 @@ const REPLAY: ReplayTable = {
 
   async draft_create(item, { userId }) {
     await sendOrDrop(
-      () => withCreateInFlight(item.id, () => createDraftScene(item.bookId, userId, item.payload)),
+      () => withCreateInFlight(item.id, () => sendDraftPatch({
+        id: item.entityId, bookId: item.bookId, userId, patch: {}, queuedCreate: item.payload,
+      })),
       '23503',
       null,
     );
     return 'sent';
   },
   async draft_update(item) {
-    await sendOrDrop(() => updateDraftScene(item.entityId, item.patch), 'PGRST116', null);
+    await sendOrDrop(
+      () => sendDraftPatch({ id: item.entityId, bookId: item.bookId, userId: undefined, patch: item.patch }),
+      'PGRST116',
+      null,
+    );
     return 'sent';
   },
   async draft_delete(item) {
