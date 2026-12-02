@@ -1,14 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
-import { overlayVariants, modalPanelVariants } from '../lib/motion';
 import { getVersionContent, createVersion, type ChapterVersionMeta } from '../lib/versions';
 import { updateChapter, countWords, type ChapterMeta } from '../lib/chapters';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Dialog } from './Dialog';
 import { QUERY_KEYS } from '../lib/queries';
-import { useEscapeToClose } from '../lib/useEscapeToClose';
-import { trapTab, useModalFocus } from '../lib/useModalFocus';
 
 type WordDiff = { type: 'same' | 'added' | 'removed'; text: string };
 type ParaDiff = { type: 'same'; text: string } | { type: 'changed'; parts: WordDiff[] } | { type: 'added'; text: string } | { type: 'removed'; text: string };
@@ -105,14 +102,6 @@ export function VersionModal({
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [showDiff, setShowDiff] = useState(false);
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  useModalFocus(open, dialogRef);
-
-  function handleTabTrap(e: React.KeyboardEvent<HTMLElement>) {
-    trapTab(e, dialogRef.current);
-  }
 
   const diff = useMemo(
     () => (open && !loading && content !== null ? computeDiff(content, currentContent) : null),
@@ -149,8 +138,6 @@ export function VersionModal({
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version?.id]);
-
-  useEscapeToClose(open, onClose);
 
   async function handleRestore() {
     if (content === null || !version) return;
@@ -205,164 +192,131 @@ export function VersionModal({
 
   return (
     <>
-      <AnimatePresence>
-        {open && (
-        <motion.div
-          ref={overlayRef}
-          role="presentation"
-          variants={overlayVariants}
-          initial="initial"
-          animate="animate"
-          exit="exit"
-          style={{
-            position: 'fixed', inset: 0, background: 'var(--scrim)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 'var(--z-modal)',
-          }}
-          onClick={(e) => { if (e.target === overlayRef.current) onClose(); }}
-        >
-          <motion.div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Версия главы"
-            tabIndex={-1}
-            onKeyDown={handleTabTrap}
-            variants={modalPanelVariants}
-            style={{
-              background: 'var(--bg)', border: '1px solid var(--border)',
-              borderRadius: 'var(--r-3)', width: 560, maxWidth: 'calc(100vw - 32px)', maxHeight: '72dvh',
-              display: 'flex', flexDirection: 'column',
-              boxShadow: 'var(--shadow-modal)',
-            }}
-          >
-          <div style={{
-            padding: '16px 18px', borderBottom: '1px solid var(--border-soft)',
-            display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
-          }}>
-            <div>
-              <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600, color: 'var(--ink)' }}>{label}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-                <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)' }}>{meta}</span>
-                {delta !== 0 && (
-                  <span style={{
-                    font: '500 var(--fs-label) var(--font-mono)',
-                    color: delta > 0 ? 'var(--accent)' : 'var(--danger)',
-                    background: delta > 0 ? 'oklch(from var(--accent) l c h / 0.1)' : 'oklch(from var(--danger) l c h / 0.1)',
-                    padding: '1px 6px', borderRadius: 'var(--r-1)',
-                  }}>
-                    {delta > 0 ? '+' : ''}{delta} сл.
-                  </span>
-                )}
-              </div>
+      <Dialog open={open} onClose={onClose} label="Версия главы" width={560} flush className="version-dialog">
+        <div style={{
+          padding: '16px 18px', borderBottom: '1px solid var(--border-soft)',
+          display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
+        }}>
+          <div>
+            <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600, color: 'var(--ink)' }}>{label}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
+              <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)' }}>{meta}</span>
+              {delta !== 0 && (
+                <span style={{
+                  font: '500 var(--fs-label) var(--font-mono)',
+                  color: delta > 0 ? 'var(--accent)' : 'var(--danger)',
+                  background: delta > 0 ? 'oklch(from var(--accent) l c h / 0.1)' : 'oklch(from var(--danger) l c h / 0.1)',
+                  padding: '1px 6px', borderRadius: 'var(--r-1)',
+                }}>
+                  {delta > 0 ? '+' : ''}{delta} сл.
+                </span>
+              )}
             </div>
-            <button className="tb-btn" onClick={onClose} aria-label="Закрыть" title="Закрыть" style={{ color: 'var(--ink-3)' }}>✕</button>
           </div>
+          <button className="tb-btn" onClick={onClose} aria-label="Закрыть" title="Закрыть" style={{ color: 'var(--ink-3)' }}>✕</button>
+        </div>
 
-          <div style={{
-            flex: 1, overflowY: 'auto',
-            background: showDiff ? 'var(--bg)' : 'var(--paper)',
-            padding: '24px 32px',
-            fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-lg)', lineHeight: 1.78,
-            color: showDiff ? 'var(--ink)' : 'var(--paper-ink)',
-          }}>
-            {loading && (
-              <span style={{ color: 'var(--ink-4)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)' }}>
-                Загрузка…
-              </span>
-            )}
-            {!loading && loadError && (
-              <div style={{ color: 'var(--danger)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)', padding: '16px 0' }}>
-                {loadError}
-              </div>
-            )}
-            {!loading && !loadError && content !== null && !showDiff && (
-              <div dangerouslySetInnerHTML={{ __html: safeContent }} />
-            )}
-            {!loading && showDiff && diff && (() => {
-              const hasChanges = diff.some(p => p.type !== 'same');
-              if (!hasChanges) {
-                return (
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '40px 0', color: 'var(--ink-4)' }}>
-                    <span style={{ fontSize: 'var(--fs-headline)' }}>≡</span>
-                    <span style={{ font: '400 var(--fs-ui) var(--font-ui)' }}>С момента этого снимка текст не менялся</span>
-                  </div>
-                );
-              }
-              return (
-                <div style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-lg)', lineHeight: 1.78 }}>
-                  {diff.map((part, i) => {
-                    if (part.type === 'same') {
-                      return <p key={i} style={{ margin: '0 0 0.75em', color: 'var(--ink-3)' }}>{part.text}</p>;
-                    }
-                    if (part.type === 'added') {
-                      return (
-                        <p key={i} style={{ margin: '0 0 0.75em', background: 'oklch(0.5 0.18 145 / 0.22)', borderRadius: 3, padding: '2px 6px' }}>
-                          {part.text}
-                        </p>
-                      );
-                    }
-                    if (part.type === 'removed') {
-                      return (
-                        <p key={i} style={{ margin: '0 0 0.75em', background: 'oklch(0.5 0.18 25 / 0.18)', borderRadius: 3, padding: '2px 6px', textDecoration: 'line-through', color: 'var(--ink-3)' }}>
-                          {part.text}
-                        </p>
-                      );
-                    }
-                    return (
-                      <p key={i} style={{ margin: '0 0 0.75em' }}>
-                        {part.parts.map((w, wi) => {
-                          if (w.type === 'same') return <span key={wi}>{w.text} </span>;
-                          if (w.type === 'added') return (
-                            <mark key={wi} style={{ background: 'oklch(0.5 0.2 145 / 0.25)', color: 'inherit', borderRadius: 2, padding: '1px 2px' }}>{w.text} </mark>
-                          );
-                          return (
-                            <del key={wi} style={{ background: 'oklch(0.5 0.2 25 / 0.2)', color: 'var(--ink-3)', textDecoration: 'line-through', borderRadius: 2, padding: '1px 2px' }}>{w.text} </del>
-                          );
-                        })}
-                      </p>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-          </div>
-
-          {restoreError && (
-            <div style={{ padding: '6px 18px', background: 'oklch(0.65 0.18 25 / 0.10)', borderTop: '1px solid oklch(0.65 0.18 25 / 0.2)', color: 'var(--danger)', fontSize: 'var(--fs-sm)' }}>
-              {restoreError}
+        <div className="dialog__body" style={{
+          background: showDiff ? 'var(--bg)' : 'var(--paper)',
+          padding: '24px 32px',
+          fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-lg)', lineHeight: 1.78,
+          color: showDiff ? 'var(--ink)' : 'var(--paper-ink)',
+        }}>
+          {loading && (
+            <span style={{ color: 'var(--ink-4)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)' }}>
+              Загрузка…
+            </span>
+          )}
+          {!loading && loadError && (
+            <div style={{ color: 'var(--danger)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)', padding: '16px 0' }}>
+              {loadError}
             </div>
           )}
-          <div style={{
-            padding: '12px 18px', borderTop: '1px solid var(--border-soft)',
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
-          }}>
-            <button
-              className="btn btn--ghost"
-              style={{ fontSize: 'var(--fs-sm)' }}
-              onClick={() => setShowDiff(v => !v)}
-              disabled={loading || !diff}
-            >
-              {showDiff ? 'Показать версию' : (() => {
-                if (!diff) return 'Показать изменения';
-                const n = diff.filter(p => p.type !== 'same').length;
-                return n > 0 ? `Изменения · ${n}` : 'Показать изменения';
-              })()}
-            </button>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn btn--ghost" onClick={onClose}>Отмена</button>
-              <button
-                className="btn btn--primary"
-                onClick={() => setConfirm(true)}
-                disabled={loading || restoring || content === null}
-              >
-                Восстановить
-              </button>
-            </div>
+          {!loading && !loadError && content !== null && !showDiff && (
+            <div dangerouslySetInnerHTML={{ __html: safeContent }} />
+          )}
+          {!loading && showDiff && diff && (() => {
+            const hasChanges = diff.some(p => p.type !== 'same');
+            if (!hasChanges) {
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '40px 0', color: 'var(--ink-4)' }}>
+                  <span style={{ fontSize: 'var(--fs-headline)' }}>≡</span>
+                  <span style={{ font: '400 var(--fs-ui) var(--font-ui)' }}>С момента этого снимка текст не менялся</span>
+                </div>
+              );
+            }
+            return (
+              <div style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-lg)', lineHeight: 1.78 }}>
+                {diff.map((part, i) => {
+                  if (part.type === 'same') {
+                    return <p key={i} style={{ margin: '0 0 0.75em', color: 'var(--ink-3)' }}>{part.text}</p>;
+                  }
+                  if (part.type === 'added') {
+                    return (
+                      <p key={i} style={{ margin: '0 0 0.75em', background: 'oklch(0.5 0.18 145 / 0.22)', borderRadius: 3, padding: '2px 6px' }}>
+                        {part.text}
+                      </p>
+                    );
+                  }
+                  if (part.type === 'removed') {
+                    return (
+                      <p key={i} style={{ margin: '0 0 0.75em', background: 'oklch(0.5 0.18 25 / 0.18)', borderRadius: 3, padding: '2px 6px', textDecoration: 'line-through', color: 'var(--ink-3)' }}>
+                        {part.text}
+                      </p>
+                    );
+                  }
+                  return (
+                    <p key={i} style={{ margin: '0 0 0.75em' }}>
+                      {part.parts.map((w, wi) => {
+                        if (w.type === 'same') return <span key={wi}>{w.text} </span>;
+                        if (w.type === 'added') return (
+                          <mark key={wi} style={{ background: 'oklch(0.5 0.2 145 / 0.25)', color: 'inherit', borderRadius: 2, padding: '1px 2px' }}>{w.text} </mark>
+                        );
+                        return (
+                          <del key={wi} style={{ background: 'oklch(0.5 0.2 25 / 0.2)', color: 'var(--ink-3)', textDecoration: 'line-through', borderRadius: 2, padding: '1px 2px' }}>{w.text} </del>
+                        );
+                      })}
+                    </p>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+
+        {restoreError && (
+          <div style={{ padding: '6px 18px', background: 'oklch(0.65 0.18 25 / 0.10)', borderTop: '1px solid oklch(0.65 0.18 25 / 0.2)', color: 'var(--danger)', fontSize: 'var(--fs-sm)' }}>
+            {restoreError}
           </div>
-          </motion.div>
-        </motion.div>
         )}
-      </AnimatePresence>
+        <div style={{
+          padding: '12px 18px', borderTop: '1px solid var(--border-soft)',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
+        }}>
+          <button
+            className="btn btn--ghost"
+            style={{ fontSize: 'var(--fs-sm)' }}
+            onClick={() => setShowDiff(v => !v)}
+            disabled={loading || !diff}
+          >
+            {showDiff ? 'Показать версию' : (() => {
+              if (!diff) return 'Показать изменения';
+              const n = diff.filter(p => p.type !== 'same').length;
+              return n > 0 ? `Изменения · ${n}` : 'Показать изменения';
+            })()}
+          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn--ghost" onClick={onClose}>Отмена</button>
+            <button
+              className="btn btn--primary"
+              onClick={() => setConfirm(true)}
+              disabled={loading || restoring || content === null}
+            >
+              Восстановить
+            </button>
+          </div>
+        </div>
+      </Dialog>
 
       <ConfirmDialog
         open={confirm}
