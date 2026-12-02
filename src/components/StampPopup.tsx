@@ -22,12 +22,12 @@ export function StampPopup({ stamp, position, onUpdate, onDelete, onClose, onSiz
         position: 'absolute', bottom: 0, left: 0, right: 0,
         background: 'var(--surface)', border: '1px solid var(--border)', borderTop: '1px solid var(--border)',
         borderRadius: '16px 16px 0 0', padding: '0 16px 24px',
-        boxShadow: '0 -4px 32px oklch(0 0 0 / 0.5)', zIndex: 30,
+        boxShadow: 'var(--shadow-sheet-up)', zIndex: 30,
       } : {
         position: 'absolute', left: position.left, top: position.top,
         width: 248, background: 'var(--surface)', border: '1px solid var(--border)',
-        borderRadius: 10, padding: '12px 14px',
-        boxShadow: '0 6px 28px oklch(0 0 0 / 0.45)', zIndex: 20,
+        borderRadius: 'var(--r-10)', padding: '12px 14px',
+        boxShadow: 'var(--shadow-pop)', zIndex: 20,
       }}
       onPointerDown={e => e.stopPropagation()}
     >
@@ -35,17 +35,17 @@ export function StampPopup({ stamp, position, onUpdate, onDelete, onClose, onSiz
         <div style={{ width: 36, height: 4, borderRadius: 2, background: 'var(--surface-3)', margin: '10px auto 12px' }} onPointerDown={onClose} />
       )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-        <span style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>Штамп</span>
+        <span style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>Штамп</span>
         <button
           onClick={onClose}
           aria-label="Закрыть"
           title="Закрыть"
           className="icon-close-btn"
-          style={{ fontSize: 18, padding: '0 3px' }}
+          style={{ fontSize: 'var(--fs-title)', padding: '0 3px' }}
         >×</button>
       </div>
 
-      <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.12em' }}>Тип</div>
+      <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.12em' }}>Тип</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 4, marginBottom: 12 }}>
         {STAMP_TYPES.map(type => (
           <button
@@ -74,7 +74,7 @@ export function StampPopup({ stamp, position, onUpdate, onDelete, onClose, onSiz
         ))}
       </div>
 
-      <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.12em' }}>
+      <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.12em' }}>
         Размер {localSize.toFixed(1)}×
       </div>
       <input

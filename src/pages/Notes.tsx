@@ -102,7 +102,7 @@ function SortableNoteCard({ note, chapterTitle, color, colorSoft, label, onOpen 
         opacity: isDragging ? 0.4 : 1,
         background: `color-mix(in oklch, ${color} 6%, var(--surface))`,
         border: `1px solid color-mix(in oklch, ${color} 28%, var(--border-soft))`,
-        borderRadius: 8,
+        borderRadius: 'var(--r-2)',
         padding: '14px 16px',
         display: 'flex',
         flexDirection: 'column',
@@ -115,7 +115,7 @@ function SortableNoteCard({ note, chapterTitle, color, colorSoft, label, onOpen 
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
         <span style={{
-          fontSize: 11, padding: '2px 8px', borderRadius: 20,
+          fontSize: 'var(--fs-meta)', padding: '2px 8px', borderRadius: 20,
           background: colorSoft, color,
           fontWeight: 500, flexShrink: 0,
         }}>
@@ -123,7 +123,7 @@ function SortableNoteCard({ note, chapterTitle, color, colorSoft, label, onOpen 
         </span>
         {chapterTitle && (
           <span style={{
-            fontSize: 11, color: 'var(--ink-4)',
+            fontSize: 'var(--fs-meta)', color: 'var(--ink-4)',
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             marginLeft: 'auto', paddingRight: 20,
           }}>
@@ -142,7 +142,7 @@ function SortableNoteCard({ note, chapterTitle, color, colorSoft, label, onOpen 
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'none', border: 'none',
             color: 'var(--ink-4)', cursor: 'grab',
-            padding: 0, borderRadius: 4,
+            padding: 0, borderRadius: 'var(--r-1)',
             flexShrink: 0,
           }}
         >
@@ -151,14 +151,14 @@ function SortableNoteCard({ note, chapterTitle, color, colorSoft, label, onOpen 
       </div>
 
       <p style={{
-        margin: 0, fontSize: 13, color: 'var(--ink)', lineHeight: 1.55,
+        margin: 0, fontSize: 'var(--fs-ui)', color: 'var(--ink)', lineHeight: 1.55,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', flex: 1, overflow: 'hidden',
         display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical',
       }}>
         {note.text}
       </p>
 
-      <span style={{ fontSize: 11, color: 'var(--ink-4)', flexShrink: 0 }}>
+      <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', flexShrink: 0 }}>
         {new Date(note.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
       </span>
     </div>
@@ -378,7 +378,7 @@ export default function Notes() {
     return (
       <div className="as page-fill--error">
         <div style={{ color: 'var(--danger)' }}>Ошибка: {queryError}</div>
-        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 13 }}>← К книге</a>
+        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)' }}>← К книге</a>
       </div>
     );
   }
@@ -528,7 +528,7 @@ export default function Notes() {
               {showForm && (
                 <div style={{
                   background: 'var(--surface)', border: '1px solid var(--border)',
-                  borderRadius: 10, padding: '16px',
+                  borderRadius: 'var(--r-10)', padding: '16px',
                   display: 'flex', flexDirection: 'column', gap: 12,
                 }}>
                   {kindChips(formKind, setFormKind)}
@@ -540,7 +540,7 @@ export default function Notes() {
                         placeholder="Название типа…"
                         value={formCustomLabel}
                         onChange={(e) => setFormCustomLabel(e.target.value)}
-                        style={{ fontSize: 12, flex: 1, padding: '5px 10px' }}
+                        style={{ fontSize: 'var(--fs-sm)', flex: 1, padding: '5px 10px' }}
                         maxLength={32}
                       />
                       <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
@@ -560,18 +560,18 @@ export default function Notes() {
                       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void handleAdd(); }
                       if (e.key === 'Escape') { setShowForm(false); setFormText(''); setFormCustomLabel(''); setFormCustomColor('idea'); setFormKind('idea'); }
                     }}
-                    style={{ fontSize: 13 }}
+                    style={{ fontSize: 'var(--fs-ui)' }}
                     autoFocus
                   />
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                     <button
                       className="btn btn--ghost"
-                      style={{ fontSize: 12, padding: '5px 14px' }}
+                      style={{ fontSize: 'var(--fs-sm)', padding: '5px 14px' }}
                       onClick={() => { setShowForm(false); setFormText(''); setFormCustomLabel(''); setFormCustomColor('idea'); setFormKind('idea'); }}
                     >Отмена</button>
                     <button
                       className="btn btn--primary"
-                      style={{ fontSize: 12, padding: '5px 14px', display: 'flex', alignItems: 'center', gap: 6 }}
+                      style={{ fontSize: 'var(--fs-sm)', padding: '5px 14px', display: 'flex', alignItems: 'center', gap: 6 }}
                       onClick={handleAdd}
                       disabled={isSaving || !formText.trim()}
                     >
@@ -637,7 +637,7 @@ export default function Notes() {
               {/* Шапка */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                 <span style={{
-                  fontSize: 12, padding: '3px 10px', borderRadius: 20,
+                  fontSize: 'var(--fs-sm)', padding: '3px 10px', borderRadius: 20,
                   background: noteColorSoft(modalNote), color: noteColor(modalNote),
                   fontWeight: 500,
                 }}>
@@ -646,7 +646,7 @@ export default function Notes() {
                 <span style={{ flex: 1 }} />
                 <button
                   className="tb-btn"
-                  style={{ width: 28, height: 28, fontSize: 16 }}
+                  style={{ width: 28, height: 28, fontSize: 'var(--fs-lg)' }}
                   onClick={closeModal}
                   aria-label="Закрыть"
                   title="Закрыть"
@@ -665,7 +665,7 @@ export default function Notes() {
                         placeholder="Название типа…"
                         value={modalEditCustomLabel}
                         onChange={(e) => setModalEditCustomLabel(e.target.value)}
-                        style={{ fontSize: 12, flex: 1, padding: '5px 10px' }}
+                        style={{ fontSize: 'var(--fs-sm)', flex: 1, padding: '5px 10px' }}
                         maxLength={32}
                       />
                       <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
@@ -685,18 +685,18 @@ export default function Notes() {
                       if (e.key === 'Escape') { e.stopPropagation(); setModalEditing(false); }
                     }}
                     aria-label="Текст заметки"
-                    style={{ fontSize: 13 }}
+                    style={{ fontSize: 'var(--fs-ui)' }}
                     autoFocus
                   />
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexShrink: 0 }}>
                     <button
                       className="btn btn--ghost"
-                      style={{ fontSize: 12, padding: '5px 14px' }}
+                      style={{ fontSize: 'var(--fs-sm)', padding: '5px 14px' }}
                       onClick={() => setModalEditing(false)}
                     >Отмена</button>
                     <button
                       className="btn btn--primary"
-                      style={{ fontSize: 12, padding: '5px 14px', display: 'flex', alignItems: 'center', gap: 6 }}
+                      style={{ fontSize: 'var(--fs-sm)', padding: '5px 14px', display: 'flex', alignItems: 'center', gap: 6 }}
                       onClick={handleModalSave}
                       disabled={isSaving || !modalEditText.trim()}
                     >
@@ -709,7 +709,7 @@ export default function Notes() {
                 /* Режим просмотра */
                 <>
                   <p style={{
-                    margin: 0, fontSize: 14, color: 'var(--ink)',
+                    margin: 0, fontSize: 'var(--fs-md)', color: 'var(--ink)',
                     lineHeight: 1.65, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
                     flex: 1, overflowY: 'auto',
                   }}>
@@ -722,17 +722,17 @@ export default function Notes() {
                     flexShrink: 0,
                   }}>
                     {modalNote.chapter_id && (
-                      <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
                         {chapterMap.get(modalNote.chapter_id) ?? 'Глава'}
                       </span>
                     )}
-                    <span style={{ fontSize: 12, color: 'var(--ink-4)' }}>
+                    <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-4)' }}>
                       {new Date(modalNote.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
                     </span>
                     <span style={{ flex: 1 }} />
                     <button
                       className="btn btn--ghost"
-                      style={{ fontSize: 12, padding: '4px 12px', display: 'flex', alignItems: 'center', gap: 5 }}
+                      style={{ fontSize: 'var(--fs-sm)', padding: '4px 12px', display: 'flex', alignItems: 'center', gap: 5 }}
                       onClick={() => startModalEdit(modalNote)}
                     >
                       <Icon name="pencil" size={12} />
@@ -740,7 +740,7 @@ export default function Notes() {
                     </button>
                     <button
                       className="btn btn--ghost"
-                      style={{ fontSize: 12, padding: '4px 12px', display: 'flex', alignItems: 'center', gap: 5, color: 'var(--danger)' }}
+                      style={{ fontSize: 'var(--fs-sm)', padding: '4px 12px', display: 'flex', alignItems: 'center', gap: 5, color: 'var(--danger)' }}
                       onClick={() => handleModalDelete(modalNote.id)}
                     >
                       <Icon name="trash" size={12} />

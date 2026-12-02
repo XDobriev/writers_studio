@@ -53,14 +53,14 @@ export function RailNav({ active = 'editor', bookId, style }: RailNavProps) {
           aria-label={label}
           aria-current={k === active ? 'page' : undefined}
           className={'tb-btn' + (k === active ? ' tb-btn--on' : '')}
-          style={{ width: 36, height: 36, borderRadius: 8 }}
+          style={{ width: 36, height: 36, borderRadius: 'var(--r-2)' }}
         >
           <Icon name={icn} size={17} />
         </Link>
       ))}
       <div style={{ flex: 1 }} />
-      <button className="tb-btn" title="Настройки" aria-label="Настройки" style={{ width: 36, height: 36, borderRadius: 8 }} onClick={() => setSettingsOpen(true)}><Icon name="settings" size={17} /></button>
-      <Link to="/profile" title="Профиль" aria-label="Профиль" className="sb-avatar" style={{ width: 32, height: 32, fontSize: 11, textDecoration: 'none' }}>
+      <button className="tb-btn" title="Настройки" aria-label="Настройки" style={{ width: 36, height: 36, borderRadius: 'var(--r-2)' }} onClick={() => setSettingsOpen(true)}><Icon name="settings" size={17} /></button>
+      <Link to="/profile" title="Профиль" aria-label="Профиль" className="sb-avatar" style={{ width: 32, height: 32, fontSize: 'var(--fs-meta)', textDecoration: 'none' }}>
         {avatarUrl && !imgError ? (
           <img
             src={avatarUrl}

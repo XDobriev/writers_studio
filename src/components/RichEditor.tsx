@@ -440,7 +440,7 @@ export function RichEditor({
                     onMouseDown={e => e.preventDefault()}
                   onClick={() => { applyColor(value); }}
                   >
-                    {bg === null && <span style={{ fontSize: 10, color: 'oklch(72% 0 0)', lineHeight: 1 }}>×</span>}
+                    {bg === null && <span style={{ fontSize: 'var(--fs-label)', color: 'oklch(0.72 0.012 70)', lineHeight: 1 }}>×</span>}
                   </button>
                 );
               })}

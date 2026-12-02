@@ -156,7 +156,7 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
               <path className="rel-atlas__monogram-lines" d={`M ${p.x - radius + 9} ${p.y + 18} l ${radius * 1.1} ${-radius * 1.1} M ${p.x - radius + 13} ${p.y + 30} l ${radius * 1.35} ${-radius * 1.35}`} clipPath={`url(#${uid}-portrait-${c.id})`} />
               <text className="rel-atlas__monogram" x={p.x} y={p.y + (isActive ? 12 : 10)} textAnchor="middle">{initialsFromName(c.name || '')}</text>
             </g>}
-            {isActive ? <text className="rel-atlas__hero-name" x={p.x} y={p.y + 43} textAnchor="middle" style={avatar ? { fill: 'oklch(0.98 0 0)' } : undefined}>{firstName.slice(0, 16)}</text> : <>
+            {isActive ? <text className="rel-atlas__hero-name" x={p.x} y={p.y + 43} textAnchor="middle" style={avatar ? { fill: 'var(--on-accent)' } : undefined}>{firstName.slice(0, 16)}</text> : <>
               <text className="rel-atlas__name" x={p.x} y={p.y + 74} textAnchor="middle">{firstName.length > 18 ? `${firstName.slice(0, 17)}…` : firstName}</text>
               <text className="rel-atlas__surname" x={p.x} y={p.y + 94} textAnchor="middle">{lastName.length > 23 ? `${lastName.slice(0, 22)}…` : lastName}</text>
             </>}

@@ -175,7 +175,7 @@ export default function ProfilePage() {
             </div>
             <div className={'avatar-upload-overlay' + (avatarBusy ? ' avatar-upload-overlay--visible' : '')}>
               {avatarBusy ? (
-                <span style={{ font: '500 11px var(--font-mono)' }}>…</span>
+                <span style={{ font: '500 var(--fs-meta) var(--font-mono)' }}>…</span>
               ) : (
                 <Icon name="camera" size={16} />
               )}

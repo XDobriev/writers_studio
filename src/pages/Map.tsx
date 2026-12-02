@@ -99,9 +99,9 @@ export default function MapScreen() {
   if (queryError) {
     return (
       <div className="as page-fill--center" style={{ flexDirection: 'column', gap: 8 }}>
-        <span style={{ font: '500 14px var(--font-ui)', color: 'var(--danger)' }}>Ошибка загрузки</span>
-        <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
-        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 13, marginTop: 4 }}>← К книге</a>
+        <span style={{ font: '500 var(--fs-md) var(--font-ui)', color: 'var(--danger)' }}>Ошибка загрузки</span>
+        <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
+        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)', marginTop: 4 }}>← К книге</a>
       </div>
     );
   }
@@ -149,7 +149,7 @@ export default function MapScreen() {
                   <Icon name="panel" size={16} />
                 </button>
               )}
-              <span style={{ font: '500 13px var(--font-ui)', color: isMobile ? 'var(--ink-2)' : 'var(--ink)', flexShrink: 0 }}>
+              <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: isMobile ? 'var(--ink-2)' : 'var(--ink)', flexShrink: 0 }}>
                 {isMobile ? book.title : 'Карта мира'}
               </span>
               <span className="tb-sep" />
@@ -176,7 +176,7 @@ export default function MapScreen() {
                 className="btn btn--ghost"
                 onClick={() => setBgModalOpen(true)}
                 aria-label="Стиль карты"
-                style={{ fontSize: 12, padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
+                style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
               >
                 <Icon name="image" size={14} />
                 {!isMobile && <span>Фон</span>}
@@ -186,7 +186,7 @@ export default function MapScreen() {
                 onClick={() => { void onExportPng(); }}
                 disabled={exportBusy}
                 aria-label="Скачать PNG"
-                style={{ fontSize: 12, padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
+                style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
               >
                 {exportBusy ? <span className="btn-spinner" /> : <Icon name="download" size={14} />}
                 {!isMobile && <span>{exportBusy ? 'Генерация…' : 'PNG'}</span>}
@@ -213,7 +213,7 @@ export default function MapScreen() {
                 style={{ overflow: 'hidden', flexShrink: 0 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '5px 14px', borderBottom: '1px solid var(--border-soft)', background: 'var(--bg-deep)', overflowX: 'auto', scrollbarWidth: 'none' }}>
-                  <span style={{ font: '500 9px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', marginRight: 8, flexShrink: 0 }}>Тип</span>
+                  <span style={{ font: '500 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', marginRight: 8, flexShrink: 0 }}>Тип</span>
                   {STAMP_TYPES.map(type => (
                     <button
                       key={type}
@@ -226,7 +226,7 @@ export default function MapScreen() {
                       <svg width="18" height="14" viewBox="0 0 40 32" style={{ flexShrink: 0 }}>
                         <g dangerouslySetInnerHTML={{ __html: STAMP_SVG[type] }} />
                       </svg>
-                      <span style={{ font: '400 11px var(--font-ui)', color: selectedStampType === type ? 'var(--ink)' : 'var(--ink-3)', whiteSpace: 'nowrap' }}>
+                      <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: selectedStampType === type ? 'var(--ink)' : 'var(--ink-3)', whiteSpace: 'nowrap' }}>
                         {STAMP_LABELS[type]}
                       </span>
                     </button>
@@ -266,21 +266,21 @@ export default function MapScreen() {
                     pointerEvents: 'auto',
                     background: 'oklch(from var(--bg-void) l c h / 0.9)',
                     border: '1px solid var(--border)',
-                    borderRadius: 16,
+                    borderRadius: 'var(--r-4)',
                     padding: isMobile ? '24px 20px' : '32px 40px',
                     width: isMobile ? 'calc(100% - 48px)' : undefined,
                     maxWidth: 380,
                     textAlign: 'center',
                     backdropFilter: 'blur(14px)',
-                    boxShadow: '0 8px 40px oklch(0 0 0 / 0.55)',
+                    boxShadow: 'var(--shadow-modal)',
                   }}
                   onClick={e => e.stopPropagation()}
                 >
-                  <div style={{ fontSize: 28, marginBottom: 12, lineHeight: 1 }}>🗺</div>
-                  <div style={{ font: '500 15px var(--font-serif)', color: 'var(--ink)', marginBottom: 8 }}>
+                  <div style={{ fontSize: 'var(--fs-display-sm)', marginBottom: 12, lineHeight: 1 }}>🗺</div>
+                  <div style={{ font: '500 var(--fs-lg) var(--font-serif)', color: 'var(--ink)', marginBottom: 8 }}>
                     Карта мира ждёт
                   </div>
-                  <p style={{ font: '400 12px/1.7 var(--font-ui)', color: 'var(--ink-3)', margin: '0 0 20px' }}>
+                  <p style={{ font: '400 var(--fs-sm)/1.7 var(--font-ui)', color: 'var(--ink-3)', margin: '0 0 20px' }}>
                     Выберите стиль карты и расставьте локации пинами. Или загрузите свой фон из <strong style={{ color: 'var(--ink-2)' }}>Inkarnate</strong>.
                   </p>
                   <button
@@ -290,7 +290,7 @@ export default function MapScreen() {
                   >
                     <span>🖼</span> Выбрать стиль карты
                   </button>
-                  <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-4)', lineHeight: 1.6 }}>
+                  <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', lineHeight: 1.6 }}>
                     или кликните в любую точку, чтобы сразу добавить локацию
                   </div>
                 </div>
@@ -326,7 +326,7 @@ export default function MapScreen() {
         subtitle={`карта мира · ${locations.length} лок.`}
       >
         <div style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>Режим</div>
+          <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>Режим</div>
           {modeButtons.map(m => (
             <button
               key={m.value}

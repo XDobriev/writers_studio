@@ -215,7 +215,7 @@ export function VersionModal({
           animate="animate"
           exit="exit"
           style={{
-            position: 'fixed', inset: 0, background: 'oklch(0 0 0 / 0.55)',
+            position: 'fixed', inset: 0, background: 'var(--scrim)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 'var(--z-modal)',
           }}
           onClick={(e) => { if (e.target === overlayRef.current) onClose(); }}
@@ -232,7 +232,7 @@ export function VersionModal({
               background: 'var(--bg)', border: '1px solid var(--border)',
               borderRadius: 'var(--r-3)', width: 560, maxWidth: 'calc(100vw - 32px)', maxHeight: '72dvh',
               display: 'flex', flexDirection: 'column',
-              boxShadow: '0 20px 60px oklch(0 0 0 / 0.5)',
+              boxShadow: 'var(--shadow-modal)',
             }}
           >
           <div style={{
@@ -240,15 +240,15 @@ export function VersionModal({
             display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
           }}>
             <div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>{label}</div>
+              <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600, color: 'var(--ink)' }}>{label}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-                <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-4)' }}>{meta}</span>
+                <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)' }}>{meta}</span>
                 {delta !== 0 && (
                   <span style={{
-                    font: '500 10px var(--font-mono)',
-                    color: delta > 0 ? 'var(--accent)' : 'var(--danger, #c0392b)',
-                    background: delta > 0 ? 'oklch(from var(--accent) l c h / 0.1)' : 'oklch(0.4 0.15 25 / 0.1)',
-                    padding: '1px 6px', borderRadius: 4,
+                    font: '500 var(--fs-label) var(--font-mono)',
+                    color: delta > 0 ? 'var(--accent)' : 'var(--danger)',
+                    background: delta > 0 ? 'oklch(from var(--accent) l c h / 0.1)' : 'oklch(from var(--danger) l c h / 0.1)',
+                    padding: '1px 6px', borderRadius: 'var(--r-1)',
                   }}>
                     {delta > 0 ? '+' : ''}{delta} сл.
                   </span>
@@ -262,16 +262,16 @@ export function VersionModal({
             flex: 1, overflowY: 'auto',
             background: showDiff ? 'var(--bg)' : 'var(--paper)',
             padding: '24px 32px',
-            fontFamily: 'var(--font-serif)', fontSize: 15, lineHeight: 1.78,
+            fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-lg)', lineHeight: 1.78,
             color: showDiff ? 'var(--ink)' : 'var(--paper-ink)',
           }}>
             {loading && (
-              <span style={{ color: 'var(--ink-4)', fontFamily: 'var(--font-ui)', fontSize: 13 }}>
+              <span style={{ color: 'var(--ink-4)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)' }}>
                 Загрузка…
               </span>
             )}
             {!loading && loadError && (
-              <div style={{ color: 'var(--danger)', fontFamily: 'var(--font-ui)', fontSize: 13, padding: '16px 0' }}>
+              <div style={{ color: 'var(--danger)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)', padding: '16px 0' }}>
                 {loadError}
               </div>
             )}
@@ -283,13 +283,13 @@ export function VersionModal({
               if (!hasChanges) {
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '40px 0', color: 'var(--ink-4)' }}>
-                    <span style={{ fontSize: 24 }}>≡</span>
-                    <span style={{ font: '400 13px var(--font-ui)' }}>С момента этого снимка текст не менялся</span>
+                    <span style={{ fontSize: 'var(--fs-headline)' }}>≡</span>
+                    <span style={{ font: '400 var(--fs-ui) var(--font-ui)' }}>С момента этого снимка текст не менялся</span>
                   </div>
                 );
               }
               return (
-                <div style={{ fontFamily: 'var(--font-serif)', fontSize: 15, lineHeight: 1.78 }}>
+                <div style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-lg)', lineHeight: 1.78 }}>
                   {diff.map((part, i) => {
                     if (part.type === 'same') {
                       return <p key={i} style={{ margin: '0 0 0.75em', color: 'var(--ink-3)' }}>{part.text}</p>;
@@ -328,7 +328,7 @@ export function VersionModal({
           </div>
 
           {restoreError && (
-            <div style={{ padding: '6px 18px', background: 'oklch(0.65 0.18 25 / 0.10)', borderTop: '1px solid oklch(0.65 0.18 25 / 0.2)', color: 'var(--danger)', fontSize: 12 }}>
+            <div style={{ padding: '6px 18px', background: 'oklch(0.65 0.18 25 / 0.10)', borderTop: '1px solid oklch(0.65 0.18 25 / 0.2)', color: 'var(--danger)', fontSize: 'var(--fs-sm)' }}>
               {restoreError}
             </div>
           )}
@@ -338,7 +338,7 @@ export function VersionModal({
           }}>
             <button
               className="btn btn--ghost"
-              style={{ fontSize: 12 }}
+              style={{ fontSize: 'var(--fs-sm)' }}
               onClick={() => setShowDiff(v => !v)}
               disabled={loading || !diff}
             >

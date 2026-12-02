@@ -24,10 +24,10 @@ export function PendingCheckoutPanel({ plan, error, onConfirm, onCancel }: Pendi
   return (
     <div style={{ width: 360, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div>
-        <div style={{ font: '600 18px var(--font-ui)', color: 'var(--ink)', marginBottom: 4 }}>
+        <div style={{ font: '600 var(--fs-title) var(--font-ui)', color: 'var(--ink)', marginBottom: 4 }}>
           {recurring ? 'Оформление подписки Pro' : 'Покупка Lifetime'}
         </div>
-        <div style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)' }}>{price}</div>
+        <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>{price}</div>
       </div>
       {recurring && <RecurringConsent interval={interval} checked={consent} onChange={setConsent} />}
       {error && <ErrorBanner message={error} />}

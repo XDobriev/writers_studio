@@ -210,8 +210,8 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
         {/* Оверлей и кнопка удаления видны по hover/focus через CSS, на таче — всегда. */}
         <div className="char-portrait__overlay">
             {avatarBusy
-              ? <span style={{ font: '400 11px var(--font-ui)' }}>{avatarDeleting ? 'Удаление…' : 'Загрузка…'}</span>
-              : <><Icon name="camera" size={20} /><span style={{ font: '400 10px var(--font-ui)', letterSpacing: '0.04em' }}>{hasAvatar ? 'Сменить' : 'Загрузить'}</span></>
+              ? <span style={{ font: '400 var(--fs-meta) var(--font-ui)' }}>{avatarDeleting ? 'Удаление…' : 'Загрузка…'}</span>
+              : <><Icon name="camera" size={20} /><span style={{ font: '400 var(--fs-label) var(--font-ui)', letterSpacing: '0.04em' }}>{hasAvatar ? 'Сменить' : 'Загрузить'}</span></>
             }
         </div>
         {character.avatar_url && !avatarBusy && (
@@ -252,13 +252,13 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
           style={{ width: '100%', font: `600 ${isMobile ? 28 : 44}px var(--font-serif)`, letterSpacing: '-0.018em', marginBottom: 6, background: 'transparent', border: 'none', outline: 'none', color: 'var(--ink)', padding: '4px 0', textAlign: isMobile ? 'center' : 'left' }}
         />
 
-        <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 10, padding: '10px 14px', marginBottom: 14 }}>
+        <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-10)', padding: '10px 14px', marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 10, marginBottom: 6 }}>
-            <span style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
+            <span style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
               Другие имена
             </span>
             {!isMobile && (
-              <span style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-4)' }}>
+              <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)' }}>
                 — система найдёт упоминания в главах автоматически
               </span>
             )}
@@ -266,7 +266,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
               type="button"
               onClick={() => { void loadSuggestions(); }}
               disabled={suggestionsLoading || name.length < 2}
-              style={{ marginLeft: 'auto', font: '400 11px var(--font-ui)', color: 'var(--accent)', background: 'transparent', border: 'none', cursor: name.length < 2 ? 'default' : 'pointer', opacity: name.length < 2 ? 0.4 : 1, padding: 0, flexShrink: 0 }}
+              style={{ marginLeft: 'auto', font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--accent)', background: 'transparent', border: 'none', cursor: name.length < 2 ? 'default' : 'pointer', opacity: name.length < 2 ? 0.4 : 1, padding: 0, flexShrink: 0 }}
             >
               {suggestionsLoading ? 'поиск…' : 'найти в тексте'}
             </button>
@@ -275,7 +275,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             {aliases.map((alias) => (
               <span
                 key={alias}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', padding: '3px 9px', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 999, font: '400 12px var(--font-ui)', color: 'var(--ink-2)' }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', padding: '3px 9px', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-full)', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-2)' }}
               >
                 <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{alias}</span>
                 <button
@@ -295,16 +295,16 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
               onBlur={() => { if (aliasInput.trim()) addAlias(aliasInput); }}
               aria-label="Псевдонимы персонажа"
               placeholder={aliases.length === 0 ? 'Ваня, Иваныч, Дядя Ваня…' : '+ имя'}
-              style={{ flex: '1 1 120px', minWidth: 80, background: 'transparent', border: 'none', outline: 'none', font: '400 12px var(--font-ui)', color: 'var(--ink)', padding: '2px 0' }}
+              style={{ flex: '1 1 120px', minWidth: 80, background: 'transparent', border: 'none', outline: 'none', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink)', padding: '2px 0' }}
             />
           </div>
           {suggestions !== null && (
             <div style={{ marginTop: 8, borderTop: '1px solid var(--border-soft)', paddingTop: 8 }}>
               {suggestions.length === 0 ? (
-                <span style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-4)' }}>Вариантов не найдено</span>
+                <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)' }}>Вариантов не найдено</span>
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
-                  <span style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-4)', marginRight: 2 }}>В тексте:</span>
+                  <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', marginRight: 2 }}>В тексте:</span>
                   {suggestions.map((s) => (
                     <button
                       key={s}
@@ -313,7 +313,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
                         addAlias(s);
                         setSuggestions((prev) => prev ? prev.filter((x) => x !== s) : null);
                       }}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '2px 9px', background: 'color-mix(in oklch, var(--accent) 10%, transparent)', border: '1px solid color-mix(in oklch, var(--accent) 30%, transparent)', borderRadius: 999, font: '400 11px var(--font-ui)', color: 'var(--accent)', cursor: 'pointer' }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '2px 9px', background: 'color-mix(in oklch, var(--accent) 10%, transparent)', border: '1px solid color-mix(in oklch, var(--accent) 30%, transparent)', borderRadius: 'var(--r-full)', font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--accent)', cursor: 'pointer' }}
                     >
                       + {s}
                     </button>
@@ -334,7 +334,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             aria-label="Цитата или девиз персонажа"
             placeholder="Цитата или девиз персонажа"
             rows={1}
-            style={{ width: '100%', maxWidth: 560, font: '400 15px/1.65 var(--font-serif)', color: 'var(--ink-2)', fontStyle: 'italic', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-soft)', outline: 'none', resize: 'none', overflow: 'hidden', padding: '0 0 6px 0', display: 'block' }}
+            style={{ width: '100%', maxWidth: 560, font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', fontStyle: 'italic', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-input)', outline: 'none', resize: 'none', overflow: 'hidden', padding: '0 0 6px 0', display: 'block' }}
           />
         ) : (
           <div
@@ -344,7 +344,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             onClick={() => setEditingQuote(true)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditingQuote(true); } }}
             title="Нажмите, чтобы редактировать"
-            style={{ width: '100%', maxWidth: 560, font: '400 15px/1.65 var(--font-serif)', color: quote ? 'var(--ink-2)' : 'var(--ink-4)', fontStyle: 'italic', borderBottom: '1px solid var(--border-soft)', padding: '0 0 6px 0', cursor: 'text', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minHeight: '1.65em' }}
+            style={{ width: '100%', maxWidth: 560, font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: quote ? 'var(--ink-2)' : 'var(--ink-4)', fontStyle: 'italic', borderBottom: '1px solid var(--border-soft)', padding: '0 0 6px 0', cursor: 'text', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minHeight: '1.65em' }}
           >
             {quote || 'Цитата или девиз персонажа'}
           </div>

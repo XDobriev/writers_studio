@@ -54,15 +54,15 @@ export default function Admin() {
       <div className="admin-header">
         <Link to="/books" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>
           <LogoMark size={18} />
-          <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+          <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
         </Link>
-        <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.06em' }}>/</span>
-        <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent)' }}>admin</span>
+        <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.06em' }}>/</span>
+        <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent)' }}>admin</span>
         <span style={{ flex: 1 }} />
-        <Link to="/books" style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}>← к полке</Link>
+        <Link to="/books" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}>← к полке</Link>
         <button
           onClick={signOut}
-          style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px', borderRadius: 4 }}
+          style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px', borderRadius: 'var(--r-1)' }}
         >
           Выйти
         </button>
@@ -71,7 +71,7 @@ export default function Admin() {
       <div className="admin-main">
         {error && <ErrorBanner message={error} style={{ marginBottom: 20 }} />}
 
-        <h1 style={{ font: '600 28px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 20 }}>Панель администратора</h1>
+        <h1 style={{ font: '600 var(--fs-display-sm) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 20 }}>Панель администратора</h1>
 
         <div role="tablist" aria-label="Разделы панели администратора" className="admin-tab-bar">
           {tabKeys.map((t, i) => (
@@ -117,7 +117,7 @@ export default function Admin() {
           <FlagsTable flags={flags} flagToggling={flagToggling} onToggle={handleToggleFlag} />
         )}
         {tab === 'flags' && flags === null && (
-          <div style={{ color: 'var(--ink-3)', fontSize: 13 }}>Загрузка…</div>
+          <div style={{ color: 'var(--ink-3)', fontSize: 'var(--fs-ui)' }}>Загрузка…</div>
         )}
 
         {tab === 'users' && (

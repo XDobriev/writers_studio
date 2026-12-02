@@ -78,29 +78,29 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
               Не удалось продлить подписку: автосписание не прошло{expiresFormatted ? ` (срок истёк ${expiresFormatted})` : ''}.
               Оплатите Pro новой картой — доступ вернётся сразу.
             </p>
-            <button className="btn btn--primary" style={{ fontSize: 13, height: 38 }} onClick={() => setUpgradeOpen(true)}>
+            <button className="btn btn--primary" style={{ fontSize: 'var(--fs-ui)', height: 38 }} onClick={() => setUpgradeOpen(true)}>
               Оплатить Pro
             </button>
           </div>
         )}
-        <div style={{ background: 'var(--surface)', borderRadius: 10, padding: '14px 16px' }}>
+        <div style={{ background: 'var(--surface)', borderRadius: 'var(--r-10)', padding: '14px 16px' }}>
           {!planLoaded
-            ? <div style={{ height: 52, borderRadius: 6, background: 'var(--surface-2)' }} />
+            ? <div style={{ height: 52, borderRadius: 'var(--r-6)', background: 'var(--surface-2)' }} />
             : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                   <div>
-                    <div style={{ font: '600 14px var(--font-ui)', color: 'var(--ink)', marginBottom: 3 }}>
+                    <div style={{ font: '600 var(--fs-md) var(--font-ui)', color: 'var(--ink)', marginBottom: 3 }}>
                       {isTrial ? 'Пробный период Pro' : PLAN_META[plan].name}
                     </div>
-                    <div style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>{PLAN_META[plan].desc}</div>
+                    <div style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>{PLAN_META[plan].desc}</div>
                     {isTrial && trialExpiresFormatted && (
-                      <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-4)', marginTop: 5 }}>
+                      <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', marginTop: 5 }}>
                         Бесплатный доступ до {trialExpiresFormatted}
                       </div>
                     )}
                     {plan === 'pro' && !isTrial && expiresFormatted && (
-                      <div style={{ font: '400 11px var(--font-ui)', color: cancelAtPeriodEnd ? 'var(--danger)' : 'var(--ink-4)', marginTop: 5 }}>
+                      <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: cancelAtPeriodEnd ? 'var(--danger)' : 'var(--ink-4)', marginTop: 5 }}>
                         {cancelAtPeriodEnd
                           ? `Отменена · доступ до ${expiresFormatted}`
                           : renewalPending ? 'Проверяем автосписание · доступ к Pro сохраняется'
@@ -109,7 +109,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                       </div>
                     )}
                     {plan === 'pro' && !isTrial && grandfathered && !cancelAtPeriodEnd && (
-                      <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ok)', marginTop: 5, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ok)', marginTop: 5, display: 'flex', alignItems: 'center', gap: 4 }}>
                         <span>✦</span>
                         <span>Ранняя цена · {formatRub(proPrice(planInterval, true))}/{planInterval === 'annual' ? 'год' : 'мес'} навсегда</span>
                       </div>
@@ -117,10 +117,10 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                   </div>
                   {plan !== 'free' && (
                     <span style={{
-                      font: '500 10.5px var(--font-mono)', color: 'var(--accent)',
+                      font: '500 var(--fs-label) var(--font-mono)', color: 'var(--accent)',
                       background: 'var(--accent-soft)',
                       border: '1px solid color-mix(in oklch, var(--accent) 30%, transparent)',
-                      borderRadius: 6, padding: '3px 8px', letterSpacing: '0.06em', textTransform: 'uppercase',
+                      borderRadius: 'var(--r-6)', padding: '3px 8px', letterSpacing: '0.06em', textTransform: 'uppercase',
                       whiteSpace: 'nowrap', flexShrink: 0,
                     }}>
                       {plan === 'lifetime' ? 'Lifetime' : isTrial ? 'Pro · триал' : planInterval === 'annual' ? 'Pro · годовой' : 'Pro'}
@@ -132,7 +132,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                   <button
                     className="btn btn--primary"
                     onClick={() => setUpgradeOpen(true)}
-                    style={{ fontSize: 13, height: 38 }}
+                    style={{ fontSize: 'var(--fs-ui)', height: 38 }}
                   >
                     Апгрейд до Pro
                   </button>
@@ -142,7 +142,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {annualRenewalAmount !== null ? (
                       <>
-                        <p role="status" style={{ margin: 0, fontSize: 12 }}>
+                        <p role="status" style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>
                           Годовой Pro с {annualDateLabel} · {formatRub(annualRenewalAmount)} в год
                         </p>
                         <button className="btn btn--ghost" disabled={annualRenewalLoading}
@@ -152,7 +152,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                       </>
                     ) : annualConfirmOpen ? (
                       <>
-                        <p style={{ margin: 0, fontSize: 12 }}>
+                        <p style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>
                           {annualDateLabel} спишем {formatRub(annualPrice)} за годовой Pro. Оплаченный месяц сохраняется.
                         </p>
                         <RecurringConsent
@@ -173,7 +173,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         Перейти на годовой Pro
                       </button>
                     )}
-                    {annualRenewalError && <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--danger)' }}>{annualRenewalError}</p>}
+                    {annualRenewalError && <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--danger)' }}>{annualRenewalError}</p>}
                   </div>
                 )}
 
@@ -183,7 +183,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                       <button
                         className="btn btn--primary"
                         onClick={() => setUpgradeOpen(true)}
-                        style={{ fontSize: 13, height: 38 }}
+                        style={{ fontSize: 'var(--fs-ui)', height: 38 }}
                       >
                         Оформить Pro
                       </button>
@@ -192,7 +192,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         <button
                           className="btn btn--upsell"
                           onClick={() => setUpgradeOpen(true)}
-                          style={{ fontSize: 13, height: 38 }}
+                          style={{ fontSize: 'var(--fs-ui)', height: 38 }}
                         >
                           Перейти на Lifetime
                         </button>
@@ -205,14 +205,14 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           <button
                             className="btn btn--ghost"
-                            style={{ fontSize: 13, height: 38 }}
+                            style={{ fontSize: 'var(--fs-ui)', height: 38 }}
                             onClick={handleResume}
                             disabled={cancelLoading}
                           >
                             {cancelLoading ? 'Возобновляем…' : 'Возобновить подписку'}
                           </button>
                           {cancelError && (
-                            <p style={{ font: '400 11px var(--font-ui)', color: 'var(--danger)', margin: '2px 0 0', textAlign: 'center' }}>
+                            <p style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--danger)', margin: '2px 0 0', textAlign: 'center' }}>
                               {cancelError}
                             </p>
                           )}
@@ -221,14 +221,14 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           <button
                             className="btn btn--ghost"
-                            style={{ fontSize: 13, height: 38, color: 'var(--ink-3)' }}
+                            style={{ fontSize: 'var(--fs-ui)', height: 38, color: 'var(--ink-3)' }}
                             onClick={() => setCancelConfirmOpen(true)}
                             disabled={cancelLoading}
                           >
                             Отменить подписку
                           </button>
                           {cancelError && (
-                            <p style={{ font: '400 11px var(--font-ui)', color: 'var(--danger)', margin: '2px 0 0', textAlign: 'center' }}>
+                            <p style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--danger)', margin: '2px 0 0', textAlign: 'center' }}>
                               {cancelError}
                             </p>
                           )}
@@ -241,7 +241,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                       <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 8, marginTop: 2 }}>
                         <button
                           className="btn btn--ghost"
-                          style={{ fontSize: 12, color: 'var(--danger)', width: '100%', justifyContent: 'center' }}
+                          style={{ fontSize: 'var(--fs-sm)', color: 'var(--danger)', width: '100%', justifyContent: 'center' }}
                           onClick={() => openRefundConfirm(lastProPayment)}
                           disabled={refundLoading}
                         >
@@ -249,9 +249,9 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         </button>
                       </div>
                     )}
-                    {refundNotice && <p role="status" style={{ margin: 0, fontSize: 12 }}>{refundNotice}</p>}
+                    {refundNotice && <p role="status" style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>{refundNotice}</p>}
                     {refundError && (
-                      <p role="alert" style={{ font: '400 11px var(--font-ui)', color: 'var(--danger)', margin: '6px 0 0', textAlign: 'center' }}>
+                      <p role="alert" style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--danger)', margin: '6px 0 0', textAlign: 'center' }}>
                         {refundError}
                       </p>
                     )}

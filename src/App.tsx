@@ -20,8 +20,8 @@ function MaintenancePage() {
   return (
     <div style={{ height: '100dvh', display: 'grid', placeItems: 'center', textAlign: 'center', gap: 12, padding: 24 }}>
       <div>
-        <div style={{ font: '600 18px var(--font-ui)', color: 'var(--ink)', marginBottom: 8 }}>Технические работы</div>
-        <div style={{ font: '400 14px var(--font-ui)', color: 'var(--ink-3)', maxWidth: 320 }}>
+        <div style={{ font: '600 var(--fs-title) var(--font-ui)', color: 'var(--ink)', marginBottom: 8 }}>Технические работы</div>
+        <div style={{ font: '400 var(--fs-md) var(--font-ui)', color: 'var(--ink-3)', maxWidth: 320 }}>
           Авторская студия временно недоступна. Заходите чуть позже — скоро всё будет готово.
         </div>
       </div>

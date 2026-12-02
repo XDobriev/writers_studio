@@ -7,7 +7,7 @@ interface Props {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
+    <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
       {children}
     </div>
   );
@@ -32,9 +32,9 @@ export function AuditLogTable({ entries, loading }: Props) {
     <>
       <SectionTitle>Журнал действий администратора</SectionTitle>
       {loading ? (
-        <div style={{ color: 'var(--ink-3)', fontSize: 13 }}>Загрузка…</div>
+        <div style={{ color: 'var(--ink-3)', fontSize: 'var(--fs-ui)' }}>Загрузка…</div>
       ) : entries.length === 0 ? (
-        <div style={{ color: 'var(--ink-4)', fontSize: 13, padding: '24px 0' }}>Пока нет записей</div>
+        <div style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-ui)', padding: '24px 0' }}>Пока нет записей</div>
       ) : (
         <div className="admin-table-wrap">
           <table className="admin-table admin-table--striped">

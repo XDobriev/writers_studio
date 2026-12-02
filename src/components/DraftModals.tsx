@@ -49,7 +49,7 @@ export function ConvertDraftModal({
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'oklch(0 0 0 / 0.55)',
+            background: 'var(--scrim)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -68,14 +68,14 @@ export function ConvertDraftModal({
             style={{
               background: 'var(--surface)',
               border: '1px solid var(--border-soft)',
-              borderRadius: 12,
+              borderRadius: 'var(--r-3)',
               padding: '24px 28px',
               width: 440,
               maxWidth: 'calc(100vw - 32px)',
               display: 'flex',
               flexDirection: 'column',
               gap: 16,
-              boxShadow: '0 24px 48px oklch(0 0 0 / 0.4)',
+              boxShadow: 'var(--shadow-modal)',
             }}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={trapTab}
@@ -87,7 +87,7 @@ export function ConvertDraftModal({
                 </span>
                 <h3
                   id="convert-draft-modal-title"
-                  style={{ font: '600 16px/1.3 var(--font-ui)', color: 'var(--ink)', margin: 0 }}
+                  style={{ font: '600 var(--fs-lg)/1.3 var(--font-ui)', color: 'var(--ink)', margin: 0 }}
                 >
                   Превратить сцену в главу
                 </h3>
@@ -103,12 +103,12 @@ export function ConvertDraftModal({
               </button>
             </div>
 
-            <p style={{ font: '400 13px/1.5 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
+            <p style={{ font: '400 var(--fs-ui)/1.5 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
               Сцена получит статус главы и сквозной номер в структуре книги. Выберите, где разместить новую главу:
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ font: '500 12px var(--font-ui)', color: 'var(--ink-2)' }}>Позиция новой главы:</span>
+              <span style={{ font: '500 var(--fs-sm) var(--font-ui)', color: 'var(--ink-2)' }}>Позиция новой главы:</span>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {([
                   ['end', 'В конец книги'],
@@ -130,7 +130,7 @@ export function ConvertDraftModal({
 
               {convertMode === 'after' && chapters.length > 0 && (
                 <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <label htmlFor="convert-after-chapter" style={{ font: '500 11.5px var(--font-ui)', color: 'var(--ink-3)' }}>
+                  <label htmlFor="convert-after-chapter" style={{ font: '500 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)' }}>
                     После какой главы:
                   </label>
                   <select
@@ -224,7 +224,7 @@ export function InsertDraftModal({
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'oklch(0 0 0 / 0.55)',
+            background: 'var(--scrim)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -243,14 +243,14 @@ export function InsertDraftModal({
             style={{
               background: 'var(--surface)',
               border: '1px solid var(--border-soft)',
-              borderRadius: 12,
+              borderRadius: 'var(--r-3)',
               padding: '24px 28px',
               width: 440,
               maxWidth: 'calc(100vw - 32px)',
               display: 'flex',
               flexDirection: 'column',
               gap: 16,
-              boxShadow: '0 24px 48px oklch(0 0 0 / 0.4)',
+              boxShadow: 'var(--shadow-modal)',
             }}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={trapTab}
@@ -262,7 +262,7 @@ export function InsertDraftModal({
                 </span>
                 <h3
                   id="insert-draft-modal-title"
-                  style={{ font: '600 16px/1.3 var(--font-ui)', color: 'var(--ink)', margin: 0 }}
+                  style={{ font: '600 var(--fs-lg)/1.3 var(--font-ui)', color: 'var(--ink)', margin: 0 }}
                 >
                   Вставить в существующую главу
                 </h3>
@@ -278,12 +278,12 @@ export function InsertDraftModal({
               </button>
             </div>
 
-            <p style={{ font: '400 13px/1.5 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
+            <p style={{ font: '400 var(--fs-ui)/1.5 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
               Текст черновика будет добавлен к содержимому выбранной главы книги.
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label htmlFor="insert-target-chapter" style={{ font: '500 12px var(--font-ui)', color: 'var(--ink-2)' }}>
+              <label htmlFor="insert-target-chapter" style={{ font: '500 var(--fs-sm) var(--font-ui)', color: 'var(--ink-2)' }}>
                 Целевая глава:
               </label>
               <select
@@ -303,7 +303,7 @@ export function InsertDraftModal({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ font: '500 12px var(--font-ui)', color: 'var(--ink-2)' }}>Куда добавить текст:</span>
+              <span style={{ font: '500 var(--fs-sm) var(--font-ui)', color: 'var(--ink-2)' }}>Куда добавить текст:</span>
               <div style={{ display: 'flex', gap: 6 }}>
                 {([
                   ['end', 'Дописать в конец'],

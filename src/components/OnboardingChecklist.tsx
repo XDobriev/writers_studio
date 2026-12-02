@@ -71,7 +71,7 @@ export function OnboardingChecklist({
       style={{
         background: 'color-mix(in oklch, var(--accent) 6%, var(--surface))',
         border: '1px solid color-mix(in oklch, var(--accent) 20%, var(--border-soft))',
-        borderRadius: 12,
+        borderRadius: 'var(--r-3)',
         padding: '14px 16px',
         marginBottom: 28,
         opacity: hiding ? 0 : 1,
@@ -85,7 +85,7 @@ export function OnboardingChecklist({
           <span
             aria-live="polite"
             aria-atomic="true"
-            style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)' }}
+            style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)' }}
           >
             {completedCount} из {STEPS.length}
           </span>
@@ -151,12 +151,12 @@ export function OnboardingChecklist({
               font: `${isCurrent ? 500 : 400} 13px/1.5 var(--font-ui)`,
             }}
           >
-            <span style={{ width: 14, fontSize: 12, flexShrink: 0, color: done ? 'var(--accent)' : 'var(--ink-4)' }}>
+            <span style={{ width: 14, fontSize: 'var(--fs-sm)', flexShrink: 0, color: done ? 'var(--accent)' : 'var(--ink-4)' }}>
               {done ? '✓' : '○'}
             </span>
             <span style={{ flex: 1 }}>{step.label}</span>
             {!done && (step.path || (step.key === 'bookCreated' && !!onCreateBook)) && (
-              <span style={{ fontSize: 12, color: isCurrent ? 'var(--accent)' : 'var(--ink-4)' }}>→</span>
+              <span style={{ fontSize: 'var(--fs-sm)', color: isCurrent ? 'var(--accent)' : 'var(--ink-4)' }}>→</span>
             )}
           </div>
         );

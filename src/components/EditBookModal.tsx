@@ -167,7 +167,7 @@ export function EditBookModal({
               <h2
                 id="edit-book-modal-title"
                 style={{
-                  font: '600 20px var(--font-serif)',
+                  font: '600 var(--fs-xl) var(--font-serif)',
                   letterSpacing: '-0.01em',
                   color: 'var(--ink)',
                   margin: 0,
@@ -178,7 +178,7 @@ export function EditBookModal({
               </h2>
               <p
                 style={{
-                  font: '400 13px/1.5 var(--font-ui)',
+                  font: '400 var(--fs-ui)/1.5 var(--font-ui)',
                   color: 'var(--ink-3)',
                   margin: '4px 0 0 0',
                 }}
@@ -268,7 +268,7 @@ export function EditBookModal({
                   }}
                   disabled={saving}
                 />
-                <div style={{ marginTop: 6, fontSize: 11.5, color: 'var(--ink-3)', lineHeight: 1.5 }}>
+                <div style={{ marginTop: 6, fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', lineHeight: 1.5 }}>
                   Рассказ 1–10 тыс. · Новелла 10–20 тыс. · Повесть 20–50 тыс. · Роман 50–120 тыс. · Эпос / сага 120–300 тыс. слов
                 </div>
               </div>

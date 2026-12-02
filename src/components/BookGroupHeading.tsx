@@ -13,7 +13,7 @@ export function BookGroupHeading({ children, count }: BookGroupHeadingProps) {
   return (
     <h2
       style={{
-        font: '600 15px var(--font-ui)',
+        font: '600 var(--fs-lg) var(--font-ui)',
         color: 'var(--ink-2)',
         marginBottom: 14,
         display: 'flex',
@@ -22,7 +22,7 @@ export function BookGroupHeading({ children, count }: BookGroupHeadingProps) {
       }}
     >
       <span>{children}</span>
-      <span style={{ font: '400 12px var(--font-mono)', color: 'var(--ink-4)' }}>
+      <span style={{ font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-4)' }}>
         {count} {plural(count, 'книга', 'книги', 'книг')}
       </span>
     </h2>

@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Icon } from './Icon';
-import { cardHoverTransition, dropdownVariants } from '../lib/motion';
+import { dropdownVariants } from '../lib/motion';
 import { useMenuDismiss } from '../lib/useMenuDismiss';
 import { pluralDays } from '../lib/i18n';
 import type { Book } from '../lib/supabase';
@@ -37,11 +37,7 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel }: BookCa
   useMenuDismiss(menuOpen, () => setMenuOpen(false), menuRef);
 
   return (
-    <motion.div
-      className="book-card"
-      whileHover={{ y: -3, boxShadow: '0 16px 40px oklch(0 0 0 / 0.55)' }}
-      transition={cardHoverTransition}
-    >
+    <div className="book-card">
       <Link
         to={`/books/${b.id}`}
         className="book-card__link"
@@ -60,13 +56,13 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel }: BookCa
               top: 12,
               right: 12,
               zIndex: 2,
-              font: '500 10px var(--font-mono)',
+              font: '500 var(--fs-label) var(--font-mono)',
               letterSpacing: '0.08em',
               textTransform: 'uppercase',
               color: 'var(--accent)',
               background: 'color-mix(in oklch, var(--accent) 18%, var(--bg-deep))',
               border: '1px solid color-mix(in oklch, var(--accent) 40%, transparent)',
-              borderRadius: 999,
+              borderRadius: 'var(--r-full)',
               padding: '3px 8px',
               backdropFilter: 'blur(4px)',
             }}>
@@ -87,17 +83,17 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel }: BookCa
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, oklch(0.08 0.01 50 / 0.85) 0%, transparent 55%)' }} />
           )}
           <div style={{ position: 'relative', zIndex: 1 }}>
-            <div style={{ font: '500 10px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'oklch(0.95 0.008 80 / 0.7)', marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'oklch(0.95 0.008 80 / 0.7)', marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {(b.genres?.length ? b.genres.join(', ') : null) ?? b.genre ?? 'Без жанра'}
             </div>
-            <div style={{ font: '600 22px var(--font-serif)', color: 'oklch(0.97 0.01 80)', letterSpacing: '-0.01em', lineHeight: 1.15, maxHeight: 'calc(1.15em * 3)', overflow: 'hidden', WebkitMaskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)', maskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)' }}>{b.title}</div>
+            <div style={{ font: '600 var(--fs-headline) var(--font-serif)', color: 'oklch(0.97 0.01 80)', letterSpacing: '-0.01em', lineHeight: 1.15, maxHeight: 'calc(1.15em * 3)', overflow: 'hidden', WebkitMaskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)', maskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)' }}>{b.title}</div>
             {authorLabel && (
-              <div style={{ font: '400 11px var(--font-mono)', color: 'oklch(0.97 0.01 80 / 0.6)', marginTop: 6, letterSpacing: '0.06em' }}>{authorLabel}</div>
+              <div style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'oklch(0.97 0.01 80 / 0.6)', marginTop: 6, letterSpacing: '0.06em' }}>{authorLabel}</div>
             )}
           </div>
         </div>
         <div style={{ padding: '14px 20px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', font: '400 11px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 8 }}>
             {b.goal > 0 ? (
               <>
                 <span>{b.words.toLocaleString('ru')} / {b.goal.toLocaleString('ru')}</span>
@@ -107,12 +103,12 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel }: BookCa
               <span>{b.words.toLocaleString('ru')} сл.</span>
             )}
           </div>
-          <div style={{ height: 3, background: 'var(--surface-3)', borderRadius: 999, overflow: 'hidden', marginBottom: 12, visibility: b.goal > 0 ? 'visible' : 'hidden' }}>
+          <div style={{ height: 3, background: 'var(--surface-3)', borderRadius: 'var(--r-full)', overflow: 'hidden', marginBottom: 12, visibility: b.goal > 0 ? 'visible' : 'hidden' }}>
             {b.goal > 0 && (
               <div style={{ width: `${Math.min(100, (b.words / b.goal) * 100)}%`, minWidth: 4, height: '100%', background: b.words > 0 ? 'var(--accent)' : 'var(--ink-4)' }} />
             )}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--ink-3)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
             <span>{dayDiff(b.created_at)} {pluralDays(dayDiff(b.created_at))} в работе</span>
             <span>изм. {formatDate(b.updated_at)}</span>
           </div>
@@ -162,6 +158,6 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel }: BookCa
           )}
         </AnimatePresence>
       </div>
-    </motion.div>
+    </div>
   );
 }

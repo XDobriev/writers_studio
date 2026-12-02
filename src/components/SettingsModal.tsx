@@ -46,7 +46,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
           onClick={(e) => { if (e.target === overlayRef.current) onClose(); }}
           style={{
             position: 'fixed', inset: 0, zIndex: 'var(--z-modal)',
-            background: 'oklch(0 0 0 / 0.6)', backdropFilter: 'blur(3px)',
+            background: 'var(--scrim)', backdropFilter: 'blur(3px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
           }}
         >
@@ -61,15 +61,15 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               background: 'var(--bg)', border: '1px solid var(--border)',
               borderRadius: 14, width: 440, maxWidth: '100%', minWidth: 0, maxHeight: '90vh',
               display: 'flex', flexDirection: 'column', outline: 'none',
-              boxShadow: '0 32px 80px oklch(0.05 0.01 50 / 0.55)',
+              boxShadow: 'var(--shadow-modal)',
             }}
             onKeyDown={(e) => trapTab(e, dialogRef.current)}
           >
             {/* Header */}
             <div style={{ display: 'flex', alignItems: 'center', padding: '18px 24px 0', flexShrink: 0 }}>
-              <span style={{ font: '600 14px var(--font-ui)', color: 'var(--ink)', letterSpacing: '-0.01em' }}>Настройки</span>
+              <span style={{ font: '600 var(--fs-md) var(--font-ui)', color: 'var(--ink)', letterSpacing: '-0.01em' }}>Настройки</span>
               <span style={{ flex: 1 }} />
-              <button className="tb-btn" onClick={onClose} aria-label="Закрыть" title="Закрыть" style={{ fontSize: 20, lineHeight: 1, padding: '0 6px', color: 'var(--ink-4)' }}>×</button>
+              <button className="tb-btn" onClick={onClose} aria-label="Закрыть" title="Закрыть" style={{ fontSize: 'var(--fs-xl)', lineHeight: 1, padding: '0 6px', color: 'var(--ink-4)' }}>×</button>
             </div>
 
             {/* Tab bar */}
@@ -132,7 +132,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                   width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   background: 'none', border: 'none', cursor: 'pointer',
                   padding: '13px 0',
-                  font: '500 10.5px var(--font-mono)',
+                  font: '500 var(--fs-label) var(--font-mono)',
                   color: 'var(--ink-4)', letterSpacing: '0.09em', textTransform: 'uppercase',
                 }}
               >
@@ -150,7 +150,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                       <div key={s.label}>
                         {showGroupHeading && (
                           <div style={{
-                            font: '600 10px var(--font-mono)',
+                            font: '600 var(--fs-label) var(--font-mono)',
                             color: 'var(--ink-4)',
                             letterSpacing: '0.08em',
                             textTransform: 'uppercase',
@@ -163,9 +163,9 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                         <div
                           style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 0' }}
                         >
-                          <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)' }}>{s.label}</span>
+                          <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)' }}>{s.label}</span>
                           <kbd style={{
-                            font: '500 11px var(--font-mono)', color: 'var(--ink-2)',
+                            font: '500 var(--fs-meta) var(--font-mono)', color: 'var(--ink-2)',
                             background: 'var(--surface)', border: '1px solid var(--border)',
                             borderRadius: 5, padding: '2px 8px', whiteSpace: 'nowrap', letterSpacing: '0.02em',
                           }}>

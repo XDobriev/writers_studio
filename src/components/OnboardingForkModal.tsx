@@ -243,7 +243,7 @@ export function OnboardingForkModal({
                     border: 'none',
                     padding: 0,
                     margin: '0 0 8px 0',
-                    font: '500 10.5px var(--font-mono)',
+                    font: '500 var(--fs-label) var(--font-mono)',
                     letterSpacing: '0.08em',
                     textTransform: 'uppercase',
                     color: 'var(--accent)',
@@ -259,7 +259,7 @@ export function OnboardingForkModal({
               <h2
                 id="onboarding-fork-title"
                 style={{
-                  font: '600 22px var(--font-serif)',
+                  font: '600 var(--fs-headline) var(--font-serif)',
                   letterSpacing: '-0.01em',
                   color: 'var(--ink)',
                   margin: 0,
@@ -270,7 +270,7 @@ export function OnboardingForkModal({
               </h2>
               <p
                 style={{
-                  font: '400 13px/1.5 var(--font-ui)',
+                  font: '400 var(--fs-ui)/1.5 var(--font-ui)',
                   color: 'var(--ink-3)',
                   margin: '6px 0 0 0',
                 }}
@@ -323,7 +323,7 @@ export function OnboardingForkModal({
                   style={{
                     background: 'var(--surface)',
                     border: '1px solid var(--border-soft)',
-                    borderRadius: 12,
+                    borderRadius: 'var(--r-3)',
                     padding: '20px',
                     display: 'flex',
                     flexDirection: 'column',
@@ -337,7 +337,7 @@ export function OnboardingForkModal({
                       style={{
                         width: 40,
                         height: 40,
-                        borderRadius: 8,
+                        borderRadius: 'var(--r-2)',
                         background: 'var(--surface-2)',
                         border: '1px solid var(--border)',
                         display: 'flex',
@@ -350,13 +350,13 @@ export function OnboardingForkModal({
                     </div>
                     <span
                       style={{
-                        font: '500 10.5px var(--font-mono)',
+                        font: '500 var(--fs-label) var(--font-mono)',
                         letterSpacing: '0.08em',
                         textTransform: 'uppercase',
                         color: 'var(--ink-3)',
                         background: 'var(--surface-2)',
                         padding: '3px 8px',
-                        borderRadius: 999,
+                        borderRadius: 'var(--r-full)',
                         border: '1px solid var(--border-soft)',
                       }}
                     >
@@ -366,7 +366,7 @@ export function OnboardingForkModal({
 
                   <h3
                     style={{
-                      font: '600 17px var(--font-serif)',
+                      font: '600 var(--fs-title) var(--font-serif)',
                       letterSpacing: '-0.01em',
                       color: 'var(--ink)',
                       margin: '0 0 8px 0',
@@ -377,7 +377,7 @@ export function OnboardingForkModal({
 
                   <p
                     style={{
-                      font: '400 13px/1.55 var(--font-ui)',
+                      font: '400 var(--fs-ui)/1.55 var(--font-ui)',
                       color: 'var(--ink-2)',
                       margin: '0 0 20px 0',
                       flex: 1,
@@ -388,7 +388,7 @@ export function OnboardingForkModal({
 
                   <div
                     style={{
-                      font: '500 13px var(--font-ui)',
+                      font: '500 var(--fs-ui) var(--font-ui)',
                       color: 'var(--ink-2)',
                       display: 'flex',
                       alignItems: 'center',
@@ -409,7 +409,7 @@ export function OnboardingForkModal({
                   style={{
                     background: 'var(--surface)',
                     border: '1.5px solid var(--accent)',
-                    borderRadius: 12,
+                    borderRadius: 'var(--r-3)',
                     padding: '20px',
                     display: 'flex',
                     flexDirection: 'column',
@@ -423,7 +423,7 @@ export function OnboardingForkModal({
                       style={{
                         width: 40,
                         height: 40,
-                        borderRadius: 8,
+                        borderRadius: 'var(--r-2)',
                         background: 'color-mix(in oklch, var(--accent) 15%, transparent)',
                         border: '1px solid color-mix(in oklch, var(--accent) 40%, transparent)',
                         display: 'flex',
@@ -436,13 +436,13 @@ export function OnboardingForkModal({
                     </div>
                     <span
                       style={{
-                        font: '500 10.5px var(--font-mono)',
+                        font: '500 var(--fs-label) var(--font-mono)',
                         letterSpacing: '0.08em',
                         textTransform: 'uppercase',
                         color: 'var(--accent)',
                         background: 'color-mix(in oklch, var(--accent) 10%, transparent)',
                         padding: '3px 8px',
-                        borderRadius: 999,
+                        borderRadius: 'var(--r-full)',
                         border: '1px solid color-mix(in oklch, var(--accent) 25%, transparent)',
                       }}
                     >
@@ -452,7 +452,7 @@ export function OnboardingForkModal({
 
                   <h3
                     style={{
-                      font: '600 17px var(--font-serif)',
+                      font: '600 var(--fs-title) var(--font-serif)',
                       letterSpacing: '-0.01em',
                       color: 'var(--ink)',
                       margin: '0 0 8px 0',
@@ -463,7 +463,7 @@ export function OnboardingForkModal({
 
                   <p
                     style={{
-                      font: '400 13px/1.55 var(--font-ui)',
+                      font: '400 var(--fs-ui)/1.55 var(--font-ui)',
                       color: 'var(--ink-2)',
                       margin: '0 0 20px 0',
                       flex: 1,
@@ -474,7 +474,7 @@ export function OnboardingForkModal({
 
                   <div
                     style={{
-                      font: '500 13px var(--font-ui)',
+                      font: '500 var(--fs-ui) var(--font-ui)',
                       color: 'var(--accent)',
                       display: 'flex',
                       alignItems: 'center',
@@ -495,7 +495,7 @@ export function OnboardingForkModal({
                   style={{
                     background: 'var(--surface)',
                     border: '1px solid var(--border-soft)',
-                    borderRadius: 12,
+                    borderRadius: 'var(--r-3)',
                     padding: '20px',
                     display: 'flex',
                     flexDirection: 'column',
@@ -510,7 +510,7 @@ export function OnboardingForkModal({
                       style={{
                         width: 40,
                         height: 40,
-                        borderRadius: 8,
+                        borderRadius: 'var(--r-2)',
                         background: 'var(--surface-2)',
                         border: '1px solid var(--border)',
                         display: 'flex',
@@ -523,13 +523,13 @@ export function OnboardingForkModal({
                     </div>
                     <span
                       style={{
-                        font: '500 10.5px var(--font-mono)',
+                        font: '500 var(--fs-label) var(--font-mono)',
                         letterSpacing: '0.08em',
                         textTransform: 'uppercase',
                         color: 'var(--ink-3)',
                         background: 'var(--surface-2)',
                         padding: '3px 8px',
-                        borderRadius: 999,
+                        borderRadius: 'var(--r-full)',
                         border: '1px solid var(--border-soft)',
                       }}
                     >
@@ -539,7 +539,7 @@ export function OnboardingForkModal({
 
                   <h3
                     style={{
-                      font: '600 17px var(--font-serif)',
+                      font: '600 var(--fs-title) var(--font-serif)',
                       letterSpacing: '-0.01em',
                       color: 'var(--ink)',
                       margin: '0 0 8px 0',
@@ -550,7 +550,7 @@ export function OnboardingForkModal({
 
                   <p
                     style={{
-                      font: '400 13px/1.55 var(--font-ui)',
+                      font: '400 var(--fs-ui)/1.55 var(--font-ui)',
                       color: 'var(--ink-2)',
                       margin: '0 0 20px 0',
                       flex: 1,
@@ -561,7 +561,7 @@ export function OnboardingForkModal({
 
                   <div
                     style={{
-                      font: '500 13px var(--font-ui)',
+                      font: '500 var(--fs-ui) var(--font-ui)',
                       color: 'var(--ink-2)',
                       display: 'flex',
                       alignItems: 'center',
@@ -634,7 +634,7 @@ export function OnboardingForkModal({
                           }}
                           style={{
                             padding: '12px 16px',
-                            borderRadius: 8,
+                            borderRadius: 'var(--r-2)',
                             background: isSelected
                               ? 'color-mix(in oklch, var(--accent) 8%, var(--surface))'
                               : 'var(--surface)',
@@ -665,7 +665,7 @@ export function OnboardingForkModal({
                               />
                               <span
                                 style={{
-                                  font: '600 13px var(--font-ui)',
+                                  font: '600 var(--fs-ui) var(--font-ui)',
                                   color: 'var(--ink)',
                                 }}
                               >
@@ -674,13 +674,13 @@ export function OnboardingForkModal({
                             </div>
                             <span
                               style={{
-                                font: '500 10.5px var(--font-mono)',
+                                font: '500 var(--fs-label) var(--font-mono)',
                                 color: isSelected ? 'var(--accent)' : 'var(--ink-3)',
                                 background: isSelected
                                   ? 'color-mix(in oklch, var(--accent) 12%, transparent)'
                                   : 'var(--surface-2)',
                                 padding: '2px 8px',
-                                borderRadius: 4,
+                                borderRadius: 'var(--r-1)',
                               }}
                             >
                               {form.targetWords ? `${form.targetWords.toLocaleString('ru-RU')} слов` : 'без рамок'}
@@ -688,7 +688,7 @@ export function OnboardingForkModal({
                           </div>
                           <div
                             style={{
-                              font: '400 13px/1.45 var(--font-ui)',
+                              font: '400 var(--fs-ui)/1.45 var(--font-ui)',
                               color: 'var(--ink-2)',
                               paddingLeft: 24,
                             }}
@@ -730,10 +730,10 @@ export function OnboardingForkModal({
                     style={{
                       marginTop: 12,
                       padding: '12px 16px',
-                      borderRadius: 8,
+                      borderRadius: 'var(--r-2)',
                       background: 'var(--surface)',
                       border: '1px solid var(--border-soft)',
-                      font: '400 13px/1.5 var(--font-ui)',
+                      font: '400 var(--fs-ui)/1.5 var(--font-ui)',
                       color: 'var(--ink-2)',
                       display: 'flex',
                       alignItems: 'flex-start',
@@ -793,7 +793,7 @@ export function OnboardingForkModal({
               background: 'var(--surface)',
             }}
           >
-            <div className="fork-modal-footer-hint" style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)' }}>
+            <div className="fork-modal-footer-hint" style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>
               {loadingAction ? (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                   <span

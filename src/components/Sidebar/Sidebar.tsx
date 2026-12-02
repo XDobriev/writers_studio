@@ -169,7 +169,7 @@ export function Sidebar({
       <div className="sb-head">
         <Link to="/books" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0', margin: '-10px 0 -4px', textDecoration: 'none' }}>
           <LogoMark size={20} />
-          <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)' }}>авторская студия</span>
+          <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)' }}>авторская студия</span>
         </Link>
         {bid ? (
           <Link to={`/books/${bid}`} className="sb-book-title" title={book?.title ?? NOVEL.title} style={{ textDecoration: 'none' }}>{book?.title ?? NOVEL.title}</Link>
@@ -257,7 +257,7 @@ export function Sidebar({
           </div>
           <div className="sb-list">
             {chapters!.length === 0 && (
-              <div style={{ padding: '8px 14px', font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>
+              <div style={{ padding: '8px 14px', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>
                 Пока нет глав.
               </div>
             )}
@@ -284,9 +284,9 @@ export function Sidebar({
                         aria-label={`Статус главы: ${SB_STATUS_LABEL[c.status]}`}
                         aria-haspopup="menu"
                         aria-expanded={statusMenuFor === c.id}
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, margin: -4, background: 'none', border: 'none', cursor: 'pointer', borderRadius: 4 }}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, margin: -4, background: 'none', border: 'none', cursor: 'pointer', borderRadius: 'var(--r-1)' }}
                       >
-                        <span style={{ width: 6, height: 6, borderRadius: 999, background: SB_STATUS_COLOR[c.status], display: 'block' }} />
+                        <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: SB_STATUS_COLOR[c.status], display: 'block' }} />
                       </button>
                       {statusMenuFor === c.id && (
                         <>
@@ -298,11 +298,11 @@ export function Sidebar({
                             <div
                               role="menu"
                               aria-label="Действия с главой"
-                              style={{ ...dropdownStyle, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 6, padding: 4, minWidth: 154, boxShadow: '0 4px 20px oklch(0.05 0.01 50 / 0.18)', animation: 'dropdown-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both', overscrollBehavior: 'contain' }}
+                              style={{ ...dropdownStyle, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: 4, minWidth: 154, boxShadow: 'var(--shadow-pop)', animation: 'dropdown-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both', overscrollBehavior: 'contain' }}
                             >
                               {onStatusChange && (
                                 <>
-                                  <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Статус</div>
+                                  <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Статус</div>
                                   {(['draft', 'progress', 'done'] as ChapterStatus[]).map((s) => (
                                     <button
                                       key={s}
@@ -311,9 +311,9 @@ export function Sidebar({
                                       className="ctx-item"
                                       style={c.status === s ? { background: 'var(--bg-deep)' } : undefined}
                                     >
-                                      <span style={{ width: 6, height: 6, borderRadius: 999, background: SB_STATUS_COLOR[s], flexShrink: 0 }} />
+                                      <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: SB_STATUS_COLOR[s], flexShrink: 0 }} />
                                       {SB_STATUS_LABEL[s]}
-                                      {c.status === s && <span style={{ marginLeft: 'auto', font: '400 10px var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
+                                      {c.status === s && <span style={{ marginLeft: 'auto', font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
                                     </button>
                                   ))}
                                 </>
@@ -323,7 +323,7 @@ export function Sidebar({
                               )}
                               {onTypeChange && (
                                 <>
-                                  <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Тип главы</div>
+                                  <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Тип главы</div>
                                   {(
                                     [
                                       { type: 'regular', label: 'Обычная глава' },
@@ -343,7 +343,7 @@ export function Sidebar({
                                         style={isCurrent ? { background: 'var(--bg-deep)' } : undefined}
                                       >
                                         {t.label}
-                                        {isCurrent && <span style={{ marginLeft: 'auto', font: '400 10px var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
+                                        {isCurrent && <span style={{ marginLeft: 'auto', font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
                                       </button>
                                     );
                                   })}
@@ -355,7 +355,7 @@ export function Sidebar({
                               {onDeleteChapter && (
                                 deleteConfirmFor === c.id ? (
                                   <div style={{ padding: '6px 8px' }}>
-                                    <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
+                                    <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
                                       Удалить главу? Текст будет потерян.
                                     </div>
                                     <div style={{ display: 'flex', gap: 4 }}>
@@ -367,7 +367,7 @@ export function Sidebar({
                                       <button
                                         type="button"
                                         onClick={() => setDeleteConfirmFor(null)}
-                                        style={{ flex: 1, fontSize: 11, padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 4, cursor: 'pointer', font: '400 11px var(--font-ui)' }}
+                                        style={{ flex: 1, fontSize: 'var(--fs-meta)', padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 'var(--r-1)', cursor: 'pointer', font: '400 var(--fs-meta) var(--font-ui)' }}
                                       >Отмена</button>
                                     </div>
                                   </div>
@@ -393,7 +393,7 @@ export function Sidebar({
                       aria-label={`Статус: ${SB_STATUS_LABEL[c.status]}`}
                       style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, margin: -4 }}
                     >
-                      <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 999, background: SB_STATUS_COLOR[c.status], display: 'block' }} />
+                      <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: SB_STATUS_COLOR[c.status], display: 'block' }} />
                     </span>
                   )}
                 </div>
@@ -466,7 +466,7 @@ export function Sidebar({
               {draftsExpanded && (
                 <div className="sb-list">
                   {draftList.length === 0 && (
-                    <div style={{ padding: '6px 14px', font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>
+                    <div style={{ padding: '6px 14px', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>
                       Нет свободных сцен.
                     </div>
                   )}
@@ -504,7 +504,7 @@ export function Sidebar({
                               background: draftMenuFor === d.id ? 'var(--surface-2)' : 'none',
                               border: 'none',
                               cursor: 'pointer',
-                              borderRadius: 4,
+                              borderRadius: 'var(--r-1)',
                               color: draftMenuFor === d.id ? 'var(--ink)' : 'var(--ink-3)',
                             }}
                           >
@@ -525,10 +525,10 @@ export function Sidebar({
                                     ...draftDropdownStyle,
                                     background: 'var(--surface)',
                                     border: '1px solid var(--border-soft)',
-                                    borderRadius: 6,
+                                    borderRadius: 'var(--r-6)',
                                     padding: 4,
                                     minWidth: 230,
-                                    boxShadow: '0 4px 20px oklch(0.05 0.01 50 / 0.18)',
+                                    boxShadow: 'var(--shadow-pop)',
                                     animation: 'dropdown-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both',
                                     overscrollBehavior: 'contain',
                                   }}

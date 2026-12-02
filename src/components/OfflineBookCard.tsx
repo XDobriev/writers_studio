@@ -112,7 +112,7 @@ export function OfflineBookCard({
       style={{
         background: 'var(--surface)',
         border: '1px solid var(--border-soft)',
-        borderRadius: 12,
+        borderRadius: 'var(--r-3)',
         padding: '16px 20px',
         marginBottom: 20,
         display: 'flex',
@@ -130,7 +130,7 @@ export function OfflineBookCard({
         }}
       >
         <div style={{ minWidth: 0, flex: '1 1 240px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, font: '500 13px var(--font-ui)', color: 'var(--ink)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>
             <span
               aria-hidden="true"
               style={{
@@ -143,11 +143,11 @@ export function OfflineBookCard({
             />
             <span>{title}</span>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4, lineHeight: 1.45 }}>
+          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-3)', marginTop: 4, lineHeight: 1.45 }}>
             {summary}
           </div>
           {error && (
-            <div role="alert" style={{ fontSize: 12, color: 'var(--danger)', marginTop: 6 }}>
+            <div role="alert" style={{ fontSize: 'var(--fs-sm)', color: 'var(--danger)', marginTop: 6 }}>
               {error}
             </div>
           )}
@@ -160,7 +160,7 @@ export function OfflineBookCard({
               className="btn btn--ghost"
               disabled={backingUp}
               onClick={() => { void handleDownloadBackup(); }}
-              style={{ fontSize: 12, border: '1px solid var(--border-soft)' }}
+              style={{ fontSize: 'var(--fs-sm)', border: '1px solid var(--border-soft)' }}
               title="Скачать локальную резервную копию несинхронизированных правок в JSON"
             >
               <Icon name="download" size={13} />
@@ -172,7 +172,7 @@ export function OfflineBookCard({
             className="btn btn--ghost"
             disabled={!isOnline || syncing || totalChapters === 0}
             onClick={() => { void handlePrepare(); }}
-            style={{ fontSize: 12, border: '1px solid var(--border-soft)' }}
+            style={{ fontSize: 'var(--fs-sm)', border: '1px solid var(--border-soft)' }}
           >
             {!isOnline
               ? 'В офлайне'
@@ -200,7 +200,7 @@ export function OfflineBookCard({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <div
               aria-live="polite"
-              style={{ display: 'flex', alignItems: 'center', gap: 8, font: '500 12px var(--font-ui)', color: 'var(--ink)' }}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, font: '500 var(--fs-sm) var(--font-ui)', color: 'var(--ink)' }}
             >
               <span
                 aria-hidden="true"
@@ -217,7 +217,7 @@ export function OfflineBookCard({
                 type="button"
                 className="btn btn--ghost"
                 onClick={() => { void clearBookOfflineConflicts(bookId); }}
-                style={{ fontSize: 12, padding: '6px 12px', minHeight: 34 }}
+                style={{ fontSize: 'var(--fs-sm)', padding: '6px 12px', minHeight: 34 }}
               >
                 Отметить все решёнными
               </button>
@@ -236,18 +236,18 @@ export function OfflineBookCard({
                   flexWrap: 'wrap',
                   background: 'var(--surface-2)',
                   border: '1px solid var(--border-soft)',
-                  borderRadius: 8,
+                  borderRadius: 'var(--r-2)',
                   padding: '8px 12px',
                 }}
               >
                 <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                   <div
                     title={c.chapterTitle}
-                    style={{ font: '500 12px var(--font-ui)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    style={{ font: '500 var(--fs-sm) var(--font-ui)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                   >
                     {c.chapterTitle}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }}>
+                  <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', marginTop: 2 }}>
                     В главе ваш текст · копия: {c.versionLabel}
                   </div>
                 </div>
@@ -255,7 +255,7 @@ export function OfflineBookCard({
                   <Link
                     to={`/books/${bookId}/editor?chapter=${c.chapterId}`}
                     className="btn btn--ghost"
-                    style={{ textDecoration: 'none', fontSize: 12, padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
+                    style={{ textDecoration: 'none', fontSize: 'var(--fs-sm)', padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
                     aria-label={`Открыть главу «${c.chapterTitle}»`}
                   >
                     Открыть главу
@@ -264,7 +264,7 @@ export function OfflineBookCard({
                     type="button"
                     className="btn btn--ghost"
                     onClick={() => { void dismissOfflineConflict(c.id); }}
-                    style={{ fontSize: 12, padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
+                    style={{ fontSize: 'var(--fs-sm)', padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
                     aria-label={`Понятно: скрыть уведомление о конфликте для «${c.chapterTitle}»`}
                   >
                     Понятно

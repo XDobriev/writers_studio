@@ -148,8 +148,8 @@ export function LandingPricing() {
                 className={`lnd-price-card${t.accent ? ' lnd-price-card--accent' : ''}`}
                 style={{ position: 'relative', background: t.accent ? 'var(--surface)' : 'var(--bg)', border: t.accent ? '1px solid var(--accent)' : '1px solid var(--border-soft)', borderRadius: 14, padding: '32px 28px 28px', display: 'flex', flexDirection: 'column', boxShadow: t.accent ? '0 20px 60px oklch(0 0 0 / 0.3),0 0 0 4px var(--accent-soft)' : 'none' }}
               >
-              {t.tag && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', padding: '4px 12px', borderRadius: 999, background: t.accent ? 'var(--accent)' : 'var(--surface-2)', color: t.accent ? 'oklch(0.98 0 0)' : 'var(--ink-2)', font: '500 10.5px var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', border: t.accent ? 'none' : '1px solid var(--border)', whiteSpace: 'nowrap' }}>{t.tag}</div>}
-              <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: t.accent ? 'var(--accent)' : 'var(--ink-3)', marginBottom: 14 }}>{t.name}</div>
+              {t.tag && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', padding: '4px 12px', borderRadius: 'var(--r-full)', background: t.accent ? 'var(--accent)' : 'var(--surface-2)', color: t.accent ? 'var(--on-accent)' : 'var(--ink-2)', font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', border: t.accent ? 'none' : '1px solid var(--border)', whiteSpace: 'nowrap' }}>{t.tag}</div>}
+              <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: t.accent ? 'var(--accent)' : 'var(--ink-3)', marginBottom: 14 }}>{t.name}</div>
               {t.name === 'Pro' && (
                 <div style={{ marginBottom: 14 }}>
                   <BillingIntervalToggle value={billingInterval} onChange={setBillingInterval} grandfathered={early} />
@@ -157,24 +157,24 @@ export function LandingPricing() {
               )}
               <div style={{ marginBottom: 6 }}>
                 {'priceOld' in t && t.priceOld && (
-                  <span style={{ display: 'block', font: '400 15px var(--font-serif)', color: 'var(--ink-4)', textDecoration: 'line-through', marginBottom: 2 }}>
+                  <span style={{ display: 'block', font: '400 var(--fs-lg) var(--font-serif)', color: 'var(--ink-4)', textDecoration: 'line-through', marginBottom: 2 }}>
                     {t.priceOld}
                   </span>
                 )}
                 <span style={{ font: '600 48px var(--font-serif)', letterSpacing: '-0.018em', color: 'var(--ink)' }}>{t.price}</span>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--ink-3)', marginBottom: 'promoBadge' in t && t.promoBadge ? 8 : 18 }}>
+              <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-3)', marginBottom: 'promoBadge' in t && t.promoBadge ? 8 : 18 }}>
                 {t.sub}
               </div>
               {'promoBadge' in t && t.promoBadge && (
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 9px', background: 'color-mix(in oklch, var(--warn) 10%, transparent)', border: '1px solid color-mix(in oklch, var(--warn) 28%, transparent)', borderRadius: 999, font: '500 10px var(--font-mono)', color: 'var(--warn)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 18 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 9px', background: 'color-mix(in oklch, var(--warn) 10%, transparent)', border: '1px solid color-mix(in oklch, var(--warn) 28%, transparent)', borderRadius: 'var(--r-full)', font: '500 var(--fs-label) var(--font-mono)', color: 'var(--warn)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 18 }}>
                   {t.promoBadge}
                 </div>
               )}
-              <p style={{ font: '400 14px/1.5 var(--font-serif)', color: 'var(--ink-2)', marginBottom: 24, paddingBottom: 24, borderBottom: '1px solid var(--border-soft)' }}>{t.summary}</p>
+              <p style={{ font: '400 var(--fs-md)/1.5 var(--font-serif)', color: 'var(--ink-2)', marginBottom: 24, paddingBottom: 24, borderBottom: '1px solid var(--border-soft)' }}>{t.summary}</p>
               <ul style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 28, flex: 1 }}>
                 {t.features.map(([l, on], fi) => (
-                  <li key={fi} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13.5, color: on ? 'var(--ink)' : 'var(--ink-3)' }}>
+                  <li key={fi} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 'var(--fs-ui)', color: on ? 'var(--ink)' : 'var(--ink-3)' }}>
                     <span style={{ flexShrink: 0, marginTop: 3, color: on ? 'var(--accent-2)' : 'var(--ink-3)' }}>
                       {on
                         ? <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M5 13l4 4L19 7"/></svg>
@@ -194,17 +194,17 @@ export function LandingPricing() {
                 onClick={() => void handleCtaClick(t.planKey)}
                 disabled={loadingPlan !== null || (t.planKey === 'lifetime' && !slotsLoaded) || (t.name === 'Pro' && !proConsent)}
                 className={t.accent ? 'btn btn--primary' : 'btn'}
-                style={{ height: 44, fontSize: 14, justifyContent: 'center', width: '100%', display: 'flex', alignItems: 'center' }}
+                style={{ height: 44, fontSize: 'var(--fs-md)', justifyContent: 'center', width: '100%', display: 'flex', alignItems: 'center' }}
               >
                 {loadingPlan !== null && loadingPlan === t.planKey ? 'Подождите…' : t.cta}
               </button>
               {checkoutError && checkoutError.plan === t.planKey && (
-                <p role="alert" style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--danger)', textAlign: 'center', lineHeight: 1.5 }}>
+                <p role="alert" style={{ margin: '10px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--danger)', textAlign: 'center', lineHeight: 1.5 }}>
                   {checkoutError.message}
                 </p>
               )}
               {t.name !== 'Free' && (
-                <p style={{ margin: '10px 0 0', fontSize: 11, color: 'var(--ink-4)', textAlign: 'center', lineHeight: 1.5 }}>
+                <p style={{ margin: '10px 0 0', fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', textAlign: 'center', lineHeight: 1.5 }}>
                   Нажимая кнопку, вы соглашаетесь с{' '}
                   <Link to="/offer" style={{ color: 'var(--ink-3)', textDecoration: 'underline' }}>условиями оферты</Link>
                 </p>
@@ -213,7 +213,7 @@ export function LandingPricing() {
             </motion.div>
           ))}
         </div>
-        <p style={{ textAlign: 'center', marginTop: 32, fontSize: 13, color: 'var(--ink-3)' }}>
+        <p style={{ textAlign: 'center', marginTop: 32, fontSize: 'var(--fs-ui)', color: 'var(--ink-3)' }}>
           <span style={{ color: 'var(--ink-2)' }}>Возврат за Pro — в течение 14 дней по условиям оферты.</span>
         </p>
       </div>

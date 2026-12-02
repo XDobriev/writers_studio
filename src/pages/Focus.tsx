@@ -136,7 +136,7 @@ export default function Focus() {
         onClick={() => { void exit(); }}
         title="Выйти из фокус-режима (Esc)"
         className="tb-btn"
-        style={{ position: 'absolute', top: 18, right: 18, padding: '0 12px', height: 30, font: '400 10.5px var(--font-mono)', letterSpacing: '0.08em', color: 'var(--ink-3)', border: '1px solid var(--border-soft)', background: 'oklch(from var(--bg-deep) l c h / 0.7)', backdropFilter: 'blur(8px)', borderRadius: 8 }}
+        style={{ position: 'absolute', top: 18, right: 18, padding: '0 12px', height: 30, font: '400 var(--fs-label) var(--font-mono)', letterSpacing: '0.08em', color: 'var(--ink-3)', border: '1px solid var(--border-soft)', background: 'oklch(from var(--bg-deep) l c h / 0.7)', backdropFilter: 'blur(8px)', borderRadius: 'var(--r-2)' }}
       >
         ESC ↩
       </button>

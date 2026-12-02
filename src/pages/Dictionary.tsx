@@ -98,9 +98,9 @@ export default function Dictionary() {
             aria-label="Назад"
             style={{
               display: 'flex', alignItems: 'center', gap: 5,
-              font: '500 12px var(--font-ui)', color: 'var(--ink-3)',
+              font: '500 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)',
               background: 'none', border: 'none', cursor: 'pointer',
-              padding: '4px 8px 4px 4px', borderRadius: 8, flexShrink: 0,
+              padding: '4px 8px 4px 4px', borderRadius: 'var(--r-2)', flexShrink: 0,
               transition: 'color 0.15s',
             }}
           >
@@ -109,14 +109,14 @@ export default function Dictionary() {
             </svg>
             Назад
           </button>
-          <span style={{ flex: 1, font: '600 15px var(--font-ui)', color: 'var(--ink)', letterSpacing: '-0.01em' }}>
+          <span style={{ flex: 1, font: '600 var(--fs-lg) var(--font-ui)', color: 'var(--ink)', letterSpacing: '-0.01em' }}>
             Словарь
           </span>
           {wordCount > 0 && (
             <span style={{
-              font: '500 10.5px var(--font-mono)', letterSpacing: '0.08em',
+              font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.08em',
               color: 'var(--ink-4)', background: 'var(--surface-2)',
-              border: '1px solid var(--border-soft)', borderRadius: 999,
+              border: '1px solid var(--border-soft)', borderRadius: 'var(--r-full)',
               padding: '2px 9px', flexShrink: 0,
             }}>
               {wordCount} {plural(wordCount, 'слово', 'слова', 'слов')}
@@ -138,13 +138,13 @@ export default function Dictionary() {
               aria-label="Новое слово"
               placeholder="Новое слово…"
               disabled={adding}
-              style={{ flex: 1, fontSize: 13 }}
+              style={{ flex: 1, fontSize: 'var(--fs-ui)' }}
             />
             <button
               className="btn btn--primary"
               onClick={handleAdd}
               disabled={adding || !newWord.trim()}
-              style={{ flexShrink: 0, height: 44, fontSize: 13, padding: '0 18px' }}
+              style={{ flexShrink: 0, height: 44, fontSize: 'var(--fs-ui)', padding: '0 18px' }}
             >
               Добавить
             </button>
@@ -165,7 +165,7 @@ export default function Dictionary() {
               onChange={e => setSearch(e.target.value)}
               aria-label="Поиск по словарю"
               placeholder="Найти в словаре…"
-              style={{ width: '100%', fontSize: 13, paddingLeft: 34 }}
+              style={{ width: '100%', fontSize: 'var(--fs-ui)', paddingLeft: 34 }}
             />
           </div>
 
@@ -174,8 +174,8 @@ export default function Dictionary() {
           {/* Empty state — no words yet */}
           {wordCount === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '48px 0', color: 'var(--ink-4)', textAlign: 'center' }}>
-              <span style={{ font: '400 13px var(--font-ui)' }}>Словарь пуст.</span>
-              <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)', opacity: 0.7 }}>
+              <span style={{ font: '400 var(--fs-ui) var(--font-ui)' }}>Словарь пуст.</span>
+              <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)', opacity: 0.7 }}>
                 Добавьте слова, которые редактор не должен подчёркивать.
               </span>
             </div>
@@ -184,7 +184,7 @@ export default function Dictionary() {
           {/* No search results */}
           {wordCount > 0 && filtered.length === 0 && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '48px 0', color: 'var(--ink-4)' }}>
-              <span style={{ font: '400 13px var(--font-ui)' }}>Ничего не найдено</span>
+              <span style={{ font: '400 var(--fs-ui) var(--font-ui)' }}>Ничего не найдено</span>
             </div>
           )}
 
@@ -192,7 +192,7 @@ export default function Dictionary() {
           {groups.map(([letter, groupWords]) => (
             <div key={letter} style={{ marginTop: 4 }}>
               <div style={{
-                font: '500 10px var(--font-mono)', letterSpacing: '0.14em',
+                font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.14em',
                 color: 'var(--ink-4)', padding: '4px 10px 2px',
                 textTransform: 'uppercase',
               }}>
@@ -200,7 +200,7 @@ export default function Dictionary() {
               </div>
               {groupWords.map(word => (
                 <div key={word} className="dict-row">
-                  <span style={{ flex: 1, font: '400 13px var(--font-ui)', color: 'var(--ink-2)', padding: '9px 10px', letterSpacing: '0.01em', overflowWrap: 'anywhere' }}>
+                  <span style={{ flex: 1, font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-2)', padding: '9px 10px', letterSpacing: '0.01em', overflowWrap: 'anywhere' }}>
                     {word}
                   </span>
                   <button

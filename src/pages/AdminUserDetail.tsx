@@ -58,7 +58,7 @@ function formatHistoryDetail(action: string, payload: Record<string, string> | n
 const thStyle: React.CSSProperties = {
   padding: '10px 16px',
   textAlign: 'left',
-  font: '500 11px var(--font-mono)',
+  font: '500 var(--fs-meta) var(--font-mono)',
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
   color: 'var(--ink-3)',
@@ -110,12 +110,12 @@ export default function AdminUserDetail() {
       <div style={{ height: 56, display: 'flex', alignItems: 'center', padding: '0 32px', gap: 12, borderBottom: '1px solid var(--border-soft)', background: 'var(--bg-deep)' }}>
         <Link to="/books" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>
           <LogoMark size={18} />
-          <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+          <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
         </Link>
-        <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-4)' }}>/</span>
-        <Link to="/admin" style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent)', textDecoration: 'none' }}>admin</Link>
-        <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-4)' }}>/</span>
-        <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.08em', color: 'var(--ink-2)' }}>пользователь</span>
+        <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)' }}>/</span>
+        <Link to="/admin" style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent)', textDecoration: 'none' }}>admin</Link>
+        <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)' }}>/</span>
+        <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.08em', color: 'var(--ink-2)' }}>пользователь</span>
       </div>
 
       <div style={{ padding: '36px 40px', maxWidth: 900 }}>
@@ -124,14 +124,14 @@ export default function AdminUserDetail() {
         )}
 
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, marginBottom: 32 }}>
-          <h1 style={{ font: '600 24px var(--font-serif)', letterSpacing: '-0.01em', margin: 0 }}>
+          <h1 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', margin: 0 }}>
             {userEmail ? displayEmail(userEmail) : userId}
           </h1>
           {userEmail && !isVkEmail(userEmail) && (
             <button
               onClick={handleResetPassword}
               disabled={resetting || resetDone}
-              style={{ font: '400 12px var(--font-ui)', color: resetDone ? 'var(--ink-3)' : 'var(--accent)', background: 'none', border: '1px solid var(--border-soft)', borderRadius: 6, padding: '4px 12px', cursor: resetting || resetDone ? 'default' : 'pointer' }}
+              style={{ font: '400 var(--fs-sm) var(--font-ui)', color: resetDone ? 'var(--ink-3)' : 'var(--accent)', background: 'none', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: '4px 12px', cursor: resetting || resetDone ? 'default' : 'pointer' }}
             >
               {resetDone ? 'Письмо отправлено' : resetting ? '…' : 'Сбросить пароль'}
             </button>
@@ -139,16 +139,16 @@ export default function AdminUserDetail() {
         </div>
 
         {detail === null ? (
-          <div style={{ color: 'var(--ink-3)', fontSize: 13 }}>Загрузка…</div>
+          <div style={{ color: 'var(--ink-3)', fontSize: 'var(--fs-ui)' }}>Загрузка…</div>
         ) : (
           <>
-            <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
+            <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
               Книги ({detail.books.length})
             </div>
             {detail.books.length === 0 ? (
-              <div style={{ color: 'var(--ink-4)', fontSize: 13, marginBottom: 32 }}>Нет книг</div>
+              <div style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-ui)', marginBottom: 32 }}>Нет книг</div>
             ) : (
-              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 10, overflow: 'hidden', marginBottom: 36 }}>
+              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-10)', overflow: 'hidden', marginBottom: 36 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border-soft)' }}>
@@ -160,9 +160,9 @@ export default function AdminUserDetail() {
                   <tbody>
                     {detail.books.map((b, i) => (
                       <tr key={b.id} style={{ borderBottom: i < detail.books.length - 1 ? '1px solid var(--border-soft)' : 'none' }}>
-                        <td style={{ padding: '10px 16px', font: '400 13px var(--font-ui)', color: 'var(--ink)' }}>{b.title || '(без названия)'}</td>
-                        <td style={{ padding: '10px 16px', font: '400 12px var(--font-mono)', color: 'var(--ink-2)' }}>{b.chapters_count}</td>
-                        <td style={{ padding: '10px 16px', font: '400 12px var(--font-mono)', color: 'var(--ink-2)' }}>{fmtWords(Number(b.words_total))}</td>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>{b.title || '(без названия)'}</td>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)' }}>{b.chapters_count}</td>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)' }}>{fmtWords(Number(b.words_total))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -170,13 +170,13 @@ export default function AdminUserDetail() {
               </div>
             )}
 
-            <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
+            <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
               История действий
             </div>
             {detail.plan_history.length === 0 ? (
-              <div style={{ color: 'var(--ink-4)', fontSize: 13 }}>Нет записей</div>
+              <div style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-ui)' }}>Нет записей</div>
             ) : (
-              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 10, overflow: 'hidden' }}>
+              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-10)', overflow: 'hidden' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border-soft)' }}>
@@ -188,9 +188,9 @@ export default function AdminUserDetail() {
                   <tbody>
                     {detail.plan_history.map((e, i) => (
                       <tr key={i} style={{ borderBottom: i < detail.plan_history.length - 1 ? '1px solid var(--border-soft)' : 'none' }}>
-                        <td style={{ padding: '10px 16px', font: '400 12px var(--font-mono)', color: 'var(--ink-2)', whiteSpace: 'nowrap' }}>{fmtDate(e.created_at)}</td>
-                        <td style={{ padding: '10px 16px', font: '500 12px var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.05em' }}>{e.action}</td>
-                        <td style={{ padding: '10px 16px', font: '400 12px var(--font-mono)', color: 'var(--ink-2)' }}>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)', whiteSpace: 'nowrap' }}>{fmtDate(e.created_at)}</td>
+                        <td style={{ padding: '10px 16px', font: '500 var(--fs-sm) var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.05em' }}>{e.action}</td>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)' }}>
                           {formatHistoryDetail(e.action, e.payload)}
                         </td>
                       </tr>

@@ -10,12 +10,12 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
   const { data: rows, isLoading } = useChapterCharacters(characterId);
 
   if (isLoading) {
-    return <div style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)' }}>Загрузка…</div>;
+    return <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>Загрузка…</div>;
   }
 
   if (!rows || rows.length === 0) {
     return (
-      <div style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', padding: '16px 0' }}>
+      <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', padding: '16px 0' }}>
         Персонаж ещё не упомянут ни в одной главе
       </div>
     );
@@ -30,8 +30,8 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
     padding: '8px 12px',
     background: `color-mix(in oklch, ${color} 14%, transparent)`,
     border: `1px solid color-mix(in oklch, ${color} 28%, transparent)`,
-    borderRadius: 8, cursor: 'pointer', textAlign: 'left',
-    font: '400 13px var(--font-ui)', color, transition: 'opacity 0.15s',
+    borderRadius: 'var(--r-2)', cursor: 'pointer', textAlign: 'left',
+    font: '400 var(--fs-ui) var(--font-ui)', color, transition: 'opacity 0.15s',
   };
   const titleStyle: CSSProperties = {
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
@@ -42,7 +42,7 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
       {povRows.length > 0 && (
         <div>
           <div style={{
-            font: '500 9px var(--font-mono)', color,
+            font: '500 var(--fs-tiny) var(--font-mono)', color,
             letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 6,
           }}>
             POV
@@ -52,7 +52,7 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
               <button key={cc.id} type="button" onClick={() => onNavigate(cc.chapter_id)} style={povStyle}>
                 <span style={titleStyle}>{cc.chapters?.title || 'Без названия'}</span>
                 {cc.auto_detected && (
-                  <span style={{ font: '400 11px var(--font-ui)', color: `color-mix(in oklch, ${color} 60%, transparent)`, flexShrink: 0 }}>(авто)</span>
+                  <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: `color-mix(in oklch, ${color} 60%, transparent)`, flexShrink: 0 }}>(авто)</span>
                 )}
               </button>
             ))}
@@ -63,7 +63,7 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
       {presentRows.length > 0 && (
         <div>
           <div style={{
-            font: '500 9px var(--font-mono)', color: 'var(--ink-4)',
+            font: '500 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-4)',
             letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 6,
           }}>
             Присутствует
@@ -77,7 +77,7 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
               >
                 <span style={titleStyle}>{cc.chapters?.title || 'Без названия'}</span>
                 {cc.auto_detected && (
-                  <span style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-3)', flexShrink: 0 }}>(авто)</span>
+                  <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', flexShrink: 0 }}>(авто)</span>
                 )}
               </button>
             ))}
