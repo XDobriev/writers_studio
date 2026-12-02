@@ -51,19 +51,23 @@ if ! command -v nginx &>/dev/null; then
 fi
 
 if command -v nginx &>/dev/null; then
-    SSL_DIR="/etc/letsencrypt/live/avtorstudio.com"
     SUDO=""
     if [ "$(id -u)" -ne 0 ] && command -v sudo &>/dev/null; then
         SUDO="sudo"
     fi
 
-    $SUDO mkdir -p "$SSL_DIR" /var/www/avtorstudio/dist
-    if [ ! -f "$SSL_DIR/fullchain.pem" ] || [ ! -f "$SSL_DIR/privkey.pem" ]; then
-        $SUDO openssl req -x509 -nodes -days 1 -newkey rsa:2048 \
-            -keyout "$SSL_DIR/privkey.pem" \
-            -out "$SSL_DIR/fullchain.pem" \
-            -subj "/CN=avtorstudio.com" 2>/dev/null
-    fi
+    $SUDO mkdir -p /var/www/avtorstudio/dist
+    # Заглушки для каждого lineage, на который ссылается nginx.conf (apex и apex+www+api).
+    # Существующие файлы не трогаем — на машине с настоящими сертификатами они остаются.
+    for SSL_DIR in /etc/letsencrypt/live/avtorstudio.com /etc/letsencrypt/live/api.avtorstudio.com; do
+        $SUDO mkdir -p "$SSL_DIR"
+        if [ ! -f "$SSL_DIR/fullchain.pem" ] || [ ! -f "$SSL_DIR/privkey.pem" ]; then
+            $SUDO openssl req -x509 -nodes -days 1 -newkey rsa:2048 \
+                -keyout "$SSL_DIR/privkey.pem" \
+                -out "$SSL_DIR/fullchain.pem" \
+                -subj "/CN=$(basename "$SSL_DIR")" 2>/dev/null
+        fi
+    done
 
     WORK="$(mktemp -d /tmp/nginx-test.XXXXXX)"
     trap 'rm -rf "$WORK"' EXIT

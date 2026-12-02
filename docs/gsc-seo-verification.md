@@ -29,24 +29,13 @@ _Задачи в roadmap: [T-3](roadmap.md#t-3--доработки-nginx-на-vp
 
 ## 2. Что осталось сделать (Чек-лист владельца)
 
-### Шаг 1. Консоль VPS Timeweb — Расширение SSL-сертификата (1–2 минуты)
+### Шаг 1. SSL-сертификат для www и api — выполнено (2026-12-02)
 
-В веб-консоли Timeweb Cloud (или по SSH `root@72.56.232.231`) выполнить:
-
-```bash
-sudo certbot --nginx --expand -d avtorstudio.com -d www.avtorstudio.com -d api.avtorstudio.com
-```
-
-**Интерактивные ответы certbot:**
-1. На вопрос «What would you like to do?» выбрать вариант:  
-   `2: Renew & replace the certificate` (Обновить и заменить сертификат)
-2. На вопрос о редиректах выбрать:  
-   `1: No redirect` (Редирект на https и без www уже жестко прописан в нашем `nginx.conf`)
-
-После успешного выпуска применить конфигурацию:
-```bash
-sudo nginx -t && sudo systemctl reload nginx
-```
+Сертификат с SAN `avtorstudio.com`, `www.avtorstudio.com`, `api.avtorstudio.com` выпущен certbot
+под lineage **`/etc/letsencrypt/live/api.avtorstudio.com/`** (имя lineage — по первому домену
+выпуска), продлевается таймером certbot. Lineage `avtorstudio.com` покрывает только apex.
+`deploy/nginx.conf` в блоках `www` и `api` ссылается на lineage `api.avtorstudio.com`; применяется
+обычным деплоем (`deploy-nginx-conf.sh` + reload). Перевыпуск вручную не нужен.
 
 **Проверка результата (в любом терминале):**
 ```bash
