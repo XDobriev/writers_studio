@@ -615,7 +615,8 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
     padding-inline: 4px;
   }
 }
-@media (max-width: 767px) {
+/* Цели касания включая 768px: iPad вертикально — десктопная раскладка, но палец. */
+@media (max-width: 768px) {
   .collection-toolbar__action, .workspace-toolbar .btn { min-width: 44px; min-height: 44px; }
   .tb-btn { min-height: 44px; min-width: 44px; }
   .btn    { min-height: 44px; }
@@ -1057,7 +1058,8 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 }
 .ambient-btn--focus:hover { background: var(--surface); }
 .focus-sound { position: absolute; top: 18px; right: 110px; }
-@media (max-width: 767px) {
+/* Цели касания включая 768px: iPad вертикально — десктопная раскладка, но палец. */
+@media (max-width: 768px) {
   .ambient-btn--focus { width: 44px; height: 44px; }
 }
 
@@ -2984,7 +2986,8 @@ select.input {
 }
 .demo-banner__cta { flex-shrink: 0; margin-left: auto; }
 /* На мобилке .btn тянется до 44px (touch target) — полоса выше, чтобы кнопка не упиралась в края */
-@media (max-width: 767px) {
+/* Цели касания включая 768px: iPad вертикально — десктопная раскладка, но палец. */
+@media (max-width: 768px) {
   .demo-banner { height: 58px; }
 }
 @media (max-width: 479px) {
@@ -3080,7 +3083,8 @@ select.input {
 .checklist-dismiss:hover {
   color: var(--ink-2);
 }
-@media (max-width: 767px) {
+/* Цели касания включая 768px: iPad вертикально — десктопная раскладка, но палец. */
+@media (max-width: 768px) {
   .checklist-dismiss { min-height: 44px; min-width: 44px; }
 }
 

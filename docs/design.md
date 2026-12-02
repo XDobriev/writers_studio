@@ -518,4 +518,6 @@ Dark warm charcoal, not pure black. All ink values carry a warm brown tint (hue 
 
 One scale, shared by CSS and `src/lib/useResponsive.ts`: **480 / 640 / 768 / 1024 / 1440** (`--bp-*` tokens are reference values; `@media` needs literals). "Below N" is always written `max-width: N-1px` (`479`, `639`, `767`, `1023`), so CSS and JS switch at the same pixel.
 
+**The Touch Target Exception.** Rules that enlarge controls to 44×44px use `max-width: 768px`, inclusive: a tablet in portrait (exactly 768px) keeps the desktop layout but is operated by finger. Layout changes use `767px`. The e2e test `section-toolbar.spec.ts` checks both sides of this edge.
+
 A component may use its own breakpoint only when its content dictates it, with a comment saying why (the export preview at `959px`).
