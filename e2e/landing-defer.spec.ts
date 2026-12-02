@@ -56,3 +56,18 @@ test('футер и последняя секция отрисовываются
   await expect(footer).toBeInViewport();
   expect((await footer.boundingBox())!.height).toBeGreaterThan(40);
 });
+
+// Типичный путь по общей ссылке: страница открывается сразу с якорем, а секции выше цели ещё не отрисованы.
+for (const id of ['pricing', 'faq']) {
+  test(`холодная загрузка /#${id} приводит к нужной секции`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/#${id}`);
+    const section = page.locator(`section#${id}`);
+    await expect(section).toBeAttached();
+    // Лендинг рисуется после определения сессии, и только тогда приложение прокручивает к якорю.
+    await expect(section).toBeInViewport({ timeout: 10_000 });
+    await settleScroll(page);
+    await expect(section).toBeInViewport();
+    expect((await section.boundingBox())!.height).toBeGreaterThan(150);
+  });
+}
