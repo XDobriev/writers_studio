@@ -486,8 +486,7 @@ export function EditorHybrid({
     return idx !== -1 && idx < chapters.length - 1 ? chapters[idx + 1] : null;
   })();
   const writingStats = useWritingStats(demo ? undefined : book?.id, book?.imported_words ?? 0);
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
+  const { isPro } = useUserDisplay();
 
   const { data: characters = [] } = useCharacters(book?.id);
   const [focusedChar, setFocusedChar] = useState<{ id: string; ts: number } | null>(null);

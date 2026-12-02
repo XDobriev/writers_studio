@@ -67,8 +67,7 @@ export default function Editor() {
   activeIdRef.current = activeId;
   const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
 
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
+  const { isPro } = useUserDisplay();
   const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const {
     flush,

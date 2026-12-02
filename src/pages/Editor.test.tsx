@@ -38,6 +38,7 @@ vi.mock('../lib/useUserDisplay', () => ({
     initials: 'А',
     avatarUrl: null,
     plan: 'pro',
+    isPro: true,
     planLoaded: true,
   }),
 }));
