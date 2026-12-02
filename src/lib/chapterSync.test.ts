@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const session = vi.fn(async (): Promise<boolean> => true);
+vi.mock('./supabase', () => ({
+  supabase: { auth: { getSession: async () => ({ data: { session: (await session()) ? { access_token: 't' } : null } }) } },
+}));
+
+const updateChapterMeta = vi.fn();
+const getChapterState = vi.fn();
+const createChapter = vi.fn();
+vi.mock('./chapters', async (orig) => ({
+  ...(await orig<typeof import('./chapters')>()),
+  updateChapterMeta: (...a: unknown[]) => updateChapterMeta(...a),
+  getChapterState: (...a: unknown[]) => getChapterState(...a),
+  createChapter: (...a: unknown[]) => createChapter(...a),
+}));
+const createVersion = vi.fn();
+vi.mock('./versions', () => ({ createVersion: (...a: unknown[]) => createVersion(...a) }));
+
+import { sendChapterPatch } from './chapterSync';
+import { clearOfflineStore, listOfflineConflicts } from './offlineStore';
+
+const meta = (updated_at: string) => ({ id: 'c1', book_id: 'b1', updated_at, words: 2 });
+
+function send(overrides: Partial<Parameters<typeof sendChapterPatch>[0]> = {}) {
+  return sendChapterPatch({
+    id: 'c1',
+    bookId: 'b1',
+    userId: 'u1',
+    patch: { content: '<p>Мой текст</p>', words: 2 },
+    baseUpdatedAt: 't0',
+    chapterTitle: () => 'Глава 1',
+    ...overrides,
+  });
+}
+
+beforeEach(async () => {
+  await clearOfflineStore();
+  [updateChapterMeta, getChapterState, createChapter, createVersion].forEach((f) => f.mockReset());
+  session.mockReset().mockResolvedValue(true);
+});
+
+describe('sendChapterPatch', () => {
+  it('пишет текст с блокировкой по updated_at', async () => {
+    updateChapterMeta.mockResolvedValue(meta('t1'));
+    await expect(send()).resolves.toEqual({ status: 'saved', meta: meta('t1'), conflict: false });
+    expect(updateChapterMeta).toHaveBeenCalledWith('c1', { content: '<p>Мой текст</p>', words: 2 }, 't0');
+  });
+
+  it('при конфликте сохраняет чужой текст версией, пишет журнал и затем наш текст', async () => {
+    updateChapterMeta.mockResolvedValueOnce(null).mockResolvedValueOnce(meta('t2'));
+    getChapterState.mockResolvedValue({ content: '<p>Чужой текст</p>' });
+
+    await expect(send()).resolves.toEqual({ status: 'saved', meta: meta('t2'), conflict: true });
+    expect(createVersion).toHaveBeenCalledWith('c1', 'u1', '<p>Чужой текст</p>', 2, 'manual', expect.stringMatching(/^Из другого окна/));
+    expect(updateChapterMeta).toHaveBeenLastCalledWith('c1', { content: '<p>Мой текст</p>', words: 2 });
+    const conflicts = await listOfflineConflicts('b1');
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0].chapterTitle).toBe('Глава 1');
+  });
+
+  it('не создаёт версию, если на сервере тот же текст', async () => {
+    updateChapterMeta.mockResolvedValueOnce(null).mockResolvedValueOnce(meta('t2'));
+    getChapterState.mockResolvedValue({ content: '<p>Мой текст</p>' });
+
+    await expect(send()).resolves.toMatchObject({ status: 'saved', conflict: true });
+    expect(createVersion).not.toHaveBeenCalled();
+  });
+
+  it('сообщает, что главы больше нет', async () => {
+    updateChapterMeta.mockResolvedValue(null);
+    getChapterState.mockResolvedValue(null);
+    await expect(send()).resolves.toEqual({ status: 'gone' });
+  });
+
+  it('без сессии не считает 0 строк конфликтом, а бросает ошибку для повтора', async () => {
+    session.mockResolvedValue(false);
+    updateChapterMeta.mockResolvedValue(null);
+    await expect(send()).rejects.toThrow('Auth session not ready');
+    expect(getChapterState).not.toHaveBeenCalled();
+  });
+
+  it('прекращает работу, если отправку отменили во время запроса', async () => {
+    let cancelled = false;
+    updateChapterMeta.mockImplementation(async () => { cancelled = true; return null; });
+    await expect(send({ isCancelled: () => cancelled })).resolves.toEqual({ status: 'cancelled' });
+    expect(getChapterState).not.toHaveBeenCalled();
+  });
+
+  it('создаёт главу из очереди с патчем поверх payload', async () => {
+    createChapter.mockResolvedValue({ ...meta('t1'), content: '<p>x</p>' });
+    const queuedCreate = { id: 'c1', title: 'Глава 1', position: 0, content: '', words: 0, status: 'draft' as const, synopsis: '' };
+
+    await expect(send({ queuedCreate })).resolves.toEqual({ status: 'saved', meta: meta('t1'), conflict: false });
+    expect(createChapter).toHaveBeenCalledWith('b1', 'u1', { ...queuedCreate, content: '<p>Мой текст</p>', words: 2, id: 'c1' });
+    expect(updateChapterMeta).not.toHaveBeenCalled();
+  });
+
+  it('метаданные без текста пишет без блокировки', async () => {
+    updateChapterMeta.mockResolvedValue(null);
+    await expect(send({ patch: { title: 'Новое' } })).resolves.toEqual({ status: 'unsaved' });
+    expect(updateChapterMeta).toHaveBeenCalledWith('c1', { title: 'Новое' }, undefined);
+  });
+});

@@ -2,6 +2,16 @@ import type { QueryClient } from '@tanstack/react-query';
 import { QUERY_KEYS } from './queries';
 import type { Chapter, ChapterMeta } from './chapters';
 import { relationshipEventsKey } from './useRelationshipHistory';
+import type { Note } from './notes';
+import type { TimelineEvent } from './timeline';
+import { clearDraft } from './chapterDrafts';
+import {
+  deleteCachedChapterContent,
+  detachOutboxNotesFromChapter,
+  detachOutboxTimelineFromChapter,
+  dismissOfflineConflictByChapter,
+} from './offlineStore';
+import { offlineChapters } from './offlineEntities';
 
 export const lastChapterStorageKey = (bookId: string) => `lastChapter_${bookId}`;
 
@@ -60,6 +70,41 @@ export function invalidateAfterChapterDelete(
   ]) {
     void queryClient.invalidateQueries({ queryKey: key });
   }
+}
+
+// Всё, что выведено из списка персонажей и живёт под другими ключами:
+// поиск, бэклинки, POV-бейджи «Структуры», состав главы в правой панели.
+export function invalidateCharacterDerived(queryClient: QueryClient, bookId: string): void {
+  void queryClient.invalidateQueries({ queryKey: ['character-search', bookId] });
+  void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.matchableCharacters(bookId) });
+  void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterPovMap(bookId) });
+  void queryClient.invalidateQueries({ queryKey: ['chapter-members'] });
+}
+
+/**
+ * Офлайн-удаление главы: локально повторяет то, что сделает БД после отправки
+ * (FK `ON DELETE SET NULL` у заметок и событий хронологии — и в кэше, и в ещё не
+ * отправленных записях outbox), убирает локальные следы главы и ставит удаление в очередь.
+ * Список глав вызывающий уже обновил через removeChapterFromCache.
+ */
+export async function queueChapterDeleteOffline(
+  queryClient: QueryClient,
+  bookId: string,
+  chapterId: string,
+): Promise<void> {
+  clearStoredLastChapterIfMatches(bookId, chapterId);
+  clearDraft(chapterId);
+  queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), (prev) =>
+    prev ? prev.map((n) => (n.chapter_id === chapterId ? { ...n, chapter_id: null } : n)) : prev,
+  );
+  queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
+    prev ? prev.map((e) => (e.chapter_id === chapterId ? { ...e, chapter_id: null } : e)) : prev,
+  );
+  await detachOutboxNotesFromChapter(bookId, chapterId);
+  await detachOutboxTimelineFromChapter(bookId, chapterId);
+  await deleteCachedChapterContent(chapterId);
+  await dismissOfflineConflictByChapter(chapterId);
+  await offlineChapters.queueDelete(bookId, chapterId);
 }
 
 export function invalidateChaptersCache(queryClient: QueryClient, bookId: string): void {

@@ -4,11 +4,11 @@ import { RichEditor } from '../components/RichEditor';
 import { type SaveState } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
 import { plural } from '../lib/i18n';
-import { useBook, useChapters, useChapterContent } from '../lib/queries';
+import { useBook, useChapters } from '../lib/queries';
 import { useAuth } from '../lib/auth';
 import { useUserDisplay } from '../lib/useUserDisplay';
-import { useChapterVersioning } from '../lib/useChapterVersioning';
-import { useChapterAutosave, useRecoveredChapterContent } from '../lib/useChapterAutosave';
+import { useChapterAutosave } from '../lib/useChapterAutosave';
+import { useChapterSession } from '../lib/useChapterSession';
 import { AmbientSoundControl } from '../components/AmbientSoundControl';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 
@@ -17,8 +17,7 @@ export default function Focus() {
   const [search] = useSearchParams();
   const navigate = useNavigate();
   const { user, isOfflineSession } = useAuth();
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
+  const { isPro } = useUserDisplay();
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
@@ -33,13 +32,13 @@ export default function Focus() {
   // Тот же путь сохранения, что в редакторе: очередь, черновик, версии, бэклинки.
   const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
-  const { data: chapterContentData } = useChapterContent(activeId ?? undefined, bookId);
-  const activeUpdatedAt = chapters?.find((c) => c.id === activeId)?.updated_at;
-  const { content: activeContent, ready: contentReady } = useRecoveredChapterContent(
-    activeId, chapterContentData, activeUpdatedAt, autosave, { userId: user?.id, isPro },
-  );
-  const { onContentTracked } = useChapterVersioning({ chapterId: activeId, userId: user?.id, isPro });
-  useEffect(() => { onContentTracked(activeContent); }, [activeContent, onContentTracked]);
+  const { content: activeContent, ready: contentReady, onEdit: onContentChange } = useChapterSession(autosave, {
+    chapterId: activeId,
+    bookId,
+    updatedAt: chapters?.find((c) => c.id === activeId)?.updated_at,
+    userId: user?.id,
+    isPro,
+  });
 
   const activeChapter = useMemo(
     () => (chapters && activeId ? chapters.find((c) => c.id === activeId) ?? null : null),
@@ -72,12 +71,6 @@ export default function Focus() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [exit, flush]);
-
-  const onContentChange = useCallback((html: string) => {
-    if (!activeId) return;
-    onContentTracked(html);
-    autosave.scheduleContent(activeId, html);
-  }, [activeId, autosave, onContentTracked]);
 
   if (!bookId) return <Navigate to="/books" replace />;
 

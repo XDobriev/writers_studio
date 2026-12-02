@@ -3,7 +3,6 @@ import type { Tables } from './database.types';
 import type { ChapterType } from './chapterNumbering';
 import { readDraft } from './chapterDrafts';
 import {
-  chapterOutboxKey,
   deleteCachedChapterContent,
   dismissOfflineConflictByChapter,
   getCachedChapterContent,
@@ -11,6 +10,8 @@ import {
   putCachedChapterContent,
   removeOutboxItem,
 } from './offlineStore';
+import { offlineChapters } from './offlineEntities';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 export type ChapterStatus = 'draft' | 'progress' | 'done';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
@@ -160,7 +161,7 @@ export async function getChapterContent(id: string): Promise<{ id: string; conte
 }
 
 async function readLocalChapterFallback(id: string): Promise<{ id: string; content: string } | null> {
-  const outbox = await getOutboxItem(chapterOutboxKey(id));
+  const outbox = await getOutboxItem(offlineChapters.key(id));
   if (outbox?.kind === 'chapter_create') {
     return { id, content: outbox.payload.content };
   }
@@ -181,7 +182,7 @@ export async function getChapterContentOfflineAware(
   id: string,
   bookId?: string,
 ): Promise<{ id: string; content: string }> {
-  const pending = await getOutboxItem(chapterOutboxKey(id));
+  const pending = await getOutboxItem(offlineChapters.key(id));
   if (pending?.kind === 'chapter_create') {
     return { id, content: pending.payload.content };
   }
@@ -189,7 +190,7 @@ export async function getChapterContentOfflineAware(
     return { id, content: pending.patch.content };
   }
 
-  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const offline = isNavigatorOffline();
   if (offline) {
     const local = await readLocalChapterFallback(id);
     if (local) return local;
@@ -198,7 +199,7 @@ export async function getChapterContentOfflineAware(
 
   try {
     const data = await getChapterContent(id);
-    const latestPending = await getOutboxItem(chapterOutboxKey(id));
+    const latestPending = await getOutboxItem(offlineChapters.key(id));
     if (latestPending?.kind === 'chapter_create') {
       return { id, content: latestPending.payload.content };
     }
@@ -364,7 +365,7 @@ export async function deleteChapter(id: string): Promise<void> {
   const { error } = await supabase.from('chapters').delete().eq('id', id);
   if (error) throw error;
   void deleteCachedChapterContent(id);
-  void removeOutboxItem(chapterOutboxKey(id));
+  void removeOutboxItem(offlineChapters.key(id));
   void dismissOfflineConflictByChapter(id);
 }
 

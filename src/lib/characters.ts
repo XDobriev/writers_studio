@@ -1,8 +1,9 @@
 import { supabase, ensureAuthReady, storagePathFromPublicUrl } from './supabase';
 import { createRepository, DbError } from './repository';
 import { optimizeImage, AVATAR_OPTS } from './imageOptimize';
-import { characterOutboxKey, removeOutboxItem } from './offlineStore';
+import { removeOutboxItem } from './offlineStore';
 import type { Tables } from './database.types';
+import { offlineCharacters } from './offlineEntities';
 
 export type CharacterRole = 'protagonist' | 'secondary' | 'minor';
 
@@ -90,7 +91,7 @@ export function updateCharacter(id: string, patch: CharacterPatch): Promise<Char
 
 export async function deleteCharacter(id: string): Promise<void> {
   await repo.delete(id);
-  void removeOutboxItem(characterOutboxKey(id));
+  void removeOutboxItem(offlineCharacters.key(id));
 }
 
 export async function uploadCharacterAvatar(characterId: string, userId: string, file: File): Promise<string> {

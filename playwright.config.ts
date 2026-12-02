@@ -3,7 +3,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Локально переменные лежат в .env / .env.local — подхватываем их сами (окружение важнее).
 // Без этого `npx playwright test` молча давал «7 skipped», что легко принять за зелёный прогон.
-for (const file of ['.env', '.env.local']) {
+// .env.local читается первым: уже заданное не перезаписывается, а приоритет должен быть как у Vite
+// (иначе dev-сервер получал VITE_SUPABASE_URL из .env вместо локального из .env.local).
+for (const file of ['.env.local', '.env']) {
   if (!fs.existsSync(file)) continue;
   for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
     const m = line.match(/^(\w+)=(.*)$/);

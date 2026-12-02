@@ -9,8 +9,6 @@ vi.mock('./chapters', async (orig) => ({
 
 import {
   buildOfflineBackupSnapshot,
-  chapterOutboxKey,
-  characterOutboxKey,
   clearBookOfflineConflicts,
   clearOfflineStore,
   completeOutboxItem,
@@ -19,7 +17,6 @@ import {
   detachOutboxTimelineFromChapter,
   dismissOfflineConflict,
   dismissOfflineConflictByChapter,
-  draftOutboxKey,
   ensureOfflineStoreOwner,
   getBookOfflineStats,
   getCachedChapterContent,
@@ -28,17 +25,15 @@ import {
   listOfflineConflicts,
   listOutboxItems,
   markOutboxCreateInFlight,
-  noteOutboxKey,
   putCachedChapterContent,
   putCachedChapterContentsBulk,
   queueOfflineDelete,
   recordOfflineConflict,
   removeOutboxItem,
-  timelineOutboxKey,
   unmarkOutboxCreateInFlight,
   upsertOutboxItem,
 } from './offlineStore';
-import { applyCharactersOfflineOverlay, applyTimelineOfflineOverlay } from './queries';
+import { offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
 import type { Character } from './characters';
 import type { TimelineEvent } from './timeline';
 import { preloadBookChaptersOffline } from './offlinePreload';
@@ -104,7 +99,7 @@ describe('offlineStore', () => {
 
   it('схлопывает повторные правки в outbox, сохраняя исходный baseUpdatedAt', async () => {
     await upsertOutboxItem({
-      id: chapterOutboxKey('ch-1'),
+      id: offlineChapters.key('ch-1'),
       kind: 'chapter_update',
       entityId: 'ch-1',
       bookId: 'book-1',
@@ -113,7 +108,7 @@ describe('offlineStore', () => {
       queuedAt: 100,
     });
     await upsertOutboxItem({
-      id: chapterOutboxKey('ch-1'),
+      id: offlineChapters.key('ch-1'),
       kind: 'chapter_update',
       entityId: 'ch-1',
       bookId: 'book-1',
@@ -122,7 +117,7 @@ describe('offlineStore', () => {
       queuedAt: 200,
     });
 
-    const item = await getOutboxItem(chapterOutboxKey('ch-1'));
+    const item = await getOutboxItem(offlineChapters.key('ch-1'));
     expect(item).not.toBeNull();
     expect(item?.kind).toBe('chapter_update');
     if (item?.kind === 'chapter_update') {
@@ -135,7 +130,7 @@ describe('offlineStore', () => {
       expect(item.queuedAt).toBe(100);
     }
 
-    await removeOutboxItem(chapterOutboxKey('ch-1'));
+    await removeOutboxItem(offlineChapters.key('ch-1'));
     expect(await listOutboxItems('book-1')).toHaveLength(0);
   });
 
@@ -160,7 +155,7 @@ describe('offlineStore', () => {
   });
 
   it('схлопывает create + update в один create и аннулирует create + delete', async () => {
-    const chKey = chapterOutboxKey('new-ch-1');
+    const chKey = offlineChapters.key('new-ch-1');
     await upsertOutboxItem({
       id: chKey,
       kind: 'chapter_create',
@@ -198,7 +193,7 @@ describe('offlineStore', () => {
     expect(await getOutboxItem(chKey)).toBeNull();
 
     // Удаление серверной заметки/сцены кладётся как *_delete
-    const nKey = noteOutboxKey('server-note-1');
+    const nKey = offlineNotes.key('server-note-1');
     await queueOfflineDelete({
       id: nKey,
       kind: 'note_delete',
@@ -209,7 +204,7 @@ describe('offlineStore', () => {
     expect((await getOutboxItem(nKey))?.kind).toBe('note_delete');
 
     // Схлопывание draft_create + draft_update
-    const dKey = draftOutboxKey('new-draft-1');
+    const dKey = offlineDrafts.key('new-draft-1');
     await upsertOutboxItem({
       id: dKey,
       kind: 'draft_create',
@@ -249,7 +244,7 @@ describe('offlineStore', () => {
   });
 
   it('tombstone *_delete не перезаписывается запоздалым *_update, а detachOutboxNotesFromChapter обнуляет FK', async () => {
-    const chKey = chapterOutboxKey('del-ch');
+    const chKey = offlineChapters.key('del-ch');
     await queueOfflineDelete({
       id: chKey,
       kind: 'chapter_delete',
@@ -268,7 +263,7 @@ describe('offlineStore', () => {
     });
     expect((await getOutboxItem(chKey))?.kind).toBe('chapter_delete');
 
-    const nKey = noteOutboxKey('note-on-deleted-ch');
+    const nKey = offlineNotes.key('note-on-deleted-ch');
     await upsertOutboxItem({
       id: nKey,
       kind: 'note_create',
@@ -294,7 +289,7 @@ describe('offlineStore', () => {
   });
 
   it('схлопывает character_create + character_update и аннулирует character_create + character_delete', async () => {
-    const key = characterOutboxKey('char-off-1');
+    const key = offlineCharacters.key('char-off-1');
     await upsertOutboxItem({
       id: key,
       kind: 'character_create',
@@ -347,7 +342,7 @@ describe('offlineStore', () => {
     expect(await getOutboxItem(key)).toBeNull();
 
     // Tombstone character_delete защищён от запоздалого character_update
-    const srvKey = characterOutboxKey('char-srv-1');
+    const srvKey = offlineCharacters.key('char-srv-1');
     await queueOfflineDelete({
       id: srvKey,
       kind: 'character_delete',
@@ -367,7 +362,7 @@ describe('offlineStore', () => {
   });
 
   it('схлопывает timeline_create + timeline_update, отвязывает FK от удалённой главы и аннулирует при удалении', async () => {
-    const createKey = timelineOutboxKey('tl-off-1');
+    const createKey = offlineTimeline.key('tl-off-1');
     await upsertOutboxItem({
       id: createKey,
       kind: 'timeline_create',
@@ -393,7 +388,7 @@ describe('offlineStore', () => {
       queuedAt: 200,
     });
 
-    const updKey = timelineOutboxKey('tl-srv-2');
+    const updKey = offlineTimeline.key('tl-srv-2');
     await upsertOutboxItem({
       id: updKey,
       kind: 'timeline_update',
@@ -481,7 +476,7 @@ describe('offlineStore', () => {
 
   it('buildOfflineBackupSnapshot формирует структурированный JSON-снимок ожидающих правок книги', async () => {
     await upsertOutboxItem({
-      id: chapterOutboxKey('ch-b1'),
+      id: offlineChapters.key('ch-b1'),
       kind: 'chapter_update',
       entityId: 'ch-b1',
       bookId: 'book-1',
@@ -490,7 +485,7 @@ describe('offlineStore', () => {
       queuedAt: 50,
     });
     await upsertOutboxItem({
-      id: characterOutboxKey('char-b2'),
+      id: offlineCharacters.key('char-b2'),
       kind: 'character_update',
       entityId: 'char-b2',
       bookId: 'book-2',
@@ -510,7 +505,7 @@ describe('offlineStore', () => {
 
   it('completeOutboxItem защищает свежие правки и tombstone от гонки с in-flight запросом', async () => {
     // 1. Допечатка во время полёта character_create → преобразует запись в character_update вместо удаления
-    const cKey = characterOutboxKey('race-char-1');
+    const cKey = offlineCharacters.key('race-char-1');
     await upsertOutboxItem({
       id: cKey,
       kind: 'character_create',
@@ -556,7 +551,7 @@ describe('offlineStore', () => {
     expect(await getOutboxItem(cKey)).toBeNull();
 
     // 2. Удаление во время in-flight create ставит tombstone и не стирается по завершении create
-    const tKey = timelineOutboxKey('race-tl-1');
+    const tKey = offlineTimeline.key('race-tl-1');
     await upsertOutboxItem({
       id: tKey,
       kind: 'timeline_create',
@@ -598,13 +593,13 @@ describe('offlineStore', () => {
     expect(await listOfflineConflicts('book-1')).toHaveLength(0);
   });
 
-  it('applyCharactersOfflineOverlay и applyTimelineOfflineOverlay корректно накладывают outbox поверх кэша', async () => {
+  it('offlineCharacters.overlay и offlineTimeline.overlay корректно накладывают outbox поверх кэша', async () => {
     const serverChars: Character[] = [
       { id: 'c1', book_id: 'b1', user_id: 'u1', name: 'Старое имя', role: 'protagonist', position: 0 } as Character,
       { id: 'c2', book_id: 'b1', user_id: 'u1', name: 'Удаляемый', role: 'minor', position: 1 } as Character,
     ];
     await upsertOutboxItem({
-      id: characterOutboxKey('c1'),
+      id: offlineCharacters.key('c1'),
       kind: 'character_update',
       entityId: 'c1',
       bookId: 'b1',
@@ -612,14 +607,14 @@ describe('offlineStore', () => {
       queuedAt: 10,
     });
     await queueOfflineDelete({
-      id: characterOutboxKey('c2'),
+      id: offlineCharacters.key('c2'),
       kind: 'character_delete',
       entityId: 'c2',
       bookId: 'b1',
       queuedAt: 20,
     });
     await upsertOutboxItem({
-      id: characterOutboxKey('c3'),
+      id: offlineCharacters.key('c3'),
       kind: 'character_create',
       entityId: 'c3',
       bookId: 'b1',
@@ -644,7 +639,7 @@ describe('offlineStore', () => {
     });
 
     const outbox = await listOutboxItems('b1');
-    const overlaidChars = applyCharactersOfflineOverlay('b1', serverChars, outbox);
+    const overlaidChars = offlineCharacters.overlay('b1', serverChars, outbox);
     expect(overlaidChars.map((c) => [c.id, c.name])).toEqual([
       ['c1', 'Новое имя'],
       ['c3', 'Офлайн-герой'],
@@ -654,14 +649,14 @@ describe('offlineStore', () => {
       { id: 'e1', book_id: 'b1', user_id: 'u1', era: '', title: 'А', description: '', type: 'plot', chapter_id: null, position: 1, created_at: '2026-01-01', updated_at: '2026-01-01' },
     ];
     await upsertOutboxItem({
-      id: timelineOutboxKey('e2'),
+      id: offlineTimeline.key('e2'),
       kind: 'timeline_create',
       entityId: 'e2',
       bookId: 'b1',
       payload: { id: 'e2', era: '820', title: 'Б', description: '', type: 'world', chapter_id: null, position: 0 },
       queuedAt: 40,
     });
-    const overlaidEvents = applyTimelineOfflineOverlay('b1', serverEvents, await listOutboxItems('b1'));
+    const overlaidEvents = offlineTimeline.overlay('b1', serverEvents, await listOutboxItems('b1'));
     expect(overlaidEvents.map((e) => e.id)).toEqual(['e2', 'e1']);
   });
 });
@@ -683,7 +678,7 @@ describe('preloadBookChaptersOffline', () => {
       cachedAt: 1,
     });
     await upsertOutboxItem({
-      id: chapterOutboxKey('c3'),
+      id: offlineChapters.key('c3'),
       kind: 'chapter_update',
       entityId: 'c3',
       bookId: 'book-1',
@@ -749,7 +744,7 @@ describe('getChapterContentOfflineAware', () => {
 
     // 4. Появилась свежая правка в outbox → наивысший приоритет
     await upsertOutboxItem({
-      id: chapterOutboxKey('ch-fb'),
+      id: offlineChapters.key('ch-fb'),
       kind: 'chapter_update',
       entityId: 'ch-fb',
       bookId: 'book-1',

@@ -28,14 +28,9 @@ import {
   type TimelineEventPatch,
   type TypeFilter,
 } from '../lib/timeline';
-import {
-  getOutboxItem,
-  hasOutboxItemSync,
-  newClientUuid,
-  queueOfflineDelete,
-  timelineOutboxKey,
-  upsertOutboxItem,
-} from '../lib/offlineStore';
+import { newClientUuid } from '../lib/offlineStore';
+import { offlineTimeline } from '../lib/offlineEntities';
+import { isNavigatorOffline } from '../lib/useOnlineStatus';
 import { TimelineEventCard } from '../components/TimelineEventCard';
 import { TimelineFilters } from '../components/TimelineFilters';
 import { QUERY_KEYS, useBook, useChapters, useTimelineEvents, useProfile } from '../lib/queries';
@@ -49,7 +44,7 @@ export default function Timeline() {
   const { id: bookId } = useParams<{ id: string }>();
   const { user, isOfflineSession } = useAuth();
   const offlineNow = useCallback(
-    () => (typeof navigator !== 'undefined' && navigator.onLine === false) || isOfflineSession,
+    () => isNavigatorOffline() || isOfflineSession,
     [isOfflineSession],
   );
   const deletedIdsRef = useRef(new Set<string>());
@@ -92,20 +87,11 @@ export default function Timeline() {
   const removeEventById = useCallback(async (id: string) => {
     if (!bookId) return;
     deletedIdsRef.current.add(id);
-    const outboxKey = timelineOutboxKey(id);
-    const queuedInOutbox = hasOutboxItemSync(outboxKey) || Boolean(await getOutboxItem(outboxKey));
-    const useOfflinePath = offlineNow() || queuedInOutbox;
-    if (useOfflinePath) {
+    if (offlineNow() || await offlineTimeline.isQueued(id)) {
       queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
         prev ? prev.filter((e) => e.id !== id) : prev,
       );
-      await queueOfflineDelete({
-        id: outboxKey,
-        kind: 'timeline_delete',
-        entityId: id,
-        bookId,
-        queuedAt: Date.now(),
-      });
+      await offlineTimeline.queueDelete(bookId, id);
       return;
     }
     await deleteTimelineEvent(id);
@@ -138,41 +124,26 @@ export default function Timeline() {
     const position = events?.length ?? 0;
     try {
       if (offlineNow()) {
-        const now = new Date().toISOString();
         const id = newClientUuid();
-        const localEvent: TimelineEvent = {
+        const payload = {
           id,
-          book_id: bookId,
-          user_id: user.id,
           era: '',
           title: DEFAULT_EVENT_TITLE,
           description: '',
-          type: 'plot',
+          type: 'plot' as const,
           chapter_id: null,
           position,
-          created_at: now,
-          updated_at: now,
         };
+        const localEvent: TimelineEvent = offlineTimeline.toRow(payload, {
+          bookId,
+          userId: user.id,
+          createdAt: new Date().toISOString(),
+        });
         queryClient.setQueryData<TimelineEvent[]>(
           QUERY_KEYS.timelineEvents(bookId),
           (prev) => [...(prev ?? []), localEvent],
         );
-        await upsertOutboxItem({
-          id: timelineOutboxKey(id),
-          kind: 'timeline_create',
-          entityId: id,
-          bookId,
-          payload: {
-            id,
-            era: '',
-            title: DEFAULT_EVENT_TITLE,
-            description: '',
-            type: 'plot',
-            chapter_id: null,
-            position,
-          },
-          queuedAt: Date.now(),
-        });
+        await offlineTimeline.queueCreate(bookId, payload);
         typedSinceCreateRef.current = false;
         markDraft(id);
         setJustCreatedId(id);
@@ -214,17 +185,8 @@ export default function Timeline() {
       queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
         prev ? prev.map((e) => (e.id === id ? ({ ...e, ...patch } as TimelineEvent) : e)) : prev
       );
-      const outboxKey = timelineOutboxKey(id);
-      const queuedInOutbox = hasOutboxItemSync(outboxKey) || Boolean(await getOutboxItem(outboxKey));
-      if (offlineNow() || queuedInOutbox) {
-        await upsertOutboxItem({
-          id: outboxKey,
-          kind: 'timeline_update',
-          entityId: id,
-          bookId,
-          patch,
-          queuedAt: Date.now(),
-        });
+      if (offlineNow() || await offlineTimeline.isQueued(id)) {
+        await offlineTimeline.queueUpdate(bookId, id, { patch });
         return;
       }
       try {
@@ -234,14 +196,7 @@ export default function Timeline() {
         );
       } catch (e) {
         if (offlineNow()) {
-          await upsertOutboxItem({
-            id: outboxKey,
-            kind: 'timeline_update',
-            entityId: id,
-            bookId,
-            patch,
-            queuedAt: Date.now(),
-          });
+          await offlineTimeline.queueUpdate(bookId, id, { patch });
           return;
         }
         // Набранное не откатываем: карточка вернёт патч в очередь и повторит запись.
@@ -289,19 +244,12 @@ export default function Timeline() {
         for (const item of reordered) {
           const prev = events.find((e) => e.id === item.id);
           if (prev && prev.position === item.position) continue;
-          await upsertOutboxItem({
-            id: timelineOutboxKey(item.id),
-            kind: 'timeline_update',
-            entityId: item.id,
-            bookId,
-            patch: { position: item.position },
-            queuedAt: Date.now(),
-          });
+          await offlineTimeline.queueUpdate(bookId, item.id, { patch: { position: item.position } });
         }
       };
 
-      const hasPendingInOutbox = reordered.some((e) => hasOutboxItemSync(timelineOutboxKey(e.id)))
-        || (await Promise.all(reordered.map((e) => getOutboxItem(timelineOutboxKey(e.id))))).some(Boolean);
+      const hasPendingInOutbox = (await Promise.all(reordered.map((e) => offlineTimeline.isQueued(e.id))))
+        .some(Boolean);
       if (offlineNow() || hasPendingInOutbox) {
         await queueReorderOffline();
         return;

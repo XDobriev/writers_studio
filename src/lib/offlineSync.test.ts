@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
+
+// Сетевой adapter подменяется целиком: проверяем правила replay, а не Supabase.
+const hasSession = vi.fn(async () => true);
+vi.mock('./supabase', () => ({
+  supabase: { auth: { getSession: async () => ({ data: { session: (await hasSession()) ? { access_token: 't' } : null } }) } },
+}));
+
+const net = {
+  createNote: vi.fn(),
+  updateNote: vi.fn(),
+  deleteNote: vi.fn(),
+  createTimelineEvent: vi.fn(),
+  updateTimelineEvent: vi.fn(),
+  createCharacter: vi.fn(),
+  updateCharacter: vi.fn(),
+};
+vi.mock('./notes', () => ({
+  createNote: (...a: unknown[]) => net.createNote(...a),
+  updateNote: (...a: unknown[]) => net.updateNote(...a),
+  deleteNote: (...a: unknown[]) => net.deleteNote(...a),
+}));
+vi.mock('./timeline', () => ({
+  createTimelineEvent: (...a: unknown[]) => net.createTimelineEvent(...a),
+  updateTimelineEvent: (...a: unknown[]) => net.updateTimelineEvent(...a),
+  deleteTimelineEvent: vi.fn(),
+}));
+vi.mock('./characters', () => ({
+  createCharacter: (...a: unknown[]) => net.createCharacter(...a),
+  updateCharacter: (...a: unknown[]) => net.updateCharacter(...a),
+  deleteCharacter: vi.fn(),
+}));
+
+import { registerActiveAutosaveBook, replayOutboxItem } from './offlineSync';
+import { clearOfflineStore, listOutboxItems } from './offlineStore';
+import { offlineChapters, offlineNotes, offlineTimeline } from './offlineEntities';
+
+const pgError = (code: string) => Object.assign(new Error(code), { code });
+
+function ctx(pendingChapterCreateIds: string[] = []) {
+  return { userId: 'u1', pendingChapterCreateIds: new Set(pendingChapterCreateIds), queryClient: new QueryClient() };
+}
+
+const notePayload = (chapterId: string | null) => ({
+  id: 'n1', kind: 'idea' as const, text: 'Текст', position: 0, custom_label: null, custom_color: null, chapter_id: chapterId,
+});
+
+beforeEach(async () => {
+  await clearOfflineStore();
+  Object.values(net).forEach((fn) => fn.mockReset());
+  hasSession.mockReset().mockResolvedValue(true);
+});
+
+describe('replayOutboxItem', () => {
+  it('отправляет созданную офлайн заметку и убирает её из очереди', async () => {
+    await offlineNotes.queueCreate('b1', notePayload(null));
+    const [item] = await listOutboxItems('b1');
+    net.createNote.mockResolvedValue({});
+
+    await expect(replayOutboxItem(item, ctx())).resolves.toBe('note');
+    expect(net.createNote).toHaveBeenCalledWith('b1', 'idea', 'Текст', undefined, undefined, undefined, { id: 'n1', userId: 'u1', position: 0 });
+    expect(await listOutboxItems('b1')).toEqual([]);
+  });
+
+  it('ждёт создания главы, к которой привязана заметка', async () => {
+    await offlineNotes.queueCreate('b1', notePayload('c1'));
+    const [item] = await listOutboxItems('b1');
+
+    await expect(replayOutboxItem(item, ctx(['c1']))).resolves.toBeNull();
+    expect(net.createNote).not.toHaveBeenCalled();
+    expect(await listOutboxItems('b1')).toHaveLength(1);
+  });
+
+  it('при удалённой главе (23503) сохраняет заметку без привязки к главе', async () => {
+    await offlineNotes.queueCreate('b1', notePayload('c-gone'));
+    const [item] = await listOutboxItems('b1');
+    net.createNote.mockRejectedValueOnce(pgError('23503')).mockResolvedValueOnce({});
+
+    await expect(replayOutboxItem(item, ctx())).resolves.toBe('note');
+    expect(net.createNote).toHaveBeenCalledTimes(2);
+    expect(net.createNote.mock.calls[1][5]).toBeUndefined();
+    expect(await listOutboxItems('b1')).toEqual([]);
+  });
+
+  it('отбрасывает обновление удалённой на сервере записи (PGRST116) при живой сессии', async () => {
+    await offlineNotes.queueUpdate('b1', 'n1', { patch: { kind: 'idea', text: 'x', custom_label: null, custom_color: null } });
+    const [item] = await listOutboxItems('b1');
+    net.updateNote.mockRejectedValue(pgError('PGRST116'));
+
+    await expect(replayOutboxItem(item, ctx())).resolves.toBe('note');
+    expect(await listOutboxItems('b1')).toEqual([]);
+  });
+
+  it('без сессии оставляет запись в очереди и пробрасывает ошибку', async () => {
+    hasSession.mockResolvedValue(false);
+    await offlineNotes.queueUpdate('b1', 'n1', { patch: { kind: 'idea', text: 'x', custom_label: null, custom_color: null } });
+    const [item] = await listOutboxItems('b1');
+    net.updateNote.mockRejectedValue(pgError('PGRST116'));
+
+    await expect(replayOutboxItem(item, ctx())).rejects.toThrow('PGRST116');
+    expect(await listOutboxItems('b1')).toHaveLength(1);
+  });
+
+  it('обновление события хронологии с исчезнувшей главой повторяется без chapter_id', async () => {
+    await offlineTimeline.queueUpdate('b1', 'e1', { patch: { chapter_id: 'c-gone', title: 'T' } });
+    const [item] = await listOutboxItems('b1');
+    net.updateTimelineEvent.mockRejectedValueOnce(pgError('23503')).mockResolvedValueOnce({});
+
+    await expect(replayOutboxItem(item, ctx())).resolves.toBe('timeline');
+    expect(net.updateTimelineEvent).toHaveBeenLastCalledWith('e1', { chapter_id: null, title: 'T' });
+  });
+
+  it('сетевая ошибка оставляет запись в очереди', async () => {
+    await offlineTimeline.queueCreate('b1', {
+      id: 'e1', era: '', title: 'T', description: '', type: 'plot', chapter_id: null, position: 0,
+    });
+    const [item] = await listOutboxItems('b1');
+    net.createTimelineEvent.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(replayOutboxItem(item, ctx())).rejects.toThrow('Failed to fetch');
+    expect(await listOutboxItems('b1')).toHaveLength(1);
+  });
+
+  it('не трогает правки глав книги, открытой в редакторе', async () => {
+    await offlineChapters.queueUpdate('b1', 'c1', { patch: { title: 'Новое' }, baseUpdatedAt: null });
+    const [item] = await listOutboxItems('b1');
+    const release = registerActiveAutosaveBook('b1');
+    try {
+      await expect(replayOutboxItem(item, ctx())).resolves.toBeNull();
+      expect(await listOutboxItems('b1')).toHaveLength(1);
+    } finally {
+      release();
+    }
+  });
+});

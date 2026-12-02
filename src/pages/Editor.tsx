@@ -20,11 +20,11 @@ import {
   type DraftInsertPosition,
 } from '../lib/draftScenes';
 import { type ChapterType } from '../lib/chapterNumbering';
-import { QUERY_KEYS, useBook, useChapters, useChapterContent, useDraftScenes } from '../lib/queries';
+import { QUERY_KEYS, useBook, useChapters, useDraftScenes } from '../lib/queries';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { useUserDisplay } from '../lib/useUserDisplay';
-import { useChapterVersioning } from '../lib/useChapterVersioning';
-import { useChapterAutosave, useRecoveredChapterContent } from '../lib/useChapterAutosave';
+import { useChapterAutosave } from '../lib/useChapterAutosave';
+import { useChapterSession } from '../lib/useChapterSession';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 
 const LAST_CHAPTER_KEY = lastChapterStorageKey;
@@ -67,8 +67,7 @@ export default function Editor() {
   activeIdRef.current = activeId;
   const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
 
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
+  const { isPro } = useUserDisplay();
   const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const {
     flush,
@@ -81,14 +80,6 @@ export default function Editor() {
     draftSavedAt,
   } = autosave;
 
-  // Контент только активной главы — загружается отдельно, не вместе с метаданными.
-  // До загрузки (ready) редактор не засеивается — защита от записи ввода в ещё
-  // не загруженную главу. Локальный черновик, не дошедший до сервера, подмешивается здесь.
-  const { data: chapterContentData } = useChapterContent(activeId ?? undefined, bookId);
-  const activeMetaUpdatedAt = chapters?.find((c) => c.id === activeId)?.updated_at;
-  const { content: activeContent, ready: activeContentReady } = useRecoveredChapterContent(
-    activeId, chapterContentData, activeMetaUpdatedAt, autosave, { userId: user?.id, isPro },
-  );
 
   useEffect(() => {
     if (activeDraftId) {
@@ -241,35 +232,28 @@ export default function Editor() {
     }, 2500);
   }, []);
 
-  const { onContentTracked, onChapterSwitch } = useChapterVersioning({
+  // Контент только активной главы — загружается отдельно, не вместе с метаданными.
+  // До загрузки (ready) редактор не засеивается — защита от записи ввода в ещё
+  // не загруженную главу. Локальный черновик, не дошедший до сервера, подмешивается здесь.
+  const {
+    content: activeContent,
+    ready: activeContentReady,
+    onEdit,
+    skipSwitchSnapshot,
+  } = useChapterSession(autosave, {
     chapterId: activeId,
+    bookId,
+    updatedAt: chapters?.find((c) => c.id === activeId)?.updated_at,
     userId: user?.id,
     isPro,
     onVersionCreated: handleVersionCreated,
+    onBeforeSwitch: () => { void flush(); },
   });
-
-  const lastActiveIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    const newId = activeChapter?.id ?? null;
-    if (lastActiveIdRef.current && lastActiveIdRef.current !== newId) {
-      void flush();
-      onChapterSwitch(lastActiveIdRef.current);
-    }
-    lastActiveIdRef.current = newId;
-  }, [activeChapter, flush, onChapterSwitch]);
-
-  // ВАЖНО: этот effect должен быть ПОСЛЕ chapter_switch effect выше.
-  // Оба могут сработать в одном цикле рендера (когда activeChapter и activeContent
-  // меняются одновременно при переходе на закэшированную главу).
-  // Порядок объявления = порядок выполнения: chapter_switch читает currentContentRef
-  // до того, как он будет перезаписан контентом новой главы.
-  useEffect(() => { onContentTracked(activeContent); }, [activeContent, onContentTracked]);
 
   const onContentChange = useCallback((html: string) => {
     if (!activeChapter) return;
-    onContentTracked(html);
-    autosave.scheduleContent(activeChapter.id, html);
-  }, [activeChapter, autosave, onContentTracked]);
+    onEdit(html);
+  }, [activeChapter, onEdit]);
 
   const onTitleChange = useCallback((title: string) => {
     if (!activeChapter) return;
@@ -313,16 +297,11 @@ export default function Editor() {
 
   const onDeleteChapter = useCallback(async (id: string) => {
     setDeletingChapterId(id);
-    const prevLastActiveId = lastActiveIdRef.current;
-    if (id === activeIdRef.current && prevLastActiveId === id) {
-      lastActiveIdRef.current = null;
-    }
+    const restoreSnapshot = id === activeIdRef.current ? skipSwitchSnapshot(id) : () => {};
     try {
       const ok = await bookStructure.deleteChapter(id);
       if (!ok) {
-        if (lastActiveIdRef.current === null && activeIdRef.current === id) {
-          lastActiveIdRef.current = prevLastActiveId;
-        }
+        if (activeIdRef.current === id) restoreSnapshot();
         return;
       }
       const latestChapters = (bookId
@@ -345,7 +324,7 @@ export default function Editor() {
     } finally {
       setDeletingChapterId((cur) => (cur === id ? null : cur));
     }
-  }, [bookStructure, bookId, queryClient, setSearch]);
+  }, [bookStructure, bookId, queryClient, setSearch, skipSwitchSnapshot]);
 
   const handleManualSave = useCallback(() => {
     if (activeDraft) void flushDraftSave();

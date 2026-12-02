@@ -1,5 +1,10 @@
 import { useState, useEffect } from 'react';
 
+/** Браузер сообщает, что сети нет. Вне браузера (SSR, тесты без navigator) считаем, что сеть есть. */
+export function isNavigatorOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 export function useOnlineStatus(): boolean {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 

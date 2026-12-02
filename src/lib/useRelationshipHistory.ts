@@ -3,6 +3,7 @@ import {
   listRelationshipEvents, createRelationshipEvent, updateRelationshipEvent, deleteRelationshipEvent,
   type RelationshipEvent, type RelationshipEventInput,
 } from './relationships';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 export const relationshipEventsKey = (bookId: string) => ['relationship-events', bookId] as const;
 
@@ -16,7 +17,7 @@ export function useRelationshipHistory(
   const key = relationshipEventsKey(bookId ?? '');
   // Быстрая перезагрузка может восстановить кэш до последней записи persister.
   const query = useQuery({ queryKey: key, queryFn: () => listRelationshipEvents(bookId!), enabled: !!bookId && enabled, staleTime: 60_000, refetchOnMount: 'always' });
-  const offlineNow = () => (typeof navigator !== 'undefined' && navigator.onLine === false) || isOfflineSession;
+  const offlineNow = () => isNavigatorOffline() || isOfflineSession;
 
   const save = async (relationshipId: string, input: RelationshipEventInput, id?: string) => {
     if (!bookId || !userId) throw new Error('Войдите в аккаунт, чтобы сохранить изменение.');

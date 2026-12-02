@@ -6,13 +6,14 @@
 import { useEffect, useRef } from 'react';
 import { listChaptersContentByIds, type ChapterMeta } from './chapters';
 import {
-  chapterOutboxKey,
   deleteCachedChapterContent,
   listCachedChaptersForBook,
   listOutboxItems,
   putCachedChapterContentsBulk,
   setBookOfflineMeta,
 } from './offlineStore';
+import { offlineChapters } from './offlineEntities';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 const PRELOAD_BATCH_SIZE = 15;
 let storagePersistRequested = false;
@@ -34,7 +35,7 @@ export function preloadBookChaptersOffline(
   isCancelled: () => boolean = () => false,
 ): Promise<number> {
   if (!bookId || chapters.length === 0) return Promise.resolve(0);
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(0);
+  if (isNavigatorOffline()) return Promise.resolve(0);
 
   const running = inFlightBooks.get(bookId);
   if (running) return running;
@@ -76,7 +77,7 @@ export function preloadBookChaptersOffline(
     let loadedCount = 0;
     for (let i = 0; i < staleIds.length; i += PRELOAD_BATCH_SIZE) {
       if (isCancelled()) return loadedCount;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return loadedCount;
+      if (isNavigatorOffline()) return loadedCount;
 
       const batch = staleIds.slice(i, i + PRELOAD_BATCH_SIZE);
       const rows = await listChaptersContentByIds(bookId, batch);
@@ -87,7 +88,7 @@ export function preloadBookChaptersOffline(
       const latestDirty = new Set(latestOutbox.map((item) => item.id));
       const now = Date.now();
       const toStore = rows
-        .filter((r) => !latestDirty.has(chapterOutboxKey(r.id)))
+        .filter((r) => !latestDirty.has(offlineChapters.key(r.id)))
         .map((r) => ({
           id: r.id,
           bookId,

@@ -1,7 +1,8 @@
 import { supabase } from './supabase';
 import { createRepository, DbError } from './repository';
-import { removeOutboxItem, timelineOutboxKey } from './offlineStore';
+import { removeOutboxItem } from './offlineStore';
 import type { Tables } from './database.types';
+import { offlineTimeline } from './offlineEntities';
 
 export type TimelineEventType = 'plot' | 'character' | 'world' | 'other';
 
@@ -65,7 +66,7 @@ export function updateTimelineEvent(id: string, patch: TimelineEventPatch): Prom
 
 export async function deleteTimelineEvent(id: string): Promise<void> {
   await repo.delete(id);
-  void removeOutboxItem(timelineOutboxKey(id));
+  void removeOutboxItem(offlineTimeline.key(id));
 }
 
 export const TYPE_LABELS: Record<TimelineEventType, string> = {
