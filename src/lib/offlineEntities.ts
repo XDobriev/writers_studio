@@ -33,9 +33,9 @@ interface EntityShapes {
   timeline: { payload: ItemOf<'timeline_create'>['payload']; update: Omit<ItemOf<'timeline_update'>, ServiceFields> };
 }
 
-export type CreatePayload<E extends OfflineEntityName> = EntityShapes[E]['payload'];
+type CreatePayload<E extends OfflineEntityName> = EntityShapes[E]['payload'];
 /** Поля записи обновления без служебных: `{ patch }` или `{ patch, baseUpdatedAt }` для глав. */
-export type UpdateFields<E extends OfflineEntityName> = EntityShapes[E]['update'];
+type UpdateFields<E extends OfflineEntityName> = EntityShapes[E]['update'];
 
 interface RowContext {
   bookId: string;

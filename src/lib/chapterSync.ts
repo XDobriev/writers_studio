@@ -27,7 +27,7 @@ type DraftCreatePayload = Extract<OutboxItem, { kind: 'draft_create' }>['payload
 
 const timeLabel = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
-export async function hasActiveSession(): Promise<boolean> {
+async function hasActiveSession(): Promise<boolean> {
   const { data } = await supabase.auth.getSession();
   return Boolean(data.session?.access_token);
 }

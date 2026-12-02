@@ -21,7 +21,7 @@ export type PlanFields = {
   cancel_at_period_end?: boolean;
 };
 
-export function isRenewalPending(profile: PlanFields | null | undefined): boolean {
+function isRenewalPending(profile: PlanFields | null | undefined): boolean {
   return profile?.plan === 'pro' && profile.renewal_pending === true && !profile.cancel_at_period_end;
 }
 
