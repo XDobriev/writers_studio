@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useResponsive } from '../lib/useResponsive';
 import { Icon } from '../components/Icon';
@@ -6,15 +6,11 @@ import { RichEditor } from '../components/RichEditor';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { type ChapterMeta } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
-import { useBook, useChapters, useChapterContent } from '../lib/queries';
+import { useBook, useChapters } from '../lib/queries';
 import { useAuth } from '../lib/auth';
 import { useUserDisplay } from '../lib/useUserDisplay';
-import { useChapterVersioning } from '../lib/useChapterVersioning';
-import {
-  useChapterAutosave,
-  useRecoveredChapterContent,
-  type ChapterAutosave,
-} from '../lib/useChapterAutosave';
+import { useChapterAutosave, type ChapterAutosave } from '../lib/useChapterAutosave';
+import { useChapterSession } from '../lib/useChapterSession';
 
 type Side = 'left' | 'right';
 
@@ -184,25 +180,13 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
   isPro: boolean;
   onSelect: (id: string) => void;
 }) {
-  const chapterId = chapter?.id ?? null;
-  const { data: contentData } = useChapterContent(chapterId ?? undefined, chapter?.book_id);
-  const { content, ready } = useRecoveredChapterContent(
-    chapterId, contentData, chapter?.updated_at, autosave, { userId, isPro },
-  );
-  const { onContentTracked, onChapterSwitch } = useChapterVersioning({ chapterId, userId, isPro });
-  useEffect(() => { onContentTracked(content); }, [content, onContentTracked]);
-
-  const lastIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (lastIdRef.current && lastIdRef.current !== chapterId) onChapterSwitch(lastIdRef.current);
-    lastIdRef.current = chapterId;
-  }, [chapterId, onChapterSwitch]);
-
-  const onContentChange = useCallback((html: string) => {
-    if (!chapterId) return;
-    onContentTracked(html);
-    autosave.scheduleContent(chapterId, html);
-  }, [chapterId, autosave, onContentTracked]);
+  const { content, ready, onEdit: onContentChange } = useChapterSession(autosave, {
+    chapterId: chapter?.id ?? null,
+    bookId: chapter?.book_id,
+    updatedAt: chapter?.updated_at,
+    userId,
+    isPro,
+  });
 
   const paneEditorStyle =
     'outline:none;font-family:var(--font-serif);color:var(--ink);font-size:15.5px;line-height:1.7;';
