@@ -2830,6 +2830,11 @@ select.input {
   .lnd-price-card--accent:hover { transform: translateY(-12px); }
 }
 .lnd-max { max-width: 1300px; margin: 0 auto; }
+/* Нижние секции лендинга: пропускаем отрисовку до прокрутки. `auto` в contain-intrinsic-size
+   запоминает реальную высоту после первого показа, поэтому полоса прокрутки не прыгает. */
+/* Внимание: content-visibility включает paint-containment, всё выступающее за рамку обёртки обрежется
+   (тени, бейджи у карточек тарифов лежат в паддингах секций). При изменении секций сверяйте скриншоты. */
+.lnd-defer { content-visibility: auto; contain-intrinsic-size: auto 720px; }
 .lnd-hero-grid { display: grid; grid-template-columns: 1.05fr 1.15fr; gap: 64px; align-items: center; }
 .lnd-feat-row { display: grid; grid-template-columns: 0.95fr 1.15fr; gap: 80px; align-items: center; padding: 56px 0; border-top: 1px solid var(--border-soft); }
 .lnd-feat-row--rev > :first-child { order: 2; }

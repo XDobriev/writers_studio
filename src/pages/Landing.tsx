@@ -24,6 +24,20 @@ export default function Landing() {
   const { session, initializing } = useAuth();
   const { enabled: exitIntentEnabled } = useFeatureFlag('exit_intent_popup');
 
+  // Нижние секции откладываем (content-visibility), только если в ссылке нет якоря: высоты пропущенных секций
+  // браузер оценивает приблизительно, и переход на /#faq промахивался бы мимо цели.
+  const [deferBelowFold] = useState(() => !window.location.hash);
+  const deferClass = deferBelowFold ? 'lnd-defer' : undefined;
+
+  // Лендинг рисуется уже после загрузки страницы, поэтому браузер сам к якорю (/#pricing) не прокручивает.
+  const landingVisible = !initializing && !session;
+  useEffect(() => {
+    if (!landingVisible || !window.location.hash) return;
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    return () => cancelAnimationFrame(frame);
+  }, [landingVisible]);
+
   if (initializing) return null;
   if (session) return <Navigate to="/books" replace />;
 
@@ -33,15 +47,16 @@ export default function Landing() {
       <main>
         <LandingHero />
         <LandingTrust />
-        <LandingFeatures />
-        <LandingProcess />
-        <LandingPrinciples />
-        <LandingEmailCapture />
-        <LandingPricing />
-        <LandingFAQ />
-        <LandingCTA />
+        {/* Секции ниже первого экрана: браузер не считает их стили и раскладку, пока их не прокрутят. */}
+        <div className={deferClass}><LandingFeatures /></div>
+        <div className={deferClass}><LandingProcess /></div>
+        <div className={deferClass}><LandingPrinciples /></div>
+        <div className={deferClass}><LandingEmailCapture /></div>
+        <div className={deferClass}><LandingPricing /></div>
+        <div className={deferClass}><LandingFAQ /></div>
+        <div className={deferClass}><LandingCTA /></div>
       </main>
-      <LandingFooter />
+      <div className={deferClass}><LandingFooter /></div>
       {exitIntentEnabled && <ExitIntentPopup />}
     </div>
   );
