@@ -17,17 +17,17 @@ export default function Privacy() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 48 }}>
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>
             <LogoMark size={20} />
-            <span style={{ font: '500 12px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+            <span style={{ font: '500 var(--fs-sm) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
           </Link>
         </div>
 
-        <h1 style={{ font: '600 36px/1.1 var(--font-serif)', letterSpacing: '-0.02em', marginBottom: 8 }}>
+        <h1 style={{ font: '600 var(--fs-display)/1.1 var(--font-serif)', letterSpacing: '-0.02em', marginBottom: 8 }}>
           Политика обработки персональных данных
         </h1>
-        <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
+        <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
           Дата вступления в силу: 19 мая 2026 г. Редакция от 22 октября 2026 г.
         </p>
-        <p style={{ font: '400 14px/1.7 var(--font-ui)', color: 'var(--ink-2)', marginBottom: 48, padding: '14px 16px', background: 'var(--surface)', borderRadius: 10 }}>
+        <p style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', marginBottom: 48, padding: '14px 16px', background: 'var(--surface)', borderRadius: 'var(--r-10)' }}>
           Регистрируясь в сервисе «Авторская студия» или продолжая его использование, вы подтверждаете,
           что ознакомились с настоящей политикой, и даёте своё согласие на обработку персональных данных
           в объёме и на условиях, изложенных ниже.
@@ -204,7 +204,7 @@ export default function Privacy() {
         <div style={{ marginTop: 48, paddingTop: 24, borderTop: '1px solid var(--border-soft)' }}>
           <Link
             to="/login"
-            style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}
+            style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}
           >
             ← Вернуться к входу
           </Link>
@@ -217,8 +217,8 @@ export default function Privacy() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section style={{ marginBottom: 32 }}>
-      <h2 style={{ font: '500 15px var(--font-ui)', color: 'var(--ink)', marginBottom: 10 }}>{title}</h2>
-      <div style={{ font: '400 14px/1.7 var(--font-ui)', color: 'var(--ink-2)' }}>
+      <h2 style={{ font: '500 var(--fs-lg) var(--font-ui)', color: 'var(--ink)', marginBottom: 10 }}>{title}</h2>
+      <div style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)' }}>
         {children}
       </div>
     </section>

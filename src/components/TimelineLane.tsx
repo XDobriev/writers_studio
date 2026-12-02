@@ -99,11 +99,11 @@ export function TimelineLane({
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 10,
-            font: '400 11px var(--font-ui)',
+            font: '400 var(--fs-meta) var(--font-ui)',
             color: 'var(--ink-4)',
             background: 'var(--surface)',
             border: '1px solid var(--border-soft)',
-            borderRadius: 6,
+            borderRadius: 'var(--r-6)',
             padding: '3px 10px',
             pointerEvents: 'none',
             whiteSpace: 'nowrap',
@@ -142,7 +142,7 @@ export function TimelineLane({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                       <span
                         style={{
-                          font: '400 10px var(--font-mono)',
+                          font: '400 var(--fs-label) var(--font-mono)',
                           color: 'var(--ink-4)',
                           letterSpacing: '0.04em',
                           flexShrink: 0,
@@ -206,7 +206,7 @@ export function TimelineLane({
                               'repeating-linear-gradient(90deg, var(--border-soft) 0, var(--border-soft) 4px, transparent 4px, transparent 10px)',
                           }}
                         />
-                        <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-4)' }}>
+                        <span style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)' }}>
                           ↓ строка {rowIndex + 2}
                         </span>
                       </div>
@@ -239,7 +239,7 @@ function DragCard({ event }: { event: TimelineEvent }) {
         background: 'var(--surface-2)',
         border: `1px solid ${color}`,
         borderTop: `3px solid ${color}`,
-        borderRadius: 8,
+        borderRadius: 'var(--r-2)',
         padding: '10px 12px',
         cursor: 'grabbing',
         boxShadow: `0 8px 28px oklch(0 0 0 / 0.45), 0 0 0 2px ${color}44`,
@@ -249,7 +249,7 @@ function DragCard({ event }: { event: TimelineEvent }) {
       {event.era && (
         <div
           style={{
-            font: '400 10px var(--font-mono)',
+            font: '400 var(--fs-label) var(--font-mono)',
             color: 'var(--ink-3)',
             marginBottom: 4,
             overflow: 'hidden',
@@ -262,7 +262,7 @@ function DragCard({ event }: { event: TimelineEvent }) {
       )}
       <div
         style={{
-          font: '500 12px var(--font-ui)',
+          font: '500 var(--fs-sm) var(--font-ui)',
           color: 'var(--ink)',
           lineHeight: 1.4,
           overflow: 'hidden',
@@ -324,7 +324,7 @@ function SortableNode({
         background: isSelected ? 'var(--surface-2)' : 'var(--surface)',
         border: `1px solid ${isSelected ? color : 'var(--border-soft)'}`,
         borderTop: `3px solid ${color}`,
-        borderRadius: 8,
+        borderRadius: 'var(--r-2)',
         padding: '10px 12px',
         cursor: 'pointer',
         userSelect: 'none',
@@ -352,7 +352,7 @@ function SortableNode({
       {event.era && (
         <div
           style={{
-            font: '400 10px var(--font-mono)',
+            font: '400 var(--fs-label) var(--font-mono)',
             color: 'var(--ink-3)',
             marginBottom: 4,
             overflow: 'hidden',
@@ -365,7 +365,7 @@ function SortableNode({
       )}
       <div
         style={{
-          font: '500 12px var(--font-ui)',
+          font: '500 var(--fs-sm) var(--font-ui)',
           color: 'var(--ink)',
           lineHeight: 1.4,
           overflow: 'hidden',
@@ -409,7 +409,7 @@ function SortableNode({
         style={{
           width: LANE_DOT_D,
           height: LANE_DOT_D,
-          borderRadius: 999,
+          borderRadius: 'var(--r-full)',
           background: color,
           border: isSelected ? `2px solid var(--bg)` : '3px solid var(--bg)',
           outline: isSelected ? `2px solid ${color}` : 'none',

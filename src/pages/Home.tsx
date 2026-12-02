@@ -226,9 +226,9 @@ export default function Home() {
       {/* ─── Header ─── */}
       <header style={{ height: 60, flexShrink: 0, display: 'flex', alignItems: 'center', padding: '0 32px', gap: 14, borderBottom: '1px solid var(--border-soft)' }}>
         <LogoMark size={20} />
-        <span style={{ font: '500 12px var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+        <span style={{ font: '500 var(--fs-sm) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
         <span style={{ flex: 1 }} />
-        <span className="hide-sm" style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)' }}>{displayName}</span>
+        <span className="hide-sm" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)' }}>{displayName}</span>
         <AccountMenu placement="below">
           {({ onClick, open }) => (
             <button className="tb-btn" onClick={onClick} aria-label="Аккаунт" aria-haspopup="menu" aria-expanded={open} style={{ width: 36, height: 36 }}>
@@ -255,8 +255,8 @@ export default function Home() {
       <main style={{ flex: 1, padding: isMobile ? '24px 16px' : '40px 48px' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 28 }}>
           <div>
-            <h1 style={{ font: '600 36px var(--font-serif)', letterSpacing: '-0.012em', whiteSpace: 'nowrap' }}>Мои книги</h1>
-            <p style={{ font: '400 14px var(--font-ui)', color: 'var(--ink-3)', marginTop: 6 }}>
+            <h1 style={{ font: '600 var(--fs-display) var(--font-serif)', letterSpacing: '-0.012em', whiteSpace: 'nowrap' }}>Мои книги</h1>
+            <p style={{ font: '400 var(--fs-md) var(--font-ui)', color: 'var(--ink-3)', marginTop: 6 }}>
               {books == null ? '…' : `${books.length} ${plural(books.length, 'проект', 'проекта', 'проектов')} · ${totalWords.toLocaleString('ru')} ${plural(totalWords, 'слово', 'слова', 'слов')}`}
             </p>
           </div>
@@ -296,15 +296,15 @@ export default function Home() {
               <div style={{ position: 'absolute', left: 0, top: 6, bottom: 6, width: 6, background: 'var(--accent)', borderRadius: '2px 0 0 2px', opacity: 0.9 }} />
               <div style={{ position: 'absolute', left: 18, right: 14, top: 28, display: 'flex', flexDirection: 'column', gap: 7 }}>
                 {[0.7, 0.5, 0.6, 0.4, 0.55].map((w, i) => (
-                  <div key={i} style={{ height: 2, borderRadius: 999, background: 'var(--ink-4)', width: `${w * 100}%` }} />
+                  <div key={i} style={{ height: 2, borderRadius: 'var(--r-full)', background: 'var(--ink-4)', width: `${w * 100}%` }} />
                 ))}
               </div>
-              <div style={{ position: 'absolute', bottom: 16, left: 18, right: 14, height: 2, borderRadius: 999, background: 'var(--accent)', opacity: 0.5 }} />
+              <div style={{ position: 'absolute', bottom: 16, left: 18, right: 14, height: 2, borderRadius: 'var(--r-full)', background: 'var(--accent)', opacity: 0.5 }} />
             </div>
-            <h2 style={{ font: '600 24px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 10 }}>
+            <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 10 }}>
               Начните свою первую историю
             </h2>
-            <p style={{ font: '400 14px/1.6 var(--font-ui)', color: 'var(--ink-3)', maxWidth: 360, marginBottom: 28 }}>
+            <p style={{ font: '400 var(--fs-md)/1.6 var(--font-ui)', color: 'var(--ink-3)', maxWidth: 360, marginBottom: 28 }}>
               Создайте книгу — все главы, персонажи и заметки будут храниться в вашем аккаунте.
             </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>

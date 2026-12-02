@@ -221,9 +221,9 @@ export default function Characters() {
   if (queryError) {
     return (
       <div className="as page-fill--center" style={{ flexDirection: 'column', gap: 8 }}>
-        <span style={{ font: '500 14px var(--font-ui)', color: 'var(--danger)' }}>Ошибка загрузки</span>
-        <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
-        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 13, marginTop: 4 }}>← К книге</a>
+        <span style={{ font: '500 var(--fs-md) var(--font-ui)', color: 'var(--danger)' }}>Ошибка загрузки</span>
+        <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
+        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)', marginTop: 4 }}>← К книге</a>
       </div>
     );
   }
@@ -282,7 +282,7 @@ export default function Characters() {
                     Сетка
                   </button>
                 )}
-                <span style={{ font: '500 13px var(--font-ui)', color: 'var(--ink)' }}>
+                <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>
                   {!isMobile && viewMode === 'detail' && active ? (active.name || 'Без имени') : (isMobile ? 'Персонажи' : 'Картотека персонажей')}
                 </span>
               </div>
@@ -296,7 +296,7 @@ export default function Characters() {
 
                 {/* Detail: статус сохранения + стрелки навигации */}
                 {!showGrid && (
-                  <span style={{ font: '400 12px var(--font-ui)', color: saveState === 'error' ? 'var(--danger)' : 'var(--ink-3)' }}>
+                  <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: saveState === 'error' ? 'var(--danger)' : 'var(--ink-3)' }}>
                     {saveLabel[saveState]}
                   </span>
                 )}

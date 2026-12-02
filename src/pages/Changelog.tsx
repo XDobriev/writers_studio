@@ -104,21 +104,21 @@ export default function Changelog() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 48 }}>
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>
             <LogoMark size={20} />
-            <span style={{ font: '500 12px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+            <span style={{ font: '500 var(--fs-sm) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
           </Link>
         </div>
 
-        <h1 style={{ font: '600 36px/1.1 var(--font-serif)', letterSpacing: '-0.02em', marginBottom: 8 }}>
+        <h1 style={{ font: '600 var(--fs-display)/1.1 var(--font-serif)', letterSpacing: '-0.02em', marginBottom: 8 }}>
           История изменений
         </h1>
-        <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 48 }}>
+        <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 48 }}>
           Что обновилось в Авторской студии — от новых возможностей до улучшений под капотом.
         </p>
 
         {ENTRIES.map((entry) => (
           <section key={entry.date} style={{ marginBottom: 32 }}>
-            <h2 style={{ font: '500 15px var(--font-ui)', color: 'var(--ink)', marginBottom: 10 }}>{entry.date}</h2>
-            <ul style={{ font: '400 14px/1.7 var(--font-ui)', color: 'var(--ink-2)', margin: 0, paddingLeft: 20 }}>
+            <h2 style={{ font: '500 var(--fs-lg) var(--font-ui)', color: 'var(--ink)', marginBottom: 10 }}>{entry.date}</h2>
+            <ul style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', margin: 0, paddingLeft: 20 }}>
               {entry.items.map((item) => <li key={item}>{item}</li>)}
             </ul>
           </section>

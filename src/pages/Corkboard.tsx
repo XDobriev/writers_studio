@@ -111,7 +111,7 @@ function SortableCorkCard({
         position: 'relative',
         background: 'var(--surface)',
         border: '1px solid var(--border-soft)',
-        borderRadius: 8,
+        borderRadius: 'var(--r-2)',
         minHeight: 180,
         transform: CSS.Transform.toString(transform),
         transition,
@@ -135,7 +135,7 @@ function SortableCorkCard({
           color: 'var(--ink-4)',
           padding: 0,
           zIndex: 2,
-          borderRadius: 4,
+          borderRadius: 'var(--r-1)',
           touchAction: 'none',
         }}
         title="Перетащить"
@@ -148,13 +148,13 @@ function SortableCorkCard({
         to={href}
         style={{ display: 'block', padding: '14px 16px 10px', position: 'relative' }}
       >
-        <div style={{ position: 'absolute', top: -6, left: 14, width: 10, height: 10, borderRadius: 999, background: 'var(--accent-2)', border: '2px solid var(--bg-deep)' }} />
+        <div style={{ position: 'absolute', top: -6, left: 14, width: 10, height: 10, borderRadius: 'var(--r-full)', background: 'var(--accent-2)', border: '2px solid var(--bg-deep)' }} />
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
-          <span style={{ font: '500 10px var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.1em' }}>{badgeLabel ?? `ГЛ. ${String(index + 1).padStart(2, '0')}`}</span>
+          <span style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.1em' }}>{badgeLabel ?? `ГЛ. ${String(index + 1).padStart(2, '0')}`}</span>
           <span style={{ flex: 1 }} />
           <span className="cork-card__words">{c.words.toLocaleString('ru')} сл</span>
         </div>
-        <div style={{ font: '500 16px var(--font-serif)', letterSpacing: '-0.005em', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>{c.title || 'Без названия'}</div>
+        <div style={{ font: '500 var(--fs-lg) var(--font-serif)', letterSpacing: '-0.005em', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>{c.title || 'Без названия'}</div>
       </Link>
 
       <div style={{ padding: '8px 16px 48px', minHeight: 80 }}>
@@ -172,10 +172,10 @@ function SortableCorkCard({
               minHeight: 80,
               resize: 'vertical',
               background: 'var(--bg-deep)',
-              border: '1px solid var(--border)',
-              borderRadius: 4,
+              border: '1px solid var(--border-input)',
+              borderRadius: 'var(--r-1)',
               padding: '6px 8px',
-              font: '400 12.5px/1.55 var(--font-ui)',
+              font: '400 var(--fs-sm)/1.55 var(--font-ui)',
               color: 'var(--ink)',
               outline: 'none',
               boxSizing: 'border-box',
@@ -189,7 +189,7 @@ function SortableCorkCard({
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') startSynopsisEdit(e); }}
             title="Нажмите, чтобы редактировать синопсис"
             style={{
-              fontSize: 12.5,
+              fontSize: 'var(--fs-sm)',
               color: c.synopsis ? 'var(--ink-2)' : 'var(--ink-4)',
               lineHeight: 1.55,
               display: '-webkit-box',
@@ -207,8 +207,8 @@ function SortableCorkCard({
       </div>
 
       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', gap: 6, padding: '10px 16px 14px', borderTop: '1px dashed var(--border-soft)' }}>
-        <span style={{ width: 6, height: 6, borderRadius: 999, background: STATUS_COLOR[c.status], flexShrink: 0 }} />
-        <span style={{ font: '400 10.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+        <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: STATUS_COLOR[c.status], flexShrink: 0 }} />
+        <span style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
           {STATUS_LABEL[c.status]}
         </span>
         <span style={{ flex: 1 }} />
@@ -219,7 +219,7 @@ function SortableCorkCard({
             onClick={() => setMenuOpen((o) => !o)}
             aria-haspopup="true"
             aria-expanded={menuOpen}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, margin: -4, background: menuOpen ? 'var(--bg-deep)' : 'transparent', border: 'none', cursor: 'pointer', borderRadius: 4, color: 'var(--ink-3)' }}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, margin: -4, background: menuOpen ? 'var(--bg-deep)' : 'transparent', border: 'none', cursor: 'pointer', borderRadius: 'var(--r-1)', color: 'var(--ink-3)' }}
             title="Изменить статус"
             aria-label="Изменить статус"
           >
@@ -228,8 +228,8 @@ function SortableCorkCard({
           {menuOpen && (
             <>
               <div style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }} onMouseDown={() => { setMenuOpen(false); setDeleteConfirm(false); }} />
-              {dropdownStyle && <div role="menu" aria-label="Статус главы" style={{ ...dropdownStyle, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 6, padding: 4, minWidth: 148, boxShadow: '0 4px 20px oklch(0 0 0 / 0.18)' }}>
-              <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Статус</div>
+              {dropdownStyle && <div role="menu" aria-label="Статус главы" style={{ ...dropdownStyle, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: 4, minWidth: 148, boxShadow: 'var(--shadow-pop)' }}>
+              <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Статус</div>
               {STATUS_ORDER.map((s) => (
                 <button
                   key={s}
@@ -240,15 +240,15 @@ function SortableCorkCard({
                   className="ctx-item"
                   style={c.status === s ? { background: 'var(--bg-deep)' } : undefined}
                 >
-                  <span style={{ width: 6, height: 6, borderRadius: 999, background: STATUS_COLOR[s], flexShrink: 0 }} />
+                  <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: STATUS_COLOR[s], flexShrink: 0 }} />
                   {STATUS_LABEL[s]}
-                  {c.status === s && <span style={{ marginLeft: 'auto', font: '400 10px var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
+                  {c.status === s && <span style={{ marginLeft: 'auto', font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
                 </button>
               ))}
               <div style={{ height: 1, background: 'var(--border-soft)', margin: '4px 0' }} />
               {deleteConfirm ? (
                 <div style={{ padding: '6px 8px' }}>
-                  <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
+                  <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
                     Удалить главу? Текст будет потерян.
                   </div>
                   <div style={{ display: 'flex', gap: 4 }}>
@@ -260,7 +260,7 @@ function SortableCorkCard({
                     <button
                       type="button"
                       onClick={() => setDeleteConfirm(false)}
-                      style={{ flex: 1, fontSize: 11, padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 4, cursor: 'pointer', font: '400 11px var(--font-ui)' }}
+                      style={{ flex: 1, fontSize: 'var(--fs-meta)', padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 'var(--r-1)', cursor: 'pointer', font: '400 var(--fs-meta) var(--font-ui)' }}
                     >Отмена</button>
                   </div>
                 </div>
@@ -377,7 +377,7 @@ export default function Corkboard() {
             <button className="sb-tab" onClick={() => bookId && navigate(`/books/${bookId}/outline`)}>Структура</button>
             <button className="sb-tab sb-tab--on" aria-current="true">Доска</button>
           </div>
-          <div style={{ padding: '18px 18px 14px', color: 'var(--ink-3)', fontSize: 12, lineHeight: 1.6 }}>
+          <div style={{ padding: '18px 18px 14px', color: 'var(--ink-3)', fontSize: 'var(--fs-sm)', lineHeight: 1.6 }}>
             На доске — главы как индексные карточки. Щелчок по карточке — открыть в редакторе.
           </div>
         </Sidebar>}
@@ -459,7 +459,7 @@ export default function Corkboard() {
           <button className="sb-tab sb-tab--on" aria-current="true">Доска</button>
         </div>
         <div style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>Фильтр</div>
+          <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>Фильтр</div>
           {filterItems.map(([key, label]) => {
             const isSelected = filter === key;
             const dotColor = key !== 'all' ? STATUS_COLOR[key] : null;
@@ -473,7 +473,7 @@ export default function Corkboard() {
                 style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
               >
                 {dotColor ? (
-                  <span style={{ width: 6, height: 6, borderRadius: 999, background: dotColor, flexShrink: 0 }} />
+                  <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: dotColor, flexShrink: 0 }} />
                 ) : (
                   <span />
                 )}

@@ -82,7 +82,7 @@ function LandingNav() {
     }}>
       <Link to="/" aria-label="Авторская студия — на главную" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', flexShrink: 0, padding: 11, margin: -11 }}>
         <LogoMark size={22} />
-        <span className="lnd-nav-word" style={{ font: '500 12px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink)', whiteSpace: 'nowrap' }}>авторская студия</span>
+        <span className="lnd-nav-word" style={{ font: '500 var(--fs-sm) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink)', whiteSpace: 'nowrap' }}>авторская студия</span>
       </Link>
       <div style={{ flex: 1 }} />
       <nav className="lnd-nav-links">
@@ -92,8 +92,8 @@ function LandingNav() {
         <a href="#faq" style={{ textDecoration: 'none', color: 'inherit' }}>Вопросы</a>
       </nav>
       <span className="lnd-nav-sep" style={{ width: 1, height: 18, background: 'var(--border-soft)', flexShrink: 0 }} />
-      <Link to="/login" className="lnd-nav-login" style={{ fontSize: 13.5, textDecoration: 'none', padding: '12px 6px', margin: '-12px -6px', whiteSpace: 'nowrap' }}>Войти</Link>
-      <Link to="/login?tab=signup" className="btn btn--primary" style={{ height: 44, padding: '0 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}>Начать свою книгу</Link>
+      <Link to="/login" className="lnd-nav-login" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none', padding: '12px 6px', margin: '-12px -6px', whiteSpace: 'nowrap' }}>Войти</Link>
+      <Link to="/login?tab=signup" className="btn btn--primary" style={{ height: 44, padding: '0 16px', fontSize: 'var(--fs-ui)', display: 'inline-flex', alignItems: 'center', textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}>Начать свою книгу</Link>
     </header>
   );
 }
@@ -145,9 +145,9 @@ function LandingHero() {
             initial="initial"
             animate="animate"
           >
-            <motion.div variants={heroItemVariants} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 999, background: 'var(--bg-deep)', marginBottom: 28 }}>
-              <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--accent)' }} />
-              <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink)' }}>Студия для писателей</span>
+            <motion.div variants={heroItemVariants} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 'var(--r-full)', background: 'var(--bg-deep)', marginBottom: 28 }}>
+              <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: 'var(--accent)' }} />
+              <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink)' }}>Студия для писателей</span>
             </motion.div>
             <motion.h1 variants={heroItemVariants} style={{ font: '600 clamp(38px,4.6vw,64px)/1.03 var(--font-serif)', letterSpacing: '-0.025em', marginBottom: 28, color: 'var(--ink)' }}>
               Пишите роман целиком —
@@ -160,24 +160,24 @@ function LandingHero() {
               Хватит собирать книгу из заметок, таблиц и чатов. Рукопись, персонажи, карта мира и хронология — рядом, в одном чистом редакторе. А писать будете вы, не нейросеть.
             </motion.p>
             <motion.div variants={heroItemVariants} style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
-              <SpotlightButton className="btn btn--primary" style={{ height: 46, padding: '0 22px', fontSize: 14.5, display: 'inline-flex', alignItems: 'center' }} onClick={() => navigate('/login?tab=signup')}>
+              <SpotlightButton className="btn btn--primary" style={{ height: 46, padding: '0 22px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center' }} onClick={() => navigate('/login?tab=signup')}>
                 Начать свою книгу
               </SpotlightButton>
-              <button type="button" className="btn" style={{ height: 46, padding: '0 18px', fontSize: 14.5, display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }} onClick={() => navigate('/demo')}>
+              <button type="button" className="btn" style={{ height: 46, padding: '0 18px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }} onClick={() => navigate('/demo')}>
                 Посмотреть, как выглядит →
               </button>
             </motion.div>
             <motion.div variants={heroItemVariants}>
-              <p style={{ font: '400 13px/1.5 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
+              <p style={{ font: '400 var(--fs-ui)/1.5 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
                 Бесплатный план — навсегда. Без привязки карты и сгорающего триала.
               </p>
-              <p style={{ font: '400 12px/1.6 var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.02em', margin: '10px 0 0' }}>
+              <p style={{ font: '400 var(--fs-sm)/1.6 var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.02em', margin: '10px 0 0' }}>
                 4 режима письма · 7 форматов экспорта · карта мира · хронология · автосохранение
               </p>
             </motion.div>
             <div className="lnd-hero-mobile-card" aria-hidden="true">
-              <div style={{ background: 'var(--paper)', padding: '24px 28px', color: 'var(--paper-ink)', fontFamily: 'var(--font-serif)', fontSize: 14, lineHeight: 1.8 }}>
-                <div style={{ font: '500 9.5px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 8 }}>Глава первая</div>
+              <div style={{ background: 'var(--paper)', padding: '24px 28px', color: 'var(--paper-ink)', fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-md)', lineHeight: 1.8 }}>
+                <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 8 }}>Глава первая</div>
                 <div style={{ font: '600 22px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 12, color: 'var(--paper-ink)' }}>Город, которого нет</div>
                 <div style={{ width: 24, height: 1, background: 'var(--paper-ink)', opacity: 0.25, marginBottom: 16 }} />
                 <p style={{ margin: '0 0 0.8em' }}>Ворна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
@@ -188,15 +188,15 @@ function LandingHero() {
           <div className="lnd-hero-sheet" style={{ position: 'relative', height: 540 }} aria-hidden="true">
             <FloatingSheet tiltRef={tiltRef} />
             <div style={{ position: 'absolute', top: 14, right: -16, width: 200, transform: 'rotate(2deg)' }}>
-              <div className="lnd-note-in n1" style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8, padding: '10px 12px', boxShadow: '0 10px 30px oklch(0 0 0 / 0.35)' }}>
-                <div style={{ font: '500 9.5px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 5 }}>Идея · 5 мин</div>
-                <div style={{ fontSize: 12.5, color: 'var(--ink)', lineHeight: 1.45 }}>Сделать упоминание матери Аней в начале — отзеркалит финал.</div>
+              <div className="lnd-note-in n1" style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)', padding: '10px 12px', boxShadow: '0 10px 30px oklch(0 0 0 / 0.35)' }}>
+                <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 5 }}>Идея · 5 мин</div>
+                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink)', lineHeight: 1.45 }}>Сделать упоминание матери Аней в начале — отзеркалит финал.</div>
               </div>
             </div>
             <div style={{ position: 'absolute', bottom: 40, left: -22, width: 190, transform: 'rotate(-1.5deg)' }}>
-              <div className="lnd-note-in n2" style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8, padding: '10px 12px', boxShadow: '0 10px 30px oklch(0 0 0 / 0.35)' }}>
-                <div style={{ font: '500 9.5px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 5 }}>Важно · 10 мин</div>
-                <div style={{ fontSize: 12.5, color: 'var(--ink)', lineHeight: 1.45 }}>НЕ называть имя 12-го картографа до главы 8.</div>
+              <div className="lnd-note-in n2" style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)', padding: '10px 12px', boxShadow: '0 10px 30px oklch(0 0 0 / 0.35)' }}>
+                <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 5 }}>Важно · 10 мин</div>
+                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink)', lineHeight: 1.45 }}>НЕ называть имя 12-го картографа до главы 8.</div>
               </div>
             </div>
           </div>
@@ -214,8 +214,8 @@ function FloatingSheet({ tiltRef }: { tiltRef: React.RefObject<HTMLDivElement> }
         style={{ position: 'absolute', inset: 0, transform: 'rotateY(-9deg) rotateX(2deg)', transformOrigin: 'center center', transformStyle: 'preserve-3d', willChange: 'transform' }}
       >
       <div className="lnd-sheet-float" style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transformOrigin: 'center center', boxShadow: '-40px 60px 120px oklch(0 0 0 / 0.5)' }}>
-        <div style={{ background: 'var(--paper)', borderRadius: 'var(--r-6) var(--r-6) 0 0', padding: '48px 56px', height: '100%', color: 'var(--paper-ink)', fontFamily: 'var(--font-serif)', fontSize: 14.5, lineHeight: 1.85, overflow: 'hidden' }}>
-          <div style={{ font: '500 9.5px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 10 }}>Глава первая</div>
+        <div style={{ background: 'var(--paper)', borderRadius: 'var(--r-6) var(--r-6) 0 0', padding: '48px 56px', height: '100%', color: 'var(--paper-ink)', fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-md)', lineHeight: 1.85, overflow: 'hidden' }}>
+          <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 10 }}>Глава первая</div>
           <div style={{ font: '600 26px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6, color: 'var(--paper-ink)' }}>Город, которого нет</div>
           <div style={{ width: 30, height: 1, background: 'var(--paper-ink)', opacity: 0.3, marginBottom: 20 }} />
           <p style={{ margin: '0 0 0.9em' }}>Ворна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
@@ -245,7 +245,7 @@ function LandingTrust() {
         {TRUST_ITEMS.map((t) => (
           <div key={t.text} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Icon name={t.icon} size={15} />
-            <span style={{ font: '500 13px var(--font-ui)', color: 'var(--ink-2)', letterSpacing: '0.01em' }}>{t.text}</span>
+            <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink-2)', letterSpacing: '0.01em' }}>{t.text}</span>
           </div>
         ))}
       </div>
@@ -299,7 +299,7 @@ function LandingPrinciples() {
               </div>
               <div>
                 <h3 style={{ font: '600 clamp(20px,2.5vw,28px)/1.15 var(--font-serif)', color: 'var(--ink)', letterSpacing: '-0.012em', marginBottom: 10 }}>{p.title}</h3>
-                <p style={{ font: '400 15px/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 620, margin: 0 }}>{p.body}</p>
+                <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 620, margin: 0 }}>{p.body}</p>
               </div>
             </motion.div>
           ))}
@@ -341,11 +341,11 @@ function LandingEmailCapture() {
         <h2 style={{ font: '600 clamp(26px,3vw,40px)/1.08 var(--font-serif)', letterSpacing: '-0.018em', marginBottom: 12, color: 'var(--ink)' }}>
           Письма для авторов.
         </h2>
-        <p style={{ font: '400 15px/1.6 var(--font-serif)', color: 'var(--ink-2)', marginBottom: 20 }}>
+        <p style={{ font: '400 var(--fs-lg)/1.6 var(--font-serif)', color: 'var(--ink-2)', marginBottom: 20 }}>
           Обновления, новые фичи, закрытые приглашения. Не чаще раза в месяц.
         </p>
         {status === 'done' ? (
-          <p style={{ font: '500 15px var(--font-serif)', color: 'var(--ok)', padding: '12px 0' }}>
+          <p style={{ font: '500 var(--fs-lg) var(--font-serif)', color: 'var(--ok)', padding: '12px 0' }}>
             Готово — будем писать.
           </p>
         ) : (
@@ -364,7 +364,7 @@ function LandingEmailCapture() {
             <button
               type="submit"
               className="btn btn--primary"
-              style={{ height: 44, padding: '0 20px', fontSize: 14 }}
+              style={{ height: 44, padding: '0 20px', fontSize: 'var(--fs-md)' }}
               disabled={status === 'loading'}
             >
               {status === 'loading' ? '…' : 'Подписаться'}
@@ -372,7 +372,7 @@ function LandingEmailCapture() {
           </form>
         )}
         {status === 'error' && (
-          <p style={{ font: '400 13px var(--font-ui)', color: 'var(--danger)', marginTop: 10 }}>
+          <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--danger)', marginTop: 10 }}>
             Что-то пошло не так. Попробуйте ещё раз.
           </p>
         )}
@@ -396,7 +396,7 @@ function FAQItem({ q, a, index, defaultOpen = false }: { q: string; a: string; i
         aria-controls={panelId}
         style={{ display: 'flex', width: '100%', background: 'none', border: 'none', padding: '11px 0', cursor: 'pointer', textAlign: 'left', alignItems: 'flex-start', gap: 16 }}
       >
-        <span style={{ font: '500 13px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.06em', marginTop: 4, flexShrink: 0 }}>
+        <span style={{ font: '500 var(--fs-ui) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.06em', marginTop: 4, flexShrink: 0 }}>
           {String(index + 1).padStart(2, '0')}
         </span>
         <span style={{ flex: 1, font: '500 19px var(--font-serif)', color: 'var(--ink)', letterSpacing: '-0.005em' }}>{q}</span>
@@ -406,7 +406,7 @@ function FAQItem({ q, a, index, defaultOpen = false }: { q: string; a: string; i
       </button>
       <div id={panelId} className={`faq-body${open ? ' open' : ''}`} role="region">
         <div>
-          <p style={{ font: '400 15px/1.65 var(--font-serif)', color: 'var(--ink-2)', marginTop: 14, paddingLeft: 42, maxWidth: 680 }}>{a}</p>
+          <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', marginTop: 14, paddingLeft: 42, maxWidth: 680 }}>{a}</p>
         </div>
       </div>
     </div>
@@ -471,7 +471,7 @@ function LandingCTA() {
         whileInView="animate"
         viewport={{ once: true, margin: '-80px' }}
       >
-        <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 24 }}>Бесплатный старт</div>
+        <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 24 }}>Бесплатный старт</div>
         <h2 style={{ font: '600 clamp(44px,6vw,76px)/1.02 var(--font-serif)', letterSpacing: '-0.022em', marginBottom: 24, color: 'var(--ink)' }}>
           Начните свою <em style={{ fontWeight: 500, color: 'var(--accent-2)' }}>книгу</em><br />сегодня вечером.
         </h2>
@@ -479,10 +479,10 @@ function LandingCTA() {
           Бесплатно, без карты, без 14-дневного триала. Регистрация в три клика — и у вас открыт первый лист.
         </p>
         <div style={{ display: 'inline-flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
-          <SpotlightButton className="btn btn--primary" style={{ height: 50, padding: '0 28px', fontSize: 15, display: 'inline-flex', alignItems: 'center' }} onClick={() => navigate('/login?tab=signup')}>
+          <SpotlightButton className="btn btn--primary" style={{ height: 50, padding: '0 28px', fontSize: 'var(--fs-lg)', display: 'inline-flex', alignItems: 'center' }} onClick={() => navigate('/login?tab=signup')}>
             Начать свою книгу
           </SpotlightButton>
-          <Link to="/login" className="btn" style={{ height: 50, padding: '0 22px', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
+          <Link to="/login" className="btn" style={{ height: 50, padding: '0 22px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
             <Icon name="eye" size={15} /> Войти
           </Link>
         </div>
@@ -517,11 +517,11 @@ function LandingFooter() {
           <div>
             <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0 4px', textDecoration: 'none' }}>
               <LogoMark size={20} />
-              <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+              <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
             </Link>
-            <p style={{ font: '400 14px/1.65 var(--font-serif)', color: 'var(--ink-3)', fontStyle: 'italic', maxWidth: 340 }}>
+            <p style={{ font: '400 var(--fs-md)/1.65 var(--font-serif)', color: 'var(--ink-3)', fontStyle: 'italic', maxWidth: 340 }}>
               «Ворна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.»{' '}
-              <span style={{ fontStyle: 'normal', fontSize: 11.5, color: 'var(--ink-3)' }}>— первая фраза, написанная в Авторской студии, май 2026</span>
+              <span style={{ fontStyle: 'normal', fontSize: 'var(--fs-meta)', color: 'var(--ink-3)' }}>— первая фраза, написанная в Авторской студии, май 2026</span>
             </p>
           </div>
           {([
@@ -541,25 +541,25 @@ function LandingFooter() {
             ]],
           ] as [string, { label: string; href: string; icon?: ReactNode }[]][]).map(([title, links]) => (
             <div key={title}>
-              <div style={{ font: '500 10.5px var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 14 }}>{title}</div>
+              <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 14 }}>{title}</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                 {links.map(({ label, href, icon }) => {
                   const content = icon
                     ? <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{icon}{label}</span>
                     : label;
                   return href.startsWith('/') ? (
-                    <Link key={label} to={href} className="lnd-foot-link" style={{ fontSize: 13.5, textDecoration: 'none' }}>{content}</Link>
+                    <Link key={label} to={href} className="lnd-foot-link" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none' }}>{content}</Link>
                   ) : href.startsWith('#') ? (
-                    <a key={label} href={href} className="lnd-foot-link" style={{ fontSize: 13.5, textDecoration: 'none' }}>{content}</a>
+                    <a key={label} href={href} className="lnd-foot-link" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none' }}>{content}</a>
                   ) : (
-                    <a key={label} href={href} className="lnd-foot-link" style={{ fontSize: 13.5, textDecoration: 'none' }} rel="noopener noreferrer" target="_blank">{content}</a>
+                    <a key={label} href={href} className="lnd-foot-link" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none' }} rel="noopener noreferrer" target="_blank">{content}</a>
                   );
                 })}
               </div>
             </div>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingTop: 24, borderTop: '1px solid var(--border-soft)', font: '400 11.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingTop: 24, borderTop: '1px solid var(--border-soft)', font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em', flexWrap: 'wrap' }}>
           <span>© 2026 Авторская студия</span>
           <a href="https://t.me/avtorstudio_app" className="lnd-foot-icon" aria-label="Telegram" rel="noopener noreferrer" target="_blank"><TgIcon /></a>
           <a href="https://vk.com/avtorstudio_app" className="lnd-foot-icon" aria-label="ВКонтакте" rel="noopener noreferrer" target="_blank"><VkIcon /></a>

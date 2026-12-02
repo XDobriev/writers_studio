@@ -579,7 +579,7 @@ export function EditorHybrid({
               <Icon name="panel" size={16} />
             </button>
             {(activeDraft || activeChapter) && (
-              <span style={{ font: '500 13px var(--font-serif)', color: 'var(--ink)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ font: '500 var(--fs-ui) var(--font-serif)', color: 'var(--ink)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {(activeDraft ? activeDraft.title : activeChapter?.title) || 'Без названия'}
               </span>
             )}
@@ -621,7 +621,7 @@ export function EditorHybrid({
                 <Icon name="panel" size={16} />
               </button>
               {activeChapter && (
-                <span style={{ font: '500 13px var(--font-serif)', color: 'var(--ink)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span style={{ font: '500 var(--fs-ui) var(--font-serif)', color: 'var(--ink)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {activeChapter.title || 'Без названия'}
                 </span>
               )}
@@ -657,7 +657,7 @@ export function EditorHybrid({
               borderBottom: '1px solid var(--border-soft)',
             }}
           >
-            <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)', flex: 1 }}>
+            <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', flex: 1 }}>
               Страница — чистый лист без панелей. Для структуры и заметок переключитесь в другой режим.
             </span>
             <button
@@ -666,10 +666,10 @@ export function EditorHybrid({
                 background: 'transparent',
                 border: 'none',
                 color: 'var(--accent)',
-                font: '500 12px var(--font-ui)',
+                font: '500 var(--fs-sm) var(--font-ui)',
                 cursor: 'pointer',
                 padding: '2px 6px',
-                borderRadius: 4,
+                borderRadius: 'var(--r-1)',
                 flexShrink: 0,
               }}
             >
@@ -716,8 +716,8 @@ export function EditorHybrid({
               />
             ) : (
               <div className="sheet" style={{ width: sheetWidth, padding: sheetPad, color: 'var(--ink-3)', textAlign: 'center' }}>
-                <div style={{ font: '500 18px var(--font-serif)', color: 'var(--ink-2)', marginBottom: 8 }}>Глав пока нет.</div>
-                <div style={{ marginBottom: 18, fontSize: 13 }}>Создайте первую главу — она появится в боковой панели.</div>
+                <div style={{ font: '500 var(--fs-title) var(--font-serif)', color: 'var(--ink-2)', marginBottom: 8 }}>Глав пока нет.</div>
+                <div style={{ marginBottom: 18, fontSize: 'var(--fs-ui)' }}>Создайте первую главу — она появится в боковой панели.</div>
                 <button className="btn btn--primary" onClick={chapterActions?.onCreateChapter}>
                   <Icon name="plus" size={14} /> Новая глава
                 </button>
@@ -780,7 +780,7 @@ export function EditorHybrid({
           <div
             role="presentation"
             onClick={sidebar.close}
-            style={{ position: 'fixed', inset: 0, background: 'oklch(0 0 0 / 0.45)', zIndex: 'calc(var(--z-drawer) - 1)' }}
+            style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 'calc(var(--z-drawer) - 1)' }}
           />
           <div
             ref={mobileSidebarPanelRef}
@@ -790,7 +790,7 @@ export function EditorHybrid({
             tabIndex={-1}
             onKeyDown={trapTabIn(mobileSidebarPanelRef)}
             className="as"
-            style={{ position: 'fixed', top: 0, left: 0, width: 280, height: '100%', zIndex: 'var(--z-drawer)', boxShadow: '4px 0 32px oklch(0.05 0.01 50 / 0.35)', outline: 'none' }}
+            style={{ position: 'fixed', top: 0, left: 0, width: 280, height: '100%', zIndex: 'var(--z-drawer)', boxShadow: 'var(--shadow-drawer-left)', outline: 'none' }}
           >
             <Sidebar
               book={book}
@@ -817,7 +817,7 @@ export function EditorHybrid({
           <div
             role="presentation"
             onClick={right.close}
-            style={{ position: 'fixed', inset: 0, background: 'oklch(0 0 0 / 0.45)', zIndex: 'calc(var(--z-drawer) - 1)' }}
+            style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 'calc(var(--z-drawer) - 1)' }}
           />
           <div
             ref={mobileRightPanelRef}
@@ -827,7 +827,7 @@ export function EditorHybrid({
             tabIndex={-1}
             onKeyDown={trapTabIn(mobileRightPanelRef)}
             onAnimationEnd={() => setRightPanelEntered(true)}
-            style={{ position: 'fixed', top: 0, right: 0, width: 300, maxWidth: '90vw', height: '100%', zIndex: 'var(--z-drawer)', boxShadow: '-4px 0 32px oklch(0.05 0.01 50 / 0.35)', animation: rightPanelEntered ? 'none' : 'panel-enter-right 0.22s cubic-bezier(0.22, 1, 0.36, 1) both', outline: 'none' }}
+            style={{ position: 'fixed', top: 0, right: 0, width: 300, maxWidth: '90vw', height: '100%', zIndex: 'var(--z-drawer)', boxShadow: 'var(--shadow-drawer-right)', animation: rightPanelEntered ? 'none' : 'panel-enter-right 0.22s cubic-bezier(0.22, 1, 0.36, 1) both', outline: 'none' }}
           >
             <RightPanel
               bookId={book?.id}
@@ -880,14 +880,14 @@ export function EditorHybrid({
               padding: '10px 16px',
               background: 'var(--surface-2)',
               border: '1px solid var(--border)',
-              borderRadius: 10,
-              boxShadow: '0 8px 24px oklch(0 0 0 / 0.35)',
-              font: '400 13px var(--font-ui)',
+              borderRadius: 'var(--r-10)',
+              boxShadow: 'var(--shadow-pop)',
+              font: '400 var(--fs-ui) var(--font-ui)',
               color: 'var(--ink)',
               pointerEvents: 'none',
             }}
           >
-            <span style={{ fontSize: 16 }}>{goalToast === 'exceeded' ? '💪' : '🎉'}</span>
+            <span style={{ fontSize: 'var(--fs-lg)' }}>{goalToast === 'exceeded' ? '💪' : '🎉'}</span>
             <span>
               {goalToast === 'exceeded'
                 ? `Превысил цель! +${writingStats.todayWords.toLocaleString('ru')} ${plural(writingStats.todayWords, 'слово', 'слова', 'слов')} сегодня`
@@ -915,14 +915,14 @@ export function EditorHybrid({
               padding: '8px 14px',
               background: 'var(--surface-2)',
               border: '1px solid var(--border)',
-              borderRadius: 10,
-              boxShadow: '0 8px 24px oklch(0 0 0 / 0.35)',
-              font: '400 12px var(--font-ui)',
+              borderRadius: 'var(--r-10)',
+              boxShadow: 'var(--shadow-pop)',
+              font: '400 var(--fs-sm) var(--font-ui)',
               color: 'var(--ink-3)',
               pointerEvents: 'none',
             }}
           >
-            <span style={{ fontSize: 13, opacity: 0.7 }}>◷</span>
+            <span style={{ fontSize: 'var(--fs-ui)', opacity: 0.7 }}>◷</span>
             <span>Снимок сохранён</span>
           </motion.div>
         )}

@@ -13,12 +13,12 @@ function SessionExpiredOverlay({ onDismiss }: { onDismiss: () => void }) {
       justifyContent: 'center',
       backdropFilter: 'blur(6px)',
       WebkitBackdropFilter: 'blur(6px)',
-      background: 'oklch(0 0 0 / 0.45)',
+      background: 'var(--scrim)',
     }}>
       <div style={{
         background: 'var(--bg-deep)',
         border: '1px solid var(--border)',
-        borderRadius: 12,
+        borderRadius: 'var(--r-3)',
         padding: '28px 32px',
         display: 'flex',
         flexDirection: 'column',
@@ -26,12 +26,12 @@ function SessionExpiredOverlay({ onDismiss }: { onDismiss: () => void }) {
         gap: 10,
         textAlign: 'center',
         maxWidth: 280,
-        boxShadow: '0 8px 32px oklch(0 0 0 / 0.4)',
+        boxShadow: 'var(--shadow-pop)',
       }}>
-        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--ink)' }}>
+        <div style={{ fontSize: 'var(--fs-lg)', fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--ink)' }}>
           Сессия завершена
         </div>
-        <div style={{ fontSize: 13, color: 'var(--ink-3)', lineHeight: 1.55 }}>
+        <div style={{ fontSize: 'var(--fs-ui)', color: 'var(--ink-3)', lineHeight: 1.55 }}>
           Время авторизации истекло. Войдите снова — ваши данные в сохранности.
         </div>
         <button className="btn" onClick={onDismiss} style={{ marginTop: 6 }}>
@@ -51,7 +51,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   // редиректить нельзя до получения окончательного ответа.
   if (initializing && !session) {
     return (
-      <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)', fontSize: 13 }}>
+      <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)', fontSize: 'var(--fs-ui)' }}>
         Загрузка…
       </div>
     );

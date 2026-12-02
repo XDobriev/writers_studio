@@ -341,7 +341,7 @@ export default function Editor() {
     return (
       <div className="as page-fill--error">
         <div style={{ color: 'var(--danger)' }}>Ошибка: {error}</div>
-        <Link to="/books" style={{ color: 'var(--accent)', fontSize: 13 }}>← К книгам</Link>
+        <Link to="/books" style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)' }}>← К книгам</Link>
       </div>
     );
   }

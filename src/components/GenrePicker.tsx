@@ -73,13 +73,13 @@ export function GenrePicker({
               onClick={() => toggle(g)}
               style={{
                 padding: '4px 10px',
-                borderRadius: 6,
-                fontSize: 12,
+                borderRadius: 'var(--r-6)',
+                fontSize: 'var(--fs-sm)',
                 fontFamily: 'var(--font-ui)',
                 cursor: 'pointer',
                 border: active ? '1px solid var(--accent)' : '1px solid var(--border)',
                 background: active ? 'var(--accent)' : 'var(--surface-2)',
-                color: active ? 'oklch(0.98 0 0)' : 'var(--ink-2)',
+                color: active ? 'var(--on-accent)' : 'var(--ink-2)',
                 transition: 'background 0.12s, border-color 0.12s, color 0.12s',
               }}
             >

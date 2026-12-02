@@ -21,11 +21,11 @@ export function SwUpdateBanner() {
         alignItems: 'center',
         gap: 10,
         padding: '10px 14px',
-        borderRadius: 10,
+        borderRadius: 'var(--r-10)',
         background: 'var(--bg-deep)',
         border: '1px solid var(--border)',
-        boxShadow: '0 8px 24px oklch(0 0 0 / 0.25)',
-        font: '400 12.5px var(--font-ui)',
+        boxShadow: 'var(--shadow-pop)',
+        font: '400 var(--fs-sm) var(--font-ui)',
         color: 'var(--ink)',
       }}
     >
@@ -34,7 +34,7 @@ export function SwUpdateBanner() {
         type="button"
         className="btn btn--primary"
         onClick={applySwUpdate}
-        style={{ padding: '4px 10px', fontSize: 12 }}
+        style={{ padding: '4px 10px', fontSize: 'var(--fs-sm)' }}
       >
         Обновить
       </button>
@@ -48,7 +48,7 @@ export function SwUpdateBanner() {
           color: 'var(--ink-3)',
           cursor: 'pointer',
           padding: '2px 4px',
-          fontSize: 14,
+          fontSize: 'var(--fs-md)',
           lineHeight: 1,
         }}
       >

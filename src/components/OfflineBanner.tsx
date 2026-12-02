@@ -39,12 +39,12 @@ export function OfflineBanner() {
         width: 'max-content',
         maxWidth: 'calc(100vw - 24px)',
         padding: '7px 14px',
-        borderRadius: 16,
+        borderRadius: 'var(--r-4)',
         background: isSyncing ? 'var(--accent-2)' : 'var(--bg-deep)',
         border: isSyncing ? '1px solid transparent' : '1px solid var(--warn)',
         color: isSyncing ? 'var(--bg-deep)' : 'var(--ink)',
-        boxShadow: '0 6px 20px oklch(0 0 0 / 0.28)',
-        font: '500 12px/1.35 var(--font-ui)',
+        boxShadow: 'var(--shadow-pop)',
+        font: '500 var(--fs-sm)/1.35 var(--font-ui)',
         letterSpacing: '-0.01em',
       }}
     >
@@ -70,7 +70,7 @@ export function OfflineBanner() {
             color: 'var(--ink-3)',
             cursor: 'pointer',
             padding: '0 2px',
-            fontSize: 15,
+            fontSize: 'var(--fs-lg)',
             lineHeight: 1,
             flexShrink: 0,
           }}

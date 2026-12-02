@@ -720,7 +720,7 @@ export function WorldMap({
               value={editName}
               onChange={e => { setEditName(e.target.value); scheduleUpdate(selected.id, { name: e.target.value.trim() || 'Без названия' }); }}
               aria-label="Название локации"
-              style={{ width: '100%', height: 34, padding: '0 9px', border: '1px solid var(--border-soft)', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', outline: 'none', marginBottom: 7 }}
+              style={{ width: '100%', height: 34, padding: '0 9px', border: '1px solid var(--border-input)', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', outline: 'none', marginBottom: 7 }}
             />
             <select
               value={editType}
@@ -752,7 +752,7 @@ export function WorldMap({
               onChange={e => { setEditRole(e.target.value); scheduleUpdate(selected.id, { role: e.target.value }); }}
               placeholder="Роль в сюжете…"
               aria-label="Роль локации в сюжете"
-              style={{ width: '100%', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-soft)', color: 'var(--ink-3)', padding: '3px 0 5px', font: '400 11px var(--font-mono)', outline: 'none', marginBottom: 9, letterSpacing: '0.02em' }}
+              style={{ width: '100%', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-input)', color: 'var(--ink-3)', padding: '3px 0 5px', font: '400 11px var(--font-mono)', outline: 'none', marginBottom: 9, letterSpacing: '0.02em' }}
             />
             <textarea
               value={editDesc}
@@ -764,7 +764,7 @@ export function WorldMap({
               ref={el => { if (el) autoResize(el); }}
               placeholder="Описание локации…"
               aria-label="Описание локации"
-              style={{ width: '100%', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 6, color: 'var(--ink-3)', padding: '6px 8px', font: '400 11px/1.55 var(--font-serif)', outline: 'none', resize: 'none', minHeight: 32, overflowY: 'hidden', marginBottom: 10, scrollbarWidth: 'thin', scrollbarColor: 'var(--border) transparent' }}
+              style={{ width: '100%', background: 'var(--surface-2)', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--ink-3)', padding: '6px 8px', font: '400 11px/1.55 var(--font-serif)', outline: 'none', resize: 'none', minHeight: 32, overflowY: 'hidden', marginBottom: 10, scrollbarWidth: 'thin', scrollbarColor: 'var(--border) transparent' }}
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-soft)', paddingTop: 8 }}>
               <button type="button" className="map-popup-btn" onClick={() => { onUpdate(selected.id, { x: null, y: null }); setSelectedId(null); }}>
@@ -821,7 +821,7 @@ export function WorldMap({
                 }}
                 placeholder="Название связи…"
                 aria-label="Название связи"
-                style={{ width: 120, background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, color: 'var(--ink-2)', padding: '3px 7px', font: '400 11px var(--font-ui)', outline: 'none' }}
+                style={{ width: 120, background: 'var(--surface-2)', border: '1px solid var(--border-input)', borderRadius: 4, color: 'var(--ink-2)', padding: '3px 7px', font: '400 11px var(--font-ui)', outline: 'none' }}
               />
               <select
                 value={editConnStyle}
@@ -831,7 +831,7 @@ export function WorldMap({
                   scheduleConnUpdate(conn.id, { style: s });
                 }}
                 aria-label="Стиль связи"
-                style={{ background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, color: 'var(--ink-2)', padding: '3px 22px 3px 6px', font: '400 11px var(--font-ui)', outline: 'none', appearance: 'none', backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E\")", backgroundRepeat: 'no-repeat', backgroundPosition: 'right 5px center', cursor: 'pointer' }}
+                style={{ background: 'var(--surface-2)', border: '1px solid var(--border-input)', borderRadius: 4, color: 'var(--ink-2)', padding: '3px 22px 3px 6px', font: '400 11px var(--font-ui)', outline: 'none', appearance: 'none', backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E\")", backgroundRepeat: 'no-repeat', backgroundPosition: 'right 5px center', cursor: 'pointer' }}
               >
                 {(Object.entries(CONNECTION_STYLES) as [LocationConnection['style'], typeof CONNECTION_STYLES[keyof typeof CONNECTION_STYLES]][]).map(([k, v]) => (
                   <option key={k} value={k}>{v.label}</option>
@@ -896,7 +896,7 @@ export function WorldMap({
             value={editName}
             onChange={e => { setEditName(e.target.value); scheduleUpdate(selected.id, { name: e.target.value.trim() || 'Без названия' }); }}
             aria-label="Название локации"
-            style={{ width: '100%', height: 36, padding: '0 10px', border: '1px solid var(--border-soft)', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', outline: 'none', marginBottom: 8 }}
+            style={{ width: '100%', height: 36, padding: '0 10px', border: '1px solid var(--border-input)', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', outline: 'none', marginBottom: 8 }}
           />
           <select
             value={editType}
@@ -928,7 +928,7 @@ export function WorldMap({
             onChange={e => { setEditRole(e.target.value); scheduleUpdate(selected.id, { role: e.target.value }); }}
             placeholder="Роль в сюжете…"
             aria-label="Роль локации в сюжете"
-            style={{ width: '100%', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-soft)', color: 'var(--ink-3)', padding: '3px 0 5px', font: '400 11px var(--font-mono)', outline: 'none', marginBottom: 9 }}
+            style={{ width: '100%', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-input)', color: 'var(--ink-3)', padding: '3px 0 5px', font: '400 11px var(--font-mono)', outline: 'none', marginBottom: 9 }}
           />
           <textarea
             value={editDesc}
@@ -940,7 +940,7 @@ export function WorldMap({
             ref={el => { if (el) autoResize(el); }}
             placeholder="Описание локации…"
             aria-label="Описание локации"
-            style={{ width: '100%', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 6, color: 'var(--ink-3)', padding: '7px 9px', font: '400 12px/1.55 var(--font-serif)', outline: 'none', resize: 'none', minHeight: 36, overflowY: 'hidden', marginBottom: 12 }}
+            style={{ width: '100%', background: 'var(--surface-2)', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--ink-3)', padding: '7px 9px', font: '400 12px/1.55 var(--font-serif)', outline: 'none', resize: 'none', minHeight: 36, overflowY: 'hidden', marginBottom: 12 }}
           />
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="map-loc-btn" onClick={() => { onUpdate(selected.id, { x: null, y: null }); setSelectedId(null); }}>

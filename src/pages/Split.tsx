@@ -111,8 +111,8 @@ export default function Split() {
   if (chapters.length < 2) {
     return (
       <div className="as page-fill--center" style={{ color: 'var(--ink-2)', padding: 32, flexDirection: 'column', gap: 14 }}>
-        <div style={{ font: '500 16px var(--font-serif)' }}>Для сравнения нужно минимум две главы.</div>
-        <div style={{ color: 'var(--ink-3)', fontSize: 13 }}>Сейчас в книге {chapters.length === 0 ? 'нет глав' : 'одна глава'}.</div>
+        <div style={{ font: '500 var(--fs-lg) var(--font-serif)' }}>Для сравнения нужно минимум две главы.</div>
+        <div style={{ color: 'var(--ink-3)', fontSize: 'var(--fs-ui)' }}>Сейчас в книге {chapters.length === 0 ? 'нет глав' : 'одна глава'}.</div>
         <Link to={`/books/${bookId}/editor`} className="btn btn--primary" style={{ textDecoration: 'none' }}>← Открыть редактор</Link>
       </div>
     );
@@ -131,7 +131,7 @@ export default function Split() {
       <main style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, background: 'var(--bg)', overflow: 'hidden', gridColumn: '1 / -1' }}>
         <div className="tb" style={{ justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Link to={`/books/${bookId}`} className="btn btn--ghost" style={{ textDecoration: 'none', fontSize: 12 }}>← {book.title}</Link>
+            <Link to={`/books/${bookId}`} className="btn btn--ghost" style={{ textDecoration: 'none', fontSize: 'var(--fs-sm)' }}>← {book.title}</Link>
             <span className="chip" style={{ borderColor: 'var(--accent)', color: 'var(--accent)', background: 'var(--accent-soft)' }}>Сравнение глав</span>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -194,7 +194,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
   return (
     <div style={{ background: 'var(--bg)', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <div style={{ height: 36, flexShrink: 0, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--border-soft)', background: 'var(--bg-deep)' }}>
-        <span style={{ font: '500 9.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', flexShrink: 0 }}>{side === 'left' ? 'слева' : 'справа'}</span>
+        <span style={{ font: '500 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', flexShrink: 0 }}>{side === 'left' ? 'слева' : 'справа'}</span>
         <select
           value={chapter?.id ?? ''}
           onChange={(e) => onSelect(e.target.value)}
@@ -207,7 +207,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
             </option>
           ))}
         </select>
-        <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-3)', flexShrink: 0 }}>{chapter ? `${chapter.words.toLocaleString('ru-RU')} сл` : ''}</span>
+        <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', flexShrink: 0 }}>{chapter ? `${chapter.words.toLocaleString('ru-RU')} сл` : ''}</span>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', justifyContent: 'center', padding: '28px 24px 60px', background: 'var(--bg)' }}>
         {chapter && (

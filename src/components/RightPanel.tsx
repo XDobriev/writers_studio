@@ -223,7 +223,7 @@ export function RightPanel({
         {activeTab === 'versions' && (
           <div id="rp-panel-versions" role="tabpanel" aria-labelledby="rp-tab-versions" tabIndex={0}>
             {chapterId && bookId && userId && (
-              <Suspense fallback={<div style={{ padding: 24, color: 'var(--ink-4)', fontSize: 12, textAlign: 'center' }}>Загрузка…</div>}>
+              <Suspense fallback={<div style={{ padding: 24, color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }}>Загрузка…</div>}>
               <VersionsPanel
                 chapterId={chapterId}
                 chapterTitle={chapterTitle}
@@ -238,7 +238,7 @@ export function RightPanel({
               </Suspense>
             )}
             {!chapterId && (
-              <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 12, textAlign: 'center' }}>
+              <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }}>
                 {isDraftScene ? 'История версий доступна только для глав книги' : 'Выберите главу'}
               </div>
             )}
@@ -345,7 +345,7 @@ export function RightPanel({
                       onClick={() => setFormKind(k)}
                       className="note-kind-chip"
                       style={{
-                        fontSize: 10.5, padding: '2.5px 7px', flexShrink: 0,
+                        fontSize: 'var(--fs-label)', padding: '2.5px 7px', flexShrink: 0,
                         border: `1px solid ${formKind === k ? KIND_COLORS[k] : 'var(--border)'}`,
                         ...(formKind === k ? { background: KIND_COLORS_SOFT[k] } : {}),
                         color: formKind === k ? KIND_COLORS[k] : 'var(--ink-3)',
@@ -360,7 +360,7 @@ export function RightPanel({
                     onClick={() => setFormKind('custom')}
                     className="note-kind-chip"
                     style={{
-                      fontSize: 10.5, padding: '2.5px 7px', flexShrink: 0,
+                      fontSize: 'var(--fs-label)', padding: '2.5px 7px', flexShrink: 0,
                       border: `1px solid ${formKind === 'custom' ? 'var(--border-strong)' : 'var(--border)'}`,
                       ...(formKind === 'custom' ? { background: 'var(--surface-2)' } : {}),
                       color: formKind === 'custom' ? 'var(--ink)' : 'var(--ink-3)',
@@ -375,7 +375,7 @@ export function RightPanel({
                     placeholder="Название типа…"
                     value={formCustomLabel}
                     onChange={(e) => setFormCustomLabel(e.target.value)}
-                    style={{ fontSize: 12, padding: '5px 10px' }}
+                    style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                     maxLength={32}
                   />
                 )}
@@ -387,18 +387,18 @@ export function RightPanel({
                   aria-label="Текст заметки"
                   value={formText}
                   onChange={(e) => setFormText(e.target.value)}
-                  style={{ fontSize: 12 }}
+                  style={{ fontSize: 'var(--fs-sm)' }}
                   autoFocus
                 />
                 <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                   <button
                     className="btn btn--ghost"
-                    style={{ fontSize: 12, padding: '4px 10px' }}
+                    style={{ fontSize: 'var(--fs-sm)', padding: '4px 10px' }}
                     onClick={() => { setShowForm(false); setFormText(''); setFormCustomLabel(''); setFormKind('idea'); onNoteFormClose?.(); }}
                   >Отмена</button>
                   <button
                     className="btn btn--primary"
-                    style={{ fontSize: 12, padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 5 }}
+                    style={{ fontSize: 'var(--fs-sm)', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 5 }}
                     onClick={handleAdd}
                     disabled={saving || !formText.trim()}
                   >
@@ -409,9 +409,9 @@ export function RightPanel({
               </div>
             )}
             {notes.length === 0 && !showForm && (
-              <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 12, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+              <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                 {chapterId ? 'Заметок для этой главы нет' : isDraftScene ? 'Заметок для этого черновика нет' : 'Нет заметок'}
-                <button className="btn btn--primary" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => (demo ? navigate('/login?tab=signup') : setShowForm(true))}>
+                <button className="btn btn--primary" style={{ fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => (demo ? navigate('/login?tab=signup') : setShowForm(true))}>
                   <Icon name="plus" size={13} /> Добавить заметку
                 </button>
               </div>
@@ -429,7 +429,7 @@ export function RightPanel({
                       onClick={() => setEditKind(k)}
                       className="note-kind-chip"
                       style={{
-                        fontSize: 10.5, padding: '2.5px 7px', flexShrink: 0,
+                        fontSize: 'var(--fs-label)', padding: '2.5px 7px', flexShrink: 0,
                         border: `1px solid ${editKind === k ? KIND_COLORS[k] : 'var(--border)'}`,
                         ...(editKind === k ? { background: KIND_COLORS_SOFT[k] } : {}),
                         color: editKind === k ? KIND_COLORS[k] : 'var(--ink-3)',
@@ -443,7 +443,7 @@ export function RightPanel({
                     onClick={() => setEditKind('custom')}
                     className="note-kind-chip"
                     style={{
-                      fontSize: 10.5, padding: '2.5px 7px', flexShrink: 0,
+                      fontSize: 'var(--fs-label)', padding: '2.5px 7px', flexShrink: 0,
                       border: `1px solid ${editKind === 'custom' ? 'var(--border-strong)' : 'var(--border)'}`,
                       ...(editKind === 'custom' ? { background: 'var(--surface-2)' } : {}),
                       color: editKind === 'custom' ? 'var(--ink)' : 'var(--ink-3)',
@@ -458,7 +458,7 @@ export function RightPanel({
                     placeholder="Название типа…"
                     value={editCustomLabel}
                     onChange={(e) => setEditCustomLabel(e.target.value)}
-                    style={{ fontSize: 12, padding: '5px 10px' }}
+                    style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                     maxLength={32}
                   />
                 )}
@@ -469,18 +469,18 @@ export function RightPanel({
                   rows={3}
                   value={editText}
                   onChange={(e) => setEditText(e.target.value)}
-                  style={{ fontSize: 12 }}
+                  style={{ fontSize: 'var(--fs-sm)' }}
                   autoFocus
                 />
                 <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                   <button
                     className="btn btn--ghost"
-                    style={{ fontSize: 12, padding: '4px 10px' }}
+                    style={{ fontSize: 'var(--fs-sm)', padding: '4px 10px' }}
                     onClick={() => setEditingId(null)}
                   >Отмена</button>
                   <button
                     className="btn btn--primary"
-                    style={{ fontSize: 12, padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 5 }}
+                    style={{ fontSize: 'var(--fs-sm)', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 5 }}
                     onClick={handleUpdate}
                     disabled={saving || !editText.trim()}
                   >
@@ -507,7 +507,7 @@ export function RightPanel({
                       onClick={() => requestDelete(n)}
                       title="Удалить заметку"
                       aria-label="Удалить заметку"
-                      style={{ fontSize: 13, lineHeight: 1, padding: '2px 5px', minWidth: 22 }}
+                      style={{ fontSize: 'var(--fs-ui)', lineHeight: 1, padding: '2px 5px', minWidth: 22 }}
                     >×</button>
                   </div>
                 </div>

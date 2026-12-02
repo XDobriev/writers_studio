@@ -2,12 +2,13 @@
 name: Авторская студия
 description: An immersive writing environment for serious authors — from first draft to finished manuscript.
 colors:
-  sienna-ink: "oklch(0.63 0.16 30)"
+  sienna-ink: "oklch(0.66 0.16 30)"
   lamplight-amber: "oklch(0.78 0.10 90)"
   ink: "oklch(0.95 0.008 80)"
   ink-secondary: "oklch(0.78 0.012 80)"
-  ink-muted: "oklch(0.65 0.012 70)"
-  ink-ghost: "oklch(0.56 0.012 60)"
+  ink-muted: "oklch(0.715 0.012 70)"
+  ink-ghost: "oklch(0.625 0.012 60)"
+  oak-abyss: "oklch(0.13 0.012 50)"
   oak-void: "oklch(0.165 0.012 50)"
   oak-dark: "oklch(0.205 0.014 50)"
   oak-surface: "oklch(0.245 0.014 50)"
@@ -15,6 +16,9 @@ colors:
   oak-surface-3: "oklch(0.345 0.012 50)"
   oak-border-soft: "oklch(0.28 0.010 50)"
   oak-border: "oklch(0.34 0.012 50)"
+  oak-border-strong: "oklch(0.42 0.012 50)"
+  input-border: "oklch(0.54 0.014 55)"
+  on-accent: "oklch(0.98 0 0)"
   writing-cream: "oklch(0.965 0.014 85)"
   manuscript-ink: "oklch(0.22 0.020 60)"
   manuscript-ink-2: "oklch(0.42 0.020 60)"
@@ -58,10 +62,25 @@ typography:
     letterSpacing: "0.12em"
 rounded:
   sm: "4px"
+  control: "6px"
   md: "8px"
+  card: "10px"
   lg: "12px"
   xl: "16px"
   pill: "999px"
+fontSizes:
+  tiny: "9.5px"
+  label: "10.5px"
+  meta: "11px"
+  sm: "12px"
+  ui: "13px"
+  md: "14px"
+  lg: "15px"
+  title: "17px"
+  xl: "20px"
+  headline: "22px"
+  display-sm: "28px"
+  display: "32px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -71,14 +90,14 @@ spacing:
   2xl: "36px"
 components:
   button-primary:
-    backgroundColor: "{colors.sienna-ink}"
-    textColor: "oklch(0.98 0 0)"
+    backgroundColor: "oklch(0.46 0.16 30)"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.md}"
     height: "30px"
     padding: "0 12px"
   button-primary-hover:
-    backgroundColor: "oklch(0.68 0.16 30)"
-    textColor: "oklch(0.98 0 0)"
+    backgroundColor: "oklch(0.52 0.16 30)"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.md}"
     height: "30px"
   button-default:
@@ -95,8 +114,9 @@ components:
   input:
     backgroundColor: "{colors.oak-surface}"
     textColor: "{colors.ink}"
+    borderColor: "{colors.input-border}"
     rounded: "{rounded.md}"
-    height: "38px"
+    height: "44px"
     padding: "0 12px"
   chip:
     backgroundColor: "transparent"
@@ -105,7 +125,7 @@ components:
     height: "22px"
     padding: "0 8px"
   chip-accent:
-    backgroundColor: "oklch(0.63 0.16 30 / 0.16)"
+    backgroundColor: "oklch(0.66 0.16 30 / 0.16)"
     textColor: "{colors.sienna-ink}"
     rounded: "{rounded.pill}"
     height: "22px"
@@ -117,6 +137,8 @@ components:
 ---
 
 # Design System: Авторская студия
+
+> **Источник правды.** Значения токенов живут в `src/styles/design-system.css` (`:root` и `[data-theme="light"]`); этот документ описывает их смысл и правила. Если значения расходятся — прав CSS, а документ надо поправить в том же PR. Последняя сверка: 2026-12-02 (impeccable audit).
 
 ## 1. Overview
 
@@ -141,28 +163,36 @@ Two worlds, no mixing: dark oak for the studio, warm cream for the manuscript.
 
 ### Primary
 
-- **Sienna Ink** (`oklch(0.63 0.16 30)` ≈ deep terracotta-burgundy): The single interactive accent. Active chapter numbers in the sidebar, focus rings, primary buttons, selected toolbar states, the active tab underline. Never decorative — Sienna Ink always means "this is the thing that matters right now."
+- **Sienna Ink** (`--accent`, `oklch(0.66 0.16 30)` ≈ deep terracotta-burgundy; ≥4.5:1 as text on bg/surface): The single interactive accent. Active chapter numbers in the sidebar, focus rings, primary buttons, selected toolbar states, the active tab underline. Never decorative — Sienna Ink always means "this is the thing that matters right now."
 
-- **Lamplight Amber** (`oklch(0.78 0.10 90)` ≈ warm amber-gold): Progress indicators, in-progress status dots, the avatar gradient endpoint. Softer and less demanding than Sienna Ink — it signals warmth and ongoing activity rather than a selected state.
+- **Lamplight Amber** (`--accent-2`, `oklch(0.78 0.10 90)` ≈ warm amber-gold): Progress indicators, in-progress status dots, the avatar gradient endpoint. Softer and less demanding than Sienna Ink — it signals warmth and ongoing activity rather than a selected state.
 
 ### Neutral: Shell Surfaces
 
-Five tonal steps form the depth system of the dark shell. They share hue 50 (warm amber-brown), with chroma suppressed to 0.010–0.014.
+Six tonal steps form the depth system of the dark shell. They share hue 50 (warm amber-brown), with chroma suppressed to 0.010–0.014.
 
-- **Oak Void** (`oklch(0.165 0.012 50)`): The deepest surface. Sidebar background, status bar, section footers. The room in shadow.
-- **Oak Dark** (`oklch(0.205 0.014 50)`): Main application background. The floor of the studio.
-- **Oak Surface** (`oklch(0.245 0.014 50)`): Elevated panels, input backgrounds, sidebar hover states.
-- **Oak Surface-2** (`oklch(0.295 0.012 50)`): Deeper hover backgrounds, active item backgrounds.
-- **Oak Surface-3** (`oklch(0.345 0.012 50)`): Highest tonal step. Strong hover, focus-area fills.
+- **Oak Abyss** (`--bg-void`, `oklch(0.13 0.012 50)`): Below the floor. Behind full-screen focus mode and outside the app frame only.
+- **Oak Void** (`--bg-deep`, `oklch(0.165 0.012 50)`): The deepest working surface. Sidebar background, status bar, section footers. The room in shadow.
+- **Oak Dark** (`--bg`, `oklch(0.205 0.014 50)`): Main application background. The floor of the studio.
+- **Oak Surface** (`--surface`, `oklch(0.245 0.014 50)`): Elevated panels, input backgrounds, sidebar hover states.
+- **Oak Surface-2** (`--surface-2`, `oklch(0.295 0.012 50)`): Deeper hover backgrounds, active item backgrounds.
+- **Oak Surface-3** (`--surface-3`, `oklch(0.345 0.012 50)`): Highest tonal step. Strong hover, focus-area fills.
 
 ### Neutral: Ink
 
 Four ink steps for text hierarchy, all with a warm amber tint (hue 70–80) rather than cold grey.
 
-- **Ink** (`oklch(0.95 0.008 80)`): Primary text in the shell. Headlines, body copy, labels.
-- **Ink Secondary** (`oklch(0.78 0.012 80)`): Supporting text, inactive controls, toolbar buttons at rest.
-- **Ink Muted** (`oklch(0.65 0.012 70)`): Section headers (uppercase mono), placeholder prompts.
-- **Ink Ghost** (`oklch(0.56 0.012 60)`): Metadata, word counts, timestamps. Present but undemanding, yet still WCAG AA on the oak shells.
+- **Ink** (`--ink`, `oklch(0.95 0.008 80)`): Primary text in the shell. Headlines, body copy, labels.
+- **Ink Secondary** (`--ink-2`, `oklch(0.78 0.012 80)`): Supporting text, inactive controls, toolbar buttons at rest.
+- **Ink Muted** (`--ink-3`, `oklch(0.715 0.012 70)`): Section headers (uppercase mono), placeholder prompts. ≥4.5:1 on every surface up to `surface-3`.
+- **Ink Ghost** (`--ink-4`, `oklch(0.625 0.012 60)`): Metadata, word counts, timestamps. ≥4.5:1 on `bg-deep`/`bg`/`surface`; on `surface-2`/`surface-3` only for large text.
+
+### Borders
+
+- **Border Soft** (`--border-soft`): dividers between regions, card outlines. Separation, not a control boundary.
+- **Border** (`--border`): default button stroke, card hover.
+- **Border Strong** (`--border-strong`): scrollbar thumb hover, emphasised dividers.
+- **Input Border** (`--border-input`, `oklch(0.54 0.014 55)`; light `oklch(0.58 0.014 55)`): the only stroke for text fields, selects and textareas. It holds ≥3:1 against both the field fill and the page (WCAG 1.4.11): a field whose edge cannot be seen cannot be found.
 
 ### Neutral: Paper
 
@@ -206,14 +236,35 @@ Used exclusively in system feedback. Never repurposed as brand or decorative col
 
 - **Display** (Source Serif 4, 600 weight, 32px, line-height 1.15, tracking −0.012em): Chapter titles on the manuscript page. The most authoritative typographic moment in the product. Used once per chapter view.
 - **Headline** (Source Serif 4, 600 weight, 22px, line-height 1.3, tracking −0.01em): H2 headings within the document body. Second hierarchy level inside the manuscript.
-- **Title** (Source Serif 4, 600 weight, 17px, line-height 1.4): H3 within the document; in-product headings where a serif presence is appropriate (export dialogs, settings).
+- **Title** (Source Serif 4, 600 weight, 17px, line-height 1.4): H3 within the document; headings that name the author's work (book title in export, character name).
 - **Body** (Source Serif 4, 400 weight, 17px, line-height 1.78, tracking +0.005em): All prose on the paper surface. The most-read text in the product. Max line length 65–72ch (enforced by the 720px sheet container). Generous leading (1.78) mirrors the rhythm of well-set book typography.
 - **Body UI** (IBM Plex Sans, 400 weight, 13px, line-height 1.5): All text in the application shell — sidebar chapter titles, panel copy, button labels, navigation. Dense but readable.
 - **Label** (IBM Plex Mono, 500 weight, 10.5px, tracking +0.12em, uppercase): Section headers, category prefixes, metadata labels. The mono anchors these as systematic, not editorial.
 
+### Interface Type Scale
+
+The chrome uses one scale of size tokens (`--fs-*` in `:root`). A literal `px` font size in a component is drift; pick the nearest step. The paper world (`.sheet`, `.tiptap`, book preview, export) keeps its own book typography and is outside this scale.
+
+| Token | Size | Use |
+|---|---|---|
+| `--fs-tiny` | 9.5px | Count badges, map micro-labels |
+| `--fs-label` | 10.5px | Mono uppercase section headers and field labels |
+| `--fs-meta` | 11px | Metadata, chips, hints |
+| `--fs-sm` | 12px | Secondary UI text, buttons |
+| `--fs-ui` | 13px | Default UI text |
+| `--fs-md` | 14px | Text inside fields, emphasised rows, dialog messages |
+| `--fs-lg` | 15px | Dialog and card titles |
+| `--fs-title` | 17px | Section headings |
+| `--fs-xl` | 20px | Page headings |
+| `--fs-headline` | 22px | Large page headings |
+| `--fs-display-sm` | 28px | Display on narrow screens |
+| `--fs-display` | 32px | Display |
+
+The landing page (Persuade mode) may use larger display sizes for its hero; they stay local to `.lnd-*` selectors.
+
 ### Named Rules
 
-**The Serif Jurisdiction Rule.** Source Serif 4 lives on the paper surface and nowhere else. It is forbidden in toolbar buttons, sidebar section headers, status bars, or panel labels. The moment a serif appears in chrome, the boundary between studio and manuscript dissolves.
+**The Serif Jurisdiction Rule.** Source Serif 4 is the author's voice. It belongs to the manuscript, to names the author wrote (book, chapter and character titles, the character hero block), and to the brand voice on the landing, sign-in and offer pages. It is forbidden in controls: buttons, toolbar, sidebar navigation, section labels, status bar, field labels. The moment a serif appears in a control, the boundary between the work and the tool dissolves.
 
 **The Mono Counter Rule.** Every number that quantifies rather than narrates belongs in IBM Plex Mono: word counts, chapter numbers, timestamps, progress percentages. This is not decoration — it is a typographic signal that the number is a measurement, not prose.
 
@@ -221,11 +272,24 @@ Used exclusively in system feedback. Never repurposed as brand or decorative col
 
 This system is flat by default. Depth is expressed through background luminance (the five Oak surface steps), not box shadows. A component that sits at `oak-surface` against an `oak-dark` background reads as elevated without a single drop shadow.
 
-Box shadows appear only when an element has physically left its containing surface and floats above it — menus, tooltips, the floating bubble format toolbar. There are two shadow moments in the current system:
+Box shadows appear only when an element has physically left its containing surface and floats above it. Every shadow is a token; a literal `box-shadow` in a component is drift. The light theme redefines each token with a warm, lighter shadow.
 
 ### Shadow Vocabulary
 
-- **Floating** (`0 12px 32px oklch(0 0 0 / 0.5), 0 1px 0 oklch(1 0 0 / 0.07) inset`): The bubble menu — the floating format toolbar that appears over selected text. A deep ambient drop shadow plus a 1px inner highlight that lifts the surface visually. This is the only heavy shadow in the system.
+| Token | Use |
+|---|---|
+| `--shadow-raise` | Small lifted items: map markers, color swatches, preview sheets |
+| `--shadow-pop` | Menus, dropdowns, popovers, hover cards, toasts, cookie banner |
+| `--shadow-float` | The bubble menu: deep drop shadow plus a 1px inner highlight |
+| `--shadow-modal` | Dialogs |
+| `--shadow-drawer-left` / `--shadow-drawer-right` | Slide-in side panels |
+| `--shadow-sheet-up` | Bottom sheets on mobile |
+
+Hover never adds a shadow or lifts a card: hover is a border or background change.
+
+**Scrim.** Every modal backdrop uses `--scrim` (warm dark at 62%; light theme warm at 42%). No blur behind modals.
+
+**The Glass Rule.** `backdrop-filter` is not part of the vocabulary. The single exception is a control lying on top of an arbitrary user image (the book-card menu button over a cover photo), where blur guarantees legibility on any picture.
 
 ### Named Rules
 
@@ -240,12 +304,21 @@ Box shadows appear only when an element has physically left its containing surfa
 The interface does not demand attention. Buttons are quiet instruments.
 
 - **Shape:** Gently rounded edges (8px, `--r-2`). Not sharp, not pill-shaped. Controlled.
-- **Primary:** Deepened Sienna Ink fill (`--accent-deep` = `oklch(0.46 0.16 30)`), near-white text (`oklch(0.98 0 0)`), 30px height, 12px horizontal padding. The fill is darker than the `--accent` brand tone on purpose — it keeps white text at WCAG AA (light Sienna Ink would drop below the 4.5:1 body threshold). Used for the single most important action on a given surface: Save, Publish, Confirm.
+- **Primary:** Deepened Sienna Ink fill (`--accent-deep` = `oklch(0.46 0.16 30)`), near-white text (`--on-accent`, `oklch(0.98 0 0)`), 30px height, 12px horizontal padding. The fill is darker than the `--accent` brand tone on purpose — it keeps white text at WCAG AA (light Sienna Ink would drop below the 4.5:1 body threshold). Used for the single most important action on a given surface: Save, Publish, Confirm.
 - **Hover:** Primary lightens by one step to `--accent-deep-hover` (`oklch(0.52 0.16 30)`), 120ms transition. No transform, no scale, no shadow.
 - **Default (border):** Transparent background, `oak-border` (1px) stroke, `ink` text. The workhorse button for secondary actions: Export, Share, Cancel.
 - **Ghost:** Transparent background, no border, `ink-secondary` text. For toolbar-area actions where even a border would be too loud.
 - **Disabled:** 50% opacity. No cursor change to pointer. Never misleadingly enabled.
 - **Focus ring:** 2px `sienna-ink` outline, 2px offset. Visible, on-brand, never obtrusive.
+
+### Dialogs
+
+Every dialog is built from `src/components/Dialog.tsx`. It owns the scrim, the panel, the entry animation, Escape, the focus trap and the return of focus; the caller passes only content, a width and the element to focus first.
+
+- **Panel:** `.dialog` — `--surface` fill, `--border-soft` stroke, `--r-3` (12px) radius, 24px/28px padding (20px under 480px), `--shadow-modal`.
+- **Layers:** `layer="modal"` at `--z-modal`; `layer="top"` at `--z-modal-top` for anything opened over another modal (confirmation, checkout).
+- **Content classes:** `.dialog__title` (`--fs-lg`, 600), `.dialog__desc` (`--fs-sm`, `ink-4`), `.dialog__message` (`--fs-md`), `.dialog__actions` (right-aligned, 8px gap; the safe action first).
+- **Confirmation:** `role="alertdialog"`, initial focus on the safe action ("Отмена").
 
 ### Chips
 
@@ -259,7 +332,7 @@ Chips are for categorical state display, not navigation.
 
 Form inputs are functional, undecorated, and immediately legible.
 
-- **Style:** `oak-surface` background, `oak-border` stroke (1px), 8px radius, 38px height, 13.5px IBM Plex Sans body text. Full width within its container.
+- **Style:** `oak-surface` background, `--border-input` stroke (1px), 8px radius, 44px height (32px for `.input--sm`), `--fs-md` IBM Plex Sans. Full width within its container.
 - **Focus:** Border shifts to `sienna-ink`. No shadow, no glow. Clean and direct.
 - **Error:** Border shifts to `semantic-danger`. No fill change.
 - **Labels:** IBM Plex Mono, 10.5px, uppercase, `ink-muted` colour, 6px below the label before the input. Non-negotiable — every input has a label.
@@ -302,7 +375,7 @@ The paper surface is the most important component in the product.
 - **Padding:** 56px top, 72px sides, 80px bottom — generous, like a well-margined book.
 - **Typography:** Source Serif 4, 17px, line-height 1.78, `manuscript-ink` colour. First-line indent (1.4em) on all paragraphs except those following headings.
 - **Drop zone:** `oak-bg` wrapper with 36px top padding and 48px side padding creates the illusion of a page resting on a desk.
-- **Bubble menu:** Appears 8px above selected text. Floating dark pill, `0 12px 32px oklch(0 0 0 / 0.5)` shadow, 11px entry animation (`translateY(5px) → 0, scale(0.96) → 1`, 130ms cubic-bezier(.22,.68,0,1.2)).
+- **Bubble menu:** Appears 8px above selected text. Floating dark pill, `--shadow-float`, entry animation `bubble-in` (`translateY(5px) → 0, scale(0.96) → 1`, `--dur-spring`, `--ease-enter`).
 
 ### Margin Note Cards
 
@@ -318,13 +391,13 @@ Sidebar annotations that reference highlighted passages.
 
 ### Do:
 
-- **Do** keep Sienna Ink (`oklch(0.63 0.16 30)`) as the single interactive accent. One primary button, one active number, one focus ring per screen — not three.
+- **Do** keep Sienna Ink (`--accent`) as the single interactive accent. One primary button, one active number, one focus ring per screen — not three.
 - **Do** express depth through background luminance: `oak-void` → `oak-dark` → `oak-surface` → `oak-surface-2` → `oak-surface-3`. Step through these levels in order; never skip two levels.
-- **Do** keep Source Serif 4 exclusively on the manuscript surface. The moment it appears in sidebar, toolbar, or panel, the author-tool boundary breaks.
+- **Do** keep Source Serif 4 out of controls (see the Serif Jurisdiction Rule). The moment it appears on a button, a toolbar or a navigation item, the author-tool boundary breaks.
 - **Do** use IBM Plex Mono for all numeric metadata: chapter counts, word counts, timestamps, progress percentages, section labels in uppercase.
 - **Do** tint every neutral toward amber (hue 50–85). Chroma 0.008–0.014 is enough to make the dark feel warm, not cold.
 - **Do** enforce first-line indent (1.4em) on body prose paragraphs, reset to zero after headings and scene breaks.
-- **Do** use the 8-step Oak surface system for modal overlays: `oak-void` at 60–70% opacity as the scrim; the dialog itself at `oak-surface-2`.
+- **Do** build modals with `Dialog`: `--scrim` behind, the panel at `--surface`.
 - **Do** use WCAG AA contrast minimums — 4.5:1 for body text, 3:1 for large text and UI components — in both dark and light themes independently.
 - **Do** verify `prefers-reduced-motion`: disable the bubble-menu animation; preserve colour transitions (they carry state information, not decoration).
 
@@ -332,14 +405,15 @@ Sidebar annotations that reference highlighted passages.
 
 - **Don't** use Notion's block-based page metaphor. There are no `/` commands, no drag-to-restructure blocks, no database tables. The manuscript is a flowing document, not a knowledge base.
 - **Don't** make this feel like Google Docs or Word. No ribbon toolbar, no document-property sidebars, no track-changes UI that turns the page into a red-and-green mess. The paper is clean. Always.
-- **Don't** build Scrivener-style cork boards, index-card grids, or "project binder" tree navigators. The chapter list in the sidebar is enough structure. Resist the urge to add visual planning surfaces that compete with the editor.
+- **Don't** turn planning views into free canvases. The Corkboard and Outline are views of the same chapters and scenes, in the same order, with the same status; they never hold content that does not exist in the manuscript and never compete with the editor for the writer's attention.
 - **Don't** add blog-platform affordances (like Medium's read-time, Substack's subscriber counts, or any sense that the document is public-first). Every writing surface is private by default; sharing is an explicit export action.
 - **Don't** use pure achromatic colours (`#888`, `oklch(0.5 0 0)`, `gray-500`). Every neutral must carry a fractional amber tint. Cold greys break the warmth of the atelier.
 - **Don't** use `border-left` as a coloured accent stripe on cards or list items. The only permitted left-stripe is the margin note category indicator, which is a categorical encoding, not decoration.
 - **Don't** use gradient text (`background-clip: text` with a gradient). For emphasis in the editor: weight or size. In the shell: colour change to Sienna Ink.
 - **Don't** mix paper and shell neutrals. Writing Cream (`oklch(0.965 0.014 85)`) is reserved for the manuscript surface. It is never a panel background, modal fill, or sidebar section.
-- **Don't** add a SaaS metric dashboard. No hero numbers, no progress rings, no "words written today" widgets competing with the writing surface. Status bar at the bottom is enough.
-- **Don't** add decorative shadows or glassmorphism to shell panels. The Floating shadow exists for one element: the bubble menu. Everything else is flat.
+- **Don't** add a SaaS metric dashboard. The book dashboard is an overview of the work (chapters, activity heatmap); it has no hero numbers, no progress rings and nothing that competes with the writing surface. Inside the editor, the status bar at the bottom is enough.
+- **Don't** add decorative shadows or glassmorphism to shell panels. Shadows come only from the shadow tokens and only on floating elements; blur only under the Glass Rule exception.
+- **Don't** write literal sizes, radii, shadows or colors in components. Use `--fs-*`, `--r-*`, `--shadow-*` and the color tokens.
 
 ## 7. Scrollbars
 
@@ -380,7 +454,7 @@ The studio is calm at rest. Motion communicates state change, not delight. Every
 
 | Token | Value | Use |
 |---|---|---|
-| `--ease-spring` | `cubic-bezier(0.22, 0.68, 0, 1.2)` | Entry-only: elements that physically appear (bubble, modal, toast). Never on persistent UI. |
+| `--ease-enter` | `cubic-bezier(0.16, 1, 0.3, 1)` | Entry-only: elements that physically appear (bubble, modal, toast). Decelerates without overshoot: the studio does not bounce. Never on persistent UI. |
 | `--ease-out-quint` | `cubic-bezier(0.22, 1, 0.36, 1)` | Standard deceleration: dropdowns, panel slides, page transitions |
 | `--ease-out-expo` | `cubic-bezier(0.16, 1, 0.3, 1)` | Decisive, confident: mode switching, hero moments |
 
@@ -393,9 +467,9 @@ The studio is calm at rest. Motion communicates state change, not delight. Every
 - **`spin`**: `rotate 360deg` linear infinite — page loading spinner (0.75s).
 - **`blink`**: step-based opacity toggle — text cursor blink.
 
-**Planned (roadmap §39–45):**
+**Also implemented:**
 - **`dropdown-in`**: `opacity 0→1, translateY(-6px)→0, scale(0.98)→1` — context menus, user dropdown, status menu, sound popup. Duration: `--dur-hover`, easing: `--ease-out-quint`.
-- **`modal-in`**: `opacity 0→1, scale(0.97)→1` — VersionModal and any full-screen overlays. Duration: `--dur-spring`, easing: `--ease-spring`.
+- **`modal-in`**: `opacity 0→1, scale(0.97)→1` — VersionModal and any full-screen overlays. Duration: `--dur-spring`, easing: `--ease-enter`.
 - **`fade-in`**: `opacity 0→1` — editor mode panel crossfade, scrim, page transitions. Duration: `--dur-fast`.
 - **`panel-enter-right`**: `translateX(100%)→0` — mobile right panel slide-in. Duration: `--dur-panel`, easing: `--ease-out-quint`.
 - **`scale-flash`**: `scale(1)→scale(1.08)→scale(1)` — copy-confirmation micro-interaction. Duration: `0.2s ease-out`.
@@ -403,11 +477,11 @@ The studio is calm at rest. Motion communicates state change, not delight. Every
 
 ### Named Rules
 
-**The Reduced Motion Rule.** Wrap all `@keyframes` usage in `@media (not prefers-reduced-motion)` or use `prefers-reduced-motion: reduce` to disable transform/opacity animations. Color transitions (hover backgrounds, focus rings) are exempt — they carry state information, not decoration.
+**The Reduced Motion Rule.** A global `prefers-reduced-motion: reduce` block in `design-system.css` stops keyframe animations and limits transitions to color, background, border, outline, opacity, fill and stroke: movement disappears, state changes stay visible. Decorative loops (the landing float) are also switched off at their own selector.
 
 **The Layout Property Rule.** Never animate `width`, `height`, `padding`, or `margin`. Only `color`, `background`, `opacity`, `transform`, and `border-color` are permitted in transitions.
 
-**The No-Bounce Default Rule.** The spring easing `--ease-spring` is used only for entry animations. Hover states, color changes, and persistent UI use `ease-out` curves — never a bouncy curve on an element that is already visible.
+**The No-Bounce Rule.** No easing in the system overshoots. Hover states, color changes and persistent UI use `ease-out` curves; elements already visible never move on hover.
 
 **The Exit Speed Rule.** Exit animations are always ~70% of the corresponding enter duration. User has already committed to the action and is waiting for what comes next — don't make them watch the departure.
 
@@ -415,7 +489,7 @@ The studio is calm at rest. Motion communicates state change, not delight. Every
 
 ## 9. Light Theme
 
-The light theme activates via `[data-theme="light"]` on `<html>`. Only surface (`--bg-*`, `--surface-*`, `--border-*`) and ink variables are overridden. Accent colors, paper/manuscript variables, and semantic colors are identical in both themes.
+The light theme activates via `[data-theme="light"]` on `<html>`. Surfaces (`--bg-*`, `--surface-*`, `--border-*`), ink, colored text tokens (see the Accent Stability Rule), shadow tokens and `--scrim` are overridden. Paper/manuscript variables are identical in both themes.
 
 ### Surface Hierarchy (Light)
 
@@ -439,3 +513,9 @@ Dark warm charcoal, not pure black. All ink values carry a warm brown tint (hue 
 **The Paper Stability Rule.** `--paper`, `--paper-ink`, `--paper-ink-2`, and all paper-rule/edge variables are theme-invariant. The manuscript surface looks identical in both modes — it is a light cream surface always, not a reactive surface.
 
 **The Warm Neutral Doctrine (Light).** The same rule applies in light mode: every neutral carries fractional chroma toward hue 50–85. Pure white (`oklch(1 0 0)`) and pure achromatic greys are forbidden. The parchment warmth must be perceptible even at low chroma.
+
+## 10. Breakpoints
+
+One scale, shared by CSS and `src/lib/useResponsive.ts`: **480 / 640 / 768 / 1024 / 1440** (`--bp-*` tokens are reference values; `@media` needs literals). "Below N" is always written `max-width: N-1px` (`479`, `639`, `767`, `1023`), so CSS and JS switch at the same pixel.
+
+A component may use its own breakpoint only when its content dictates it, with a comment saying why (the export preview at `959px`).

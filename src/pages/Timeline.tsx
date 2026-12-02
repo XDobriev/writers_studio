@@ -291,10 +291,10 @@ export default function Timeline() {
           gap: 8,
         }}
       >
-        <span style={{ font: '500 14px var(--font-ui)', color: 'var(--danger)' }}>
+        <span style={{ font: '500 var(--fs-md) var(--font-ui)', color: 'var(--danger)' }}>
           Ошибка загрузки
         </span>
-        <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
+        <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
       </div>
     );
   }
@@ -338,7 +338,7 @@ export default function Timeline() {
                     <Icon name="panel" size={16} />
                   </button>
                 )}
-                <span style={{ font: '500 13px var(--font-ui)', color: 'var(--ink)' }}>Хронология</span>
+                <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>Хронология</span>
               </div>
               <div className="workspace-toolbar__actions">
                 {!isMobile && (

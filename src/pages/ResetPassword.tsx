@@ -99,22 +99,22 @@ export default function ResetPassword() {
       <div style={{ width: '100%', maxWidth: 380 }}>
         <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0 30px', textDecoration: 'none' }}>
           <LogoMark size={20} />
-          <span style={{ font: '500 12px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+          <span style={{ font: '500 var(--fs-sm) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
         </Link>
 
         {state === 'waiting' && (
-          <p style={{ font: '400 14px var(--font-ui)', color: 'var(--ink-3)' }}>Проверяем ссылку восстановления…</p>
+          <p style={{ font: '400 var(--fs-md) var(--font-ui)', color: 'var(--ink-3)' }}>Проверяем ссылку восстановления…</p>
         )}
 
         {state === 'expired' && (
           <>
-            <h2 style={{ font: '600 24px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 8 }}>Ссылка устарела.</h2>
-            <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24, lineHeight: 1.6 }}>
+            <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 8 }}>Ссылка устарела.</h2>
+            <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24, lineHeight: 1.6 }}>
               Ссылка для сброса пароля недействительна или срок её действия истёк. Запросите новую.
             </p>
             <button
               className="btn btn--primary"
-              style={{ height: 42, fontSize: 14 }}
+              style={{ height: 42, fontSize: 'var(--fs-md)' }}
               onClick={() => navigate('/login')}
             >
               Запросить новую ссылку
@@ -124,8 +124,8 @@ export default function ResetPassword() {
 
         {state === 'done' && (
           <>
-            <h2 style={{ font: '600 24px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 8 }}>Пароль изменён.</h2>
-            <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1.6 }}>
+            <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 8 }}>Пароль изменён.</h2>
+            <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1.6 }}>
               Используйте новый пароль при следующем входе. Перенаправляем…
             </p>
           </>
@@ -133,8 +133,8 @@ export default function ResetPassword() {
 
         {(state === 'ready' || state === 'busy') && (
           <form onSubmit={onSubmit}>
-            <h2 style={{ font: '600 24px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6 }}>Новый пароль.</h2>
-            <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
+            <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6 }}>Новый пароль.</h2>
+            <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
               Придумайте пароль длиной не менее 6 символов.
             </p>
 
@@ -165,7 +165,7 @@ export default function ResetPassword() {
             </div>
 
             {err && (
-              <div style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 6, background: 'oklch(0.65 0.18 25 / 0.12)', color: 'var(--danger)', fontSize: 12.5 }}>
+              <div style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 'var(--r-6)', background: 'oklch(0.65 0.18 25 / 0.12)', color: 'var(--danger)', fontSize: 'var(--fs-sm)' }}>
                 {err}
               </div>
             )}
@@ -174,7 +174,7 @@ export default function ResetPassword() {
               type="submit"
               disabled={state === 'busy'}
               className="btn btn--primary"
-              style={{ width: '100%', height: 42, fontSize: 14, justifyContent: 'center', display: 'flex', alignItems: 'center', gap: 8 }}
+              style={{ width: '100%', height: 42, fontSize: 'var(--fs-md)', justifyContent: 'center', display: 'flex', alignItems: 'center', gap: 8 }}
             >
               {state === 'busy' && <span className="btn-spinner" />}
               {state === 'busy' ? 'Сохраняем…' : 'Сохранить пароль'}

@@ -71,7 +71,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, o
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => trapTab(e)}
       >
-        <h2 style={{ font: '600 22px var(--font-serif)' }}>Импорт рукописи</h2>
+        <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)' }}>Импорт рукописи</h2>
 
         {imp.error && <ErrorBanner message={imp.error} onDismiss={imp.clearError} size="sm" />}
 

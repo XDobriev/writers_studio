@@ -103,7 +103,8 @@ export function BookExportPreview({
     }
   }, [selectedChapters.length, activeChapterIndex]);
 
-  const chapterRanks = useMemo(() => computeChapterRanks(selectedChapters), [selectedChapters]);
+  const chapterRanks = useMemo(() => computeChapterRanks(selectedChapters), [selectedChapters]);
+
   const activeChapter = selectedChapters[activeChapterIndex] ?? selectedChapters[0];
   const { data: chapterData, isLoading: chapterLoading } = useChapterContent(activeChapter?.id);
 
@@ -443,7 +444,7 @@ export function BookExportPreview({
                 ) : (
                   <div className="book-preview-map-placeholder">
                     <Icon name="map" size={32} />
-                    <div style={{ marginTop: 8, fontSize: 13, color: 'var(--paper-ink-2)' }}>
+                    <div style={{ marginTop: 8, fontSize: 'var(--fs-ui)', color: 'var(--paper-ink-2)' }}>
                       Карта книги с размещёнными локациями
                     </div>
                   </div>

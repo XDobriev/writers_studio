@@ -306,8 +306,8 @@ export default function Export() {
         {/* Header */}
         <div style={{ padding: '18px 24px 16px', borderBottom: '1px solid var(--border-soft)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ font: '500 10.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 4 }}>Экспорт книги</div>
-            <h2 style={{ font: '600 20px var(--font-serif)', letterSpacing: '-0.01em', color: 'var(--ink)', overflowWrap: 'anywhere' }}>
+            <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 4 }}>Экспорт книги</div>
+            <h2 style={{ font: '600 var(--fs-xl) var(--font-serif)', letterSpacing: '-0.01em', color: 'var(--ink)', overflowWrap: 'anywhere' }}>
               {book.title} · {totalWords.toLocaleString('ru-RU')} {plural(totalWords, 'слово', 'слова', 'слов')}
             </h2>
           </div>
@@ -344,7 +344,7 @@ export default function Export() {
           <div className="export-settings-col">
 
             {/* Main format cards */}
-            <div style={{ font: '500 10.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 12 }}>Формат</div>
+            <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 12 }}>Формат</div>
             <div className="export-fmt-grid">
               {FORMAT_MAIN.map((o) => {
                 const active = o.value === format;
@@ -358,7 +358,7 @@ export default function Export() {
                     aria-pressed={active}
                     className="export-fmt-card"
                     style={{
-                      padding: '12px 14px', borderRadius: 10, textAlign: 'left', cursor: 'pointer',
+                      padding: '12px 14px', borderRadius: 'var(--r-10)', textAlign: 'left', cursor: 'pointer',
                       border: active ? '1px solid var(--accent)' : '1px solid var(--border-soft)',
                       position: 'relative', overflow: 'hidden',
                       background: active ? 'var(--accent-soft)' : undefined,
@@ -366,10 +366,10 @@ export default function Export() {
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                        <span style={{ width: 14, height: 14, borderRadius: 999, border: '1.5px solid ' + (active ? 'var(--accent)' : 'var(--border-strong)'), display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          {active && <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--accent)' }} />}
+                        <span style={{ width: 14, height: 14, borderRadius: 'var(--r-full)', border: '1.5px solid ' + (active ? 'var(--accent)' : 'var(--border-strong)'), display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          {active && <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: 'var(--accent)' }} />}
                         </span>
-                        <span style={{ font: '500 14px var(--font-serif)', color: 'var(--ink)' }}>{o.label}</span>
+                        <span style={{ font: '500 var(--fs-md) var(--font-serif)', color: 'var(--ink)' }}>{o.label}</span>
                       </div>
                       {showProBadge && (
                         <span
@@ -382,7 +382,7 @@ export default function Export() {
                         </span>
                       )}
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--ink-3)', lineHeight: 1.4 }}>{o.desc}</div>
+                    <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', lineHeight: 1.4 }}>{o.desc}</div>
                   </button>
                 );
               })}
@@ -400,44 +400,44 @@ export default function Export() {
                     aria-pressed={active}
                     className="export-fmt-btn"
                     style={{
-                      padding: '4px 12px', borderRadius: 6, fontSize: 12, cursor: 'pointer',
+                      padding: '4px 12px', borderRadius: 'var(--r-6)', fontSize: 'var(--fs-sm)', cursor: 'pointer',
                       border: active ? '1px solid var(--accent)' : '1px solid var(--border-soft)',
                       color: active ? 'var(--ink)' : 'var(--ink-3)',
-                      font: '500 12px var(--font-mono)',
+                      font: '500 var(--fs-sm) var(--font-mono)',
                     }}
                   >
                     {o.label}
                   </button>
                 );
               })}
-              <span style={{ fontSize: 11, color: 'var(--ink-4)', alignSelf: 'center', marginLeft: 4, whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', alignSelf: 'center', marginLeft: 4, whiteSpace: 'nowrap' }}>
                 {FORMAT_TEXT.find(f => f.value === format)?.desc ?? 'текстовые форматы'}
               </span>
             </div>
 
             {/* Metadata */}
-            <div style={{ font: '500 10.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 12 }}>Метаданные</div>
+            <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 12 }}>Метаданные</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 20 }}>
-              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8 }}>
-                <div style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Название</div>
-                <div style={{ fontSize: 13.5, color: 'var(--ink)', overflowWrap: 'anywhere' }}>{book.title}</div>
+              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)' }}>
+                <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Название</div>
+                <div style={{ fontSize: 'var(--fs-ui)', color: 'var(--ink)', overflowWrap: 'anywhere' }}>{book.title}</div>
               </div>
-              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8 }}>
-                <div style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Автор</div>
+              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)' }}>
+                <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Автор</div>
                 <input
                   aria-label="Автор"
                   value={authorName}
                   onChange={(e) => setAuthorName(e.target.value)}
                   placeholder="Имя автора…"
-                  style={{ background: 'none', border: 'none', padding: 0, margin: 0, fontSize: 13.5, color: 'var(--ink)', width: '100%', outline: 'none', fontFamily: 'inherit' }}
+                  style={{ background: 'none', border: 'none', padding: 0, margin: 0, fontSize: 'var(--fs-ui)', color: 'var(--ink)', width: '100%', outline: 'none', fontFamily: 'inherit' }}
                 />
               </div>
-              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8 }}>
-                <div style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Жанр</div>
-                <div style={{ fontSize: 13.5, color: 'var(--ink)', overflowWrap: 'anywhere' }}>{(book.genres?.length ? book.genres.join(', ') : book.genre) || '—'}</div>
+              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)' }}>
+                <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Жанр</div>
+                <div style={{ fontSize: 'var(--fs-ui)', color: 'var(--ink)', overflowWrap: 'anywhere' }}>{(book.genres?.length ? book.genres.join(', ') : book.genre) || '—'}</div>
               </div>
-              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8 }}>
-                <div style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Язык</div>
+              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)' }}>
+                <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Язык</div>
                 <button
                   ref={langBtnRef}
                   type="button"
@@ -450,7 +450,7 @@ export default function Export() {
                     setLangPos({ top: r.bottom + 4, left: r.left, width: r.width });
                     setLangOpen(true);
                   }}
-                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', width: '100%', textAlign: 'left', fontSize: 13.5, color: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontFamily: 'inherit', outline: 'none' }}
+                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', width: '100%', textAlign: 'left', fontSize: 'var(--fs-ui)', color: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontFamily: 'inherit', outline: 'none' }}
                 >
                   <span>{LANGUAGES.find(l => l.value === language)?.label}</span>
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--ink-3)', flexShrink: 0 }}>
@@ -461,7 +461,7 @@ export default function Export() {
             </div>
 
             {/* Toggles */}
-            <div style={{ font: '500 10.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 12 }}>Включить</div>
+            <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 12 }}>Включить</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 12 }}>
               <ToggleRow
                 label={`Все ${chapters.length} ${plural(chapters.length, 'глава', 'главы', 'глав')} (готовых: ${doneCnt} из ${chapters.length})`}
@@ -518,7 +518,7 @@ export default function Export() {
             {/* PDF page settings */}
             {format === 'pdf' && (
               <div style={{ paddingTop: 16, marginBottom: 4 }}>
-                <div style={{ font: '500 10.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 10 }}>Страница</div>
+                <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 10 }}>Страница</div>
 
                 <div style={{ display: 'flex', gap: 7, marginBottom: 12 }}>
                   {(['a5', 'a4'] as PdfPageSize[]).map((size) => {
@@ -534,15 +534,15 @@ export default function Export() {
                         onClick={() => setPdfPageSize(size)}
                         aria-pressed={active}
                         style={{
-                          flex: 1, padding: '10px 12px', borderRadius: 8, cursor: 'pointer', textAlign: 'left',
+                          flex: 1, padding: '10px 12px', borderRadius: 'var(--r-2)', cursor: 'pointer', textAlign: 'left',
                           border: active ? '1px solid var(--accent)' : '1px solid var(--border-soft)',
                           background: 'var(--surface)',
                         }}
                       >
-                        <div style={{ fontSize: 12.5, fontWeight: 500, color: active ? 'var(--ink)' : 'var(--ink-2)', marginBottom: 2 }}>
+                        <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500, color: active ? 'var(--ink)' : 'var(--ink-2)', marginBottom: 2 }}>
                           {labels[size].name}
                         </div>
-                        <div style={{ fontSize: 10.5, color: 'var(--ink-4)' }}>{labels[size].sub}</div>
+                        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-4)' }}>{labels[size].sub}</div>
                       </button>
                     );
                   })}
@@ -551,10 +551,10 @@ export default function Export() {
                 <div style={{
                   display: 'flex', gap: 8, alignItems: 'flex-start',
                   background: 'var(--surface)', border: '1px solid var(--border-soft)',
-                  borderRadius: 8, padding: '10px 14px',
+                  borderRadius: 'var(--r-2)', padding: '10px 14px',
                 }}>
                   <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)', flexShrink: 0, marginTop: 5 }} />
-                  <span style={{ fontSize: 11.5, color: 'var(--ink-3)', lineHeight: 1.6 }}>
+                  <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', lineHeight: 1.6 }}>
                     PDF откроется в диалоге браузера. Выбери «Сохранить как PDF». Для наилучшего результата используй Chrome или Edge.
                   </span>
                 </div>
@@ -564,7 +564,7 @@ export default function Export() {
             {/* Paragraph style — rich formats only */}
             {LAYOUT_FORMATS.includes(format) && (
               <div style={{ paddingTop: 16, marginBottom: 4 }}>
-                <div style={{ font: '500 10.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 10 }}>Абзацы</div>
+                <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 10 }}>Абзацы</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {([
                     { value: 'indent' as ParagraphStyle, label: 'Книжный', hint: 'красная строка, без интервала' },
@@ -580,18 +580,18 @@ export default function Export() {
                         aria-pressed={active}
                         className="export-fmt-card"
                         style={{
-                          padding: '6px 14px', borderRadius: 8, cursor: 'pointer', textAlign: 'left',
+                          padding: '6px 14px', borderRadius: 'var(--r-2)', cursor: 'pointer', textAlign: 'left',
                           border: active ? '1px solid var(--accent)' : '1px solid var(--border-soft)',
                         }}
                       >
-                        <div style={{ font: '500 12.5px var(--font-ui)', color: active ? 'var(--ink)' : 'var(--ink-2)' }}>{s.label}</div>
-                        <div style={{ fontSize: 10.5, color: 'var(--ink-4)', marginTop: 1 }}>{s.hint}</div>
+                        <div style={{ font: '500 var(--fs-sm) var(--font-ui)', color: active ? 'var(--ink)' : 'var(--ink-2)' }}>{s.label}</div>
+                        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-4)', marginTop: 1 }}>{s.hint}</div>
                       </button>
                     );
                   })}
                 </div>
                 {format === 'fb2' && (
-                  <div style={{ fontSize: 11, color: 'var(--ink-4)', marginTop: 8 }}>
+                  <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', marginTop: 8 }}>
                     Для FB2 стиль абзацев задаётся настройками читалки, не документом
                   </div>
                 )}
@@ -627,8 +627,8 @@ export default function Export() {
         {/* Footer */}
         <div className="export-footer" style={{ padding: '16px 28px', borderTop: '1px solid var(--border-soft)', display: 'flex', alignItems: 'center', gap: 12, background: 'var(--surface)' }}>
           <div className="export-footer-info" style={{ minWidth: 0, overflow: 'hidden' }}>
-            <div style={{ font: '500 12px var(--font-mono)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{filename}</div>
-            <div style={{ fontSize: 11, color: 'var(--ink-4)', marginTop: 1 }}>
+            <div style={{ font: '500 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{filename}</div>
+            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', marginTop: 1 }}>
               {format === 'pdf'
                 ? `~${Math.round(totalWords / 250)} стр. · ${pdfPageSize.toUpperCase()}`
                 : estimateSize(format, selectedChapters)}
@@ -655,7 +655,7 @@ export default function Export() {
       <UpgradePrompt open={showUpgrade} feature="export" onClose={() => setShowUpgrade(false)} />
       {langOpen && <div onClick={() => setLangOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }} />}
       {langOpen && (
-        <div role="listbox" aria-label="Язык документа" style={{ position: 'fixed', top: langPos.top, left: langPos.left, width: langPos.width, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, zIndex: 'var(--z-dropdown)', boxShadow: '0 8px 24px oklch(0 0 0 / 0.5)', overflow: 'hidden' }}>
+        <div role="listbox" aria-label="Язык документа" style={{ position: 'fixed', top: langPos.top, left: langPos.left, width: langPos.width, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--r-2)', zIndex: 'var(--z-dropdown)', boxShadow: 'var(--shadow-pop)', overflow: 'hidden' }}>
           {LANGUAGES.map(l => (
             <button
               key={l.value}
@@ -664,7 +664,7 @@ export default function Export() {
               aria-selected={language === l.value}
               onClick={() => { setLanguage(l.value); setLangOpen(false); }}
               className="listbox-option"
-              style={{ fontSize: 13.5 }}
+              style={{ fontSize: 'var(--fs-ui)' }}
             >
               {l.label}
             </button>
