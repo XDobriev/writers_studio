@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { Dialog } from './Dialog';
 import { Icon } from './Icon';
 import { ErrorBanner } from './ErrorBanner';
 import { GenrePicker } from './GenrePicker';
 import { CoverPicker, COVERS } from './CoverPicker';
-import { useEscapeToClose } from '../lib/useEscapeToClose';
-import { trapTab, useModalFocus } from '../lib/useModalFocus';
-import { overlayVariants, modalPanelVariants } from '../lib/motion';
 import type { Book } from '../lib/supabase';
 
 export interface EditBookModalProps {
@@ -34,7 +31,6 @@ export function EditBookModal({
   onDelete,
   onUploadCover,
 }: EditBookModalProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   const [title, setTitle] = useState('');
@@ -71,11 +67,9 @@ export function EditBookModal({
     }
   }, [isOpen, book, defaultAuthor]);
 
-  useEscapeToClose(isOpen, () => {
+  const requestClose = () => {
     if (!saving) onClose();
-  });
-
-  useModalFocus(isOpen && !!book, panelRef, titleInputRef);
+  };
 
   const handleCoverFileSelect = async (file: File) => {
     if (!onUploadCover) return;
@@ -120,227 +114,199 @@ export function EditBookModal({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && book && (
-        <motion.div
-          role="presentation"
-          variants={overlayVariants}
-          initial="initial"
-          animate="animate"
-          exit="exit"
-          className="modal-overlay"
-          onClick={() => {
-            if (!saving) onClose();
-          }}
-        >
-        <motion.div
-          ref={panelRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-book-modal-title"
-          tabIndex={-1}
-          variants={modalPanelVariants}
-          className="modal-panel book-passport-modal"
-          style={{
-            width: 580,
-            maxWidth: 'calc(100vw - 28px)',
-            padding: 0,
-            overflow: 'hidden',
-          }}
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => trapTab(e)}
-        >
-          {/* Header */}
-          <div
-            className="fork-modal-header"
+    <Dialog
+      open={isOpen && !!book}
+      onClose={requestClose}
+      labelledBy="edit-book-modal-title"
+      width={580}
+      initialFocusRef={titleInputRef}
+      flush
+      className="book-passport-modal"
+    >
+      {/* Header */}
+      <div
+        className="fork-modal-header"
+        style={{
+          padding: '20px 24px 16px',
+          borderBottom: '1px solid var(--border-soft)',
+          display: 'flex',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: 16,
+          background: 'var(--surface)',
+        }}
+      >
+        <div>
+          <h2
+            id="edit-book-modal-title"
             style={{
-              padding: '20px 24px 16px',
-              borderBottom: '1px solid var(--border-soft)',
-              display: 'flex',
-              alignItems: 'flex-start',
-              justifyContent: 'space-between',
-              gap: 16,
-              background: 'var(--surface)',
+              font: '600 var(--fs-xl) var(--font-serif)',
+              letterSpacing: '-0.01em',
+              color: 'var(--ink)',
+              margin: 0,
+              lineHeight: 1.3,
             }}
           >
-            <div>
-              <h2
-                id="edit-book-modal-title"
-                style={{
-                  font: '600 var(--fs-xl) var(--font-serif)',
-                  letterSpacing: '-0.01em',
-                  color: 'var(--ink)',
-                  margin: 0,
-                  lineHeight: 1.3,
-                }}
-              >
-                Паспорт книги
-              </h2>
-              <p
-                style={{
-                  font: '400 var(--fs-ui)/1.5 var(--font-ui)',
-                  color: 'var(--ink-3)',
-                  margin: '4px 0 0 0',
-                }}
-              >
-                Редактирование параметров и метаданных произведения
-              </p>
-            </div>
+            Паспорт книги
+          </h2>
+          <p
+            style={{
+              font: '400 var(--fs-ui)/1.5 var(--font-ui)',
+              color: 'var(--ink-3)',
+              margin: '4px 0 0 0',
+            }}
+          >
+            Редактирование параметров и метаданных произведения
+          </p>
+        </div>
 
+        <button
+          type="button"
+          className="tb-btn"
+          onClick={onClose}
+          disabled={saving}
+          aria-label="Закрыть"
+          style={{ width: 32, height: 32, flexShrink: 0 }}
+        >
+          <Icon name="close" size={16} />
+        </button>
+      </div>
+
+      {/* Body */}
+      <div
+        className="fork-modal-body dialog__body"
+        style={{ padding: '20px 24px' }}
+      >
+        {error && <ErrorBanner message={error} style={{ marginBottom: 16 }} />}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* Название */}
+          <div>
+            <label
+              htmlFor="edit-book-title"
+              className="label"
+            >
+              Название произведения <span style={{ color: 'var(--accent)' }}>*</span>
+            </label>
+            <input
+              id="edit-book-title"
+              ref={titleInputRef}
+              className="input"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && title.trim()) void handleSave();
+              }}
+              maxLength={120}
+              disabled={saving}
+            />
+          </div>
+
+          {/* Автор */}
+          <div>
+            <label htmlFor="edit-book-author" className="label">
+              Автор
+            </label>
+            <input
+              id="edit-book-author"
+              className="input"
+              value={author}
+              onChange={(e) => setAuthor(e.target.value)}
+              placeholder="Из профиля"
+              maxLength={120}
+              disabled={saving}
+            />
+          </div>
+
+          {/* Цель по словам */}
+          <div>
+            <label htmlFor="edit-book-goal" className="label">
+              Цель по объёму книги (слов)
+            </label>
+            <input
+              id="edit-book-goal"
+              className="input"
+              type="number"
+              min={0}
+              step={1000}
+              value={goal || ''}
+              placeholder="например 70000 (необязательно)"
+              onChange={(e) => {
+                const val = e.target.value.trim();
+                setGoal(val === '' ? 0 : Math.max(0, parseInt(val, 10) || 0));
+              }}
+              disabled={saving}
+            />
+            <div style={{ marginTop: 6, fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', lineHeight: 1.5 }}>
+              Рассказ 1–10 тыс. · Новелла 10–20 тыс. · Повесть 20–50 тыс. · Роман 50–120 тыс. · Эпос / сага 120–300 тыс. слов
+            </div>
+          </div>
+
+          {/* Жанры */}
+          <div>
+            <GenrePicker value={genres} onChange={setGenres} />
+          </div>
+
+          {/* Обложка */}
+          <div>
+            <CoverPicker
+              value={cover}
+              onChange={setCover}
+              uploading={uploadingCover}
+              onFileSelect={onUploadCover ? handleCoverFileSelect : undefined}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Footer */}
+      <div
+        className="fork-modal-footer"
+        style={{
+          padding: '16px 24px',
+          borderTop: '1px solid var(--border-soft)',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          background: 'var(--surface)',
+        }}
+      >
+        <div className="fork-modal-footer-danger">
+          {onDelete && (
             <button
               type="button"
-              className="tb-btn"
-              onClick={onClose}
+              className="btn btn--danger-ghost"
+              onClick={onDelete}
               disabled={saving}
-              aria-label="Закрыть"
-              style={{ width: 32, height: 32, flexShrink: 0 }}
             >
-              <Icon name="close" size={16} />
+              Удалить книгу
             </button>
-          </div>
+          )}
+        </div>
 
-          {/* Body */}
-          <div
-            className="fork-modal-body"
-            style={{
-              padding: '20px 24px',
-              maxHeight: 'calc(90vh - 120px)',
-              overflowY: 'auto',
-            }}
+        <div className="fork-modal-footer-actions" style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={onClose}
+            disabled={saving}
           >
-            {error && <ErrorBanner message={error} style={{ marginBottom: 16 }} />}
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              {/* Название */}
-              <div>
-                <label
-                  htmlFor="edit-book-title"
-                  className="label"
-                >
-                  Название произведения <span style={{ color: 'var(--accent)' }}>*</span>
-                </label>
-                <input
-                  id="edit-book-title"
-                  ref={titleInputRef}
-                  className="input"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && title.trim()) void handleSave();
-                  }}
-                  maxLength={120}
-                  disabled={saving}
-                />
-              </div>
-
-              {/* Автор */}
-              <div>
-                <label htmlFor="edit-book-author" className="label">
-                  Автор
-                </label>
-                <input
-                  id="edit-book-author"
-                  className="input"
-                  value={author}
-                  onChange={(e) => setAuthor(e.target.value)}
-                  placeholder="Из профиля"
-                  maxLength={120}
-                  disabled={saving}
-                />
-              </div>
-
-              {/* Цель по словам */}
-              <div>
-                <label htmlFor="edit-book-goal" className="label">
-                  Цель по объёму книги (слов)
-                </label>
-                <input
-                  id="edit-book-goal"
-                  className="input"
-                  type="number"
-                  min={0}
-                  step={1000}
-                  value={goal || ''}
-                  placeholder="например 70000 (необязательно)"
-                  onChange={(e) => {
-                    const val = e.target.value.trim();
-                    setGoal(val === '' ? 0 : Math.max(0, parseInt(val, 10) || 0));
-                  }}
-                  disabled={saving}
-                />
-                <div style={{ marginTop: 6, fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', lineHeight: 1.5 }}>
-                  Рассказ 1–10 тыс. · Новелла 10–20 тыс. · Повесть 20–50 тыс. · Роман 50–120 тыс. · Эпос / сага 120–300 тыс. слов
-                </div>
-              </div>
-
-              {/* Жанры */}
-              <div>
-                <GenrePicker value={genres} onChange={setGenres} />
-              </div>
-
-              {/* Обложка */}
-              <div>
-                <CoverPicker
-                  value={cover}
-                  onChange={setCover}
-                  uploading={uploadingCover}
-                  onFileSelect={onUploadCover ? handleCoverFileSelect : undefined}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div
-            className="fork-modal-footer"
-            style={{
-              padding: '16px 24px',
-              borderTop: '1px solid var(--border-soft)',
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              background: 'var(--surface)',
-            }}
+            Отмена
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={handleSave}
+            disabled={saving || !title.trim()}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <div className="fork-modal-footer-danger">
-              {onDelete && (
-                <button
-                  type="button"
-                  className="btn btn--danger-ghost"
-                  onClick={onDelete}
-                  disabled={saving}
-                >
-                  Удалить книгу
-                </button>
-              )}
-            </div>
-
-            <div className="fork-modal-footer-actions" style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={onClose}
-                disabled={saving}
-              >
-                Отмена
-              </button>
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={handleSave}
-                disabled={saving || !title.trim()}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                {saving && <span className="btn-spinner" />}
-                {saving ? 'Сохраняем…' : 'Сохранить'}
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      </motion.div>
-      )}
-    </AnimatePresence>
+            {saving && <span className="btn-spinner" />}
+            {saving ? 'Сохраняем…' : 'Сохранить'}
+          </button>
+        </div>
+      </div>
+    </Dialog>
   );
 }

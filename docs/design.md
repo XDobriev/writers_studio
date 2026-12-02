@@ -319,6 +319,9 @@ Every dialog is built from `src/components/Dialog.tsx`. It owns the scrim, the p
 - **Layers:** `layer="modal"` at `--z-modal`; `layer="top"` at `--z-modal-top` for anything opened over another modal (confirmation, checkout).
 - **Content classes:** `.dialog__title` (`--fs-lg`, 600), `.dialog__desc` (`--fs-sm`, `ink-4`), `.dialog__message` (`--fs-md`), `.dialog__actions` (right-aligned, 8px gap; the safe action first).
 - **Confirmation:** `role="alertdialog"`, initial focus on the safe action ("Отмена").
+- **Sectioned dialogs:** `flush` drops the panel padding and gap for dialogs with their own header, tabs and footer (settings, checkout, book passport, onboarding, version viewer). The scrolling region gets `.dialog__body`, so the header and footer stay put and only the body scrolls.
+- **Spacing inside:** the panel's 18px gap separates sections. Group a title with its lede in one wrapper rather than adding margins between direct children.
+- **Not dialogs:** side drawers (mobile sidebar, editor panels), the note sheet in Notes (a bottom sheet on phones, tinted by the note colour) and the session-expired notice (dismissed only by signing in again) keep their own shells, but use `--scrim` and `aria-modal`.
 
 ### Chips
 

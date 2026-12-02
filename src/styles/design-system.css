@@ -1246,13 +1246,6 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 }
 .spotlight-btn:hover::before { opacity: 1; }
 
-/* modal overlay + panel */
-.modal-overlay {
-  position: fixed; inset: 0; z-index: var(--z-modal);
-  background: var(--scrim);
-  display: flex; align-items: center; justify-content: center;
-}
-
 /* Onboarding Fork Cards (G-7) */
 .fork-card:hover {
   border-color: var(--border) !important;
@@ -1265,17 +1258,6 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 .fork-card--highlighted:hover {
   border-color: var(--accent) !important;
   background: color-mix(in oklch, var(--accent) 8%, var(--surface)) !important;
-}
-.modal-panel {
-  background: var(--bg-deep);
-  border: 1px solid var(--border);
-  border-radius: var(--r-4);
-  padding: 24px 28px;
-  display: flex; flex-direction: column; gap: 18px;
-  box-shadow: var(--shadow-modal);
-  max-width: calc(100vw - 32px);
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
 }
 
 /* Dialog — общая оболочка диалога (src/components/Dialog.tsx).
@@ -1298,12 +1280,20 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
   box-shadow: var(--shadow-modal);
 }
 .dialog:focus-visible { outline: none; }
+/* Шапка, вкладки и тело с прокруткой размечаются внутри; прокручивается тело, а не панель. */
+.dialog--flush { padding: 0; gap: 0; overflow: hidden; }
+.dialog__head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+}
+.dialog__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* Просмотр версии: окно ниже экрана, чтобы за ним оставалась видна глава. */
+.version-dialog { max-height: 72dvh; }
 .dialog__title { margin: 0 0 4px; font: 600 var(--fs-lg)/1.35 var(--font-ui); color: var(--ink); }
 .dialog__desc { margin: 0; font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--ink-4); }
 .dialog__message { margin: 0; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dialog__actions { display: flex; gap: 8px; justify-content: flex-end; }
 @media (max-width: 479px) {
-  .dialog { padding: 20px; }
+  .dialog:not(.dialog--flush) { padding: 20px; }
 }
 .btn-spinner--danger {
   width: 11px; height: 11px;
@@ -1665,7 +1655,7 @@ select.input {
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
-  background: oklch(0% 0 0 / 0.45);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;

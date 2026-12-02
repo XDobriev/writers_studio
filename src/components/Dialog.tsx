@@ -23,14 +23,19 @@ interface DialogProps {
   width?: number;
   /** Куда поставить фокус при открытии; по умолчанию — на панель. */
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** Без внутренних отступов: шапка, вкладки и прокручиваемое тело размечаются сами. */
+  flush?: boolean;
+  /** Ссылка на панель, если компоненту нужно управлять фокусом сам (например, при смене шага). */
+  panelRef?: RefObject<HTMLDivElement>;
   className?: string;
 }
 
 export function Dialog({
   open, onClose, children, role = 'dialog', layer = 'modal',
-  label, labelledBy, describedBy, width = 400, initialFocusRef, className,
+  label, labelledBy, describedBy, width = 400, initialFocusRef, flush = false, panelRef: externalPanelRef, className,
 }: DialogProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
+  const ownPanelRef = useRef<HTMLDivElement>(null);
+  const panelRef = externalPanelRef ?? ownPanelRef;
   useEscapeToClose(open, onClose);
   useModalFocus(open, panelRef, initialFocusRef);
 
@@ -55,7 +60,7 @@ export function Dialog({
             aria-describedby={describedBy}
             tabIndex={-1}
             variants={modalPanelVariants}
-            className={'dialog' + (className ? ' ' + className : '')}
+            className={'dialog' + (flush ? ' dialog--flush' : '') + (className ? ' ' + className : '')}
             style={{ '--dialog-width': `${width}px` } as CSSProperties}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => trapTab(e)}
