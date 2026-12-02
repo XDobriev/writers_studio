@@ -12,12 +12,10 @@ import { QUERY_KEYS, useRelationships, useChapters } from './queries';
 import { useRelationshipHistory, relationshipEventsKey } from './useRelationshipHistory';
 import type { RelationshipWorkspaceDraft } from '../components/CharacterRelationsBlock';
 import type { Character } from './characters';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 const OFFLINE_REL_ERROR = 'Изменение связей доступно при подключении к сети.';
 
-function isNavigatorOffline(): boolean {
-  return typeof navigator !== 'undefined' && navigator.onLine === false;
-}
 
 export interface UseCharacterRelationshipsOptions {
   bookId: string | undefined;

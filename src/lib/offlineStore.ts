@@ -396,26 +396,6 @@ function notifyConflictsChanged(): void {
   window.dispatchEvent(new CustomEvent(OFFLINE_CONFLICTS_EVENT));
 }
 
-export function chapterOutboxKey(chapterId: string): string {
-  return `chapter:${chapterId}`;
-}
-
-export function draftOutboxKey(draftId: string): string {
-  return `draft:${draftId}`;
-}
-
-export function noteOutboxKey(noteId: string): string {
-  return `note:${noteId}`;
-}
-
-export function characterOutboxKey(characterId: string): string {
-  return `character:${characterId}`;
-}
-
-export function timelineOutboxKey(eventId: string): string {
-  return `timeline:${eventId}`;
-}
-
 // ── Тексты глав ────────────────────────────────────────────────────
 
 export async function getCachedChapterContent(chapterId: string): Promise<CachedChapterRecord | null> {

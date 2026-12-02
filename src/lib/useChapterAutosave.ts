@@ -19,8 +19,6 @@ import { createVersion } from './versions';
 import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import { createDraftScene, updateDraftScene, type DraftScene, type DraftScenePatch } from './draftScenes';
 import {
-  chapterOutboxKey,
-  draftOutboxKey,
   getOutboxItem,
   hasOutboxItemSync,
   isOfflineStoragePersistent,
@@ -32,10 +30,9 @@ import {
   upsertOutboxItem,
 } from './offlineStore';
 import { registerActiveAutosaveBook } from './offlineSync';
+import { offlineChapters, offlineDrafts } from './offlineEntities';
+import { isNavigatorOffline } from './useOnlineStatus';
 
-function isBrowserOffline(): boolean {
-  return typeof navigator !== 'undefined' && navigator.onLine === false;
-}
 
 // Единое автосохранение глав для Editor / Focus / Split.
 //
@@ -108,7 +105,7 @@ export function useChapterAutosave({
   const ctxRef = useRef({ bookId, userId, isPro, isOfflineSession });
   ctxRef.current = { bookId, userId, isPro, isOfflineSession };
 
-  const shouldHoldNetworkSync = () => isBrowserOffline() || Boolean(ctxRef.current.isOfflineSession);
+  const shouldHoldNetworkSync = () => isNavigatorOffline() || Boolean(ctxRef.current.isOfflineSession);
   const hydratingRef = useRef(false);
   const prevOfflineSessionRef = useRef(isOfflineSession);
 
@@ -173,7 +170,7 @@ export function useChapterAutosave({
       });
     }
     void upsertOutboxItem({
-      id: chapterOutboxKey(id),
+      id: offlineChapters.key(id),
       kind: 'chapter_update',
       entityId: id,
       bookId: b,
@@ -241,7 +238,7 @@ export function useChapterAutosave({
       // Глава удалена в другом окне: писать некуда, текст остаётся в локальном черновике,
       // а запись в outbox убираем, чтобы баннер синхронизации не зависал вечно.
       persistDraft(id);
-      void removeOutboxItem(chapterOutboxKey(id));
+      void removeOutboxItem(offlineChapters.key(id));
       setNotice('Глава удалена в другом окне. Несохранённый текст остался в черновике этого браузера.');
       return null;
     }
@@ -305,7 +302,7 @@ export function useChapterAutosave({
     const { id, patch } = flight;
     const b = ctxRef.current.bookId ?? '';
     const uId = ctxRef.current.userId;
-    const queued = await getOutboxItem(chapterOutboxKey(id));
+    const queued = await getOutboxItem(offlineChapters.key(id));
     if (flight.cancelled) return false;
     let meta: ChapterMeta | null;
 
@@ -359,10 +356,10 @@ export function useChapterAutosave({
       });
     }
     if (!pendingForChapter) {
-      void removeOutboxItem(chapterOutboxKey(id));
+      void removeOutboxItem(offlineChapters.key(id));
     } else {
       void replaceOutboxItem({
-        id: chapterOutboxKey(id),
+        id: offlineChapters.key(id),
         kind: 'chapter_update',
         entityId: id,
         bookId: resolvedBookId,
@@ -398,7 +395,7 @@ export function useChapterAutosave({
         if (flight.cancelled && flight.createBookId) {
           // Создание уже ушло на сервер. Поставить удаление после ответа на INSERT.
           await upsertOutboxItem({
-            id: chapterOutboxKey(id),
+            id: offlineChapters.key(id),
             kind: 'chapter_delete',
             entityId: id,
             bookId: flight.createBookId,
@@ -514,13 +511,13 @@ export function useChapterAutosave({
     if (p) {
       if (discardAll) {
         pendingRef.current.delete(id);
-        void removeOutboxItem(chapterOutboxKey(id));
+        void removeOutboxItem(offlineChapters.key(id));
       } else {
         const { content: _c, words: _w, ...rest } = p;
         if (Object.keys(rest).length > 0) {
           pendingRef.current.set(id, rest);
           void replaceOutboxItem({
-            id: chapterOutboxKey(id),
+            id: offlineChapters.key(id),
             kind: 'chapter_update',
             entityId: id,
             bookId: ctxRef.current.bookId ?? '',
@@ -530,11 +527,11 @@ export function useChapterAutosave({
           });
         } else {
           pendingRef.current.delete(id);
-          void removeOutboxItem(chapterOutboxKey(id));
+          void removeOutboxItem(offlineChapters.key(id));
         }
       }
     } else {
-      void removeOutboxItem(chapterOutboxKey(id));
+      void removeOutboxItem(offlineChapters.key(id));
     }
     if (loopRef.current) await loopRef.current.catch(() => {});
     clearDraft(id);
@@ -563,7 +560,7 @@ export function useChapterAutosave({
     baseRef.current.delete(id);
     chapterProgressRef.current.delete(id);
     if (opts?.clearOutbox !== false) {
-      void removeOutboxItem(chapterOutboxKey(id));
+      void removeOutboxItem(offlineChapters.key(id));
     }
     if (pendingRef.current.size === 0 && (!inFlightRef.current || inFlightRef.current.cancelled)) {
       failuresRef.current = 0;
@@ -598,7 +595,7 @@ export function useChapterAutosave({
       try {
         const ctxBookId = ctxRef.current.bookId;
         const uId = ctxRef.current.userId;
-        const queued = await getOutboxItem(draftOutboxKey(id));
+        const queued = await getOutboxItem(offlineDrafts.key(id));
         let updated: DraftScene;
         if (queued?.kind === 'draft_create') {
           if (!ctxBookId || !uId) throw new Error('Auth user not ready');
@@ -622,10 +619,10 @@ export function useChapterAutosave({
         }
         const newer = pendingDraftRef.current.get(id);
         if (!newer) {
-          void removeOutboxItem(draftOutboxKey(id));
+          void removeOutboxItem(offlineDrafts.key(id));
         } else {
           void replaceOutboxItem({
-            id: draftOutboxKey(id),
+            id: offlineDrafts.key(id),
             kind: 'draft_update',
             entityId: id,
             bookId: b ?? '',
@@ -646,7 +643,7 @@ export function useChapterAutosave({
         if ((e as { code?: string })?.code === 'PGRST116') {
           const { data } = await supabase.auth.getSession();
           if (data.session?.access_token) {
-            void removeOutboxItem(draftOutboxKey(id));
+            void removeOutboxItem(offlineDrafts.key(id));
             draftFailuresRef.current = 0;
             continue;
           }
@@ -712,7 +709,7 @@ export function useChapterAutosave({
     }
     pendingDraftRef.current.set(id, { ...(pendingDraftRef.current.get(id) ?? {}), ...patch });
     void upsertOutboxItem({
-      id: draftOutboxKey(id),
+      id: offlineDrafts.key(id),
       kind: 'draft_update',
       entityId: id,
       bookId: b ?? '',
@@ -738,7 +735,7 @@ export function useChapterAutosave({
     const shouldClear = opts?.clearOutbox !== false;
     if (id !== undefined) {
       pendingDraftRef.current.delete(id);
-      if (shouldClear) void removeOutboxItem(draftOutboxKey(id));
+      if (shouldClear) void removeOutboxItem(offlineDrafts.key(id));
       draftProgressRef.current.delete(id);
       if (pendingDraftRef.current.size === 0 && draftTimerRef.current) {
         clearTimeout(draftTimerRef.current);
@@ -749,7 +746,7 @@ export function useChapterAutosave({
     if (draftTimerRef.current) { clearTimeout(draftTimerRef.current); draftTimerRef.current = null; }
     if (shouldClear) {
       for (const draftId of pendingDraftRef.current.keys()) {
-        void removeOutboxItem(draftOutboxKey(draftId));
+        void removeOutboxItem(offlineDrafts.key(draftId));
       }
     }
     pendingDraftRef.current.clear();
@@ -935,7 +932,7 @@ export function useChapterAutosave({
   useEffect(() => {
     const wasOffline = prevOfflineSessionRef.current;
     prevOfflineSessionRef.current = isOfflineSession;
-    if (!wasOffline || isOfflineSession || isBrowserOffline()) return;
+    if (!wasOffline || isOfflineSession || isNavigatorOffline()) return;
     failuresRef.current = 0;
     draftFailuresRef.current = 0;
     void hydrateOutbox().then(() => {
@@ -976,7 +973,7 @@ export function useChapterAutosave({
       for (const { id } of items) persistDraft(id);
       // В офлайне (при исправной записи в IDB) всё уже сохранено на устройстве —
       // не пугаем пользователя системным диалогом «Покинуть сайт?».
-      if (isBrowserOffline() && isOfflineStoragePersistent()) return;
+      if (isNavigatorOffline() && isOfflineStoragePersistent()) return;
       const token = tokenRef.current;
       let budget = KEEPALIVE_BUDGET;
       if (token) {
@@ -1135,7 +1132,7 @@ export function useRecoveredChapterContent(
   if (loaded && decisionRef.current?.id !== chapterId) {
     // Если глава уже стоит в персистентной очереди outbox, синхронизацией и конфликтами
     // управляет единый путь useChapterAutosave — не дублируем decideDraft / createVersion.
-    const inOutbox = hasOutboxItemSync(chapterOutboxKey(chapterId));
+    const inOutbox = hasOutboxItemSync(offlineChapters.key(chapterId));
     decisionRef.current = {
       id: chapterId,
       decision: inOutbox

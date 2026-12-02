@@ -29,6 +29,7 @@ import {
   removeChapterFromCache,
   invalidateAfterChapterDelete,
   invalidateChaptersCache,
+  queueChapterDeleteOffline,
   updateChaptersTitlesWithCache,
 } from './chapterMutations';
 import {
@@ -37,26 +38,9 @@ import {
   getChaptersNeedingRenumber,
   type ChapterType,
 } from './chapterNumbering';
-import { clearDraft } from './chapterDrafts';
-import type { Note } from './notes';
-import type { TimelineEvent } from './timeline';
-import {
-  chapterOutboxKey,
-  deleteCachedChapterContent,
-  detachOutboxNotesFromChapter,
-  detachOutboxTimelineFromChapter,
-  dismissOfflineConflictByChapter,
-  draftOutboxKey,
-  hasOutboxItemSync,
-  newClientUuid,
-  putCachedChapterContent,
-  queueOfflineDelete,
-  upsertOutboxItem,
-} from './offlineStore';
-
-function isOfflineNow(): boolean {
-  return typeof navigator !== 'undefined' && navigator.onLine === false;
-}
+import { newClientUuid, putCachedChapterContent } from './offlineStore';
+import { offlineChapters, offlineDrafts } from './offlineEntities';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 export interface UseOutlineMutationsOptions {
   bookId: string | undefined;
@@ -90,22 +74,11 @@ export function useOutlineMutations({
     try {
       const title = getNextChapterTitle(chapters ?? []);
       const position = chapters?.length ?? 0;
-      if (isOfflineNow()) {
+      if (isNavigatorOffline()) {
         const now = new Date().toISOString();
         const id = newClientUuid();
-        const localChapter: Chapter = {
-          id,
-          book_id: bookId,
-          user_id: userId,
-          title,
-          position,
-          synopsis: '',
-          content: '',
-          words: 0,
-          status: 'draft',
-          created_at: now,
-          updated_at: now,
-        };
+        const payload = { id, title, position, content: '', words: 0, status: 'draft' as const, synopsis: '' };
+        const localChapter: Chapter = offlineChapters.toRow(payload, { bookId, userId, createdAt: now });
         createChapterWithCache(queryClient, bookId, localChapter);
         await putCachedChapterContent({
           id,
@@ -114,22 +87,7 @@ export function useOutlineMutations({
           updatedAt: now,
           cachedAt: Date.now(),
         });
-        await upsertOutboxItem({
-          id: chapterOutboxKey(id),
-          kind: 'chapter_create',
-          entityId: id,
-          bookId,
-          payload: {
-            id,
-            title,
-            position,
-            content: '',
-            words: 0,
-            status: 'draft',
-            synopsis: '',
-          },
-          queuedAt: Date.now(),
-        });
+        await offlineChapters.queueCreate(bookId, payload);
         if (navigateOnCreate && navigate) {
           navigate(`/books/${bookId}/editor?chapter=${id}`);
         }
@@ -152,8 +110,7 @@ export function useOutlineMutations({
 
   const deleteChapterAction = useCallback(async (id: string): Promise<boolean> => {
     if (!bookId) return false;
-    const queuedInOutbox = hasOutboxItemSync(chapterOutboxKey(id));
-    const useOfflinePath = isOfflineNow() || queuedInOutbox;
+    const useOfflinePath = isNavigatorOffline() || offlineChapters.isQueuedSync(id);
     if (useOfflinePath) onCancelChapterSave?.(id, { clearOutbox: false });
     else onCancelChapterSave?.(id);
     const prevChapters = queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId));
@@ -164,26 +121,7 @@ export function useOutlineMutations({
     );
     removeChapterFromCache(queryClient, bookId, id);
     if (useOfflinePath) {
-      clearStoredLastChapterIfMatches(bookId, id);
-      clearDraft(id);
-      // Повторяем FK ON DELETE SET NULL для локальных заметок и событий хронологии, привязанных к этой главе.
-      queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), (prev) =>
-        prev ? prev.map((n) => (n.chapter_id === id ? { ...n, chapter_id: null } : n)) : prev,
-      );
-      queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
-        prev ? prev.map((e) => (e.chapter_id === id ? { ...e, chapter_id: null } : e)) : prev,
-      );
-      await detachOutboxNotesFromChapter(bookId, id);
-      await detachOutboxTimelineFromChapter(bookId, id);
-      await deleteCachedChapterContent(id);
-      await dismissOfflineConflictByChapter(id);
-      await queueOfflineDelete({
-        id: chapterOutboxKey(id),
-        kind: 'chapter_delete',
-        entityId: id,
-        bookId,
-        queuedAt: Date.now(),
-      });
+      await queueChapterDeleteOffline(queryClient, bookId, id);
       return true;
     }
     try {
@@ -218,16 +156,8 @@ export function useOutlineMutations({
     queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) =>
       (prev ?? []).map((c) => (c.id === id ? { ...c, ...patch } : c)),
     );
-    if (isOfflineNow() || hasOutboxItemSync(chapterOutboxKey(id))) {
-      await upsertOutboxItem({
-        id: chapterOutboxKey(id),
-        kind: 'chapter_update',
-        entityId: id,
-        bookId,
-        patch,
-        baseUpdatedAt: prevMeta?.updated_at ?? null,
-        queuedAt: Date.now(),
-      });
+    if (isNavigatorOffline() || offlineChapters.isQueuedSync(id)) {
+      await offlineChapters.queueUpdate(bookId, id, { patch, baseUpdatedAt: prevMeta?.updated_at ?? null });
       return;
     }
     try {
@@ -293,32 +223,18 @@ export function useOutlineMutations({
     try {
       const position = draftScenes?.length ?? 0;
       const defaultTitle = title || `Сцена ${position + 1}`;
-      if (isOfflineNow()) {
-        const now = new Date().toISOString();
-        const id = newClientUuid();
-        const localDraft: DraftScene = {
-          id,
-          book_id: bookId,
-          user_id: userId,
-          title: defaultTitle,
-          content: '',
-          words: 0,
-          position,
-          created_at: now,
-          updated_at: now,
-        };
+      if (isNavigatorOffline()) {
+        const payload = { id: newClientUuid(), title: defaultTitle, content: '', words: 0, position };
+        const localDraft: DraftScene = offlineDrafts.toRow(payload, {
+          bookId,
+          userId,
+          createdAt: new Date().toISOString(),
+        });
         queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) => [
           ...(prev ?? []),
           localDraft,
         ]);
-        await upsertOutboxItem({
-          id: draftOutboxKey(id),
-          kind: 'draft_create',
-          entityId: id,
-          bookId,
-          payload: { id, title: defaultTitle, content: '', words: 0, position },
-          queuedAt: Date.now(),
-        });
+        await offlineDrafts.queueCreate(bookId, payload);
         return localDraft;
       }
 
@@ -339,7 +255,7 @@ export function useOutlineMutations({
 
   const deleteDraft = useCallback(async (id: string): Promise<boolean> => {
     if (!bookId) return false;
-    const useOfflinePath = isOfflineNow() || hasOutboxItemSync(draftOutboxKey(id));
+    const useOfflinePath = isNavigatorOffline() || offlineDrafts.isQueuedSync(id);
     // При офлайн-удалении не очищаем outbox до queueOfflineDelete, чтобы draft_create + draft_delete аннулировались.
     onCancelDraftSave?.(id, { clearOutbox: !useOfflinePath });
     queryClient.setQueryData<DraftScene[]>(
@@ -347,13 +263,7 @@ export function useOutlineMutations({
       (prev) => (prev ? prev.filter((d) => d.id !== id) : prev),
     );
     if (useOfflinePath) {
-      await queueOfflineDelete({
-        id: draftOutboxKey(id),
-        kind: 'draft_delete',
-        entityId: id,
-        bookId,
-        queuedAt: Date.now(),
-      });
+      await offlineDrafts.queueDelete(bookId, id);
       return true;
     }
     try {

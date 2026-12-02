@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import { stopAmbientSound } from './ambientSound';
 import { clearOfflineStore, ensureOfflineStoreOwner } from './offlineStore';
 import type { TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 const SUPABASE_ERRORS: Record<string, string> = {
   'Invalid login credentials': 'Неверная почта или пароль. Проверьте раскладку и регистр.',
@@ -44,9 +45,6 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-function isOfflineNow(): boolean {
-  return typeof navigator !== 'undefined' && navigator.onLine === false;
-}
 
 function isNetworkAuthError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -86,7 +84,7 @@ function readLocalSession(): {
     const exp = data.expires_at as number | undefined;
     const expired = Boolean(exp && exp < Math.floor(Date.now() / 1000));
     if (expired) {
-      if (isOfflineNow() && hasUser) {
+      if (isNavigatorOffline() && hasUser) {
         return { session: parsed, staleSession: parsed, hadToken: true, offlineFallback: true };
       }
       return { session: null, staleSession: hasUser ? parsed : null, hadToken: true, offlineFallback: false };
@@ -131,13 +129,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // В офлайне со staleSession ждать 15 с не нужно — сразу открываем локальную книгу.
     const fallback = setTimeout(() => {
       getSessionPending.current = false;
-      if (isOfflineNow() && staleSessionRef.current && !deliberateSignOut.current) {
+      if (isNavigatorOffline() && staleSessionRef.current && !deliberateSignOut.current) {
         setSession(staleSessionRef.current);
         setIsOfflineSession(true);
       }
       setInitializing(false);
       setLoading(false);
-    }, isOfflineNow() && staleSessionRef.current ? 500 : hadToken ? 15_000 : 5_000);
+    }, isNavigatorOffline() && staleSessionRef.current ? 500 : hadToken ? 15_000 : 5_000);
 
     supabase.auth.getSession().then(({ data, error }) => {
       getSessionPending.current = false;
@@ -149,7 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsOfflineSession(false);
         void ensureOfflineStoreOwner(data.session.user.id);
       } else if (
-        (isOfflineNow() || isNetworkAuthError(error))
+        (isNavigatorOffline() || isNetworkAuthError(error))
         && staleSessionRef.current
         && !deliberateSignOut.current
       ) {
@@ -182,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // В офлайне GoTrue может выбросить SIGNED_OUT при неудачном рефреше токена —
       // не выбрасываем пользователя из редактора, держим офлайн-сессию до возврата сети.
-      if (s === null && isOfflineNow() && staleSessionRef.current && !deliberateSignOut.current) {
+      if (s === null && isNavigatorOffline() && staleSessionRef.current && !deliberateSignOut.current) {
         setSession(staleSessionRef.current);
         setIsOfflineSession(true);
         return;
@@ -207,7 +205,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Передаём refresh_token явно: если GoTrue успел очистить storage на SIGNED_OUT
     // во время долгого офлайна, рефреш без аргументов упал бы с AuthSessionMissingError.
     const tryRefreshOfflineSession = () => {
-      if (!offlineSessionRef.current || deliberateSignOut.current || isOfflineNow() || refreshingRef.current) return;
+      if (!offlineSessionRef.current || deliberateSignOut.current || isNavigatorOffline() || refreshingRef.current) return;
       refreshingRef.current = true;
       const rt = staleSessionRef.current?.refresh_token;
       const call = rt
@@ -219,7 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSession(data.session);
           setIsOfflineSession(false);
           setSessionExpired(false);
-        } else if (error && !isNetworkAuthError(error) && !isOfflineNow()) {
+        } else if (error && !isNetworkAuthError(error) && !isNavigatorOffline()) {
           // Сервер явно отклонил refresh_token — просим войти повторно, не стирая локальные черновики.
           setIsOfflineSession(false);
           setSession(null);

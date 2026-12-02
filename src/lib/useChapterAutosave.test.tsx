@@ -51,13 +51,13 @@ import { useChapterAutosave, useRecoveredChapterContent, type ChapterAutosave } 
 import { decideDraft, readDraft, writeDraft } from './chapterDrafts';
 import { QUERY_KEYS } from './queries';
 import {
-  chapterOutboxKey,
   clearOfflineStore,
   getCachedChapterContent,
   getOutboxItem,
   queueOfflineDelete,
   upsertOutboxItem,
 } from './offlineStore';
+import { offlineChapters } from './offlineEntities';
 
 const meta = (id: string, updated_at: string, extra: Partial<ChapterMeta> = {}): ChapterMeta => ({
   id, book_id: 'b1', user_id: 'u1', title: 'Глава', position: 0, synopsis: '',
@@ -277,7 +277,7 @@ describe('useChapterAutosave', () => {
     expect(api.saveState).toBe('offline');
     expect(updateChapterMeta).not.toHaveBeenCalled();
     expect((await getCachedChapterContent('c1'))?.content).toBe('<p>Написано в самолёте</p>');
-    expect(await getOutboxItem(chapterOutboxKey('c1'))).not.toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c1'))).not.toBeNull();
 
     // Сеть вернулась → очередь синхронизируется и очищается
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
@@ -289,13 +289,13 @@ describe('useChapterAutosave', () => {
     expect(updateChapterMeta).toHaveBeenCalledTimes(1);
     expect(updateChapterMeta.mock.calls[0][1].content).toBe('<p>Написано в самолёте</p>');
     expect(api.saveState).toBe('saved');
-    expect(await getOutboxItem(chapterOutboxKey('c1'))).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
   });
 
   it('после перезагрузки восстанавливает очередь из IndexedDB и отправляет её в онлайне', async () => {
     act(() => root.unmount());
     await upsertOutboxItem({
-      id: chapterOutboxKey('c2'),
+      id: offlineChapters.key('c2'),
       kind: 'chapter_update',
       entityId: 'c2',
       bookId: 'b1',
@@ -315,7 +315,7 @@ describe('useChapterAutosave', () => {
     expect(updateChapterMeta.mock.calls[0][0]).toBe('c2');
     expect(updateChapterMeta.mock.calls[0][1].content).toBe('<p>После перезапуска</p>');
     expect(updateChapterMeta.mock.calls[0][2]).toBe('w1');
-    expect(await getOutboxItem(chapterOutboxKey('c2'))).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c2'))).toBeNull();
   });
 
   it('не запускает flush при isOfflineSession=true и синхронизирует после завершения рефреша токена', async () => {
@@ -355,14 +355,14 @@ describe('useChapterAutosave', () => {
 
     expect(api.notice).toBeNull();
     expect(api.saveState).toBe('error');
-    expect(await getOutboxItem(chapterOutboxKey('c1'))).not.toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c1'))).not.toBeNull();
   });
 
   it('синхронизирует главу, созданную в офлайне (chapter_create), одним createChapter с набранным текстом', async () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
     const newId = 'ch-offline-created';
     await upsertOutboxItem({
-      id: chapterOutboxKey(newId),
+      id: offlineChapters.key(newId),
       kind: 'chapter_create',
       entityId: newId,
       bookId: 'b1',
@@ -388,7 +388,7 @@ describe('useChapterAutosave', () => {
       content: '<p>Текст новой главы</p>',
     });
     expect(updateChapterMeta).not.toHaveBeenCalled();
-    expect(await getOutboxItem(chapterOutboxKey(newId))).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key(newId))).toBeNull();
   });
 
   it('отправляет точную дельту слов в recordWritingProgress (включая отрицательную) и синхронизирует кэш book/books/writingSnapshots', async () => {
@@ -723,7 +723,7 @@ describe('useChapterAutosave', () => {
 
   it('ставит удаление в очередь, если создание офлайн-главы уже отправлено на сервер', async () => {
     const id = 'c1';
-    const key = chapterOutboxKey(id);
+    const key = offlineChapters.key(id);
     await upsertOutboxItem({
       id: key, kind: 'chapter_create', entityId: id, bookId: 'b1',
       payload: { id, title: 'Глава', content: '', words: 0, position: 0, synopsis: '', status: 'draft' },

@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/r
 import { expect, it, vi } from 'vitest';
 import { useCharacterMutations } from './useCharacterMutations';
 import type { Character } from './characters';
-import { characterOutboxKey, clearOfflineStore, getOutboxItem } from './offlineStore';
+import { clearOfflineStore, getOutboxItem } from './offlineStore';
+import { offlineCharacters } from './offlineEntities';
 const { deleteCharacter, createRelationship, createCharacter, updateCharacter } = vi.hoisted(() => ({
   deleteCharacter: vi.fn().mockResolvedValue(undefined),
   createRelationship: vi.fn().mockResolvedValue({ id: 'r' }),
@@ -81,7 +82,7 @@ it('в офлайне создаёт, редактирует и удаляет �
   expect(updateCharacter).not.toHaveBeenCalled();
   expect(updateRes.offline).toBe(true);
 
-  const outboxItem = await getOutboxItem(characterOutboxKey(newId));
+  const outboxItem = await getOutboxItem(offlineCharacters.key(newId));
   expect(outboxItem?.kind).toBe('character_create');
   if (outboxItem?.kind === 'character_create') {
     expect(outboxItem.payload.name).toBe('Елена');
@@ -91,7 +92,7 @@ it('в офлайне создаёт, редактирует и удаляет �
   // Удаление офлайн-созданного персонажа аннулирует character_create в outbox
   await act(async () => api.onDeleteConfirmed(newId));
   expect(deleteCharacter).not.toHaveBeenCalled();
-  expect(await getOutboxItem(characterOutboxKey(newId))).toBeNull();
+  expect(await getOutboxItem(offlineCharacters.key(newId))).toBeNull();
   expect(client.getQueryData<InfiniteData<Character[]>>(['characters', 'book'])!.pages[0]).toHaveLength(0);
 
   act(() => root.unmount());

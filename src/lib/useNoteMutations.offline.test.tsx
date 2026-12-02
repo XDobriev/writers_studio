@@ -19,7 +19,8 @@ vi.mock('./notes', async (orig) => ({
 
 import { useNoteMutations } from './useNoteMutations';
 import { QUERY_KEYS } from './queries';
-import { clearOfflineStore, getOutboxItem, noteOutboxKey } from './offlineStore';
+import { clearOfflineStore, getOutboxItem } from './offlineStore';
+import { offlineNotes } from './offlineEntities';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -82,7 +83,7 @@ describe('useNoteMutations (офлайн)', () => {
     expect(createNoteMock).not.toHaveBeenCalled();
 
     const id = created!.id;
-    const queuedCreate = await getOutboxItem(noteOutboxKey(id));
+    const queuedCreate = await getOutboxItem(offlineNotes.key(id));
     expect(queuedCreate?.kind).toBe('note_create');
 
     // Обновление офлайн-созданной заметки схлопывается в note_create
@@ -90,7 +91,7 @@ describe('useNoteMutations (офлайн)', () => {
       await api.onUpdate(id, 'important', 'Проверить хронологию в главе 1');
     });
     expect(updateNoteMock).not.toHaveBeenCalled();
-    const merged = await getOutboxItem(noteOutboxKey(id));
+    const merged = await getOutboxItem(offlineNotes.key(id));
     expect(merged?.kind).toBe('note_create');
     if (merged?.kind === 'note_create') {
       expect(merged.payload.kind).toBe('important');
@@ -103,13 +104,13 @@ describe('useNoteMutations (офлайн)', () => {
       await Promise.resolve();
     });
     expect(deleteNoteMock).not.toHaveBeenCalled();
-    expect(await getOutboxItem(noteOutboxKey(id))).toBeNull();
+    expect(await getOutboxItem(offlineNotes.key(id))).toBeNull();
 
     // Удаление серверной заметки в офлайне ставит note_delete
     await act(async () => {
       api.onDelete('srv-note-1');
       await Promise.resolve();
     });
-    expect((await getOutboxItem(noteOutboxKey('srv-note-1')))?.kind).toBe('note_delete');
+    expect((await getOutboxItem(offlineNotes.key('srv-note-1')))?.kind).toBe('note_delete');
   });
 });
