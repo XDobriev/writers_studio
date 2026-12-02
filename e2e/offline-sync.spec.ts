@@ -1,51 +1,12 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Browser, Page } from '@playwright/test';
 import { test, expect, loginAndGetBookHref } from './fixtures';
+import { serverClient, openNewChapter, typeInEditor, chapterContent } from './chapters';
 
 /**
  * Офлайн-режим: правки без сети попадают в outbox и доходят до сервера после
  * восстановления связи. Проверка — прямым запросом к БД под тем же пользователем,
  * а не перезагрузкой страницы (та показала бы локальный черновик).
  */
-
-async function serverClient(): Promise<SupabaseClient> {
-  const sb = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false },
-  });
-  const { error } = await sb.auth.signInWithPassword({
-    email: process.env.E2E_TEST_EMAIL!,
-    password: process.env.E2E_TEST_PASSWORD!,
-  });
-  if (error) throw error;
-  return sb;
-}
-
-async function openNewChapter(page: Page, bookHref: string, title: string): Promise<string> {
-  await page.goto(bookHref + '/outline');
-  const newChapterBtn = page.getByRole('button', { name: 'Новая глава' }).first();
-  await expect(newChapterBtn).toBeVisible({ timeout: 15_000 });
-  await newChapterBtn.click();
-  await expect(page).toHaveURL(/\/editor\?chapter=/, { timeout: 15_000 });
-  await page.getByRole('button', { name: 'Принять' }).click({ timeout: 2_000 }).catch(() => {});
-  const titleInput = page.locator('textarea.sheet-title').first();
-  await expect(titleInput).toBeVisible({ timeout: 15_000 });
-  await titleInput.fill(title);
-  await page.waitForTimeout(2_500);
-  return new URL(page.url()).searchParams.get('chapter')!;
-}
-
-async function typeInEditor(page: Page, text: string): Promise<void> {
-  const editor = page.locator('[contenteditable="true"]').first();
-  await expect(editor).toBeVisible({ timeout: 20_000 });
-  await editor.click();
-  await page.keyboard.press('Control+A');
-  await page.keyboard.type(text);
-}
-
-async function chapterContent(sb: SupabaseClient, id: string): Promise<string | null> {
-  const { data } = await sb.from('chapters').select('content').eq('id', id).maybeSingle();
-  return (data as { content: string } | null)?.content ?? null;
-}
 
 async function loggedInPage(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
@@ -98,6 +59,8 @@ test('офлайн: удаление главы из сайдбара доход
 test('Focus и Split: правка главы сохраняется на сервер', async ({ page }) => {
   const sb = await serverClient();
   const bookHref = await loginAndGetBookHref(page);
+  // Split показывает две главы рядом: вторую создаём сами, а не берём из фикстуры.
+  await openNewChapter(page, bookHref, `E2E-Modes-pair-${Date.now()}`);
   const chapterId = await openNewChapter(page, bookHref, `E2E-Modes-${Date.now()}`);
 
   await page.goto(`${bookHref}/focus?chapter=${chapterId}`);
