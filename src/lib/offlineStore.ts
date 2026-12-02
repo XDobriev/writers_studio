@@ -721,42 +721,84 @@ function convertCreateToUpdate(item: OutboxItem): OutboxItem {
   }
 }
 
-export function upsertOutboxItem(item: OutboxItem): Promise<void> {
-  knownOutboxKeys.add(item.id);
+// ── Атомарная правка одной записи outbox ────────────────────────────
+//
+// Каждая операция очереди — «прочитать запись по ключу, решить, записать или удалить».
+// Решение (decide) пишется один раз и применяется к одному из двух хранилищ:
+// IndexedDB (в одной readwrite-транзакции) или памяти (если IndexedDB недоступна
+// или транзакция упала). Зеркало в памяти и индекс известных ключей обновляются здесь же.
 
-  return enqueueByKey(item.id, async () => {
+/** `put` — сохранить запись; `delete` — убрать; null — ничего не менять. */
+type OutboxDecision = { put: OutboxItem } | { delete: true } | null;
+
+function applyDecisionToMemory(id: string, decision: OutboxDecision): void {
+  if (!decision) return;
+  if ('delete' in decision) {
+    memOutbox.delete(id);
+    knownOutboxKeys.delete(id);
+  } else {
+    memOutbox.set(id, decision.put);
+    knownOutboxKeys.add(id);
+  }
+}
+
+function decideInIndexedDb(
+  db: IDBDatabase,
+  id: string,
+  decide: (existing: OutboxItem | undefined) => OutboxDecision,
+): Promise<OutboxDecision> {
+  // get и put в одном onsuccess без await между ними — защита от TransactionInactiveError в Safari.
+  return new Promise<OutboxDecision>((resolve, reject) => {
+    const tx = db.transaction(STORE_OUTBOX, 'readwrite');
+    const store = tx.objectStore(STORE_OUTBOX);
+    let decision: OutboxDecision = null;
+    const getReq = store.get(id);
+    getReq.onsuccess = () => {
+      decision = decide(getReq.result as OutboxItem | undefined);
+      if (!decision) return;
+      if ('delete' in decision) store.delete(id);
+      else store.put(decision.put);
+    };
+    getReq.onerror = () => reject(getReq.error);
+    tx.oncomplete = () => resolve(decision);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+  });
+}
+
+/**
+ * Последовательно по ключу (enqueueByKey) и после барьера смены владельца применяет решение
+ * к IndexedDB, а при её отсутствии или сбое — к памяти. `notify: 'always'` уведомляет
+ * подписчиков всегда, `'on-change'` — только если запись изменилась.
+ */
+function mutateOutboxKey(
+  id: string,
+  decide: (existing: OutboxItem | undefined) => OutboxDecision,
+  notify: 'always' | 'on-change' = 'always',
+): Promise<void> {
+  return enqueueByKey(id, async () => {
     await ownerBarrier;
     const db = await openDb();
+    let decision: OutboxDecision;
     if (!db) {
-      memOutbox.set(item.id, mergeOutboxItem(memOutbox.get(item.id), item));
-      notifyOutboxChanged();
-      return;
+      decision = decide(memOutbox.get(id));
+    } else {
+      try {
+        decision = await decideInIndexedDb(db, id, decide);
+        idbWriteFailed = false;
+      } catch {
+        idbWriteFailed = true;
+        decision = decide(memOutbox.get(id));
+      }
     }
-    try {
-      // get и put в одном onsuccess без await между ними — защита от TransactionInactiveError в Safari.
-      const merged = await new Promise<OutboxItem>((resolve, reject) => {
-        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
-        const store = tx.objectStore(STORE_OUTBOX);
-        let resultItem = item;
-        const getReq = store.get(item.id);
-        getReq.onsuccess = () => {
-          resultItem = mergeOutboxItem(getReq.result as OutboxItem | undefined, item);
-          store.put(resultItem);
-        };
-        getReq.onerror = () => reject(getReq.error);
-        tx.oncomplete = () => resolve(resultItem);
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
-      });
-      memOutbox.set(item.id, merged);
-      idbWriteFailed = false;
-      notifyOutboxChanged();
-    } catch {
-      idbWriteFailed = true;
-      memOutbox.set(item.id, mergeOutboxItem(memOutbox.get(item.id), item));
-      notifyOutboxChanged();
-    }
+    applyDecisionToMemory(id, decision);
+    if (notify === 'always' || decision) notifyOutboxChanged();
   });
+}
+
+export function upsertOutboxItem(item: OutboxItem): Promise<void> {
+  knownOutboxKeys.add(item.id);
+  return mutateOutboxKey(item.id, (existing) => ({ put: mergeOutboxItem(existing, item) }));
 }
 
 function isCreateKind(kind: OutboxItem['kind']): boolean {
@@ -775,66 +817,14 @@ function isCreateKind(kind: OutboxItem['kind']): boolean {
  * просто отменяем её создание; иначе сохраняем *_delete (tombstone) для отправки на сервер.
  */
 export function queueOfflineDelete(deleteItem: OutboxDeleteItem): Promise<void> {
-  return enqueueByKey(deleteItem.id, async () => {
-    await ownerBarrier;
-    const inFlightCreate = inFlightCreateKeys.has(deleteItem.id);
-    const db = await openDb();
-    if (!db) {
-      const existing = memOutbox.get(deleteItem.id);
-      if (existing && isCreateKind(existing.kind) && !inFlightCreate) {
-        memOutbox.delete(deleteItem.id);
-        knownOutboxKeys.delete(deleteItem.id);
-      } else {
-        const stamped = withNextRev(existing, deleteItem);
-        memOutbox.set(deleteItem.id, stamped);
-        knownOutboxKeys.add(deleteItem.id);
-      }
-      notifyOutboxChanged();
-      return;
-    }
-    try {
-      const outcome = await new Promise<{ cancelled: boolean; stored?: OutboxItem }>((resolve, reject) => {
-        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
-        const store = tx.objectStore(STORE_OUTBOX);
-        let cancelled = false;
-        let stored: OutboxItem | undefined;
-        const getReq = store.get(deleteItem.id);
-        getReq.onsuccess = () => {
-          const existing = getReq.result as OutboxItem | undefined;
-          if (existing && isCreateKind(existing.kind) && !inFlightCreate) {
-            cancelled = true;
-            store.delete(deleteItem.id);
-          } else {
-            stored = withNextRev(existing, deleteItem);
-            store.put(stored);
-          }
-        };
-        getReq.onerror = () => reject(getReq.error);
-        tx.oncomplete = () => resolve({ cancelled, stored });
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
-      });
-      if (outcome.cancelled) {
-        memOutbox.delete(deleteItem.id);
-        knownOutboxKeys.delete(deleteItem.id);
-      } else if (outcome.stored) {
-        memOutbox.set(deleteItem.id, outcome.stored);
-        knownOutboxKeys.add(deleteItem.id);
-      }
-      idbWriteFailed = false;
-    } catch {
-      idbWriteFailed = true;
-      const existing = memOutbox.get(deleteItem.id);
-      if (existing && isCreateKind(existing.kind) && !inFlightCreate) {
-        memOutbox.delete(deleteItem.id);
-        knownOutboxKeys.delete(deleteItem.id);
-      } else {
-        memOutbox.set(deleteItem.id, withNextRev(existing, deleteItem));
-        knownOutboxKeys.add(deleteItem.id);
-      }
-    }
-    notifyOutboxChanged();
-  });
+  // Create, бывший в полёте хоть в какой-то момент, мог дойти до сервера — тогда нужен tombstone.
+  const wasInFlight = inFlightCreateKeys.has(deleteItem.id);
+  const inFlightCreate = () => wasInFlight || inFlightCreateKeys.has(deleteItem.id);
+  return mutateOutboxKey(deleteItem.id, (existing) => (
+    existing && isCreateKind(existing.kind) && !inFlightCreate()
+      ? { delete: true }
+      : { put: withNextRev(existing, deleteItem) }
+  ));
 }
 
 /**
@@ -845,110 +835,21 @@ export function queueOfflineDelete(deleteItem: OutboxDeleteItem): Promise<void> 
  */
 export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
   const sentRev = sentItem.rev ?? 0;
-
-  const decideNext = (existing: OutboxItem | undefined): OutboxItem | null => {
-    if (!existing) return null;
-    if ((existing.rev ?? 0) === sentRev) return null;
-    if (isDeleteKind(existing.kind)) return existing;
+  return mutateOutboxKey(sentItem.id, (existing) => {
+    if (!existing) return { delete: true };
+    if ((existing.rev ?? 0) === sentRev) return { delete: true };
+    if (isDeleteKind(existing.kind)) return { put: existing };
     if (isCreateKind(sentItem.kind) && isCreateKind(existing.kind)) {
-      return convertCreateToUpdate(existing);
+      return { put: convertCreateToUpdate(existing) };
     }
-    return existing;
-  };
-
-  return enqueueByKey(sentItem.id, async () => {
-    await ownerBarrier;
-    const db = await openDb();
-    if (!db) {
-      const next = decideNext(memOutbox.get(sentItem.id));
-      if (next === null) {
-        memOutbox.delete(sentItem.id);
-        knownOutboxKeys.delete(sentItem.id);
-      } else {
-        memOutbox.set(sentItem.id, next);
-        knownOutboxKeys.add(sentItem.id);
-      }
-      notifyOutboxChanged();
-      return;
-    }
-    try {
-      const next = await new Promise<OutboxItem | null>((resolve, reject) => {
-        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
-        const store = tx.objectStore(STORE_OUTBOX);
-        let decided: OutboxItem | null = null;
-        const getReq = store.get(sentItem.id);
-        getReq.onsuccess = () => {
-          const existing = getReq.result as OutboxItem | undefined;
-          decided = decideNext(existing);
-          if (decided === null) {
-            store.delete(sentItem.id);
-          } else if (decided !== existing) {
-            store.put(decided);
-          }
-        };
-        getReq.onerror = () => reject(getReq.error);
-        tx.oncomplete = () => resolve(decided);
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
-      });
-      if (next === null) {
-        memOutbox.delete(sentItem.id);
-        knownOutboxKeys.delete(sentItem.id);
-      } else {
-        memOutbox.set(sentItem.id, next);
-        knownOutboxKeys.add(sentItem.id);
-      }
-      idbWriteFailed = false;
-    } catch {
-      idbWriteFailed = true;
-      const next = decideNext(memOutbox.get(sentItem.id));
-      if (next === null) {
-        memOutbox.delete(sentItem.id);
-        knownOutboxKeys.delete(sentItem.id);
-      } else {
-        memOutbox.set(sentItem.id, next);
-        knownOutboxKeys.add(sentItem.id);
-      }
-    }
-    notifyOutboxChanged();
+    return { put: existing };
   });
 }
 
 export function replaceOutboxItem(item: OutboxItem): Promise<void> {
   knownOutboxKeys.add(item.id);
-
-  return enqueueByKey(item.id, async () => {
-    await ownerBarrier;
-    const db = await openDb();
-    if (!db) {
-      memOutbox.set(item.id, withNextRev(memOutbox.get(item.id), item));
-      notifyOutboxChanged();
-      return;
-    }
-    try {
-      const stored = await new Promise<OutboxItem>((resolve, reject) => {
-        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
-        const store = tx.objectStore(STORE_OUTBOX);
-        let resultItem = item;
-        const getReq = store.get(item.id);
-        getReq.onsuccess = () => {
-          resultItem = withNextRev(getReq.result as OutboxItem | undefined, item);
-          store.put(resultItem);
-        };
-        getReq.onerror = () => reject(getReq.error);
-        tx.oncomplete = () => resolve(resultItem);
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
-      });
-      memOutbox.set(item.id, stored);
-      idbWriteFailed = false;
-    } catch {
-      idbWriteFailed = true;
-      memOutbox.set(item.id, withNextRev(memOutbox.get(item.id), item));
-    }
-    // Всегда уведомляем подписчиков (например, смена chapter_create → chapter_update разблокирует note_create).
-    notifyOutboxChanged();
-  });
+  // Всегда уведомляем подписчиков (например, смена chapter_create → chapter_update разблокирует note_create).
+  return mutateOutboxKey(item.id, (existing) => ({ put: withNextRev(existing, item) }));
 }
 
 /** Атомарно трансформирует существующую запись в outbox (если она не удалена и предикат вернул новое значение). */
@@ -956,52 +857,11 @@ function patchOutboxItemIfExists(
   id: string,
   transform: (existing: OutboxItem) => OutboxItem | null,
 ): Promise<void> {
-  return enqueueByKey(id, async () => {
-    await ownerBarrier;
-    const db = await openDb();
-    if (!db) {
-      const existing = memOutbox.get(id);
-      if (!existing) return;
-      const updated = transform(existing);
-      if (!updated) return;
-      memOutbox.set(id, withNextRev(existing, updated));
-      notifyOutboxChanged();
-      return;
-    }
-    try {
-      const updated = await new Promise<OutboxItem | null>((resolve, reject) => {
-        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
-        const store = tx.objectStore(STORE_OUTBOX);
-        let nextItem: OutboxItem | null = null;
-        const getReq = store.get(id);
-        getReq.onsuccess = () => {
-          const existing = getReq.result as OutboxItem | undefined;
-          if (!existing) return;
-          const candidate = transform(existing);
-          if (!candidate) return;
-          nextItem = withNextRev(existing, candidate);
-          store.put(nextItem);
-        };
-        getReq.onerror = () => reject(getReq.error);
-        tx.oncomplete = () => resolve(nextItem);
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
-      });
-      if (updated) {
-        memOutbox.set(id, updated);
-        idbWriteFailed = false;
-        notifyOutboxChanged();
-      }
-    } catch {
-      idbWriteFailed = true;
-      const existing = memOutbox.get(id);
-      if (!existing) return;
-      const updated = transform(existing);
-      if (!updated) return;
-      memOutbox.set(id, withNextRev(existing, updated));
-      notifyOutboxChanged();
-    }
-  });
+  return mutateOutboxKey(id, (existing) => {
+    if (!existing) return null;
+    const updated = transform(existing);
+    return updated ? { put: withNextRev(existing, updated) } : null;
+  }, 'on-change');
 }
 
 /**
