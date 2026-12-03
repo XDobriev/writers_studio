@@ -13,7 +13,7 @@ import { type Book } from '../lib/supabase';
 import { DbError } from '../lib/repository';
 import { READING_WPM, type Chapter, type ChapterActions } from '../lib/chapters';
 import { plural, pluralDays, fmtNumber } from '../lib/i18n';
-import { QUERY_KEYS, useBook, useChapters, useCharacters, useWritingSnapshots } from '../lib/queries';
+import { QUERY_KEYS, useBook, useChapters, useCharacters, useDraftScenes, useWritingSnapshots } from '../lib/queries';
 import { useOfflineBookPreload } from '../lib/offlinePreload';
 import { useErrorState } from '../lib/useErrorState';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
@@ -50,6 +50,7 @@ export default function Dashboard() {
 
   const { data: book, error: bookError } = useBook(id);
   const { data: chapters, error: chaptersError } = useChapters(id);
+  const { data: draftScenes } = useDraftScenes(id);
   const { data: characters, error: charsError } = useCharacters(id);
   const { data: snapshots, error: snapsError } = useWritingSnapshots(id);
   useOfflineBookPreload(id, chapters);
@@ -170,15 +171,19 @@ export default function Dashboard() {
     [chapters]
   );
 
+  const draftWords = draftScenes?.reduce((total, scene) => total + scene.words, 0) ?? 0;
   const statCards = useMemo(() => {
     if (!book || !chapters || !characters || !stats) return [];
     const protagonistCount = characters.filter((c) => c.role === 'protagonist').length;
     const secondaryCount = characters.filter((c) => c.role === 'secondary').length;
     return [
       {
-        l: 'Слов написано',
+        l: 'Слов в главах',
         v: fmtNumber(book.words),
-        sub: book.goal > 0 ? `из ${fmtNumber(book.goal)}` : 'цель не задана',
+        sub: <>
+          {book.goal > 0 ? 'из ' + fmtNumber(book.goal) : 'цель не задана'}
+          {draftWords > 0 && <div>{fmtNumber(draftWords)} {plural(draftWords, 'слово', 'слова', 'слов')} в свободных сценах</div>}
+        </>,
         delta: book.goal > 0 ? `${stats.goalPct}% от цели` : '—',
       },
       {
@@ -214,7 +219,7 @@ export default function Dashboard() {
         };
       })(),
     ];
-  }, [book, chapters, characters, stats]);
+  }, [book, chapters, characters, stats, draftWords]);
 
   if (!id) return <Navigate to="/books" replace />;
 
@@ -276,7 +281,8 @@ export default function Dashboard() {
     );
   }
 
-  const isEmpty = book.words === 0 && chapters.length === 0 && characters.length === 0;
+  const isEmpty = book.words === 0 && draftWords === 0 && chapters.length === 0 && characters.length === 0;
+  const editorLabel = book.words === 0 ? 'Начать писать' : 'Открыть редактор';
 
   const navTo = (path: string) => `/books/${id}${path}`;
 
@@ -318,8 +324,8 @@ export default function Dashboard() {
                   <Link to={navTo('/export')} className="btn btn--ghost" style={{ textDecoration: 'none' }}><Icon name="download" size={14} /> Экспорт</Link>
                 </>
               )}
-              <Link to={navTo('/editor')} className="btn btn--primary" style={{ textDecoration: 'none' }} aria-label="Открыть редактор">
-                <Icon name="book" size={14} />{!isMobile && ' Открыть редактор'}
+              <Link to={navTo('/editor')} className="btn btn--primary" style={{ textDecoration: 'none' }} aria-label={editorLabel}>
+                <Icon name="book" size={14} />{(!isMobile || book.words === 0) && editorLabel}
               </Link>
             </div>
           </div>
