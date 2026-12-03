@@ -58,7 +58,7 @@ export default function Auth() {
   }
 
   return (
-    <div className="as" style={{ minHeight: '100dvh', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.05fr 1fr', background: 'var(--bg)', position: 'relative' }}>
+    <div className="as auth-page" style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.05fr 1fr', background: 'var(--bg)', position: 'relative' }}>
       <button
         type="button"
         onClick={toggleTheme}

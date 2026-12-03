@@ -102,6 +102,13 @@ function ManuscriptSheet({
 
   const handleSheetClick = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement | null;
+    if (target === e.currentTarget || target?.classList.contains('sheet-body')) {
+      e.currentTarget
+        .querySelector<HTMLElement>('.sheet-body .tiptap[contenteditable="true"]:has(.is-editor-empty)')
+        ?.focus();
+      return;
+    }
+
     const mention = target?.closest<HTMLElement>('.char-mention-first, .char-mention-subsequent');
     if (!mention) return;
 
@@ -482,6 +489,16 @@ export function EditorHybrid({
 
   const trapTabIn = (panelRef: React.RefObject<HTMLDivElement>) => (e: React.KeyboardEvent<HTMLElement>) => trapTab(e, panelRef.current);
   const isReal = Boolean(chapters);
+  const firstOpenedBook = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (demo || !book || !activeChapter || activeDraft || !activeContentReady || !editor || editor.isDestroyed) return;
+    if (firstOpenedBook.current === book.id) return;
+    firstOpenedBook.current = book.id;
+    if (!isMobile && chapters?.length === 1 && editor.isEmpty && document.activeElement === document.body) {
+      editor.commands.focus('start', { scrollIntoView: false });
+    }
+  }, [demo, book, activeChapter, activeDraft, activeContentReady, editor, isMobile, chapters]);
+
   const nextChapter = (() => {
     if (!chapters || !activeChapter) return null;
     const idx = chapters.findIndex((c) => c.id === activeChapter.id);
