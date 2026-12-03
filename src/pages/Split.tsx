@@ -70,8 +70,8 @@ export default function Split() {
       const mod = /mac/i.test(navigator.platform) ? e.metaKey : e.ctrlKey;
       if (mod && e.code === 'KeyS') { e.preventDefault(); void flush(); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [flush]);
 
   const chapterRanks = useMemo(() => computeChapterRanks(chapters ?? []), [chapters]);
@@ -126,8 +126,6 @@ export default function Split() {
 
   return (
     <div className="as as-app" style={{ height: '100dvh', overflow: 'hidden' }}>
-      {saveState === 'error' && <UnsavedBanner onRetry={() => { void flush(); }} />}
-      {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
       <main style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, background: 'var(--bg)', overflow: 'hidden', gridColumn: '1 / -1' }}>
         <div className="tb" style={{ justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -139,6 +137,8 @@ export default function Split() {
             <Link to={`/books/${bookId}/focus${leftId ? `?chapter=${leftId}` : ''}`} className="tb-btn" style={{ textDecoration: 'none' }} title="Фокус" aria-label="Фокус"><Icon name="focus" size={15} /></Link>
           </div>
         </div>
+        {saveState === 'error' && <UnsavedBanner onRetry={() => { void flush(); }} />}
+        {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
 
         <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, background: 'var(--border-soft)', overflow: 'hidden' }}>
           {(['left', 'right'] as const).map((side) => (

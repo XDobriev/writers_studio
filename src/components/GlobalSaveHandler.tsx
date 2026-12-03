@@ -21,6 +21,7 @@ export function GlobalSaveHandler({ timeoutMs = 2000 }: GlobalSaveHandlerProps =
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const isMac = typeof navigator !== 'undefined' && (/mac/i.test(navigator.platform) || /mac/i.test(navigator.userAgent));
       const mod = isMac ? e.metaKey : e.ctrlKey;
       const isKeyS = e.code === 'KeyS' || e.key?.toLowerCase() === 's' || e.key?.toLowerCase() === 'ы';

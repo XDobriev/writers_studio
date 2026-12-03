@@ -63,13 +63,19 @@ export default function Focus() {
   }, [activeId, bookId, flush, navigate]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { if (!e.defaultPrevented) void exit(); return; }
+    const onExitKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) void exit();
+    };
+    const onSaveKey = (e: KeyboardEvent) => {
       const mod = /mac/i.test(navigator.platform) ? e.metaKey : e.ctrlKey;
       if (mod && e.code === 'KeyS') { e.preventDefault(); void flush(); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onExitKey);
+    document.addEventListener('keydown', onSaveKey);
+    return () => {
+      window.removeEventListener('keydown', onExitKey);
+      document.removeEventListener('keydown', onSaveKey);
+    };
   }, [exit, flush]);
 
   if (!bookId) return <Navigate to="/books" replace />;
@@ -129,9 +135,6 @@ export default function Focus() {
         )}
       </div>
 
-      {saveState === 'error' && <UnsavedBanner onRetry={() => { void flush(); }} />}
-      {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
-
       <button
         onClick={() => { void exit(); }}
         title="Выйти из фокус-режима (Esc)"
@@ -157,6 +160,9 @@ export default function Focus() {
           highlightCharacters={false}
         />
       </div>
+
+      {saveState === 'error' && <UnsavedBanner onRetry={() => { void flush(); }} />}
+      {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
 
       <div className="focus-foot">
         <span className="focus-foot__label">фокус-режим</span>

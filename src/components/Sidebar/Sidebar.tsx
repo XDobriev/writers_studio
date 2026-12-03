@@ -403,8 +403,7 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={onCreateChapter}
-                className="sb-item"
-                style={{ width: '100%', textAlign: 'left', cursor: 'pointer', color: 'var(--ink-3)' }}
+                className="sb-item sb-item--add"
               >
                 <span className="sb-item-num"><Icon name="plus" size={13} /></span>
                 <span className="sb-item-title">Новая глава</span>
@@ -465,7 +464,7 @@ export function Sidebar({
               </div>
               {draftsExpanded && (
                 <div className="sb-list">
-                  {draftList.length === 0 && (
+                  {draftList.length === 0 && !onCreateDraft && (
                     <div style={{ padding: '6px 14px', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>
                       Нет свободных сцен.
                     </div>
@@ -586,6 +585,13 @@ export function Sidebar({
                       )}
                     </div>
                   ))}
+                  {onCreateDraft && (
+                    <button type="button" onClick={onCreateDraft} className="sb-item sb-item--add">
+                      <span className="sb-item-num"><Icon name="plus" size={13} /></span>
+                      <span className="sb-item-title">Новая сцена</span>
+                      <span />
+                    </button>
+                  )}
                 </div>
               )}
             </>

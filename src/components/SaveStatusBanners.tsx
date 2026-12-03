@@ -4,7 +4,7 @@
 export function UnsavedBanner({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="save-banner save-banner--error" role="alert">
-      <span>Последнее изменение ещё не на сервере — нет соединения. Текст сохранён в этом браузере и отправится сам.</span>
+      <span>Изменения пока не отправлены. Повторим автоматически.</span>
       <button type="button" className="save-banner__btn" onClick={onRetry}>Повторить</button>
     </div>
   );
