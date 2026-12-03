@@ -154,7 +154,7 @@ export function buildHyphenationDecos(
         decos.push(
           Decoration.widget(
             hyphenPos,
-            () => document.createTextNode('­'),
+            createSoftHyphen,
             { side: -1, key: `shy:${pos}:${match.index}:${offset}` },
           ),
         );
@@ -163,6 +163,14 @@ export function buildHyphenationDecos(
   });
 
   return DecorationSet.create(doc, decos);
+}
+
+// Виджет обязан быть элементом: голый текстовый узел prosemirror-view 1.42.7
+// оставляет редактируемым, и переносы утекают в документ при нативном Backspace.
+function createSoftHyphen(): HTMLElement {
+  const el = document.createElement('span');
+  el.textContent = '­';
+  return el;
 }
 
 // Документ заменён целиком (setContent при загрузке/смене главы), а не отредактирован.

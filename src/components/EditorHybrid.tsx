@@ -12,7 +12,7 @@ import { Sidebar, RailNav } from './Chrome';
 import { StatusBar } from './StatusBar';
 import { RightPanel } from './RightPanel';
 import { SAMPLE_PROSE } from '../data/sample';
-import { RichEditor, type Editor } from './RichEditor';
+import { RichEditor, stripSoftHyphensFromHtml, type Editor } from './RichEditor';
 import { EditorToolbar, ModeSegment } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import type { Book } from '../lib/supabase';
@@ -459,7 +459,7 @@ export function EditorHybrid({
   // потомков (модалки/дропдауны) шириной панели. Снимаем animation после входа.
   const [rightPanelEntered, setRightPanelEntered] = useState(false);
   const restoreContent = useCallback((content: string) => {
-    editor?.commands.setContent(content, { emitUpdate: false });
+    editor?.commands.setContent(stripSoftHyphensFromHtml(content), { emitUpdate: false });
   }, [editor]);
   const { isMobile, showLeft, showRight, isPage, cols, sheetWidth, sheetPad, wrapPad } = useEditorLayout(mode);
   const { sidebar, right } = useMobileDrawers(isMobile);
