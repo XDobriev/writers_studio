@@ -46,5 +46,5 @@
 
 - **Cron на стороне Supabase** (`billing-scheduler`, `retention-email`): внешнего алерта нет. Проверка вручную в SQL: `select j.jobname, d.status, d.start_time from cron.job j left join lateral (select * from cron.job_run_details where jobid=j.jobid order by start_time desc limit 3) d on true;`. Статус `succeeded` значит только то, что запрос поставлен в очередь; HTTP-ответ функции — в `net._http_response`.
 - **Edge Functions**: отдельных проверок нет.
-- **Сертификат**: Let's Encrypt, продление по таймеру certbot на VPS (lineage `avtorstudio.com` — apex, `api.avtorstudio.com` — apex + www + api; см. `deploy/nginx.conf`). Мониторинг срока SSL в UptimeRobot доступен только на платном плане.
+- **Сертификат**: Let's Encrypt, продление по таймеру certbot на VPS (lineage `avtorstudio.com` — основной блок, `api.avtorstudio.com` — блоки www и api; оба выпущены на apex + www + api; см. `deploy/nginx.conf`). Мониторинг срока SSL в UptimeRobot доступен только на платном плане.
 - **Резервный пинг** `.github/workflows/keep-alive.yml` остаётся, но GitHub отключает расписания в публичном репо через 60 дней без коммитов; после стабильной работы UptimeRobot его можно удалить (см. T-3 в роадмапе).

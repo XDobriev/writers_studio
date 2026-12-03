@@ -33,7 +33,9 @@ _Задачи в roadmap: [T-3](roadmap.md#t-3--доработки-nginx-на-vp
 
 Сертификат с SAN `avtorstudio.com`, `www.avtorstudio.com`, `api.avtorstudio.com` выпущен certbot
 под lineage **`/etc/letsencrypt/live/api.avtorstudio.com/`** (имя lineage — по первому домену
-выпуска), продлевается таймером certbot. Lineage `avtorstudio.com` покрывает только apex.
+выпуска), продлевается таймером certbot. Lineage `avtorstudio.com` с 2026-12-02 тоже покрывает все три
+домена (перевыпущен с `--expand`), но в блоках `www` и `api` используется `api.avtorstudio.com`.
+Удалять любой из двух lineage можно только после того, как `deploy/nginx.conf` перестанет на него ссылаться.
 `deploy/nginx.conf` в блоках `www` и `api` ссылается на lineage `api.avtorstudio.com`; применяется
 обычным деплоем (`deploy-nginx-conf.sh` + reload). Перевыпуск вручную не нужен.
 
