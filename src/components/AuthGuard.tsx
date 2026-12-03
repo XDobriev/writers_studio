@@ -1,3 +1,4 @@
+import { trapTab } from '../lib/useModalFocus';
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
@@ -13,13 +14,17 @@ function SessionExpiredOverlay({ onDismiss }: { onDismiss: () => void }) {
       justifyContent: 'center',
       padding: 16,
       background: 'var(--scrim)',
-    }}>
+    }}
+    // Клик мимо окна не должен уводить фокус на страницу под ним.
+    onMouseDown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}
+    >
       {/* Не Dialog: закрыть окно можно только входом заново — без Esc и клика мимо. */}
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="session-expired-title"
         aria-describedby="session-expired-desc"
+        onKeyDown={(e) => trapTab(e)}
         style={{
           background: 'var(--surface)',
           border: '1px solid var(--border-soft)',

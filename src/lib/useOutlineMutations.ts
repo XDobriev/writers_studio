@@ -286,6 +286,8 @@ export function useOutlineMutations({
     onCancelDraftSave?.(sceneId);
     try {
       const { chapter, nextChapters } = await convertDraftSceneToChapter(scene, chapters, placement);
+      // Загрузка списка, начатая до конвертации, затёрла бы новую главу.
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
       queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), nextChapters);
       queryClient.setQueryData<{ id: string; content: string }>(
         QUERY_KEYS.chapterContent(chapter.id),

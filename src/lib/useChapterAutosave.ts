@@ -492,6 +492,11 @@ export function useChapterAutosave({
       void removeOutboxItem(offlineChapters.key(id));
     }
     if (loopRef.current) await loopRef.current.catch(() => {});
+    // Очередь опустела — повторять нечего, баннер ошибки больше не нужен.
+    if (pendingRef.current.size === 0) {
+      failuresRef.current = 0;
+      if (mountedRef.current) setSaveState((prev) => (prev === 'saving' || prev === 'error' ? 'idle' : prev));
+    }
     clearDraft(id);
     baseRef.current.delete(id);
     chapterProgressRef.current.delete(id);
@@ -687,6 +692,12 @@ export function useChapterAutosave({
   }, [queryClient, flushDraft]);
 
   const cancelDraft = useCallback((id?: string, opts?: { clearOutbox?: boolean }) => {
+    // Очередь опустела — повторять нечего, баннер ошибки больше не нужен.
+    const settleIfEmpty = () => {
+      if (pendingDraftRef.current.size > 0) return;
+      draftFailuresRef.current = 0;
+      if (mountedRef.current) setDraftSaveState((prev) => (prev === 'saving' || prev === 'error' ? 'idle' : prev));
+    };
     const shouldClear = opts?.clearOutbox !== false;
     if (id !== undefined) {
       pendingDraftRef.current.delete(id);
@@ -696,6 +707,7 @@ export function useChapterAutosave({
         clearTimeout(draftTimerRef.current);
         draftTimerRef.current = null;
       }
+      settleIfEmpty();
       return;
     }
     if (draftTimerRef.current) { clearTimeout(draftTimerRef.current); draftTimerRef.current = null; }
@@ -706,6 +718,7 @@ export function useChapterAutosave({
     }
     pendingDraftRef.current.clear();
     draftProgressRef.current.clear();
+    settleIfEmpty();
   }, []);
 
   const hasUnsavedDraft = useCallback(

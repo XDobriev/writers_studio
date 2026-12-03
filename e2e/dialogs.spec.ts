@@ -81,3 +81,69 @@ for (const theme of ['dark', 'light'] as const) {
     await page.screenshot({ path: testInfo.outputPath('payment.png') });
   });
 }
+
+test('окно черновика: поля видны, а выделение за краем окна его не закрывает', async ({ page }) => {
+  const stamp = Date.now();
+  const bookHref = await loginAndGetBookHref(page);
+  const sb = await serverClient();
+  await createChapterWithText(page, sb, bookHref, `E2E черновик ${stamp}`, 'Текст главы');
+
+  // Уборка fixtures.ts не трогает черновики: запоминаем момент и удаляем свои сами.
+  const since = new Date(Date.now() - 60_000).toISOString();
+  const bookId = bookHref.split('/').pop()!;
+
+  try {
+    const draftActions = page.getByRole('button', { name: /^Действия с черновиком:/ });
+    await expect(page.getByRole('button', { name: 'Новый черновик сцены' })).toBeVisible();
+    await page.getByRole('button', { name: 'Новый черновик сцены' }).click();
+    await draftActions.last().click();
+    await page.getByText('Вставить в существующую главу…').click();
+    const dialog = page.getByRole('dialog');
+    const select = dialog.locator('.draft-scene-banner__select');
+    await expect(select).toBeVisible();
+    const [actual, expected] = await select.evaluate((node) => {
+      const probe = document.createElement('div');
+      probe.style.border = '1px solid var(--border-input)';
+      node.parentElement!.appendChild(probe);
+      const result = [getComputedStyle(node).borderTopColor, getComputedStyle(probe).borderTopColor];
+      probe.remove();
+      return result;
+    });
+    expect(actual).toBe(expected);
+
+    const box = (await dialog.boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(5, 5);
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    // Обычный клик по подложке по-прежнему закрывает.
+    await page.mouse.click(5, 5);
+    await expect(dialog).toBeHidden();
+  } finally {
+    await sb.from('draft_scenes').delete().eq('book_id', bookId).gte('created_at', since);
+  }
+});
+
+test('«Сессия завершена»: фокус не уходит на страницу под окном', async ({ page, context }) => {
+  await loginAndGetBookHref(page);
+  const other = await context.newPage();
+  await other.goto('/books');
+  // Выход только в этом браузере (scope: local) — как истёкшая сессия для первой вкладки.
+  await other.evaluate(async () => {
+    const modulePath = '/src/lib/supabase.ts';
+    const { supabase } = await import(/* @vite-ignore */ modulePath);
+    await supabase.auth.signOut({ scope: 'local' });
+  });
+
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible({ timeout: 15_000 });
+  const button = dialog.getByRole('button', { name: 'Войти снова' });
+  await expect(button).toBeFocused();
+  for (const key of ['Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    await expect(button).toBeFocused();
+  }
+  await page.mouse.click(5, 5);
+  await expect(button).toBeFocused();
+});

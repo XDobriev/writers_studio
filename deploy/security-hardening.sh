@@ -15,6 +15,12 @@ ZABBIX_SERVERS="92.53.116.12 92.53.116.111 92.53.116.119"
 SWAP_FILE="/swapfile"
 SWAP_SIZE="1G"
 
+# Шаг 4 отключает вход по паролю: без ключа у root сервер останется только с консолью провайдера.
+if [ ! -s /root/.ssh/authorized_keys ]; then
+    echo "ERROR: /root/.ssh/authorized_keys пуст — сначала добавьте свой SSH-ключ (ssh-copy-id root@<IP>)" >&2
+    exit 1
+fi
+
 echo "==> [1/7] Установка root-owned обёртки для копирования nginx.conf..."
 
 # Обёртка не дублируется здесь heredoc-ом (копия расходилась с репо). Канонический
@@ -60,7 +66,7 @@ echo "    sshd hardened: root=key-only, password=disabled"
 
 echo "==> [5/7] Установка fail2ban (защита от брутфорса SSH)..."
 if ! command -v fail2ban-server &>/dev/null; then
-    apt-get install -y fail2ban
+    apt-get install -y fail2ban </dev/null
 fi
 systemctl enable --now fail2ban
 echo "    fail2ban активен"
@@ -69,7 +75,7 @@ echo "==> [6/7] Firewall (ufw): входящие только SSH, HTTP, HTTPS �
 # Порядок важен: правило для 22/tcp добавляется ДО включения, иначе текущая
 # SSH-сессия может оборваться. Скрипт идемпотентен: повторный ufw allow не дублирует правила.
 if ! command -v ufw &>/dev/null; then
-    apt-get install -y ufw
+    apt-get install -y ufw </dev/null
 fi
 ufw default deny incoming
 ufw default allow outgoing
@@ -87,7 +93,10 @@ echo "==> [7/7] Файл подкачки $SWAP_SIZE (на сервере 1 ГБ
 if ! swapon --show=NAME --noheadings | grep -qx "$SWAP_FILE"; then
     if [ ! -f "$SWAP_FILE" ]; then
         fallocate -l "$SWAP_SIZE" "$SWAP_FILE"
-        chmod 600 "$SWAP_FILE"
+    fi
+    chmod 600 "$SWAP_FILE"
+    # Прерванный запуск мог оставить файл без разметки подкачки.
+    if [ "$(blkid -p -s TYPE -o value "$SWAP_FILE" || true)" != "swap" ]; then
         mkswap "$SWAP_FILE"
     fi
     swapon "$SWAP_FILE"

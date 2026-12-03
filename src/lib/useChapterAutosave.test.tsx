@@ -277,6 +277,15 @@ describe('useChapterAutosave', () => {
     expect(api.draftSaveState).toBe('saved');
   });
 
+  it('cancelDraft убирает ошибку сохранения, когда повторять больше нечего', async () => {
+    updateDraftScene.mockImplementationOnce(() => Promise.reject(new Error('500')));
+    act(() => api.scheduleDraft('d2', { content: '<p>x</p>' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(api.draftSaveState).toBe('error');
+    act(() => api.cancelDraft('d2'));
+    expect(api.draftSaveState).toBe('idle');
+  });
+
   it('cancelDraft отменяет несохранённый черновик', async () => {
     updateDraftScene.mockClear();
     act(() => api.scheduleDraft('d2', { title: 'Отменённая сцена' }));

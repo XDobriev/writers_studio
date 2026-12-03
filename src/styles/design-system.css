@@ -878,7 +878,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   padding: 5px 9px;
   font: 450 var(--fs-sm) var(--font-ui);
   border-radius: var(--r-1, 6px);
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-input);
   background: var(--surface);
   color: var(--ink);
   outline: none;
@@ -890,7 +890,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   padding: 5px 11px;
   font: 450 var(--fs-sm) var(--font-ui);
   border-radius: var(--r-1, 6px);
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-input);
   background: var(--surface-2);
   color: var(--ink-2);
   cursor: pointer;

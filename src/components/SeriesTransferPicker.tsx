@@ -61,7 +61,7 @@ export function SeriesTransferPicker({ books, value, onChange, disabled }: Serie
           disabled={disabled}
           onChange={(e) => toggleEnabled(e.target.checked)}
         />
-        <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink-1)' }}>
+        <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>
           Это продолжение серии
         </span>
       </label>
