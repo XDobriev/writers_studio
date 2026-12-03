@@ -26,16 +26,23 @@ export function clearStoredLastChapterIfMatches(bookId: string, chapterId: strin
   }
 }
 
-export function createChapterWithCache(
+// Загрузка списка, начатая до создания, ответила бы без новой главы и затёрла её:
+// редактор не нашёл бы главу из URL и открыл первую главу книги. Поэтому сначала
+// отменяем её, а если списка ещё не было — перезапрашиваем его целиком.
+export async function createChapterWithCache(
   queryClient: QueryClient,
   bookId: string,
   created: Chapter,
-): void {
+): Promise<void> {
+  const key = QUERY_KEYS.chapters(bookId);
+  await queryClient.cancelQueries({ queryKey: key });
+  const hadList = queryClient.getQueryData<ChapterMeta[]>(key) !== undefined;
   const { content: _, ...createdMeta } = created;
-  queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) => [
-    ...(prev ?? []),
+  queryClient.setQueryData<ChapterMeta[]>(key, (prev) => [
+    ...(prev ?? []).filter((c) => c.id !== createdMeta.id),
     createdMeta,
   ]);
+  if (!hadList) invalidateChaptersCache(queryClient, bookId);
 }
 
 export function removeChapterFromCache(
