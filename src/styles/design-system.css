@@ -1281,6 +1281,9 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
   box-shadow: var(--shadow-modal);
 }
 .dialog:focus-visible { outline: none; }
+/* Панель диалога залита --surface — тем же цветом, что обычный hover кнопок. */
+.dialog .tb-btn:hover:not(:disabled),
+.dialog .btn:where(:not(.btn--primary, .btn--danger-ghost, .btn--upsell)):hover:not(:disabled) { background: var(--surface-2); }
 /* Шапка, вкладки и тело с прокруткой размечаются внутри; прокручивается тело, а не панель. */
 .dialog--flush { padding: 0; gap: 0; overflow: hidden; }
 .dialog__head {

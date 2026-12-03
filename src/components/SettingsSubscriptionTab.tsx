@@ -83,7 +83,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
             </button>
           </div>
         )}
-        <div style={{ background: 'var(--surface)', borderRadius: 'var(--r-10)', padding: '14px 16px' }}>
+        <div style={{ background: 'var(--bg)', borderRadius: 'var(--r-10)', padding: '14px 16px' }}>
           {!planLoaded
             ? <div style={{ height: 52, borderRadius: 'var(--r-6)', background: 'var(--surface-2)' }} />
             : (
