@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import {
   clearStoredLastChapterIfMatches,
+  createChapterWithCache,
   invalidateAfterChapterDelete,
   lastChapterStorageKey,
   removeChapterFromCache,
@@ -95,5 +96,25 @@ describe('chapterMutations', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  // Регрессия: «Новая глава» сразу после открытия страницы. Загрузка списка глав,
+  // начатая до создания, отвечала позже и затирала новую главу в кэше — редактор
+  // не находил её и открывал первую главу книги, куда и уходил ввод заголовка.
+  it('createChapterWithCache: ответ загрузки списка, начатой до создания, не затирает новую главу', async () => {
+    const client = new QueryClient();
+    const key = QUERY_KEYS.chapters('book');
+    let respond: (rows: ChapterMeta[]) => void = () => {};
+    const inFlight = client
+      .fetchQuery({ queryKey: key, queryFn: () => new Promise<ChapterMeta[]>((r) => { respond = r; }) })
+      .catch(() => undefined);
+
+    await createChapterWithCache(client, 'book', { ...makeChapter('new'), content: '' });
+    respond([makeChapter('ch-1')]);
+    await inFlight;
+
+    expect(client.getQueryData<ChapterMeta[]>(key)?.map((c) => c.id)).toContain('new');
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    client.clear();
   });
 });

@@ -79,7 +79,7 @@ export function useOutlineMutations({
         const id = newClientUuid();
         const payload = { id, title, position, content: '', words: 0, status: 'draft' as const, synopsis: '' };
         const localChapter: Chapter = offlineChapters.toRow(payload, { bookId, userId, createdAt: now });
-        createChapterWithCache(queryClient, bookId, localChapter);
+        await createChapterWithCache(queryClient, bookId, localChapter);
         await putCachedChapterContent({
           id,
           bookId,
@@ -95,7 +95,7 @@ export function useOutlineMutations({
       }
 
       const created = await createChapter(bookId, userId, { title, position });
-      createChapterWithCache(queryClient, bookId, created);
+      await createChapterWithCache(queryClient, bookId, created);
       if (navigateOnCreate && navigate) {
         navigate(`/books/${bookId}/editor?chapter=${created.id}`);
       }
