@@ -402,6 +402,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 }
 .sb-item:hover { background: var(--surface); }
 .sb-item--on { background: var(--surface); }
+.sb-item--add { width: 100%; text-align: left; }
 .sb-item--on .sb-item-num { color: var(--accent); }
 .sb-item-num {
   font: 500 var(--fs-meta) var(--font-mono);
@@ -1949,15 +1950,15 @@ select.input {
 }
 .split-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* Баннеры автосохранения главы (SaveStatusBanners): фиксированная полоса сверху. */
+/* Уведомления автосохранения занимают место в разметке редактора. */
 .save-banner {
-  position: fixed; top: 0; left: 0; right: 0; z-index: var(--z-toast);
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px; font-size: var(--fs-ui); line-height: 1.4;
+  display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 6px max(16px, env(safe-area-inset-right, 0px)) 6px max(16px, env(safe-area-inset-left, 0px));
+  font-size: var(--fs-sm); line-height: 1.4;
   border-bottom: 1px solid var(--border-soft);
 }
-.save-banner--error { background: var(--danger-bg); color: var(--danger-ink); }
-.save-banner--info { top: auto; bottom: 0; padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); border-bottom: 0; border-top: 1px solid var(--border-soft); background: var(--surface-2); color: var(--ink); }
+.save-banner--error { background: color-mix(in oklch, var(--danger) 12%, var(--bg)); color: var(--ink); }
+.save-banner--info { background: var(--surface-2); color: var(--ink); }
 .save-banner__btn {
   flex-shrink: 0; min-height: 28px; padding: 2px 10px; border-radius: var(--r-1); cursor: pointer;
   background: color-mix(in oklch, currentColor 14%, transparent); border: none; color: inherit; font-size: var(--fs-sm);

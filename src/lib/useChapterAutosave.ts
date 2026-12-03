@@ -336,7 +336,8 @@ export function useChapterAutosave({
       pendingRef.current.delete(id);
       const flight: ChapterFlight = { id, patch, cancelled: false };
       inFlightRef.current = flight;
-      if (mountedRef.current) setSaveState('saving');
+      // Ошибка остаётся видимой, пока повторная отправка не подтверждена.
+      if (mountedRef.current) setSaveState((prev) => (prev === 'error' ? prev : 'saving'));
       try {
         const saved = await sendOne(flight);
         if (saved) savedAny = true;
@@ -451,7 +452,7 @@ export function useChapterAutosave({
       setSavedAt(new Date());
       return;
     }
-    setSaveState('saving');
+    setSaveState((prev) => (prev === 'error' ? prev : 'saving'));
     if (timerRef.current) clearTimeout(timerRef.current);
     const delay = failuresRef.current > 0 ? RETRY_DELAYS_MS[Math.min(failuresRef.current - 1, RETRY_DELAYS_MS.length - 1)] : DEBOUNCE_MS;
     timerRef.current = setTimeout(() => { void flush(); }, delay);
@@ -548,7 +549,7 @@ export function useChapterAutosave({
       const [id, patch] = pendingDraftRef.current.entries().next().value as [string, DraftScenePatch];
       pendingDraftRef.current.delete(id);
       inFlightDraftRef.current = { id, patch };
-      if (mountedRef.current) setDraftSaveState('saving');
+      if (mountedRef.current) setDraftSaveState((prev) => (prev === 'error' ? prev : 'saving'));
       try {
         const ctxBookId = ctxRef.current.bookId;
         const uId = ctxRef.current.userId;
@@ -677,7 +678,7 @@ export function useChapterAutosave({
       setDraftSavedAt(new Date());
       return;
     }
-    setDraftSaveState('saving');
+    setDraftSaveState((prev) => (prev === 'error' ? prev : 'saving'));
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
     const delay = draftFailuresRef.current > 0
       ? RETRY_DELAYS_MS[Math.min(draftFailuresRef.current - 1, RETRY_DELAYS_MS.length - 1)]

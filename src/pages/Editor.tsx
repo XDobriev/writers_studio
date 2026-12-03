@@ -58,7 +58,7 @@ export default function Editor() {
   useOfflineBookPreload(bookId, chapters);
   const { error: mutationError, setError, clearError } = useErrorState();
   // Только фатальные ошибки загрузки (книга/главы) заменяют экран целиком.
-  // mutationError (статус главы, удаление и т.п.) — некритичен, показывается баннером поверх редактора.
+  // Ошибки действий показываются внутри редактора, чтобы можно было продолжать работу.
   const error = (bookError ?? chaptersError)?.message;
 
   const activeDraftId = search.get('draft');
@@ -359,18 +359,6 @@ export default function Editor() {
 
   return (
     <div style={{ height: '100dvh', overflow: 'hidden', position: 'relative' }}>
-      {mutationError && (
-        <ErrorBanner
-          message={mutationError}
-          onDismiss={clearError}
-          style={{
-            position: 'fixed', top: effectiveSaveState === 'error' ? 40 : 0, left: 0, right: 0, zIndex: 'var(--z-toast)',
-            borderRadius: 0,
-          }}
-        />
-      )}
-      {effectiveSaveState === 'error' && <UnsavedBanner onRetry={handleManualSave} />}
-      {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
       <EditorHybrid
         defaultMode="studio"
         book={book}
@@ -398,6 +386,13 @@ export default function Editor() {
         onRebase={autosave.rebase}
         saveState={effectiveSaveState}
         savedAt={effectiveSavedAt}
+        notices={(
+          <>
+            {effectiveSaveState === 'error' && <UnsavedBanner onRetry={handleManualSave} />}
+            {mutationError && <ErrorBanner message={mutationError} onDismiss={clearError} style={{ borderRadius: 0, flexShrink: 0 }} />}
+            {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
+          </>
+        )}
         versionToast={versionToast}
       />
     </div>

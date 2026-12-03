@@ -167,6 +167,7 @@ describe('useChapterAutosave', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
     expect(api.saveState).toBe('error');
     act(() => api.scheduleContent('c2', '<p>B</p>'));
+    expect(api.saveState).toBe('error');
     failC1 = false;
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
     const sent = updateChapterMeta.mock.calls.map(([id, p]) => `${id}:${p.content}`);
@@ -256,6 +257,23 @@ describe('useChapterAutosave', () => {
     expect(api.draftSaveState).toBe('saving');
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
     expect(updateDraftScene).toHaveBeenCalledWith('d1', { title: 'Сцена 1', content: '<p>Текст сцены</p>' });
+    expect(api.draftSaveState).toBe('saved');
+  });
+
+  it('показывает ошибку сохранения сцены до подтверждения повторной отправки', async () => {
+    let finishRetry!: () => void;
+    updateDraftScene.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { finishRetry = resolve; });
+      return { id: 'd1' };
+    });
+    act(() => api.scheduleDraft('d1', { title: 'Сцена 1' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(api.draftSaveState).toBe('error');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(updateDraftScene).toHaveBeenCalledTimes(2);
+    expect(api.draftSaveState).toBe('error');
+    await act(async () => { finishRetry(); });
     expect(api.draftSaveState).toBe('saved');
   });
 

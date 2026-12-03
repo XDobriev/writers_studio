@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toastVariants } from '../lib/motion';
 import { useGoalToast } from '../lib/useGoalToast';
@@ -384,7 +384,7 @@ function formatTime(d: Date): string {
 function saveLabel(state: SaveState, savedAt: Date | null): string {
   if (state === 'saving') return 'Сохранение…';
   if (state === 'offline') return savedAt ? `Сохранено локально · ${formatTime(savedAt)}` : 'Офлайн · на устройстве';
-  if (state === 'error') return 'Нет соединения · текст в памяти';
+  if (state === 'error') return 'Изменения не отправлены';
   if (state === 'saved' && savedAt) return `Сохранено · ${formatTime(savedAt)}`;
   if (savedAt) return `Сохранено · ${formatTime(savedAt)}`;
   return 'Готов к работе';
@@ -408,6 +408,7 @@ interface EditorHybridProps {
   onGoalChange?: (goal: number) => void;
   saveState?: SaveState;
   savedAt?: Date | null;
+  notices?: ReactNode;
   /** Вызывается по Ctrl+S — принудительный flush debounce */
   onSave?: () => void;
   /** Отменить pending-автосейв перед восстановлением версии (защита от затирания) */
@@ -436,6 +437,7 @@ export function EditorHybrid({
   onGoalChange,
   saveState = 'idle',
   savedAt = null,
+  notices,
   onSave,
   onBeforeRestore,
   onRebase,
@@ -645,6 +647,8 @@ export function EditorHybrid({
           <EditorToolbar editor={editor} mode={mode} setMode={setMode} variant="studio" showModes={!isMobile} isMobile={isMobile} />
         )}
 
+        {notices}
+
         {showPageHint && (
           <div
             style={{
@@ -804,6 +808,7 @@ export function EditorHybrid({
               activeDraftId={activeDraft?.id ?? null}
               draftActions={draftActions ? {
                 ...draftActions,
+                onCreateDraft: draftActions.onCreateDraft ? () => { draftActions.onCreateDraft?.(); sidebar.close(); } : undefined,
                 onSelectDraft: (id) => { draftActions.onSelectDraft?.(id); sidebar.close(); },
               } : undefined}
               demo={demo}

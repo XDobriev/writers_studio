@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, createElement } from 'react';
+import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -102,16 +102,19 @@ vi.mock('../components/EditorHybrid', () => ({
     activeChapter,
     chapterActions,
     onContentChange,
+    notices,
   }: {
     book?: Book | null;
     chapters?: ChapterMeta[];
     activeChapter?: ChapterMeta | null;
     chapterActions?: ChapterActions;
     onContentChange?: (html: string) => void;
+    notices?: ReactNode;
   }) =>
     createElement(
       'div',
       { 'data-testid': 'editor-hybrid-stub' },
+      notices,
       createElement(Sidebar, {
         book,
         chapters,

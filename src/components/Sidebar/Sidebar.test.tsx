@@ -128,6 +128,12 @@ describe('Sidebar — секция «Черновики / Свободные с�
     });
     expect(onCreateDraft).toHaveBeenCalledTimes(1);
     expect(container?.textContent).toContain('Сцена в таверне');
+
+    const newScene = Array.from(container!.querySelectorAll('button'))
+      .find((button) => button.textContent === 'Новая сцена');
+    expect(newScene).toBeDefined();
+    act(() => newScene?.click());
+    expect(onCreateDraft).toHaveBeenCalledTimes(2);
   });
 
   it('открывает компактное контекстное меню черновика и вызывает превращение в главу, вставку и удаление через модальные окна', async () => {
