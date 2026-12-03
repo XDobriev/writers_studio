@@ -5,6 +5,7 @@ import { getVersionContent, createVersion, type ChapterVersionMeta } from '../li
 import { updateChapter, countWords, type ChapterMeta } from '../lib/chapters';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
+import { stripSoftHyphensFromHtml } from './RichEditor';
 import { QUERY_KEYS } from '../lib/queries';
 
 type WordDiff = { type: 'same' | 'added' | 'removed'; text: string };
@@ -156,11 +157,13 @@ export function VersionModal({
       await onBeforeRestore?.();
       // Снимок текущего контента как точка отмены
       await createVersion(chapterId, userId, currentContent, countWords(currentContent), 'manual');
-      const restored = await updateChapter(chapterId, { content, words: countWords(content) });
+      // Старые версии могли сохраниться с мягкими переносами — в БД их не возвращаем.
+      const clean = stripSoftHyphensFromHtml(content);
+      const restored = await updateChapter(chapterId, { content: clean, words: countWords(clean) });
       onRebase?.(chapterId, restored.updated_at, restored.words);
       queryClient.setQueryData<{ id: string; content: string }>(
         QUERY_KEYS.chapterContent(chapterId),
-        { id: chapterId, content },
+        { id: chapterId, content: clean },
       );
       queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) =>
         prev
@@ -172,7 +175,7 @@ export function VersionModal({
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
       void queryClient.invalidateQueries({ queryKey: ['books'] });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
-      onRestored(content);
+      onRestored(clean);
       onClose();
     } catch (e) {
       setRestoreError(e instanceof Error ? e.message : 'Не удалось восстановить версию');

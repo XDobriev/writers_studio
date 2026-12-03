@@ -127,7 +127,7 @@ export function UpgradeModal({ onClose, skipPro = false, grandfathered = false }
             </div>
 
             <div style={{
-              background: 'var(--surface)', borderRadius: 'var(--r-10)',
+              background: 'var(--bg)', borderRadius: 'var(--r-10)',
               padding: '12px 14px', marginBottom: 16,
               display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap',
             }}>
