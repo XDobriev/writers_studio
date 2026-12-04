@@ -16,7 +16,7 @@ Postgres-хук `public.guard_email_registration(jsonb)` и при закрыт�
 `app_metadata`. Данные из `user_metadata` на решение не влияют. Вход
 существующих пользователей и восстановление пароля проходят без этого хука.
 
-После применения миграции `20261204120136_guard_email_registration.sql` в
+После применения миграции `20261204123751_guard_email_registration.sql` в
 Supabase Dashboard → Authentication → Hooks включите **Before User Created**,
 выберите тип **Postgres**, схему `public` и функцию `guard_email_registration`.
 Для отката поведения отключите этот хук в Dashboard.
