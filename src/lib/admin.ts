@@ -109,8 +109,10 @@ export function fmtWords(n: number): string {
 }
 
 export function displayEmail(email: string): string {
-  const m = email.match(/^vk-(\d+)@vk\.local$/);
-  return m ? `ВКонтакте #${m[1]}` : email;
+  const vk = email.match(/^vk-(\d+)@vk\.local$/);
+  if (vk) return `ВКонтакте #${vk[1]}`;
+  const telegram = email.match(/^tg-(\d+)@telegram\.local$/);
+  return telegram ? `Telegram #${telegram[1]}` : email;
 }
 
 // This is the ONLY file where `as T` casts are permitted for admin RPC responses.
