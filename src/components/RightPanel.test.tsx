@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RightPanel } from './RightPanel';
 import type { Character } from '../lib/characters';
 import type { ChapterMemberRow } from '../lib/crossrefs';
@@ -12,29 +13,6 @@ const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
 }));
-
-const mockMembers: ChapterMemberRow[] = [
-  {
-    character_id: 'char-anna',
-    is_pov: true,
-    auto_detected: true,
-    characters: {
-      name: 'Анна Каренина',
-      avatar_url: null,
-      position: 0,
-    },
-  },
-  {
-    character_id: 'char-alexey',
-    is_pov: false,
-    auto_detected: true,
-    characters: {
-      name: 'Алексей Вронский',
-      avatar_url: 'https://example.com/avatar.jpg',
-      position: 1,
-    },
-  },
-];
 
 const mockCharacters: Character[] = [
   {
@@ -81,6 +59,19 @@ const mockCharacters: Character[] = [
   },
 ];
 
+const mockMembers: ChapterMemberRow[] = mockCharacters.map((character, index) => ({
+  character_id: character.id,
+  is_pov: index === 0,
+  auto_detected: true,
+  manually_added: index === 1,
+  characters: character,
+}));
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock('../lib/supabase', async (original) => ({
+  ...(await original<typeof import('../lib/supabase')>()),
+  supabase: { rpc },
+}));
+
 const mockNotes: Note[] = [
   {
     id: 'note-1',
@@ -108,7 +99,8 @@ const mockNotes: Note[] = [
   },
 ];
 
-vi.mock('../lib/queries', () => ({
+vi.mock('../lib/queries', async (original) => ({
+  ...(await original<typeof import('../lib/queries')>()),
   useNotes: () => ({ data: mockNotes }),
   useChapterMembers: () => ({ data: mockMembers }),
   useCharacters: () => ({ data: mockCharacters }),
@@ -124,19 +116,20 @@ vi.mock('../lib/useNoteMutations', () => ({
 }));
 
 let root: Root | null = null;
+let queryClient: QueryClient;
 function mount(props?: Partial<Parameters<typeof RightPanel>[0]>): HTMLElement {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   act(() => {
     root!.render(
-      createElement(RightPanel, {
+      createElement(QueryClientProvider, { client: queryClient }, createElement(RightPanel, {
         bookId: 'book-1',
         chapterId: 'chap-1',
         chapterTitle: 'Глава 1',
         userId: 'user-1',
         ...props,
-      }),
+      })),
     );
   });
   return el;
@@ -144,14 +137,84 @@ function mount(props?: Partial<Parameters<typeof RightPanel>[0]>): HTMLElement {
 
 beforeEach(() => {
   mockNavigate.mockClear();
+  rpc.mockReset().mockResolvedValue({ error: null });
+  queryClient = new QueryClient();
 });
 
 afterEach(() => {
   act(() => root?.unmount());
+  queryClient.clear();
   document.body.innerHTML = '';
 });
 
 describe('RightPanel: оживление блока «Персонажи главы» (Сценарий 1)', () => {
+  it('отделяет выбор рассказчика от списка участников сцены', () => {
+    const el = mount();
+    const pov = el.querySelector('[aria-label="От чьего лица (POV)"]');
+    const scene = el.querySelector('[aria-label="Персонажи главы"]');
+    expect(pov).not.toBeNull();
+    expect(pov?.textContent).toContain('Анна Каренина');
+    expect(pov?.textContent).not.toContain('Алексей Вронский');
+    expect(scene?.textContent).toContain('Алексей Вронский');
+    expect(scene?.textContent).toContain('Добавить персонажа');
+  });
+
+  function button(el: HTMLElement, label: string) {
+    return [...el.querySelectorAll('button')].find((item) => (item.getAttribute('aria-label') ?? item.textContent) === label)!;
+  }
+
+  it('заменяет и снимает POV с инвалидированием Структуры и списка сцены', async () => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const el = mount();
+    act(() => button(el, 'Сменить POV: Анна Каренина').click());
+    await act(async () => button(el, 'Алексей Вронский').click());
+    expect(rpc).toHaveBeenCalledWith('change_chapter_character_links', {
+      p_chapter_ids: ['chap-1'], p_character_id: 'char-alexey', p_link: 'pov', p_enabled: true,
+      p_replace: false, p_previous_pov_id: 'char-anna',
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['chapter-pov-map', 'book-1'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['chapter-members', 'chap-1', 'v2'] });
+    await act(async () => button(el, 'Снять POV: Анна Каренина').click());
+    expect(rpc).toHaveBeenLastCalledWith('change_chapter_character_links', {
+      p_chapter_ids: ['chap-1'], p_character_id: 'char-anna', p_link: 'pov', p_enabled: false, p_replace: false,
+    });
+  });
+
+  it.each([
+    ['Снять POV: Анна Каренина', 'От чьего лица (POV)', 'Персонажи главы'],
+    ['Открепить от главы: Алексей Вронский', 'Персонажи главы', 'От чьего лица (POV)'],
+  ])('показывает ошибку действия «%s» в блоке, где оно выполнялось', async (action, own, other) => {
+    rpc.mockResolvedValue({ error: new Error('boom') });
+    const el = mount();
+    await act(async () => button(el, action).click());
+    await vi.waitFor(() => expect(el.querySelector(`[aria-label="${own}"] [role="alert"]`)).not.toBeNull());
+    expect(el.querySelector(`[aria-label="${other}"] [role="alert"]`)).toBeNull();
+  });
+
+  it('позволяет прикрепить и открепить участника отдельно от POV', async () => {
+    const el = mount();
+    act(() => button(el, 'Добавить персонажа').click());
+    const picker = el.querySelector<HTMLElement>('.rp-character-options')!;
+    await act(async () => button(picker, 'Анна Каренина').click());
+    expect(rpc).toHaveBeenLastCalledWith('change_chapter_character_links', {
+      p_chapter_ids: ['chap-1'], p_character_id: 'char-anna', p_link: 'manual', p_enabled: true, p_replace: false,
+    });
+    await act(async () => button(el, 'Открепить от главы: Алексей Вронский').click());
+    expect(rpc).toHaveBeenLastCalledWith('change_chapter_character_links', {
+      p_chapter_ids: ['chap-1'], p_character_id: 'char-alexey', p_link: 'manual', p_enabled: false, p_replace: false,
+    });
+  });
+
+  it('по Escape закрывает список и возвращает фокус на кнопку', () => {
+    const el = mount();
+    const trigger = button(el, 'Добавить персонажа');
+    act(() => trigger.click());
+    expect(document.activeElement?.textContent).toBe('Анна Каренина');
+    act(() => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(el.querySelector('.rp-character-options')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('ссылка в связи сохраняет контекст главы редактора', () => {
     const el = mount({ focusedCharacterId: 'char-anna', focusedCharacterTs: 99 });
     const link = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Связи персонажа'))!;
@@ -164,7 +227,7 @@ describe('RightPanel: оживление блока «Персонажи гла�
     const membersBlock = el.querySelector('.rp-members');
     expect(membersBlock).not.toBeNull();
 
-    const buttons = el.querySelectorAll<HTMLButtonElement>('.rp-member-btn');
+    const buttons = el.querySelectorAll<HTMLButtonElement>('button[data-member-id]');
     expect(buttons).toHaveLength(2);
 
     expect(buttons[0].getAttribute('data-member-id')).toBe('char-anna');
@@ -197,6 +260,8 @@ describe('RightPanel: оживление блока «Персонажи гла�
     expect(dossier?.textContent).toContain('Анна Каренина');
     expect(dossier?.textContent).toContain('Главный герой');
     expect(dossier?.textContent).toContain('Все счастливые семьи похожи друг на друга');
+    expect(dossier?.textContent).toContain('Темные кудри');
+    expect(dossier?.textContent).toContain('Умная, страстная');
   });
 
   it('кнопка «В картотеку →» переходит по ссылке /books/:id/characters?char=:charId', () => {

@@ -43,15 +43,11 @@ const STATUS_COLOR: Record<ChapterStatus, string> = {
 function BulkPovButton({
   chapters,
   characters,
-  bookId,
-  userId,
   onDone,
   setError,
 }: {
   chapters: ChapterMeta[];
   characters: Array<{ id: string; name: string; position: number }>;
-  bookId: string;
-  userId: string;
   onDone: () => void;
   setError: (msg: string) => void;
 }) {
@@ -70,7 +66,7 @@ function BulkPovButton({
   const handleApplyAll = async (characterId: string) => {
     setApplying(true);
     try {
-      await setPovForAllChapters(chapters.map((c) => c.id), characterId, bookId, userId);
+      await setPovForAllChapters(chapters.map((c) => c.id), characterId);
       onDone();
       setOpen(false);
     } catch (e) {
@@ -145,17 +141,15 @@ function BulkPovButton({
 
 interface PovBadgeProps {
   chapterId: string;
-  bookId: string;
   povEntries: Array<{ character_id: string; character_name: string; character_index: number }>;
   allCharacters: Array<{ id: string; name: string; position: number }>;
-  userId: string;
   onChanged: () => void;
   setError: (msg: string) => void;
   /** На мобиле — только аватар-кружок, без имени; тап открывает дропдаун. */
   compact?: boolean;
 }
 
-function PovBadge({ chapterId, bookId, povEntries, allCharacters, userId, onChanged, setError, compact = false }: PovBadgeProps) {
+function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, compact = false }: PovBadgeProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownStyle = useDropdownPosition(triggerRef, open ? 'open' : null);
@@ -171,7 +165,7 @@ function PovBadge({ chapterId, bookId, povEntries, allCharacters, userId, onChan
     const char = allCharacters.find((c) => c.id === characterId);
     if (!char) return;
     try {
-      await setPovCharacter(chapterId, characterId, bookId, userId);
+      await setPovCharacter(chapterId, characterId);
       onChanged();
       setOpen(false);
     } catch (e) {
@@ -355,7 +349,6 @@ interface RowProps {
   maxWords: number;
   povEntries: Array<{ character_id: string; character_name: string; character_index: number }>;
   allCharacters: Array<{ id: string; name: string; position: number }>;
-  userId: string;
   onPovChanged: () => void;
   setError: (msg: string) => void;
   compact: boolean;
@@ -381,7 +374,6 @@ function SortableChapterRow({
   maxWords,
   povEntries,
   allCharacters,
-  userId,
   onPovChanged,
   setError,
   compact,
@@ -496,10 +488,8 @@ function SortableChapterRow({
       <div style={{ marginRight: 34, flexShrink: 0 }}>
         <PovBadge
           chapterId={c.id}
-          bookId={bookId}
           povEntries={povEntries}
           allCharacters={allCharacters}
-          userId={userId}
           onChanged={onPovChanged}
           setError={setError}
           compact={compact}
@@ -712,8 +702,6 @@ export default function Outline() {
                 <BulkPovButton
                   chapters={chapters}
                   characters={characters}
-                  bookId={bookId!}
-                  userId={user.id}
                   onDone={onPovChanged}
                   setError={setError}
                 />
@@ -788,7 +776,6 @@ export default function Outline() {
                           maxWords={maxWords}
                           povEntries={povEntries.filter((e) => e.chapter_id === c.id)}
                           allCharacters={characters}
-                          userId={user.id}
                           onPovChanged={onPovChanged}
                           setError={setError}
                           compact={isMobile}

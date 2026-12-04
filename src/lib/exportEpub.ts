@@ -9,6 +9,7 @@ import {
   escapeHtml,
   escapeXml,
   addNoIndentToFirst,
+  scaleToFit,
   chapterNotes,
   bookNotes,
   notesBlockHtml,
@@ -18,12 +19,17 @@ import {
 import { serializeXhtml } from './exportModel';
 import { todayLocalISODate } from './dates';
 
+interface EpubChapterImage {
+  href: string;
+  img: ChapterImage;
+}
+
 /**
  * HTML главы -> XHTML: читалки (Apple Books, Kobo, epubcheck) разбирают главу XML-парсером,
  * и `&nbsp;`, `<br>`, `<hr>` без закрытия делают её невалидной. Чекбоксы списка задач
  * в книге не нужны. Заголовки в тексте опускаем ниже заголовка главы (h2).
  */
-function chapterHtmlToXhtml(html: string, demoteHeadings: boolean, imageHref: (src: string) => string | null): string {
+function chapterHtmlToXhtml(html: string, demoteHeadings: boolean, findImage: (src: string) => EpubChapterImage | null): string {
   const frag = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['input', 'label', 'button', 'form'],
@@ -38,11 +44,18 @@ function chapterHtmlToXhtml(html: string, demoteHeadings: boolean, imageHref: (s
     }
   }
   for (const img of Array.from(frag.querySelectorAll('img'))) {
-    const href = imageHref(img.getAttribute('src') ?? '');
-    if (!href) { img.remove(); continue; }
+    const image = findImage(img.getAttribute('src') ?? '');
+    if (!image) { img.remove(); continue; }
     for (const a of Array.from(img.attributes)) img.removeAttribute(a.name);
-    img.setAttribute('src', href);
+    img.setAttribute('src', image.href);
     img.setAttribute('alt', '');
+    // Paged readers can split an unconstrained portrait image across pages.
+    const { width: originalWidth, height: originalHeight } = image.img;
+    const { width, height } = scaleToFit(
+      originalWidth, originalHeight, Math.min(originalWidth, 260), Math.min(originalHeight, 300),
+    );
+    img.setAttribute('width', String(Math.max(1, width)));
+    img.setAttribute('height', String(Math.max(1, height)));
   }
   return serializeXhtml(Array.from(frag.childNodes));
 }
@@ -131,19 +144,20 @@ export function buildEpubZip(book: Book, chapters: Chapter[], opts: BuildOpts): 
   const hasBookNotes = opts.includeNotes && bookNotes(opts.notes).length > 0;
   const hasMap = !!opts.mapImage;
   // Картинки глав: src → файл в OEBPS/images; одна и та же картинка кладётся один раз.
-  const chapterImages = new Map<string, { href: string; img: ChapterImage }>();
-  const imageHref = (src: string): string | null => {
+  const chapterImages = new Map<string, EpubChapterImage>();
+  const findImage = (src: string): EpubChapterImage | null => {
     const known = chapterImages.get(src);
-    if (known) return known.href;
+    if (known) return known;
     const img = opts.chapterImages?.get(src);
     if (!img) return null;
     const href = `images/ch-${chapterImages.size + 1}.${img.ext}`;
-    chapterImages.set(src, { href, img });
-    return href;
+    const image = { href, img };
+    chapterImages.set(src, image);
+    return image;
   };
   const chapterBodies = chs.map((c) => {
     const raw = opts.paragraphStyle !== 'spacing' ? addNoIndentToFirst(c.content) : c.content;
-    return chapterHtmlToXhtml(raw, opts.includeChapterTitles, imageHref);
+    return chapterHtmlToXhtml(raw, opts.includeChapterTitles, findImage);
   });
   const apps = (opts.appendices ?? []).map((a) => ({ id: `appendix-${a.id}`, href: `appendix-${a.id}.xhtml`, a }));
 

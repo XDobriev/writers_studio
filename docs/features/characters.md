@@ -17,7 +17,7 @@
 - Таблица `characters`. Поля: `name`, `role`, `age`, `quote`, `appearance`, `personality`, `interior_life`, `exterior_life`, `gap`, `backstory`, `notes`, `position`, `avatar_url`, `aliases` (text[]).
 - Таблица `character_relationships` — `char_a_id + char_b_id` (каноническое хранение: `char_a_id < char_b_id`), `label_a`, `label_b` (пусто = симметрия), `book_id`. При создании пустая подпись партнёра («Как они видят вас») заполняется подписью автора (`createRelationship`) — иначе у партнёра связь без подписи. RLS по `user_id`. Миграция: `0020_character_relationships.sql`.
 - Таблица `character_relations` — **устаревшая** (директивные связи). Файл `character_relations.ts` существует, но UI не использует. Данные мигрированы в `character_relationships`.
-- Таблица `chapter_characters` — many-to-many character ↔ chapter. Поля: `auto_detected: boolean` (проставляется `crossrefs.ts`), `is_pov: boolean`. UNIQUE по `chapter_id,character_id`, on delete cascade.
+- Таблица `chapter_characters` связывает персонажа с главой. Три независимых признака связи — `auto_detected` для упоминания в тексте, `manually_added` для ручной привязки и `is_pov` для рассказчика. Уникальный ключ — `(chapter_id, character_id)`. Удаление главы или персонажа каскадно удаляет связь.
 
 ## Функции
 
@@ -32,9 +32,9 @@
 - **Поиск вариантов имени:** `findNameVariantsInText` — предлагает похожие слова из текста глав для добавления в aliases.
 - **Вкладки карточки:** `info` (поля персонажа), `chapters` (упоминания с POV-маркером), `relationships` (граф, список и история связей).
 - **Связи:** двухсторонние через `character_relationships`. Пресеты: «Друг», «Враг», «Родственник». Исходные подписи и секретность исправляются явным сохранением; повороты сюжета добавляются отдельно в историю. Удаление связи с историей требует подтверждения.
-- **POV:** `is_pov` в `chapter_characters`. `setPovCharacter` / `removePovCharacter` из `pov.ts`. Цвета персонажей — 5 oklch-цветов, назначаются по `position % 5`.
+- **POV.** `setPovCharacter` и `removePovCharacter` из `pov.ts` вызывают `change_chapter_character_links`. Смена рассказчика через Манускрипт сохраняет остальных назначенных рассказчиков и независимые связи участников. Цвета персонажей — 5 oklch-цветов, назначаются по `position % 5`.
 - Данные через `@tanstack/react-query` (хуки `useCharacters`, `useRelationships`, `useChapterCharacters`, `useChapterMembers` из `queries.ts`).
-- **Персонажи в правой панели редактора:** `RightPanel.tsx` показывает секцию «Персонажи главы» в табе «Заметки» — список персонажей текущей главы с POV-меткой. Данные — `useChapterMembers(chapterId)` → `listChapterMembers` (запрос по `chapter_id`). Добавлен в `crossrefs.ts` рядом с `listChapterCharacters`.
+- **Персонажи в правой панели редактора.** `RightPanel.tsx` показывает управление POV и список участников в разных блоках вкладки «Заметки». `useChapterMembers(chapterId)` загружает оба набора из `listChapterMembers`. Изменения обновляют список участников, POV в «Структуре» и связи в картотеке. [Порядок выпуска F-15](../codex-harness.md#release-f-15)
 
 ## Аватары и перенос в серию
 

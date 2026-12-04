@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery, type QueryClient } from '@tanstack/react-query';
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
 import type { Book } from './supabase';
@@ -41,7 +41,8 @@ export const QUERY_KEYS = {
   chapterVersions: (chapterId: string) => ['chapter-versions', chapterId] as const,
   chapterCharacters: (characterId: string) => ['chapter-characters', characterId] as const,
   chapterCharactersAll: () => ['chapter-characters'] as const,
-  chapterMembers: (chapterId: string) => ['chapter-members', chapterId] as const,
+  chapterMembers: (chapterId: string) => ['chapter-members', chapterId, 'v2'] as const,
+  chapterMembersAll: () => ['chapter-members'] as const,
   chapterPovMap: (bookId: string) => ['chapter-pov-map', bookId] as const,
   registrationOpen: () => ['registration-open'] as const,
   seriesList: (userId: string) => ['series', userId] as const,
@@ -50,6 +51,14 @@ export const QUERY_KEYS = {
   characterSearch: (bookId: string, query: string, role: string) =>
     ['character-search', bookId, query, role] as const,
 };
+
+export function invalidateChapterCharacterLinks(client: QueryClient, bookId: string, chapterId?: string) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: chapterId ? QUERY_KEYS.chapterMembers(chapterId) : QUERY_KEYS.chapterMembersAll() }),
+    client.invalidateQueries({ queryKey: QUERY_KEYS.chapterPovMap(bookId) }),
+    client.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() }),
+  ]);
+}
 
 function makeQuery<T>(key: readonly unknown[], fn: () => Promise<T>, staleTime: number) {
   return {
@@ -213,11 +222,11 @@ export function useChapterCharacters(characterId: string | undefined) {
 }
 
 export function useChapterMembers(chapterId: string | undefined) {
-  return useQuery<ChapterMemberRow[]>(makeQuery(
+  return useQuery<ChapterMemberRow[]>({ ...makeQuery(
     chapterId ? QUERY_KEYS.chapterMembers(chapterId) : ['chapter-members', null],
     () => listChapterMembers(chapterId!),
     30_000,
-  ));
+  ), refetchOnMount: 'always' });
 }
 
 export function useChapterVersions(chapterId: string | undefined) {
@@ -298,11 +307,11 @@ export function useDraftScenes(bookId: string | undefined) {
 }
 
 export function useChapterPovMap(bookId: string | undefined) {
-  return useQuery<PovEntry[]>(makeQuery(
+  return useQuery<PovEntry[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.chapterPovMap(bookId) : ['chapter-pov-map', null],
     () => listBookPovEntries(bookId!),
     30_000,
-  ));
+  ), refetchOnMount: 'always' });
 }
 
 export function useCharacterSearch(

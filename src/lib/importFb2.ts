@@ -54,6 +54,13 @@ function text(el: Element | null): string {
   return (el?.textContent ?? '').replace(/[ \t\r\n]+/g, ' ').trim();
 }
 
+function imageHtml(el: Element): string {
+  const href = el.getAttributeNS('http://www.w3.org/1999/xlink', 'href')
+    ?? el.getAttribute('l:href') ?? el.getAttribute('xlink:href') ?? el.getAttribute('href') ?? '';
+  const id = href.replace(/^#/, '');
+  return id ? `<img ${IMPORT_IMAGE_ATTR}="${escapeText(id)}">` : '';
+}
+
 function inline(el: Element): string {
   let out = '';
   for (const n of Array.from(el.childNodes)) {
@@ -67,6 +74,7 @@ function inline(el: Element): string {
       case 'strikethrough': out += `<s>${inner}</s>`; break;
       case 'sub': out += `<sub>${inner}</sub>`; break;
       case 'sup': out += `<sup>${inner}</sup>`; break;
+      case 'image': out += imageHtml(c); break;
       case 'a': {
         const href = c.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? c.getAttribute('l:href') ?? c.getAttribute('href') ?? '';
         if (/^https?:/i.test(href)) out += `<a href="${escapeText(href)}">${inner}</a>`;
@@ -125,11 +133,7 @@ function blocks(el: Element, depth: number): string {
         break;
       }
       case 'section': out += sectionHtml(c, depth + 1); break;
-      case 'image': {
-        const href = (c.getAttribute('l:href') ?? c.getAttribute('xlink:href') ?? c.getAttribute('href') ?? '').replace(/^#/, '');
-        if (href) out += `<img ${IMPORT_IMAGE_ATTR}="${escapeText(href)}">`;
-        break;
-      }
+      case 'image': out += imageHtml(c); break;
       default: if (c.textContent?.trim()) out += `<p>${inline(c)}</p>`;
     }
   }

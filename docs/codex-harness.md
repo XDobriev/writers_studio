@@ -53,6 +53,16 @@ they apply to command prefixes and do not replace the Git ref checks or explicit
 approval for production SQL/migrations/Edge deployment. Per-tool MCP approval
 must cover production writes. Do not grant blanket auto-approval for Supabase.
 
+## Release F-15
+
+Apply `20261204211627_chapter_character_links.sql` to the target Supabase project
+after explicit production approval and before merging the frontend. The migration
+backfills stored POV mentions and protects manual links from open tabs still running
+the previous frontend. Timeweb and Vercel production builds check the read-only
+`chapter_character_links_ready` RPC before publishing. After applying the migration,
+run `node scripts/check-chapter-character-links.mjs` with the target
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then proceed once it succeeds.
+
 ## Unattended work
 
 Start only when explicitly requested. Use the project queue and persistent report,

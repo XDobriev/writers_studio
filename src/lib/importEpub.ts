@@ -3,8 +3,8 @@ import type { ImportUnit } from './importSplit';
 import { IMPORT_IMAGE_ATTR, mimeFromFileName, type ImportImages } from './importImages';
 
 // EPUB → куски по spine: каждый XHTML-файл — кандидат в главу, название — из оглавления
-// (nav.xhtml / toc.ncx), если в самом файле нет заголовка. Обложка, оглавление-страница
-// и файлы без текста пропускаются.
+// (nav.xhtml / toc.ncx), если в самом файле нет заголовка. Обложка, оглавление
+// и пустые файлы пропускаются. Страницы с иллюстрациями сохраняются.
 
 export interface EpubResult {
   title: string | null;
@@ -37,13 +37,21 @@ function resolvePath(base: string, href: string): string {
   return out.join('/');
 }
 
-function stripFragment(href: string): string {
-  const raw = href.split('#')[0];
+function decodeHrefPart(raw: string): string {
   try {
     return decodeURIComponent(raw);
   } catch {
     return raw;
   }
+}
+
+function stripFragment(href: string): string {
+  return decodeHrefPart(href.split('#')[0]);
+}
+
+function isMarkedCover(element: Element): boolean {
+  const type = element.getAttribute('epub:type') ?? element.getAttributeNS('http://www.idpf.org/2007/ops', 'type') ?? '';
+  return type.split(/\s+/).includes('cover');
 }
 
 async function readText(zip: JSZip, path: string): Promise<string | null> {
@@ -155,6 +163,25 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
   }
   const spine = byLocalName(opf, 'spine')[0];
   const toc = await readToc(zip, opfDir, manifest, spine?.getAttribute('toc') ?? null);
+  const coverPages = new Set<string>();
+  const coverAnchors = new Map<string, Set<string>>();
+  for (const ref of byLocalName(opf, 'reference')) {
+    const href = ref.getAttribute('href');
+    if (!href || ref.getAttribute('type') !== 'cover') continue;
+    const path = resolvePath(opfDir, stripFragment(href));
+    const fragment = href.split('#')[1];
+    if (fragment) {
+      const anchors = coverAnchors.get(path) ?? new Set<string>();
+      anchors.add(decodeHrefPart(fragment));
+      coverAnchors.set(path, anchors);
+    } else {
+      coverPages.add(path);
+    }
+  }
+  const legacyCoverId = byLocalName(opf, 'meta').find((meta) => meta.getAttribute('name') === 'cover')?.getAttribute('content');
+  const coverImages = new Set([...manifest].filter(([id, item]) =>
+    id === legacyCoverId || item.props.split(/\s+/).includes('cover-image'))
+    .map(([, item]) => resolvePath(opfDir, item.href)));
 
   const units: ImportUnit[] = [];
   const images: ImportImages = new Map();
@@ -169,7 +196,23 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
     if (!xml) continue;
     const doc = parseXml(xml, 'application/xhtml+xml') ?? parseXml(xml, 'text/html');
     const body = doc ? byLocalName(doc, 'body')[0] : null;
-    if (!body || !((body.textContent ?? '').trim() || byLocalName(body, 'img').length) || isTocPage(body) || (units.length === 0 && isTitlePage(body, title))) continue;
+    if (!body || isTocPage(body) || isMarkedCover(body)) continue;
+    const anchors = coverAnchors.get(path);
+    if (coverPages.has(path) || anchors) {
+      // An OPF guide reference may point inside a chapter, not just to a cover page.
+      for (const element of Array.from(body.getElementsByTagName('*'))) {
+        if (!anchors?.has(element.id) && !isMarkedCover(element)) continue;
+        if (!element.textContent?.trim() && (element.localName === 'img' || byLocalName(element, 'img').length)) {
+          element.remove();
+        }
+      }
+    }
+    const pageImages = byLocalName(body, 'img');
+    const hasText = !!body.textContent?.trim();
+    if (!hasText && coverPages.has(path)) continue;
+    if (units.length === 0 && !hasText && pageImages.length === 1 &&
+      coverImages.has(resolvePath(dirOf(path), stripFragment(pageImages[0].getAttribute('src') ?? '')))) continue;
+    if (pageImages.length === 0 && (!hasText || (units.length === 0 && isTitlePage(body, title)))) continue;
     await extractImages(zip, body, path, images, imageIdByPath);
     // Импорт XHTML-узлов в HTML-документ: innerHTML даёт обычный HTML без xmlns.
     const imported = htmlDoc.importNode(body, true);

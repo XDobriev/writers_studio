@@ -1,11 +1,14 @@
-import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from './Icon';
+import { ChapterCharacterPicker } from './ChapterCharacterPicker';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { Note, NoteKind } from '../lib/notes';
 import { useNoteMutations } from '../lib/useNoteMutations';
-import { useNotes, useChapterMembers, useCharacters } from '../lib/queries';
-import { getCharacterColor } from '../lib/pov';
+import { invalidateChapterCharacterLinks, useNotes, useChapterMembers, useCharacters } from '../lib/queries';
+import { getCharacterColor, removePovCharacter, setChapterMember, setPovCharacter } from '../lib/pov';
+import type { ChapterMemberRow } from '../lib/crossrefs';
 import { onTablistKeyDown } from '../lib/tablistKeys';
 import { ROLE_LABELS, type Character } from '../lib/characters';
 
@@ -13,6 +16,24 @@ const VersionsPanel = lazy(() => import('./VersionsPanel').then(m => ({ default:
 import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from './ErrorBanner';
+import { toUserMessage } from '../lib/errors';
+
+function ChapterCharacterName({ member }: { member: ChapterMemberRow }) {
+  const name = member.characters?.name || 'Без имени';
+  const initials = name.trim().split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase();
+  return (
+    <>
+      <span aria-hidden="true" className="rp-member-av" style={{ background: getCharacterColor(member.characters?.position ?? 0) }}>
+        {member.characters?.avatar_url
+          ? <img src={member.characters.avatar_url} alt="" loading="lazy" decoding="async" className="rp-member-img" />
+          : initials}
+      </span>
+      <span className="rp-member-name">{name}</span>
+    </>
+  );
+}
+
+type CharacterLinkAction = 'setPov' | 'clearPov' | 'attach' | 'detach';
 
 interface RightPanelProps {
   bookId?: string;
@@ -59,6 +80,7 @@ export function RightPanel({
   draftId,
 }: RightPanelProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const labels: Record<string, string> = { idea: 'Идея', question: 'Вопрос', todo: 'TODO', important: 'Важно', custom: 'Прочее' };
   const KIND_COLORS: Record<string, string> = {
     idea: 'var(--note-idea)', question: 'var(--note-question)',
@@ -71,9 +93,60 @@ export function RightPanel({
   const { error: noteError, setError: setNoteError, clearError: clearNoteError } = useErrorState();
   const { data: allNotes = [] } = useNotes(bookId);
   const { onAdd, onUpdate, onDelete: handleDelete, isSaving: saving } = useNoteMutations({ bookId, userId, setError: setNoteError });
-  const { data: chapterMembers = [] } = useChapterMembers(chapterId);
-  const { data: bookCharacters = [] } = useCharacters(bookId);
+  const { data: chapterMembers = [], isPending: membersLoading, error: membersError } = useChapterMembers(chapterId);
+  const { data: bookCharacters = [], isFetching: charactersLoading, error: charactersError, hasNextPage, fetchNextPage } = useCharacters(bookId);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
+  const currentChapter = useRef(chapterId);
+  currentChapter.current = chapterId;
+  const povSection = useRef<HTMLElement>(null);
+  const sceneSection = useRef<HTMLElement>(null);
+  const characterLink = useMutation({
+    mutationFn: ({ chapter, character, action, previousPovId }: {
+      book: string; chapter: string; character: string; action: CharacterLinkAction; previousPovId?: string;
+    }) => {
+      switch (action) {
+        case 'setPov': return setPovCharacter(chapter, character, previousPovId);
+        case 'clearPov': return removePovCharacter(chapter, character);
+        case 'attach': return setChapterMember(chapter, character, true);
+        case 'detach': return setChapterMember(chapter, character, false);
+      }
+    },
+    onSettled: (_, __, { book, chapter }) => invalidateChapterCharacterLinks(queryClient, book, chapter),
+  });
+  const isCurrentLinkMutation = characterLink.variables?.chapter === chapterId;
+  const linksUpdating = isCurrentLinkMutation && characterLink.isPending;
+  const canEditLinks = !!chapterId && !!bookId && !!userId && !demo;
+  const povMembers = chapterMembers.filter((member) => member.is_pov);
+  const sceneMembers = chapterMembers.filter((member) => member.auto_detected || member.manually_added);
+  const manualIds = new Set(sceneMembers.filter((member) => member.manually_added).map((member) => member.character_id));
+  const addChoices = bookCharacters.filter((character) => !manualIds.has(character.id));
+  const loadMore = hasNextPage ? () => { if (!charactersLoading) void fetchNextPage(); } : undefined;
+  // Ошибка действия показывается в том блоке, где его выполнили; ошибки загрузки — у списка сцены.
+  const actionError = isCurrentLinkMutation ? characterLink.error : null;
+  const isPovAction = characterLink.variables?.action === 'setPov' || characterLink.variables?.action === 'clearPov';
+  const povError = isPovAction ? actionError : null;
+  const sceneError = membersError || charactersError || (isPovAction ? null : actionError);
+
+  function saveCharacterLink(action: CharacterLinkAction, character: string, previousPovId?: string) {
+    if (!chapterId || !bookId || !canEditLinks || linksUpdating) return;
+    const initiatingControl = document.activeElement;
+    characterLink.mutate({ book: bookId, chapter: chapterId, character, action, previousPovId }, {
+      onSuccess: () => {
+        if (currentChapter.current !== chapterId) return;
+        if (action === 'detach' && !sceneMembers.some((member) => member.character_id === character && member.auto_detected)) {
+          setSelectedCharId((current) => current === character ? null : current);
+        }
+        if (action === 'attach' || initiatingControl === document.body) return;
+        const section = action === 'detach' ? sceneSection : povSection;
+        requestAnimationFrame(() => {
+          if (currentChapter.current !== chapterId || document.activeElement !== document.body) return;
+          const chosen = action === 'setPov' && Array.from(section.current?.querySelectorAll<HTMLElement>('[data-pov-character]') ?? [])
+            .find((row) => row.dataset.povCharacter === character);
+          (chosen || section.current)?.querySelector<HTMLButtonElement>('.rp-character-picker-trigger')?.focus();
+        });
+      },
+    });
+  }
 
   useEffect(() => {
     setSelectedCharId(null);
@@ -100,34 +173,8 @@ export function RightPanel({
     if (!selectedCharId) return null;
     const fromBook = charById.get(selectedCharId);
     if (fromBook) return fromBook;
-    const mem = chapterMembers.find((m) => m.character_id === selectedCharId);
-    if (!mem) return null;
-    return {
-      id: mem.character_id,
-      book_id: bookId ?? '',
-      user_id: userId ?? '',
-      name: mem.characters?.name || 'Без имени',
-      role: 'protagonist' as const,
-      position: mem.characters?.position ?? 0,
-      avatar_url: mem.characters?.avatar_url ?? null,
-      quote: '',
-      personality: '',
-      appearance: '',
-      interior_life: '',
-      exterior_life: '',
-      gap: '',
-      backstory: '',
-      notes: '',
-      age: null,
-      aliases: [],
-      created_at: '',
-      updated_at: '',
-    } as Character;
-  }, [selectedCharId, charById, chapterMembers, bookId, userId]);
-
-  const selectedSnippet = selectedChar
-    ? selectedChar.quote || selectedChar.personality?.slice(0, 140) || selectedChar.appearance?.slice(0, 140) || ''
-    : '';
+    return chapterMembers.find((m) => m.character_id === selectedCharId)?.characters ?? null;
+  }, [selectedCharId, charById, chapterMembers]);
 
   const isDraftScene = Boolean(isDraft || draftId);
   const notes = useMemo(() => {
@@ -246,37 +293,103 @@ export function RightPanel({
         )}
         {activeTab === 'notes' && (
           <div id="rp-panel-notes" className="rp-notes-panel" role="tabpanel" aria-labelledby="rp-tab-notes" tabIndex={0}>
-          {chapterId && (chapterMembers.length > 0 || (selectedCharId && selectedChar)) && (
-            <div className="rp-members">
+          {chapterId && (
+            <>
+            <section ref={povSection} className="rp-members" aria-label="От чьего лица (POV)">
+              <div className="rp-members-head">От чьего лица (POV)</div>
+              {povMembers.map((member) => {
+                const name = member.characters?.name || 'Без имени';
+                return (
+                  <div key={member.character_id} className="rp-character-row" data-pov-character={member.character_id}>
+                    {canEditLinks ? (
+                      <ChapterCharacterPicker
+                        label={`Сменить POV: ${name}`}
+                        choices={bookCharacters.filter((character) => character.id !== member.character_id)}
+                        disabled={linksUpdating}
+                        loading={charactersLoading}
+                        loadMore={loadMore}
+                        onChoose={(id) => saveCharacterLink('setPov', id, member.character_id)}
+                        emptyMessage="Других персонажей пока нет"
+                      >
+                        <ChapterCharacterName member={member} />
+                        <Icon name="chevd" size={12} />
+                      </ChapterCharacterPicker>
+                    ) : <div className="rp-member"><ChapterCharacterName member={member} /></div>}
+                    {canEditLinks && (
+                      <button
+                        type="button"
+                        className="rp-character-remove"
+                        aria-disabled={linksUpdating}
+                        aria-label={`Снять POV: ${name}`}
+                        onClick={() => saveCharacterLink('clearPov', member.character_id)}
+                      >×</button>
+                    )}
+                  </div>
+                );
+              })}
+              {canEditLinks && povMembers.length === 0 && (
+                <ChapterCharacterPicker
+                  key={chapterId}
+                  label="Назначить POV"
+                  choices={bookCharacters}
+                  disabled={linksUpdating || membersLoading}
+                  loading={charactersLoading}
+                  loadMore={loadMore}
+                  onChoose={(id) => saveCharacterLink('setPov', id)}
+                  emptyMessage="В книге пока нет персонажей"
+                >
+                  + Назначить POV
+                </ChapterCharacterPicker>
+              )}
+              {povError && <ErrorBanner size="sm" message={toUserMessage(povError)} />}
+              {!canEditLinks && povMembers.length === 0 && <p className="rp-character-empty">POV не назначен</p>}
+            </section>
+            <section ref={sceneSection} className="rp-members" aria-label="Персонажи главы">
               <div className="rp-members-head">Персонажи главы</div>
-              <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                {chapterMembers.map((m) => {
-                  const name = m.characters?.name || '?';
-                  const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-                  const color = getCharacterColor(m.characters?.position ?? 0);
-                  const isSelected = selectedCharId === m.character_id;
-                  return (
+              {canEditLinks && (
+                <ChapterCharacterPicker
+                  key={chapterId}
+                  label="Добавить персонажа"
+                  choices={addChoices}
+                  disabled={linksUpdating || membersLoading}
+                  loading={charactersLoading}
+                  loadMore={loadMore}
+                  onChoose={(id) => saveCharacterLink('attach', id)}
+                  emptyMessage={bookCharacters.length ? 'Все персонажи уже добавлены' : 'В книге пока нет персонажей'}
+                >
+                  + Добавить персонажа
+                </ChapterCharacterPicker>
+              )}
+              {sceneError && <ErrorBanner size="sm" message={toUserMessage(sceneError)} />}
+              {membersLoading && <p className="rp-character-empty" role="status">Загружаем персонажей…</p>}
+              {sceneMembers.map((member) => {
+                const name = member.characters?.name || 'Без имени';
+                const isSelected = selectedCharId === member.character_id;
+                return (
+                  <div key={member.character_id} className="rp-character-row">
                     <button
-                      key={m.character_id}
                       type="button"
-                      data-member-id={m.character_id}
-                      aria-pressed={isSelected}
+                      data-member-id={member.character_id}
                       aria-expanded={isSelected}
-                      aria-label={`${name}${m.is_pov ? ' (POV)' : ''}`}
+                      aria-label={`${name}${member.is_pov ? ' (POV)' : ''}`}
                       className={'rp-member-btn' + (isSelected ? ' rp-member-btn--selected' : '')}
-                      onClick={() => setSelectedCharId((prev) => (prev === m.character_id ? null : m.character_id))}
+                      onClick={() => setSelectedCharId((prev) => (prev === member.character_id ? null : member.character_id))}
                     >
-                      <div className="rp-member-av" style={{ background: color }}>
-                        {m.characters?.avatar_url
-                          ? <img src={m.characters.avatar_url} alt="" loading="lazy" decoding="async" className="rp-member-img" />
-                          : initials}
-                      </div>
-                      <span className="rp-member-name">{name}</span>
-                      {m.is_pov && <span className="rp-member-pov">POV</span>}
+                      <ChapterCharacterName member={member} />
+                      {member.is_pov && <span className="rp-member-pov">POV</span>}
                     </button>
-                  );
-                })}
-              </div>
+                    {canEditLinks && member.manually_added && (
+                      <button
+                        type="button"
+                        className="rp-character-remove"
+                        aria-disabled={linksUpdating}
+                        aria-label={`Открепить от главы: ${name}`}
+                        onClick={() => saveCharacterLink('detach', member.character_id)}
+                      >×</button>
+                    )}
+                  </div>
+                );
+              })}
 
               {selectedChar && (
                 <div
@@ -302,10 +415,16 @@ export function RightPanel({
                     </button>
                   </div>
 
-                  {selectedSnippet && (
+                  {selectedChar.quote && (
                     <div className="rp-char-dossier-snippet">
-                      {selectedChar.quote ? `«${selectedSnippet.replace(/^[«"„]+|[»"“]+$/g, '')}»` : selectedSnippet}
+                      {`«${selectedChar.quote.replace(/^[«"„]+|[»"“]+$/g, '')}»`}
                     </div>
+                  )}
+                  {(selectedChar.appearance || selectedChar.personality) && (
+                    <dl className="rp-char-dossier-details">
+                      {selectedChar.appearance && <><dt>Внешность</dt><dd>{selectedChar.appearance}</dd></>}
+                      {selectedChar.personality && <><dt>Характер</dt><dd>{selectedChar.personality}</dd></>}
+                    </dl>
                   )}
 
                   {bookId && (
@@ -331,7 +450,8 @@ export function RightPanel({
                   )}
                 </div>
               )}
-            </div>
+            </section>
+            </>
           )}
           <>
             {showForm && (

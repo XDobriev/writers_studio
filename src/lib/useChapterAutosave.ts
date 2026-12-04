@@ -10,7 +10,7 @@ import {
   type ChapterPatch,
   type SaveState,
 } from './chapters';
-import { QUERY_KEYS } from './queries';
+import { invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import { clearDraft, decideDraft, readDraft, writeDraft, type DraftDecision } from './chapterDrafts';
 import { createVersion } from './versions';
 import { listMatchableCharacters, syncBacklinks } from './crossrefs';
@@ -210,9 +210,7 @@ export function useChapterAutosave({
     });
     if (characters.length === 0) return;
     await syncBacklinks(id, b, content, characters);
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() });
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterMembers(id) });
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterPovMap(b) });
+    void invalidateChapterCharacterLinks(queryClient, b, id);
   }, [queryClient]);
 
   const syncBookWordsCache = useCallback((b: string) => {

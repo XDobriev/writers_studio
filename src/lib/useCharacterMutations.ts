@@ -231,7 +231,10 @@ export function useCharacterMutations({
     }
     if (patch.name !== undefined || patch.aliases !== undefined) {
       void syncCharacterAcrossAllChapters(updated, bookId)
-        .then(() => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() }))
+        .then(() => Promise.all([
+          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() }),
+          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterMembersAll() }),
+        ]))
         .catch((e: unknown) => onError(e instanceof Error ? `Упоминания в главах не обновились: ${e.message}` : 'Упоминания в главах не обновились'));
     }
     return { character: updated, offline: false };

@@ -1,4 +1,5 @@
 import { countWords } from './chapters';
+import { IMPORT_IMAGE_ATTR } from './importImages';
 import { finalizeChapterHtml } from './importSanitize';
 
 // Разбивка импортированной рукописи на главы. Три способа:
@@ -104,6 +105,8 @@ function hasText(nodes: HTMLElement[]): boolean {
   return nodes.some((n) => (n.textContent ?? '').trim());
 }
 
+const IMPORT_IMAGE = `img[${IMPORT_IMAGE_ATTR}]`;
+
 function chunkElements(
   els: HTMLElement[],
   isBoundary: (el: HTMLElement) => boolean,
@@ -124,8 +127,8 @@ function chunkElements(
 }
 
 /**
- * Пустой кусок (только заголовок «Часть первая» перед «Главой 1») не становится пустой
- * главой: его заголовок переезжает подзаголовком в начало следующей главы.
+ * Кусок без текста и иллюстраций не становится пустой главой: его заголовок
+ * переезжает подзаголовком в начало следующей главы.
  * Кусок до первой границы без названия, совпадающий с названием книги, — титульный лист, выбрасываем.
  */
 function mergeChunks(chunks: Chunk[], bookTitle: string): Chunk[] {
@@ -135,7 +138,8 @@ function mergeChunks(chunks: Chunk[], bookTitle: string): Chunk[] {
   for (let i = 0; i < chunks.length; i++) {
     const c = chunks[i];
     const isLast = i === chunks.length - 1;
-    if (!hasText(c.nodes)) {
+    const hasImages = c.nodes.some((node) => node.matches(IMPORT_IMAGE) || node.querySelector(IMPORT_IMAGE));
+    if (!hasImages && !hasText(c.nodes)) {
       if (c.fromHeading && c.title) {
         if (isLast) {
           // Последний заголовок без текста — всё равно текст автора, не теряем.
@@ -145,7 +149,7 @@ function mergeChunks(chunks: Chunk[], bookTitle: string): Chunk[] {
       }
       continue;
     }
-    if (!c.title && !c.fromHeading && out.length === 0 && carry.length === 0) {
+    if (!hasImages && !c.title && !c.fromHeading && out.length === 0 && carry.length === 0) {
       const text = c.nodes.map((n) => n.textContent ?? '').join(' ');
       if (normalizeForCompare(text) === normalizeForCompare(bookTitle)) continue;
     }
