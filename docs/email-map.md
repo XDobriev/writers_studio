@@ -17,12 +17,15 @@ _Зафиксировано: 2026-10-24 (roadmap G-1). Только докуме
 |---|---|---|
 | Провайдер | Resend (`api.resend.com`, секрет `RESEND_API_KEY`); auth-SMTP Supabase тоже на Resend (`smtp.resend.com`) | `supabase/functions/_shared/email.ts` |
 | Отправитель | `studio@avtorstudio.com` / «Авторская студия» (дефолт, меняется секретом `EMAIL_FROM`) | `_shared/email.ts` |
-| Reply-to | **не задаётся** (письма «отвечайте на это письмо» уходят на `studio@`, ящик не подтверждён) | — |
+| Reply-to | **не задаётся**. При стандартном отправителе ответы идут на `studio@avtorstudio.com`, алиас `hello@avtorstudio.com` | — |
+| Входящая почта | Ящик `hello@avtorstudio.com` с алиасами `studio@avtorstudio.com` и `support@avtorstudio.com` | Timeweb Cloud → Почта |
 | Auth-письма Supabase (подтверждение, сброс пароля, magic link, смена email) | SMTP на Resend (проверено 25.10.2026: письмо сброса пароля доставлено); HTML-шаблоны готовы — `docs/email-templates/SETUP.md`; применены ли в Dashboard — **проверить** (тема письма пришла дефолтная, на английском) | `docs/email-templates/*.html` |
 | Cron | `billing-scheduler` 06:00 UTC, `retention-email` 07:00 UTC (pg_cron) | `20261022000900_cron_billing_retention.sql` |
 | Чек Робокассы (РобоЧеки СМЗ) | отдельное письмо от Робокассы, не наше; приходит только на реальные платежи | `docs/features/payments.md` |
 | Согласие на рассылку | чекбокс `consentMarketing` есть в форме регистрации, **но никуда не сохраняется** (`signUp(email, password)` его не передаёт), колонки `profiles.marketing_consent` нет | `src/components/AuthForm.tsx:33,271`, `src/lib/auth.tsx:142` |
 | Отписка | нет ни ссылки, ни колонки, ни страницы | — |
+
+4 декабря 2026 года входящую почту перенесли с VK WorkMail на Timeweb Cloud. Публичный DNS возвращает `mx1.timeweb.ru` с приоритетом 10 и `mx2.timeweb.ru` с приоритетом 20. Тестовые письма из Timeweb на все три адреса появились во входящих `hello@avtorstudio.com`. Доставку с внешнего ящика и SPF/DKIM тестового письма Resend ещё предстоит проверить.
 
 ## Таблица «событие → письмо»
 
