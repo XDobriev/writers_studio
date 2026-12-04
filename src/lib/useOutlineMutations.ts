@@ -5,6 +5,7 @@ import type { DragEndEvent } from '@dnd-kit/core';
 import type { NavigateFunction } from 'react-router-dom';
 import {
   createChapter,
+  listChaptersMeta,
   deleteChapter,
   updateChapter,
   reorderChapters,
@@ -72,8 +73,16 @@ export function useOutlineMutations({
     if (!bookId || !userId || creatingRef.current) return null;
     creatingRef.current = true;
     try {
-      const title = getNextChapterTitle(chapters ?? []);
-      const position = chapters?.length ?? 0;
+      // Список ещё не загружен — без него новая глава стала бы «Главой 1» на позиции 0.
+      // Офлайн дозагрузить нечем, остаётся пустой список.
+      const list = chapters ?? (isNavigatorOffline()
+        ? queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))
+        : await queryClient.fetchQuery({
+            queryKey: QUERY_KEYS.chapters(bookId),
+            queryFn: () => listChaptersMeta(bookId),
+          }));
+      const title = getNextChapterTitle(list ?? []);
+      const position = list?.length ?? 0;
       if (isNavigatorOffline()) {
         const now = new Date().toISOString();
         const id = newClientUuid();

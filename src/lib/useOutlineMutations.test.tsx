@@ -9,6 +9,7 @@ import type { DraftScene } from './draftScenes';
 import { QUERY_KEYS } from './queries';
 
 const createChapterMock = vi.fn();
+const listChaptersMetaMock = vi.fn();
 const deleteChapterMock = vi.fn();
 const renumberChaptersMock = vi.fn();
 const createDraftSceneMock = vi.fn();
@@ -24,6 +25,7 @@ vi.mock('./supabase', () => ({
 vi.mock('./chapters', async (orig) => ({
   ...(await orig<typeof import('./chapters')>()),
   createChapter: (...args: unknown[]) => createChapterMock(...args),
+  listChaptersMeta: (...args: unknown[]) => listChaptersMetaMock(...args),
   deleteChapter: (...args: unknown[]) => deleteChapterMock(...args),
   renumberChapters: (...args: unknown[]) => renumberChaptersMock(...args),
 }));
@@ -105,6 +107,24 @@ describe('useOutlineMutations chapter types & numbering', () => {
       );
     });
   }
+
+  it('пока список глав не загружен, дозагружает его перед созданием', async () => {
+    listChaptersMetaMock.mockResolvedValueOnce([
+      { id: 'c-1', book_id: 'book-1', title: 'Глава 1', position: 0 },
+    ]);
+    createChapterMock.mockResolvedValueOnce({ id: 'c-2', book_id: 'book-1', title: 'Глава 2', position: 1, content: '' });
+
+    function TestComponent() {
+      mutations = useOutlineMutations({ bookId: 'book-1', userId: 'user-1', chapters: undefined });
+      return null;
+    }
+    act(() => {
+      root?.render(createElement(QueryClientProvider, { client: queryClient }, createElement(TestComponent)));
+    });
+    await act(async () => { await mutations!.createChapter(false); });
+
+    expect(createChapterMock).toHaveBeenCalledWith('book-1', 'user-1', { title: 'Глава 2', position: 1 });
+  });
 
   it('onCreate после Пролога создает Главу 1 (а не Главу 2)', async () => {
     const chapters: ChapterMeta[] = [

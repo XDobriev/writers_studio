@@ -24,14 +24,21 @@ export async function openNewChapter(page: Page, bookHref: string, title: string
   await page.goto(bookHref + '/outline');
   const newChapterBtn = page.getByRole('button', { name: 'Новая глава' }).first();
   await expect(newChapterBtn).toBeVisible({ timeout: 15_000 });
+  const sb = await serverClient();
+  const { data: existing, error } = await sb.from('chapters').select('id').eq('book_id', bookHref.split('/').pop()!);
+  if (error) throw error;
   await newChapterBtn.click();
   await expect(page).toHaveURL(/\/editor\?chapter=/, { timeout: 15_000 });
   await page.getByRole('button', { name: 'Принять' }).click({ timeout: 2_000 }).catch(() => {});
+  // Если редактор открыл уже существующую главу, дальше нельзя: тест затёр бы её текст.
+  const chapterId = new URL(page.url()).searchParams.get('chapter')!;
+  expect(existing.map((c) => c.id)).not.toContain(chapterId);
   const titleInput = page.locator('textarea.sheet-title').first();
   await expect(titleInput).toBeVisible({ timeout: 15_000 });
   await titleInput.fill(title);
   await page.waitForTimeout(2_500);
-  return new URL(page.url()).searchParams.get('chapter')!;
+  expect(new URL(page.url()).searchParams.get('chapter')).toBe(chapterId);
+  return chapterId;
 }
 
 /** Заменяет текст в открытом редакторе. */
