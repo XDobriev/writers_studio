@@ -7,6 +7,7 @@
 import { escapeHtml, timingSafeEqual } from '../_shared/crypto.ts';
 import { bearer, json } from '../_shared/http.ts';
 import { isDeliverableEmail, sendEmail } from '../_shared/email.ts';
+import { emailLayout, emailLink } from '../_shared/emailLayout.ts';
 import { formatRubles } from '../_shared/pricing.ts';
 
 type ConfirmPlan = 'pro_monthly' | 'pro_yearly' | 'lifetime';
@@ -40,44 +41,20 @@ function periodLine(p: PaymentConfirmationPayload): string | null {
 }
 
 function buildEmailHtml(p: PaymentConfirmationPayload, displayAmount: string): string {
-  const label = escapeHtml(planLabel(p.plan));
-  const amount = escapeHtml(displayAmount);
-  const tx = escapeHtml(p.transaction_id);
   const period = periodLine(p);
-  const periodHtml = period ? `<p style="margin:0 0 8px;font-size:14px;color:#3d3730;">${escapeHtml(period)}</p>` : '';
-
-  return `<!DOCTYPE html>
-<html lang="ru">
-<head><meta charset="UTF-8"><title>Подтверждение оплаты</title></head>
-<body style="margin:0;padding:0;background:#f5f3ee;font-family:'Georgia',serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="padding:48px 24px;">
-    <tr><td align="center">
-      <table width="100%" style="max-width:560px;background:#fff;border-radius:8px;padding:40px 48px;border:1px solid #e0dbd4;">
-        <tr><td>
-          <p style="margin:0 0 32px;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#7a6e62;">АВТОРСКАЯ СТУДИЯ</p>
-          <h1 style="margin:0 0 8px;font-size:28px;font-weight:600;color:#1a1714;letter-spacing:-0.01em;">Оплата получена</h1>
-          <p style="margin:0 0 32px;font-size:15px;color:#5a5249;">Спасибо. Ваш тариф активирован.</p>
-          <hr style="border:none;border-top:1px solid #e8e3dc;margin:0 0 24px">
-          <p style="margin:0 0 8px;font-size:14px;color:#3d3730;"><strong>Тариф:</strong> ${label}</p>
-          <p style="margin:0 0 8px;font-size:14px;color:#3d3730;"><strong>Сумма:</strong> ${amount}</p>
-          ${periodHtml}
-          <p style="margin:0 0 24px;font-size:13px;color:#8a7f76;font-family:'IBM Plex Mono',monospace;">Счёт: ${tx}</p>
-          <hr style="border:none;border-top:1px solid #e8e3dc;margin:0 0 24px">
-          <p style="margin:0 0 16px;font-size:14px;color:#5a5249;line-height:1.65;">
-            Если у вас есть вопросы — напишите на
-            <a href="mailto:support@avtorstudio.com" style="color:#a0522d;">support@avtorstudio.com</a>.
-            ${p.plan === 'lifetime' ? 'Условия Lifetime описаны в' : 'Возврат за Pro в течение 14 дней по'}
-            <a href="https://avtorstudio.com/offer" style="color:#a0522d;">оферте</a>.
-          </p>
-          <p style="margin:0;font-size:13px;color:#8a7f76;">
-            <a href="https://avtorstudio.com" style="color:#a0522d;text-decoration:none;">avtorstudio.com</a>
-          </p>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
+  return emailLayout({
+    title: 'Оплата получена',
+    paragraphs: [
+      'Спасибо. Ваш тариф активирован.',
+      `<strong>Тариф:</strong> ${escapeHtml(planLabel(p.plan))}<br><strong>Сумма:</strong> ${escapeHtml(displayAmount)}`
+        + (period ? `<br>${escapeHtml(period)}` : '')
+        + `<br>Счёт: ${escapeHtml(p.transaction_id)}`,
+      `Если у вас есть вопросы — напишите на ${emailLink('mailto:support@avtorstudio.com', 'support@avtorstudio.com')}. `
+        + `${p.plan === 'lifetime' ? 'Условия Lifetime описаны в' : 'Возврат за Pro в течение 14 дней по'} `
+        + `${emailLink('https://avtorstudio.com/offer', 'оферте')}.`,
+    ],
+    note: emailLink('https://avtorstudio.com', 'avtorstudio.com'),
+  });
 }
 
 function buildEmailText(p: PaymentConfirmationPayload, amount: string): string {

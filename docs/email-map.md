@@ -17,12 +17,17 @@ _Зафиксировано: 2026-10-24 (roadmap G-1). Только докуме
 |---|---|---|
 | Провайдер | Resend (`api.resend.com`, секрет `RESEND_API_KEY`); auth-SMTP Supabase тоже на Resend (`smtp.resend.com`) | `supabase/functions/_shared/email.ts` |
 | Отправитель | `studio@avtorstudio.com` / «Авторская студия» (дефолт, меняется секретом `EMAIL_FROM`) | `_shared/email.ts` |
-| Reply-to | **не задаётся** (письма «отвечайте на это письмо» уходят на `studio@`, ящик не подтверждён) | — |
-| Auth-письма Supabase (подтверждение, сброс пароля, magic link, смена email) | SMTP на Resend (проверено 25.10.2026: письмо сброса пароля доставлено); HTML-шаблоны готовы — `docs/email-templates/SETUP.md`; применены ли в Dashboard — **проверить** (тема письма пришла дефолтная, на английском) | `docs/email-templates/*.html` |
+| Reply-to | **не задаётся**. При стандартном отправителе ответы идут на `studio@avtorstudio.com`, алиас `hello@avtorstudio.com` | — |
+| Входящая почта | Ящик `hello@avtorstudio.com` с алиасами `studio@avtorstudio.com` и `support@avtorstudio.com` | Timeweb Cloud → Почта |
+| Auth-письма Supabase (подтверждение, сброс пароля, magic link, смена email) | SMTP на Resend (проверено 25.10.2026: письмо сброса пароля доставлено); HTML-шаблоны готовы — `docs/email-templates/SETUP.md`; шаблон и русская тема сброса пароля применены (проверено 04.12.2026); остальные три шаблона и их темы тоже на русском (Management API, 04.12.2026); срок ссылок `mailer_otp_exp` = 3600 с | `docs/email-templates/*.html` |
 | Cron | `billing-scheduler` 06:00 UTC, `retention-email` 07:00 UTC (pg_cron) | `20261022000900_cron_billing_retention.sql` |
 | Чек Робокассы (РобоЧеки СМЗ) | отдельное письмо от Робокассы, не наше; приходит только на реальные платежи | `docs/features/payments.md` |
 | Согласие на рассылку | чекбокс `consentMarketing` есть в форме регистрации, **но никуда не сохраняется** (`signUp(email, password)` его не передаёт), колонки `profiles.marketing_consent` нет | `src/components/AuthForm.tsx:33,271`, `src/lib/auth.tsx:142` |
 | Отписка | нет ни ссылки, ни колонки, ни страницы | — |
+
+4 декабря 2026 года входящую почту перенесли с VK WorkMail на Timeweb Cloud. Публичный DNS возвращает `mx1.timeweb.ru` с приоритетом 10 и `mx2.timeweb.ru` с приоритетом 20. Тестовые письма из Timeweb на все три адреса появились во входящих `hello@avtorstudio.com`. Письма с внешнего ящика (Яндекс) на все три адреса доставлены. Письмо сброса пароля через Resend доставлено на Яндекс: `spf=pass`, `dkim=pass` (`@avtorstudio.com`).
+
+Оформление: письма из Edge Functions (#4, #5, неудачное списание, #20) собираются общим макетом `supabase/functions/_shared/emailLayout.ts`, в том же дизайне, что auth-шаблоны `docs/email-templates/*.html`. Функции задеплоить после изменения макета.
 
 ## Таблица «событие → письмо»
 
@@ -30,7 +35,7 @@ _Зафиксировано: 2026-10-24 (roadmap G-1). Только докуме
 
 | # | Событие | Письмо (тема) | Тип | Триггер и задержка | Условие / согласие | CTA | Статус |
 |---|---|---|---|---|---|---|---|
-| 1 | Сброс пароля | «Сброс пароля» | Т | сразу по запросу в `/login` | любой email-аккаунт | «Сбросить пароль» → `/reset-password` | **шаблон**: `docs/email-templates/reset-password.html`; уходит Supabase Auth через SMTP, подключён ли SMTP — проверить в Dashboard |
+| 1 | Сброс пароля | «Сброс пароля» | Т | сразу по запросу в `/login` | любой email-аккаунт | «Сбросить пароль» → `/reset-password` | **шаблон**: `docs/email-templates/reset-password.html`; уходит Supabase Auth через SMTP Resend (проверено 04.12.2026) |
 | 2 | Подтверждение email / magic link | «Подтвердите адрес» / «Вход» | Т | сразу | **сейчас не используется**: Confirm email отключён, регистрация одношаговая | ссылка из Supabase | **шаблон**: `confirm-signup.html`, `magic-link.html` |
 | 3 | Смена email | «Подтвердите новый адрес» | Т | сразу по запросу в настройках | любой email-аккаунт | «Подтвердить адрес» | **шаблон**: `email-change.html` (не проверено, что смена email есть в UI) |
 | 4 | Оплата получена (первая и каждое продление) | «Оплата подтверждена — {тариф}»: тариф, сумма, «оплачено до», номер счёта, ссылка на оферту, `support@` | Т | сразу после ResultURL Робокассы, fire-and-forget из `robokassa-webhook` | есть доставляемый email | нет кнопки; ссылки `support@`, `/offer`, `avtorstudio.com` | **есть**: `supabase/functions/payment-confirmation/index.ts`; **блок L-2** (403). Примечание: `docs/features/payments.md` (локальный, в `.gitignore`) ещё пишет «функция не реализована, 404» — устарело |
