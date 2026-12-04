@@ -121,7 +121,11 @@ export function RightPanel({
   const manualIds = new Set(sceneMembers.filter((member) => member.manually_added).map((member) => member.character_id));
   const addChoices = bookCharacters.filter((character) => !manualIds.has(character.id));
   const loadMore = hasNextPage ? () => { if (!charactersLoading) void fetchNextPage(); } : undefined;
-  const linksError = membersError || charactersError || (isCurrentLinkMutation && characterLink.error);
+  // Ошибка действия показывается в том блоке, где его выполнили; ошибки загрузки — у списка сцены.
+  const actionError = isCurrentLinkMutation ? characterLink.error : null;
+  const isPovAction = characterLink.variables?.action === 'setPov' || characterLink.variables?.action === 'clearPov';
+  const povError = isPovAction ? actionError : null;
+  const sceneError = membersError || charactersError || (isPovAction ? null : actionError);
 
   function saveCharacterLink(action: CharacterLinkAction, character: string, previousPovId?: string) {
     if (!chapterId || !bookId || !canEditLinks || linksUpdating) return;
@@ -337,6 +341,7 @@ export function RightPanel({
                   + Назначить POV
                 </ChapterCharacterPicker>
               )}
+              {povError && <ErrorBanner size="sm" message={toUserMessage(povError)} />}
               {!canEditLinks && povMembers.length === 0 && <p className="rp-character-empty">POV не назначен</p>}
             </section>
             <section ref={sceneSection} className="rp-members" aria-label="Персонажи главы">
@@ -355,7 +360,7 @@ export function RightPanel({
                   + Добавить персонажа
                 </ChapterCharacterPicker>
               )}
-              {linksError && <ErrorBanner size="sm" message={toUserMessage(linksError)} />}
+              {sceneError && <ErrorBanner size="sm" message={toUserMessage(sceneError)} />}
               {membersLoading && <p className="rp-character-empty" role="status">Загружаем персонажей…</p>}
               {sceneMembers.map((member) => {
                 const name = member.characters?.name || 'Без имени';

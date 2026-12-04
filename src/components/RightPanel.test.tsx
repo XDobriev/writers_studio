@@ -180,6 +180,17 @@ describe('RightPanel: оживление блока «Персонажи гла�
     });
   });
 
+  it.each([
+    ['Снять POV: Анна Каренина', 'От чьего лица (POV)', 'Персонажи главы'],
+    ['Открепить от главы: Алексей Вронский', 'Персонажи главы', 'От чьего лица (POV)'],
+  ])('показывает ошибку действия «%s» в блоке, где оно выполнялось', async (action, own, other) => {
+    rpc.mockResolvedValue({ error: new Error('boom') });
+    const el = mount();
+    await act(async () => button(el, action).click());
+    await vi.waitFor(() => expect(el.querySelector(`[aria-label="${own}"] [role="alert"]`)).not.toBeNull());
+    expect(el.querySelector(`[aria-label="${other}"] [role="alert"]`)).toBeNull();
+  });
+
   it('позволяет прикрепить и открепить участника отдельно от POV', async () => {
     const el = mount();
     act(() => button(el, 'Добавить персонажа').click());
