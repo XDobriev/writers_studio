@@ -4,6 +4,13 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync,
 import { dirname, resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+// Detached HEAD (так создают worktree Codex и Antigravity): задача привязывается к папке, а не к коммиту.
+function branchName(cwd) {
+  const r = spawnSync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd, encoding: 'utf8', windowsHide: true })
+  if (r.status === 0) return r.stdout.trim()
+  if (r.status !== 1) throw new Error('Cannot inspect Git: ' + (r.stderr || r.error?.message))
+  return 'detached:' + git(cwd, ['rev-parse', '--show-toplevel']).split('/').slice(-2).join('/')
+}
 function git(cwd, args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true })
   if (r.error || r.status !== 0) throw new Error('Cannot inspect Git: ' + (r.stderr || r.error?.message))
@@ -17,7 +24,7 @@ export function context(cwd) {
   const fingerprint = createHash('sha256').update(git(cwd, ['diff', 'HEAD', '--'])).update(JSON.stringify(untracked)).digest('hex')
   return {
     fingerprint, root: dirname(common),
-    branch: git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']),
+    branch: branchName(cwd),
     head: git(cwd, ['rev-parse', 'HEAD']),
     changes: git(cwd, ['status', '--porcelain=v1', '--untracked-files=normal']),
   }
@@ -52,7 +59,7 @@ export function show(cwd) {
 }
 function main() {
   const cwd = process.cwd(), command = process.argv[2] ?? 'show'
-  if (command === 'save') console.log(JSON.stringify(save(cwd, JSON.parse(readFileSync(0, 'utf8'))), null, 2))
+  if (command === 'save') console.log(JSON.stringify(save(cwd, JSON.parse(readFileSync(0, 'utf8').replace(/^﻿/, ''))), null, 2))
   else if (command === 'show') console.log(JSON.stringify(show(cwd), null, 2))
   else if (command === 'list') {
     const folder = join(context(cwd).root, '.qa', 'handoff')

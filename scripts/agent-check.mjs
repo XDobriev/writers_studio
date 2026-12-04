@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ZERO = /^0+$/
@@ -31,6 +31,14 @@ function git(args) {
   return result
 }
 
+// Общий реестр лежит только в основной папке; в worktree его копии нет.
+export function findRegistry(cwd = process.cwd()) {
+  const r = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8', windowsHide: true })
+  if (r.error || r.status !== 0) throw new Error('Cannot locate the main checkout')
+  const shared = join(dirname(r.stdout.trim()), '.agents', 'PROJECT.md')
+  return [join(cwd, '.agents', 'PROJECT.md'), shared, join(cwd, 'CLAUDE.md')].find(p => existsSync(p))
+}
+
 function main(mode) {
   if (!['pre-commit', 'pre-push'].includes(mode)) throw new Error('Expected pre-commit or pre-push')
   if (mode === 'pre-commit') {
@@ -41,7 +49,7 @@ function main(mode) {
     const diff = git(['diff', '--cached', '--diff-filter=A', '--name-only', '-z'])
     if (diff.status !== 0) throw new Error('Cannot inspect staged files')
     const added = diff.stdout.split('\0').filter(p => /^src\/(components|pages|lib)\//.test(p))
-    const registryPath = ['.agents/PROJECT.md', 'CLAUDE.md'].find(p => existsSync(p))
+    const registryPath = findRegistry()
     if (added.length && registryPath) {
       const registry = readFileSync(registryPath, 'utf8')
       const missing = added.filter(p => !/\.(test|spec)\./.test(p) && !registry.includes(p))

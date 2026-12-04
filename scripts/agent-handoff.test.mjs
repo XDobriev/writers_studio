@@ -33,6 +33,17 @@ test('handoff preserves intent across worktrees and detects uncommitted changes'
     assert.equal(show(wt).changedSinceSave, true)
     assert.match(context(wt).root, /repo$/)
     assert.equal(show(repo).saved, null)
+
+    const detached = join(folder, 'detached')
+    git(['-C', repo, 'worktree', 'add', '--detach', detached])
+    save(detached, { goal: 'detached task', next: 'continue' })
+    assert.match(show(detached).current.branch, /^detached:.*detached$/)
+    assert.equal(show(detached).saved.goal, 'detached task')
+    const cli = spawnSync(process.execPath, [resolve('scripts/agent-handoff.mjs'), 'save'], {
+      cwd: detached, encoding: 'utf8', input: '﻿{"goal":"проверка","next":"далее"}',
+    })
+    assert.equal(cli.status, 0, cli.stderr)
+    assert.equal(show(detached).saved.goal, 'проверка')
   } finally {
     // Only this test's own unique temporary directory may be removed.
     if (!resolve(folder).startsWith(resolve(tmpdir(), 'avtor-handoff-'))) throw new Error('Unsafe test cleanup')
