@@ -46,7 +46,7 @@ test('scene membership and POV are independent across existing data, retries and
         ('${nextChapter}','${denis}','${book}','${owner}',true);
       update chapter_characters set auto_detected = true where character_id = '${boris}';
     `);
-    await db.exec(await readFile(new URL('../supabase/migrations/20261204130000_chapter_character_links.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261204211627_chapter_character_links.sql', import.meta.url), 'utf8'));
     await db.exec(`set role authenticated; set request.jwt.claim.sub = '${owner}'`);
     const change = (ids, character, link, enabled, replace = false, previousPov = null) => db.query(
       'select change_chapter_character_links($1::uuid[], $2, $3, $4, $5, $6)', [ids, character, link, enabled, replace, previousPov],

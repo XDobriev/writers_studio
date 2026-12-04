@@ -23,7 +23,7 @@ test('production preflight rejects absent or incompatible schemas', async () => 
   ]) {
     await assert.rejects(
       checkChapterCharacterLinks('https://studio.invalid', 'public-test-key', async () => response),
-      /20261204130000/,
+      /20261204211627/,
     );
   }
 });
