@@ -40,7 +40,13 @@ export function SettingsProfileTab() {
   const [consentSaving, setConsentSaving] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
 
-  const handleConsent = async (consent: boolean) => {
+  // Согласие меняется и вне этой вкладки (отписка по ссылке), а кэш профиля живёт дольше перезагрузки.
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(userId) });
+  }, [userId, queryClient]);
+
+  const handleConsent = async(consent: boolean) => {
     if (!user) return;
     setConsentSaving(true); setConsentError(null);
     try {
