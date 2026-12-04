@@ -65,7 +65,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
       const { error } = await signIn(email, password);
       if (error) setFormErr(translateAuthError(error));
     } else {
-      const { error } = await signUp(email, password);
+      const { error } = await signUp(email, password, consentMarketing);
       if (error) setFormErr(translateAuthError(error));
       else setInfo('Аккаунт создан. Входим…');
     }
@@ -270,7 +270,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
                     <span style={{ color: 'var(--danger)', fontSize: 'var(--fs-label)' }}>обязательно</span>
                   </ConsentCheckbox>
                   <ConsentCheckbox checked={consentMarketing} onChange={setConsentMarketing}>
-                    Согласен получать письма с советами по работе со студией.{' '}
+                    Согласен получать письма с советами по работе со студией и напоминаниями о книге.{' '}
                     <span style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-label)' }}>необязательно</span>
                   </ConsentCheckbox>
                 </div>

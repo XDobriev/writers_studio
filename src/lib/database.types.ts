@@ -968,6 +968,8 @@ export type Database = {
           is_test: boolean
           last_billed_at: string | null
           last_billed_expiry: string | null
+          marketing_consent: boolean
+          marketing_consent_at: string | null
           onboarded_at: string | null
           plan: string
           plan_expires_at: string | null
@@ -978,6 +980,7 @@ export type Database = {
           trial_ends_at: string | null
           trial_started_at: string | null
           trial_used: boolean
+          unsubscribe_token: string
           updated_at: string
           user_dictionary: string[] | null
           user_id: string
@@ -998,6 +1001,8 @@ export type Database = {
           is_test?: boolean
           last_billed_at?: string | null
           last_billed_expiry?: string | null
+          marketing_consent?: boolean
+          marketing_consent_at?: string | null
           onboarded_at?: string | null
           plan?: string
           plan_expires_at?: string | null
@@ -1008,6 +1013,7 @@ export type Database = {
           trial_ends_at?: string | null
           trial_started_at?: string | null
           trial_used?: boolean
+          unsubscribe_token?: string
           updated_at?: string
           user_dictionary?: string[] | null
           user_id: string
@@ -1028,6 +1034,8 @@ export type Database = {
           is_test?: boolean
           last_billed_at?: string | null
           last_billed_expiry?: string | null
+          marketing_consent?: boolean
+          marketing_consent_at?: string | null
           onboarded_at?: string | null
           plan?: string
           plan_expires_at?: string | null
@@ -1038,6 +1046,7 @@ export type Database = {
           trial_ends_at?: string | null
           trial_started_at?: string | null
           trial_used?: boolean
+          unsubscribe_token?: string
           updated_at?: string
           user_dictionary?: string[] | null
           user_id?: string
@@ -1257,6 +1266,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      set_marketing_consent: { Args: { p_consent: boolean }; Returns: undefined }
+      unsubscribe_marketing: { Args: { p_token: string }; Returns: boolean }
       activate_payment: {
         Args: {
           p_amount: number

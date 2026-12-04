@@ -33,7 +33,7 @@ interface AuthContextValue {
   // пускаем к локальной книге и откладываем синхронизацию до рефреша токена при возврате сети.
   isOfflineSession: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUp: (email: string, password: string) => Promise<{ error: string | null }>;
+  signUp: (email: string, password: string, marketingConsent: boolean) => Promise<{ error: string | null }>;
   signInWithTelegram: (data: TelegramAuthData) => Promise<{ error: string | null }>;
   signInWithVk: (accessToken: string, userId: number) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -253,8 +253,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error?.message ?? null };
   };
 
-  const signUp: AuthContextValue['signUp'] = async (email, password) => {
-    const { error } = await supabase.auth.signUp({ email, password });
+  const signUp: AuthContextValue['signUp'] = async (email, password, marketingConsent) => {
+    // Триггер handle_new_user_profile переносит согласие в profiles.
+    const { error } = await supabase.auth.signUp({ email, password, options: { data: { marketing_consent: marketingConsent } } });
     return { error: error?.message ?? null };
   };
 
