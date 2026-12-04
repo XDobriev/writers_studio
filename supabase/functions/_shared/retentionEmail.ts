@@ -1,8 +1,8 @@
 // Письмо неактивным 7+ дней. Отправляет retention-email. Чистый модуль.
 import { escapeHtml } from './crypto.ts';
-import { emailLayout } from './emailLayout.ts';
+import { emailLayout, emailLink } from './emailLayout.ts';
 
-export function retentionEmail(name: string, title: string): { subject: string; html: string; plaintext: string } {
+export function retentionEmail(name: string, title: string, unsubscribeUrl: string): { subject: string; html: string; plaintext: string } {
   return {
     subject: `«${title}» ждёт вас`,
     html: emailLayout({
@@ -12,9 +12,9 @@ export function retentionEmail(name: string, title: string): { subject: string; 
         'Один абзац сегодня — и текст снова движется.',
       ],
       button: { label: 'Вернуться к книге →', href: 'https://avtorstudio.com/books' },
-      note: 'Если что-то мешает писать — просто ответьте на это письмо.<br>— Хамзат, автор студии',
+      note: 'Если что-то мешает писать — просто ответьте на это письмо.<br>— Хамзат, автор студии<br><br>' + emailLink(unsubscribeUrl, 'Отписаться от писем'),
     }),
-    plaintext: buildPlaintext(name, title),
+    plaintext: `${buildPlaintext(name, title)}\n\nОтписаться от писем: ${unsubscribeUrl}`,
   };
 }
 

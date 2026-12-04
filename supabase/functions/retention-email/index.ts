@@ -17,6 +17,7 @@ type InactiveUser = {
   email: string;
   display_name: string | null;
   book_title: string | null;
+  unsubscribe_token?: string;
 };
 
 Deno.serve(async (req) => {
@@ -43,13 +44,14 @@ Deno.serve(async (req) => {
   let sent = 0;
   let failed = 0;
   for (const user of (users ?? []) as InactiveUser[]) {
-    if (!isDeliverableEmail(user.email)) continue;
+    // Без токена нет ссылки отписки (не применена 20261204100000) — не шлём.
+    if (!isDeliverableEmail(user.email) || !user.unsubscribe_token) continue;
     const name  = clip(user.display_name || 'Автор', 60);
     const title = clip(user.book_title || 'ваша книга', 80);
 
     const res = await sendEmail({
       to: user.email,
-      ...retentionEmail(name, title),
+      ...retentionEmail(name, title, `https://avtorstudio.com/unsubscribe?token=${user.unsubscribe_token}`),
     });
     if (res.ok) {
       const { error } = await db

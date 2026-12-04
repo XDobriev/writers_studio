@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 const mockStartLogin = vi.fn();
 let mockVkBusy = false;
 let mockVkError: string | null = null;
+const mockSignUp = vi.fn(async () => ({ error: null }));
 
 vi.mock('../lib/useVkAuth', () => ({
   useVkAuth: () => ({
@@ -21,7 +22,7 @@ vi.mock('../lib/useVkAuth', () => ({
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({
     signIn: vi.fn(),
-    signUp: vi.fn(),
+    signUp: mockSignUp,
     resetPasswordForEmail: vi.fn(),
   }),
   translateAuthError: (s: string) => s,
@@ -106,5 +107,19 @@ describe('AuthForm with VK ID button', () => {
     const vkBtn = buttons.find((b) => b.textContent?.includes('Подключение VK…'));
     expect(vkBtn).toBeDefined();
     expect(vkBtn?.disabled).toBe(true);
+  });
+});
+
+describe('согласие на письма при регистрации', () => {
+  it.each([false, true])('передаёт галочку в signUp: %s', async (marketing) => {
+    mockSignUp.mockClear();
+    renderForm('/login?tab=signup');
+    const [required, optional] = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    act(() => required.click());
+    if (marketing) act(() => optional.click());
+    await act(async () => {
+      container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(mockSignUp).toHaveBeenCalledWith('', '', marketing);
   });
 });
