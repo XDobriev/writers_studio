@@ -55,7 +55,7 @@ must cover production writes. Do not grant blanket auto-approval for Supabase.
 
 ## Release F-15
 
-Apply `20261130120000_chapter_character_links.sql` to the target Supabase project
+Apply `20261204130000_chapter_character_links.sql` to the target Supabase project
 after explicit production approval and before merging the frontend. The migration
 backfills stored POV mentions and protects manual links from open tabs still running
 the previous frontend. Timeweb and Vercel production builds check the read-only

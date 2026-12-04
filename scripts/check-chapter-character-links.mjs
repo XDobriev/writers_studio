@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export async function checkChapterCharacterLinks(supabaseUrl, publicKey, request = fetch) {
-  const message = 'Supabase не готов к выпуску. Примените миграцию 20261130120000_chapter_character_links и дождитесь обновления схемы PostgREST.';
+  const message = 'Supabase не готов к выпуску. Примените миграцию 20261204130000_chapter_character_links и дождитесь обновления схемы PostgREST.';
   if (!supabaseUrl || !publicKey) {
     throw new Error('Для проверки схемы Supabase нужны VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY.');
   }
