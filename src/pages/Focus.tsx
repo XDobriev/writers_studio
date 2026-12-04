@@ -4,11 +4,11 @@ import { RichEditor } from '../components/RichEditor';
 import { type SaveState } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
 import { plural } from '../lib/i18n';
-import { useBook, useChapters, useChapterContent } from '../lib/queries';
+import { useBook, useChapters } from '../lib/queries';
 import { useAuth } from '../lib/auth';
 import { useUserDisplay } from '../lib/useUserDisplay';
-import { useChapterVersioning } from '../lib/useChapterVersioning';
-import { useChapterAutosave, useRecoveredChapterContent } from '../lib/useChapterAutosave';
+import { useChapterAutosave } from '../lib/useChapterAutosave';
+import { useChapterSession } from '../lib/useChapterSession';
 import { AmbientSoundControl } from '../components/AmbientSoundControl';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 
@@ -16,9 +16,8 @@ export default function Focus() {
   const { id: bookId } = useParams<{ id: string }>();
   const [search] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
+  const { user, isOfflineSession } = useAuth();
+  const { isPro } = useUserDisplay();
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
@@ -31,15 +30,15 @@ export default function Focus() {
   }, [chapters, requestedId]);
 
   // Тот же путь сохранения, что в редакторе: очередь, черновик, версии, бэклинки.
-  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro });
+  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
-  const { data: chapterContentData } = useChapterContent(activeId ?? undefined);
-  const activeUpdatedAt = chapters?.find((c) => c.id === activeId)?.updated_at;
-  const { content: activeContent, ready: contentReady } = useRecoveredChapterContent(
-    activeId, chapterContentData, activeUpdatedAt, autosave, { userId: user?.id, isPro },
-  );
-  const { onContentTracked } = useChapterVersioning({ chapterId: activeId, userId: user?.id, isPro });
-  useEffect(() => { onContentTracked(activeContent); }, [activeContent, onContentTracked]);
+  const { content: activeContent, ready: contentReady, onEdit: onContentChange } = useChapterSession(autosave, {
+    chapterId: activeId,
+    bookId,
+    updatedAt: chapters?.find((c) => c.id === activeId)?.updated_at,
+    userId: user?.id,
+    isPro,
+  });
 
   const activeChapter = useMemo(
     () => (chapters && activeId ? chapters.find((c) => c.id === activeId) ?? null : null),
@@ -64,20 +63,20 @@ export default function Focus() {
   }, [activeId, bookId, flush, navigate]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { if (!e.defaultPrevented) void exit(); return; }
+    const onExitKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) void exit();
+    };
+    const onSaveKey = (e: KeyboardEvent) => {
       const mod = /mac/i.test(navigator.platform) ? e.metaKey : e.ctrlKey;
       if (mod && e.code === 'KeyS') { e.preventDefault(); void flush(); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onExitKey);
+    document.addEventListener('keydown', onSaveKey);
+    return () => {
+      window.removeEventListener('keydown', onExitKey);
+      document.removeEventListener('keydown', onSaveKey);
+    };
   }, [exit, flush]);
-
-  const onContentChange = useCallback((html: string) => {
-    if (!activeId) return;
-    onContentTracked(html);
-    autosave.scheduleContent(activeId, html);
-  }, [activeId, autosave, onContentTracked]);
 
   if (!bookId) return <Navigate to="/books" replace />;
 
@@ -112,10 +111,11 @@ export default function Focus() {
 
   const idx = chapters.findIndex((c) => c.id === activeChapter.id);
   const saveLabel: Record<SaveState, { text: string; color: string }> = {
-    idle:   { text: '',               color: 'var(--ink-4)'    },
-    saving: { text: '● сохранение',  color: 'var(--accent-2)' },
-    saved:  { text: '● сохранено',   color: 'var(--ok)'       },
-    error:  { text: '● ошибка',      color: 'var(--danger)'   },
+    idle:    { text: '',                   color: 'var(--ink-4)'    },
+    saving:  { text: '● сохранение',      color: 'var(--accent-2)' },
+    saved:   { text: '● сохранено',       color: 'var(--ok)'       },
+    offline: { text: '● офлайн · на диске', color: 'var(--warn)'    },
+    error:   { text: '● ошибка',          color: 'var(--danger)'   },
   };
 
   const focusEditorStyle =
@@ -135,14 +135,11 @@ export default function Focus() {
         )}
       </div>
 
-      {saveState === 'error' && <UnsavedBanner onRetry={() => { void flush(); }} />}
-      {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
-
       <button
         onClick={() => { void exit(); }}
         title="Выйти из фокус-режима (Esc)"
         className="tb-btn"
-        style={{ position: 'absolute', top: 18, right: 18, padding: '0 12px', height: 30, font: '400 10.5px var(--font-mono)', letterSpacing: '0.08em', color: 'var(--ink-3)', border: '1px solid var(--border-soft)', background: 'oklch(from var(--bg-deep) l c h / 0.7)', backdropFilter: 'blur(8px)', borderRadius: 8 }}
+        style={{ position: 'absolute', top: 18, right: 18, padding: '0 12px', height: 30, font: '400 var(--fs-label) var(--font-mono)', letterSpacing: '0.08em', color: 'var(--ink-3)', border: '1px solid var(--border-soft)', background: 'oklch(from var(--bg-deep) l c h / 0.7)', backdropFilter: 'blur(8px)', borderRadius: 'var(--r-2)' }}
       >
         ESC ↩
       </button>
@@ -163,6 +160,9 @@ export default function Focus() {
           highlightCharacters={false}
         />
       </div>
+
+      {saveState === 'error' && <UnsavedBanner onRetry={() => { void flush(); }} />}
+      {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
 
       <div className="focus-foot">
         <span className="focus-foot__label">фокус-режим</span>

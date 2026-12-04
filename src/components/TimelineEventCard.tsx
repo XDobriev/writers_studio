@@ -84,7 +84,7 @@ export function TimelineEventCard({
           top: 16,
           width: 14,
           height: 14,
-          borderRadius: 999,
+          borderRadius: 'var(--r-full)',
           background: color,
           border: '3px solid var(--bg)',
         }}
@@ -94,7 +94,7 @@ export function TimelineEventCard({
           background: 'var(--surface)',
           border: '1px solid var(--border-soft)',
           borderTop: `2px solid ${color}`,
-          borderRadius: 10,
+          borderRadius: 'var(--r-10)',
           padding: '14px 18px',
         }}
       >
@@ -126,7 +126,7 @@ export function TimelineEventCard({
             title="Удалить событие"
             aria-label="Удалить событие"
             className="btn-danger-hover"
-            style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', font: '400 16px var(--font-ui)', lineHeight: 1, borderRadius: 4 }}
+            style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', font: '400 var(--fs-lg) var(--font-ui)', lineHeight: 1, borderRadius: 'var(--r-1)' }}
           >
             ×
           </button>
@@ -140,7 +140,7 @@ export function TimelineEventCard({
           aria-label="Название события"
           style={{
             width: '100%',
-            font: '500 17px var(--font-serif)',
+            font: '500 var(--fs-title) var(--font-serif)',
             color: 'var(--ink)',
             background: 'transparent',
             border: 'none',
@@ -161,7 +161,7 @@ export function TimelineEventCard({
           rows={2}
           style={{
             width: '100%',
-            font: '400 13px/1.55 var(--font-serif)',
+            font: '400 var(--fs-ui)/1.55 var(--font-serif)',
             color: 'var(--ink-2)',
             background: 'transparent',
             border: 'none',
@@ -190,11 +190,11 @@ export function TimelineEventCard({
               flex: '1 1 120px',
               height: 28,
               padding: '0 10px',
-              border: '1px solid var(--border-soft)',
-              borderRadius: 6,
+              border: '1px solid var(--border-input)',
+              borderRadius: 'var(--r-6)',
               background: 'var(--surface-2)',
               color: 'var(--ink)',
-              font: '400 12px var(--font-ui)',
+              font: '400 var(--fs-sm) var(--font-ui)',
               outline: 'none',
             }}
           />
@@ -207,11 +207,11 @@ export function TimelineEventCard({
               minWidth: 0,
               height: 28,
               padding: '0 8px',
-              border: '1px solid var(--border-soft)',
-              borderRadius: 6,
+              border: '1px solid var(--border-input)',
+              borderRadius: 'var(--r-6)',
               background: 'var(--surface-2)',
               color: 'var(--ink)',
-              fontSize: 12,
+              fontSize: 'var(--fs-sm)',
               outline: 'none',
             }}
           >

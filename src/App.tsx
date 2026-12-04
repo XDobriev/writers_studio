@@ -1,16 +1,18 @@
 import { useEffect, useState, lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { QueryClient, useQueryClient, defaultShouldDehydrateQuery } from '@tanstack/react-query';
+import { QueryClient, useIsRestoring, useQueryClient, defaultShouldDehydrateQuery } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
+import { createIndexedDbQueryPersister } from './lib/queryPersister';
 import { AuthProvider, useAuth } from './lib/auth';
 import { AuthGuard } from './components/AuthGuard';
 import { PageMotion } from './components/PageMotion';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
+import { SwUpdateBanner } from './components/SwUpdateBanner';
 import { CookieBanner } from './components/CookieBanner';
 import { GlobalSaveHandler } from './components/GlobalSaveHandler';
+import { useGlobalOfflineSync } from './lib/offlineSync';
 import { useFeatureFlag } from './lib/useFeatureFlag';
 import { trackPageView } from './lib/analytics';
 
@@ -18,8 +20,8 @@ function MaintenancePage() {
   return (
     <div style={{ height: '100dvh', display: 'grid', placeItems: 'center', textAlign: 'center', gap: 12, padding: 24 }}>
       <div>
-        <div style={{ font: '600 18px var(--font-ui)', color: 'var(--ink)', marginBottom: 8 }}>Технические работы</div>
-        <div style={{ font: '400 14px var(--font-ui)', color: 'var(--ink-3)', maxWidth: 320 }}>
+        <div style={{ font: '600 var(--fs-title) var(--font-ui)', color: 'var(--ink)', marginBottom: 8 }}>Технические работы</div>
+        <div style={{ font: '400 var(--fs-md) var(--font-ui)', color: 'var(--ink-3)', maxWidth: 320 }}>
           Авторская студия временно недоступна. Заходите чуть позже — скоро всё будет готово.
         </div>
       </div>
@@ -30,6 +32,7 @@ function MaintenancePage() {
 // Все страницы — lazy: браузер скачает чанк только при переходе на маршрут
 const Auth          = lazy(() => import('./pages/Auth'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
 const Landing    = lazy(() => import('./pages/Landing'));
 const Demo       = lazy(() => import('./pages/Demo'));
 const Home       = lazy(() => import('./pages/Home'));
@@ -118,6 +121,7 @@ function AnimatedRoutes() {
         <Route path="/books/:id/notes" element={<PageMotion><Guard><Notes /></Guard></PageMotion>} />
         <Route path="/books/:id/export" element={<PageMotion><Guard><Export /></Guard></PageMotion>} />
 
+        <Route path="/unsubscribe" element={<PageMotion><AnalyticsPrivate><Unsubscribe /></AnalyticsPrivate></PageMotion>} />
         <Route path="/share/:token" element={<PageMotion><AnalyticsPrivate><ShareBook /></AnalyticsPrivate></PageMotion>} />
         <Route path="/admin" element={<PageMotion><Guard><Admin /></Guard></PageMotion>} />
         <Route path="/admin/users/:userId" element={<PageMotion><Guard><AdminUserDetail /></Guard></PageMotion>} />
@@ -136,31 +140,42 @@ function AnimatedRoutes() {
 
 // Сбрасывает кэш React Query при выходе/истечении сессии,
 // чтобы запросы с протухшим токеном не долетали до рендера.
+// В офлайн-сессии кэш сохраняем — пользователь продолжает работу с локальной книгой.
 function AuthQuerySync() {
-  const { session } = useAuth();
+  const { session, isOfflineSession } = useAuth();
   const queryClient = useQueryClient();
+  const isRestoring = useIsRestoring();
   useEffect(() => {
-    if (!session) {
+    if (!session && !isOfflineSession) {
       // setDefaultOptions(enabled:false) закрывает race condition:
       // новые запросы не стартуют пока сессии нет, уже летящие отменяются.
+      // Повторяем clear после завершения асинхронного restoreClient, чтобы
+      // старый кэш не гидрировался поверх пустой сессии.
       queryClient.setDefaultOptions({ queries: { enabled: false } });
       queryClient.cancelQueries();
       queryClient.clear();
     } else {
       queryClient.setDefaultOptions({ queries: { enabled: true } });
     }
-  }, [session, queryClient]);
+  }, [session, isOfflineSession, isRestoring, queryClient]);
   return null;
 }
 
-const persister = createSyncStoragePersister({ storage: window.localStorage });
+function GlobalOfflineSync() {
+  useGlobalOfflineSync();
+  return null;
+}
+
+const OFFLINE_CACHE_MAX_AGE = 7 * 24 * 60 * 60_000;
+const persister = createIndexedDbQueryPersister();
 
 export default function App() {
   const [queryClient] = useState(() => new QueryClient({
     defaultOptions: {
       queries: {
-        gcTime: 24 * 60 * 60_000,
+        gcTime: OFFLINE_CACHE_MAX_AGE,
         retry: (count, error) => {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
           const code = (error as { code?: string })?.code;
           if (code === 'PGRST301' || code === 'PGRST116' || code === 'NOT_FOUND') return false;
           const status = (error as { status?: number })?.status;
@@ -175,7 +190,7 @@ export default function App() {
       client={queryClient}
       persistOptions={{
           persister,
-          maxAge: 24 * 60 * 60_000,
+          maxAge: OFFLINE_CACHE_MAX_AGE,
           dehydrateOptions: {
             // Свой фильтр заменяет дефолтный — без defaultShouldDehydrateQuery (только success) в localStorage
             // попадали запросы в полёте с полем promise; после JSON оно {}, и восстановление падало
@@ -190,7 +205,9 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <AuthQuerySync />
+        <GlobalOfflineSync />
         <OfflineBanner />
+        <SwUpdateBanner />
         <CookieBanner />
         <GlobalSaveHandler />
         <AppContent />

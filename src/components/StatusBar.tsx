@@ -7,13 +7,14 @@ import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { AmbientSoundControl } from './AmbientSoundControl';
 import { ShareProgressModal } from './ShareProgressModal';
 import { EDITOR_FONTS, getStoredEditorFont, applyEditorFont, EDITOR_FONT_EVENT, type EditorFontId } from '../lib/editorFont';
+import type { SaveState } from '../lib/chapters';
 
 interface StatusBarProps {
   words?: number;
   chars?: number;
   savedAt?: string;
   statusLabel?: string;
-  saveState?: 'idle' | 'saving' | 'saved' | 'error';
+  saveState?: SaveState;
   todayWords?: number;
   goalWords?: number;
   streak?: number;
@@ -89,7 +90,7 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>
     <div className="status" ref={barRef}>
-      <span><span className="status-dot" style={{ display: 'inline-block', marginRight: 6, verticalAlign: 'middle', background: saveState === 'error' ? 'var(--danger)' : saveState === 'saving' ? 'var(--accent-2)' : 'var(--ok)' }} />{statusLabel ?? (savedAt ? `Сохранено · ${savedAt}` : 'Сохранение…')}</span>
+      <span><span className="status-dot" style={{ display: 'inline-block', marginRight: 6, verticalAlign: 'middle', background: saveState === 'error' ? 'var(--danger)' : saveState === 'offline' ? 'var(--warn)' : saveState === 'saving' ? 'var(--accent-2)' : 'var(--ok)' }} />{statusLabel ?? (savedAt ? `Сохранено · ${savedAt}` : 'Сохранение…')}</span>
       {!isNarrow && (
         <>
           <span style={{ color: 'var(--ink-4)' }}>·</span>
@@ -122,7 +123,7 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
                 onBlur={commitGoal}
                 style={{
                   width: 52, font: 'inherit', fontSize: 'inherit', color: 'inherit',
-                  background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 4,
+                  background: 'var(--surface)', border: '1px solid var(--border-input)', borderRadius: 'var(--r-1)',
                   padding: '0 4px', outline: 'none', textAlign: 'right',
                 }}
               />
@@ -193,7 +194,7 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
             className="status-icon-btn"
             style={{
               color: fontOpen ? 'var(--accent)' : 'var(--ink-3)',
-              font: '500 12px var(--font-ui)',
+              font: '500 var(--fs-sm) var(--font-ui)',
               letterSpacing: '-0.02em',
             }}
           >
@@ -205,9 +206,9 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
               width: 180,
               background: 'var(--surface)',
               border: '1px solid var(--border-soft)',
-              borderRadius: 8,
+              borderRadius: 'var(--r-2)',
               padding: 6,
-              boxShadow: '0 4px 16px oklch(0 0 0 / 0.12)',
+              boxShadow: 'var(--shadow-pop)',
               animation: 'dropdown-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both',
             }}>
               {EDITOR_FONTS.map(f => (
@@ -217,13 +218,13 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
                   onClick={() => { applyEditorFont(f.id); setFontOpen(false); }}
                   style={{
                     fontFamily: f.family,
-                    fontSize: 13,
+                    fontSize: 'var(--fs-ui)',
                     color: activeFont === f.id ? 'var(--ink)' : 'var(--ink-3)',
                   }}
                 >
                   {f.label}
                   {activeFont === f.id && (
-                    <span style={{ color: 'var(--accent)', fontSize: 11, flexShrink: 0 }}>✓</span>
+                    <span style={{ color: 'var(--accent)', fontSize: 'var(--fs-meta)', flexShrink: 0 }}>✓</span>
                   )}
                 </button>
               ))}

@@ -56,9 +56,9 @@ export function AccountMenu({ placement = 'above', children }: AccountMenuProps)
                 ...dropdownStyle,
                 background: 'var(--surface)',
                 border: '1px solid var(--border-soft)',
-                borderRadius: 8,
+                borderRadius: 'var(--r-2)',
                 padding: 4,
-                boxShadow: '0 4px 20px oklch(0.05 0.01 50 / 0.18)',
+                boxShadow: 'var(--shadow-pop)',
                 zIndex: 'var(--z-dropdown)',
               }}
             >

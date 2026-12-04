@@ -10,6 +10,13 @@ import {
 import { isPlanLimitError } from './profiles';
 import { syncCharacterAcrossAllChapters } from './crossrefs';
 import { mergeConfirmed } from './cacheMerge';
+import type { CharacterRelationship } from './relationships';
+import { QUERY_KEYS } from './queries';
+import { relationshipEventsKey } from './useRelationshipHistory';
+import { invalidateCharacterDerived } from './chapterMutations';
+import { newClientUuid } from './offlineStore';
+import { offlineCharacters } from './offlineEntities';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 // ─── InfiniteData helpers ────────────────────────────────────────────────────
 // Чистые функции: единственное место, знающее о структуре InfiniteData<Character[]>.
@@ -50,21 +57,13 @@ function charInfiniteRemove(
   if (!prev) return prev;
   return { ...prev, pages: prev.pages.map((page) => page.filter((c) => c.id !== id)) };
 }
-import {
-  createRelationship,
-  deleteRelationship,
-  updateRelationshipLabels,
-  type CharacterRelationship,
-} from './relationships';
-import { QUERY_KEYS } from './queries';
-import { relationshipEventsKey } from './useRelationshipHistory';
 
 interface UseCharacterMutationsOptions {
   bookId: string | undefined;
   userId: string | undefined;
   characters: Character[] | undefined;
-  active: Character | null;
   hasNextPage?: boolean;
+  isOfflineSession?: boolean;
   cancelSave: (id?: string) => void;
   onError: (msg: string) => void;
   onCreated: (id: string) => void;
@@ -77,8 +76,8 @@ export function useCharacterMutations({
   bookId,
   userId,
   characters,
-  active,
   hasNextPage,
+  isOfflineSession = false,
   cancelSave,
   onError,
   onCreated,
@@ -87,21 +86,54 @@ export function useCharacterMutations({
 }: UseCharacterMutationsOptions) {
   const queryClient = useQueryClient();
   const creatingRef = useRef(false);
+  const offlineNow = useCallback(() => isNavigatorOffline() || isOfflineSession, [isOfflineSession]);
 
-  // Всё, что выведено из списка персонажей и живёт под другими ключами:
-  // поиск, бэклинки, POV-бейджи «Структуры», состав главы в правой панели.
-  const invalidateCharacterDerived = useCallback((b: string) => {
-    void queryClient.invalidateQueries({ queryKey: ['character-search', b] });
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.matchableCharacters(b) });
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterPovMap(b) });
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterMembersAll() });
-  }, [queryClient]);
-  const creatingRelRef = useRef(false);
+  const invalidateDerived = useCallback(
+    (b: string) => invalidateCharacterDerived(queryClient, b),
+    [queryClient],
+  );
+
   const onCreate = useCallback(async () => {
     if (!bookId || !userId || creatingRef.current) return;
     creatingRef.current = true;
     const position = characters?.length ?? 0;
     try {
+      if (offlineNow()) {
+        const id = newClientUuid();
+        const payload = {
+          id,
+          name: '',
+          role: 'protagonist' as const,
+          position,
+          age: null,
+          quote: '',
+          appearance: '',
+          personality: '',
+          interior_life: '',
+          exterior_life: '',
+          gap: '',
+          backstory: '',
+          notes: '',
+          avatar_url: null,
+          aliases: [],
+        };
+        const localChar: Character = offlineCharacters.toRow(payload, {
+          bookId,
+          userId,
+          createdAt: new Date().toISOString(),
+        });
+        // При hasNextPage не мутируем длину загруженных серверных страниц, чтобы не сбить
+        // offset пагинации; реактивный оверлей useOutboxBookItems сразу покажет персонажа в UI.
+        if (!hasNextPage) {
+          queryClient.setQueryData<InfiniteData<Character[]>>(QUERY_KEYS.characters(bookId), (prev) =>
+            charInfiniteAppend(prev, localChar),
+          );
+        }
+        await offlineCharacters.queueCreate(bookId, payload);
+        onCreated(id);
+        return;
+      }
+
       const created = await createCharacter(bookId, userId, {
         name: '',
         role: 'protagonist',
@@ -119,7 +151,7 @@ export function useCharacterMutations({
       }
       // Шаг онбординга «добавить персонажа» считается из БД — сбрасываем закэшированный факт.
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hasAnyCharacter(userId) });
-      invalidateCharacterDerived(bookId);
+      invalidateDerived(bookId);
       onCreated(created.id);
     } catch (e) {
       if (isPlanLimitError(e) && onPlanLimit) {
@@ -130,11 +162,27 @@ export function useCharacterMutations({
     } finally {
       creatingRef.current = false;
     }
-  }, [bookId, userId, characters, hasNextPage, queryClient, onCreated, onError, onPlanLimit, invalidateCharacterDerived]);
+  }, [bookId, userId, characters, hasNextPage, offlineNow, queryClient, onCreated, onError, onPlanLimit, invalidateDerived]);
 
   const onDeleteConfirmed = useCallback(async (characterId: string) => {
     if (!characters || !bookId) return;
     cancelSave(characterId);
+    const useOfflinePath = offlineNow() || await offlineCharacters.isQueued(characterId);
+    if (useOfflinePath) {
+      const remaining = characters.filter((c) => c.id !== characterId);
+      // При hasNextPage не укорачиваем серверную страницу до 49 — оверлей скроет удалённого персонажа.
+      if (!hasNextPage) {
+        queryClient.setQueryData<InfiniteData<Character[]>>(QUERY_KEYS.characters(bookId), (prev) =>
+          charInfiniteRemove(prev, characterId),
+        );
+      }
+      queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
+        prev ? prev.filter((r) => r.char_a_id !== characterId && r.char_b_id !== characterId) : prev,
+      );
+      await offlineCharacters.queueDelete(bookId, characterId);
+      onDeleted(remaining, characterId);
+      return;
+    }
     try {
       await deleteCharacter(characterId);
       const remaining = characters.filter((c) => c.id !== characterId);
@@ -148,71 +196,38 @@ export function useCharacterMutations({
         prev ? prev.filter((r) => r.char_a_id !== characterId && r.char_b_id !== characterId) : prev
       );
       void queryClient.invalidateQueries({ queryKey: relationshipEventsKey(bookId) });
-      invalidateCharacterDerived(bookId);
+      invalidateDerived(bookId);
       onDeleted(remaining, characterId);
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Неизвестная ошибка');
     }
-  }, [characters, bookId, queryClient, cancelSave, onDeleted, onError, invalidateCharacterDerived, hasNextPage]);
-
-  const onCreateRelationship = useCallback(async (toId: string, labelMine: string, labelTheirs: string, isSecret = false, sourceId = active?.id) => {
-    if (!bookId || !userId || !sourceId || creatingRelRef.current) return false;
-    creatingRelRef.current = true;
-    try {
-      const created = await createRelationship(bookId, userId, sourceId, toId, labelMine, labelTheirs, isSecret);
-      queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) => [...(prev ?? []), created]);
-      return true;
-    } catch (e) {
-      onError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      return false;
-    } finally {
-      creatingRelRef.current = false;
-    }
-  }, [bookId, userId, active, queryClient, onError]);
-
-  const onDeleteRelationship = useCallback(async (id: string) => {
-    if (!bookId) return false;
-    try {
-      await deleteRelationship(id);
-      queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
-        prev ? prev.filter((r) => r.id !== id) : prev
-      );
-      void queryClient.invalidateQueries({ queryKey: relationshipEventsKey(bookId) });
-      return true;
-    } catch (e) {
-      onError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      return false;
-    }
-  }, [bookId, queryClient, onError]);
-
-  const onRelationshipLabelChange = useCallback(async (id: string, patch: Pick<CharacterRelationship, 'label_a' | 'label_b' | 'is_secret'>) => {
-    if (!bookId) return false;
-    const rels = queryClient.getQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId));
-    const rel = rels?.find((r) => r.id === id);
-    if (!rel) return false;
-    try {
-      const updated = await updateRelationshipLabels(id, patch);
-      queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
-        prev ? prev.map((r) => (r.id === id ? updated : r)) : prev
-      );
-      return true;
-    } catch (e) {
-      onError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      return false;
-    }
-  }, [bookId, queryClient, onError]);
+  }, [characters, bookId, offlineNow, queryClient, cancelSave, onDeleted, onError, invalidateDerived, hasNextPage]);
 
   // Ошибка не откатывает набранное: кэш остаётся оптимистичным, а вызывающий
   // useDebouncedSave вернёт патч в очередь и повторит запись.
-  const onUpdate = useCallback(async (id: string, patch: CharacterPatch): Promise<Character | undefined> => {
-    if (!bookId) return;
-    const updated = await updateCharacter(id, patch);
+  const onUpdate = useCallback(async (id: string, patch: CharacterPatch): Promise<{ character?: Character; offline: boolean }> => {
+    if (!bookId) return { offline: false };
+    if (offlineNow() || await offlineCharacters.isQueued(id)) {
+      await offlineCharacters.queueUpdate(bookId, id, { patch });
+      return { offline: true };
+    }
+    let updated: Character;
+    try {
+      updated = await updateCharacter(id, patch);
+    } catch (err) {
+      // Сеть пропала во время запроса — правка не теряется, а уходит в очередь.
+      if (offlineNow()) {
+        await offlineCharacters.queueUpdate(bookId, id, { patch });
+        return { offline: true };
+      }
+      throw err;
+    }
     queryClient.setQueryData<InfiniteData<Character[]>>(
       QUERY_KEYS.characters(bookId),
       (prev) => charInfiniteConfirm(prev, updated, patch),
     );
     if (patch.name !== undefined || patch.aliases !== undefined || patch.role !== undefined) {
-      invalidateCharacterDerived(bookId);
+      invalidateDerived(bookId);
     }
     if (patch.name !== undefined || patch.aliases !== undefined) {
       void syncCharacterAcrossAllChapters(updated, bookId)
@@ -222,8 +237,8 @@ export function useCharacterMutations({
         ]))
         .catch((e: unknown) => onError(e instanceof Error ? `Упоминания в главах не обновились: ${e.message}` : 'Упоминания в главах не обновились'));
     }
-    return updated;
-  }, [bookId, queryClient, invalidateCharacterDerived, onError]);
+    return { character: updated, offline: false };
+  }, [bookId, offlineNow, queryClient, invalidateDerived, onError]);
 
-  return { onCreate, onUpdate, onDeleteConfirmed, onCreateRelationship, onDeleteRelationship, onRelationshipLabelChange };
+  return { onCreate, onUpdate, onDeleteConfirmed };
 }

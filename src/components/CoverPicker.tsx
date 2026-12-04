@@ -42,7 +42,7 @@ export function CoverPicker({
             }}
           >
             {!hasImage && value === c && (
-              <span style={{ color: 'oklch(0.97 0.01 80)', fontSize: 15, fontWeight: 700, lineHeight: 1 }}>✓</span>
+              <span style={{ color: 'oklch(0.97 0.01 80)', fontSize: 'var(--fs-lg)', fontWeight: 700, lineHeight: 1 }}>✓</span>
             )}
           </button>
         ))}
@@ -52,7 +52,7 @@ export function CoverPicker({
             title="Загрузить изображение"
             className="cover-upload-tile"
             style={{
-              borderRadius: 8, cursor: uploading ? 'default' : 'pointer',
+              borderRadius: 'var(--r-2)', cursor: uploading ? 'default' : 'pointer',
               border: hasImage ? '2px solid var(--accent)' : '2px dashed var(--border)',
               outline: hasImage ? '2px solid var(--accent)' : 'none',
               outlineOffset: 2,
@@ -65,7 +65,7 @@ export function CoverPicker({
           >
             {!hasImage && !uploading && <Icon name="camera" size={16} />}
             {uploading && (
-              <span style={{ fontSize: 10, color: 'var(--ink-3)' }}>…</span>
+              <span style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-3)' }}>…</span>
             )}
             {hasImage && (
               <div style={{
@@ -73,7 +73,7 @@ export function CoverPicker({
                 background: 'oklch(0 0 0 / 0.35)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
-                <span style={{ color: 'oklch(0.98 0 0)', fontSize: 15, fontWeight: 700 }}>✓</span>
+                <span style={{ color: 'var(--on-accent)', fontSize: 'var(--fs-lg)', fontWeight: 700 }}>✓</span>
               </div>
             )}
             <input
@@ -95,7 +95,7 @@ export function CoverPicker({
           type="button"
           onClick={() => onChange(COVERS[0])}
           disabled={uploading}
-          style={{ marginTop: 6, fontSize: 11, color: 'var(--ink-3)', background: 'none', border: 'none', cursor: uploading ? 'default' : 'pointer', padding: 0, opacity: uploading ? 0.5 : 1 }}
+          style={{ marginTop: 6, fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', background: 'none', border: 'none', cursor: uploading ? 'default' : 'pointer', padding: 0, opacity: uploading ? 0.5 : 1 }}
         >
           Удалить изображение
         </button>

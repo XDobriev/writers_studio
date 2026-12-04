@@ -1,6 +1,8 @@
 import { supabase } from './supabase';
-import { createRepository } from './repository';
+import { createRepository, DbError } from './repository';
+import { removeOutboxItem } from './offlineStore';
 import type { Tables } from './database.types';
+import { offlineTimeline } from './offlineEntities';
 
 export type TimelineEventType = 'plot' | 'character' | 'world' | 'other';
 
@@ -11,7 +13,7 @@ export type TimelineEventPatch = Partial<
   Pick<TimelineEvent, 'era' | 'title' | 'description' | 'type' | 'chapter_id' | 'position'>
 >;
 
-const DEFAULT_EVENT_TITLE = 'Событие';
+export const DEFAULT_EVENT_TITLE = 'Событие';
 
 const repo = createRepository<TimelineEvent>(
   'timeline_events',
@@ -34,20 +36,37 @@ export function isBlankTimelineEvent(e: TimelineEvent): boolean {
   );
 }
 
-export function createTimelineEvent(
+export async function createTimelineEvent(
   bookId: string,
   userId: string,
-  patch: { era?: string; title?: string; type?: TimelineEventType; position?: number } = {},
+  patch: ({ id?: string } & TimelineEventPatch) = {},
 ): Promise<TimelineEvent> {
-  return repo.create(bookId, userId, patch);
+  try {
+    return await repo.create(bookId, userId, patch);
+  } catch (err) {
+    // Идемпотентный повтор после офлайн-создания (запись уже создана с этим client UUID).
+    if (patch.id && (err as { code?: string })?.code === '23505') {
+      const { id, ...rest } = patch;
+      if (Object.keys(rest).length > 0) return repo.update(id, rest);
+      const { data, error } = await supabase
+        .from('timeline_events')
+        .select('*')
+        .eq('id', id)
+        .single();
+      if (error) throw new DbError(error.message, error.code, 'timeline_events');
+      return data as TimelineEvent;
+    }
+    throw err;
+  }
 }
 
 export function updateTimelineEvent(id: string, patch: TimelineEventPatch): Promise<TimelineEvent> {
   return repo.update(id, patch);
 }
 
-export function deleteTimelineEvent(id: string): Promise<void> {
-  return repo.delete(id);
+export async function deleteTimelineEvent(id: string): Promise<void> {
+  await repo.delete(id);
+  void removeOutboxItem(offlineTimeline.key(id));
 }
 
 export const TYPE_LABELS: Record<TimelineEventType, string> = {

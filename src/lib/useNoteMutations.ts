@@ -4,13 +4,17 @@ import { arrayMove } from '@dnd-kit/sortable';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { createNote, updateNote, deleteNote, reorderNotes, type Note, type NoteKind } from './notes';
 import { QUERY_KEYS } from './queries';
+import { newClientUuid } from './offlineStore';
+import { offlineNotes } from './offlineEntities';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 interface UseNoteMutationsOptions {
   bookId: string | undefined;
+  userId?: string;
   setError: (msg: string) => void;
 }
 
-export function useNoteMutations({ bookId, setError }: UseNoteMutationsOptions) {
+export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsOptions) {
   const queryClient = useQueryClient();
   const addingRef = useRef(false);
   const updatingRef = useRef<Set<string>>(new Set());
@@ -23,11 +27,32 @@ export function useNoteMutations({ bookId, setError }: UseNoteMutationsOptions) 
     customColor?: string,
     chapterId?: string,
   ): Promise<Note | undefined> => {
-    if (addingRef.current || !bookId || !text.trim()) return;
+    const trimmed = text.trim();
+    if (addingRef.current || !bookId || !trimmed) return;
     addingRef.current = true;
     setIsSaving(true);
     try {
-      const note = await createNote(bookId, kind, text.trim(), customLabel, customColor, chapterId);
+      if (isNavigatorOffline()) {
+        const payload = {
+          id: newClientUuid(),
+          kind,
+          text: trimmed,
+          position: 0,
+          custom_label: kind === 'custom' ? (customLabel ?? null) : null,
+          custom_color: kind === 'custom' ? (customColor ?? null) : null,
+          chapter_id: chapterId ?? null,
+        };
+        const localNote: Note = offlineNotes.toRow(payload, {
+          bookId,
+          userId: userId ?? '',
+          createdAt: new Date().toISOString(),
+        });
+        queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), (prev) => [localNote, ...(prev ?? [])]);
+        await offlineNotes.queueCreate(bookId, payload);
+        return localNote;
+      }
+
+      const note = await createNote(bookId, kind, trimmed, customLabel, customColor, chapterId, { userId });
       queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), (prev) => [note, ...(prev ?? [])]);
       return note;
     } catch (e) {
@@ -36,7 +61,7 @@ export function useNoteMutations({ bookId, setError }: UseNoteMutationsOptions) 
       addingRef.current = false;
       setIsSaving(false);
     }
-  }, [bookId, queryClient, setError]);
+  }, [bookId, userId, queryClient, setError]);
 
   const onUpdate = useCallback(async (
     id: string,
@@ -45,13 +70,29 @@ export function useNoteMutations({ bookId, setError }: UseNoteMutationsOptions) 
     customLabel?: string,
     customColor?: string,
   ): Promise<Note | undefined> => {
-    if (updatingRef.current.has(id) || !bookId || !text.trim()) return;
+    const trimmed = text.trim();
+    if (updatingRef.current.has(id) || !bookId || !trimmed) return;
     updatingRef.current.add(id);
     setIsSaving(true);
     try {
-      const updated = await updateNote(id, kind, text.trim(), customLabel, customColor);
+      if (isNavigatorOffline() || offlineNotes.isQueuedSync(id)) {
+        const custom_label = kind === 'custom' ? (customLabel ?? null) : null;
+        const custom_color = kind === 'custom' ? (customColor ?? null) : null;
+        let updatedLocal: Note | undefined;
+        queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), (prev) =>
+          (prev ?? []).map((n) => {
+            if (n.id !== id) return n;
+            updatedLocal = { ...n, kind, text: trimmed, custom_label, custom_color };
+            return updatedLocal;
+          }),
+        );
+        await offlineNotes.queueUpdate(bookId, id, { patch: { kind, text: trimmed, custom_label, custom_color } });
+        return updatedLocal;
+      }
+
+      const updated = await updateNote(id, kind, trimmed, customLabel, customColor);
       queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), (prev) =>
-        prev?.map((n) => (n.id === id ? updated : n)) ?? []
+        prev?.map((n) => (n.id === id ? updated : n)) ?? [],
       );
       return updated;
     } catch (e) {
@@ -65,6 +106,10 @@ export function useNoteMutations({ bookId, setError }: UseNoteMutationsOptions) 
   const onDelete = useCallback((id: string) => {
     if (!bookId) return;
     queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), (prev) => prev?.filter((n) => n.id !== id) ?? []);
+    if (isNavigatorOffline() || offlineNotes.isQueuedSync(id)) {
+      void offlineNotes.queueDelete(bookId, id);
+      return;
+    }
     deleteNote(id).catch((e: unknown) => {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notes(bookId) });
       setError(e instanceof Error ? e.message : 'Не удалось удалить заметку');
@@ -80,6 +125,7 @@ export function useNoteMutations({ bookId, setError }: UseNoteMutationsOptions) 
     const reordered = arrayMove(notes, oldIndex, newIndex).map((n, i) => ({ ...n, position: i }));
 
     queryClient.setQueryData<Note[]>(QUERY_KEYS.notes(bookId), reordered);
+    if (isNavigatorOffline()) return;
     try {
       await reorderNotes(reordered.map((n) => ({ id: n.id, position: n.position })));
     } catch (e) {

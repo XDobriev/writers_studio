@@ -63,8 +63,8 @@ export function CharacterHoverCard({ state, bookId, onMouseEnter, onMouseLeave }
         zIndex: 'var(--z-popover)',
         background: 'var(--surface-2)',
         border: '1px solid var(--border)',
-        borderRadius: 10,
-        boxShadow: '0 12px 32px oklch(0 0 0 / 0.5)',
+        borderRadius: 'var(--r-10)',
+        boxShadow: 'var(--shadow-pop)',
         padding: '12px 14px',
         animation: 'toast-in 0.15s var(--ease-out-quint) both',
         pointerEvents: 'auto',
@@ -85,7 +85,7 @@ export function CharacterHoverCard({ state, bookId, onMouseEnter, onMouseLeave }
               width: 36, height: 36, borderRadius: '50%', flexShrink: 0,
               background: color.bg, color: color.text,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              font: '500 13px var(--font-mono)',
+              font: '500 var(--fs-ui) var(--font-mono)',
             }}
           >
             {initials}
@@ -93,7 +93,7 @@ export function CharacterHoverCard({ state, bookId, onMouseEnter, onMouseLeave }
         )}
         <div style={{ minWidth: 0 }}>
           <div style={{
-            font: '600 14px var(--font-serif)',
+            font: '600 var(--fs-md) var(--font-serif)',
             color: 'var(--ink)',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -102,7 +102,7 @@ export function CharacterHoverCard({ state, bookId, onMouseEnter, onMouseLeave }
             {character.name}
           </div>
           <div style={{
-            font: '500 10px var(--font-mono)',
+            font: '500 var(--fs-label) var(--font-mono)',
             color: 'var(--ink-3)',
             letterSpacing: '0.1em',
             textTransform: 'uppercase',
@@ -139,7 +139,7 @@ export function CharacterHoverCard({ state, bookId, onMouseEnter, onMouseLeave }
           border: 'none',
           padding: 0,
           cursor: 'pointer',
-          font: '500 10.5px var(--font-mono)',
+          font: '500 var(--fs-label) var(--font-mono)',
           color: 'var(--accent)',
           letterSpacing: '0.06em',
         }}

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Раскладывает локальные указатели для агентов в worktree. Нет харнесса (CI, чужой клон) — ничего не делает.
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+if [ -f "$main/.agents/runtime/agents.mjs" ]; then
+  node "$main/.agents/runtime/agents.mjs" sync || echo "agents sync failed" >&2
+fi

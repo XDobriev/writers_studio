@@ -7,17 +7,22 @@ import { Icon } from '../components/Icon';
 import { Sidebar, WithMode } from '../components/Chrome';
 import { Skeleton } from '../components/Skeleton';
 import { EditBookModal } from '../components/EditBookModal';
+import { ErrorBanner } from '../components/ErrorBanner';
 import { updateBook, uploadBookCover } from '../lib/books';
 import { type Book } from '../lib/supabase';
 import { DbError } from '../lib/repository';
-import { READING_WPM, type Chapter } from '../lib/chapters';
+import { READING_WPM, type Chapter, type ChapterActions } from '../lib/chapters';
 import { plural, pluralDays, fmtNumber } from '../lib/i18n';
-import { QUERY_KEYS, useBook, useChapters, useCharacters, useWritingSnapshots } from '../lib/queries';
+import { QUERY_KEYS, useBook, useChapters, useCharacters, useDraftScenes, useWritingSnapshots } from '../lib/queries';
+import { useOfflineBookPreload } from '../lib/offlinePreload';
+import { useErrorState } from '../lib/useErrorState';
+import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { useResponsive } from '../lib/useResponsive';
 import { computeActivityData } from '../lib/activity';
 import { toLocalISODate } from '../lib/dates';
 import { parseLocalISODate, useLocalDateKey } from '../lib/useLocalDateKey';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
+import { OfflineBookCard } from '../components/OfflineBookCard';
 import { trapTab } from '../lib/useModalFocus';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 
@@ -45,15 +50,32 @@ export default function Dashboard() {
 
   const { data: book, error: bookError } = useBook(id);
   const { data: chapters, error: chaptersError } = useChapters(id);
+  const { data: draftScenes } = useDraftScenes(id);
   const { data: characters, error: charsError } = useCharacters(id);
   const { data: snapshots, error: snapsError } = useWritingSnapshots(id);
+  useOfflineBookPreload(id, chapters);
   const error = (bookError ?? chaptersError ?? charsError ?? snapsError)?.message ?? null;
   const isBookNotFound = bookError instanceof DbError && bookError.code === 'PGRST116';
 
   const [editOpen, setEditOpen] = useState(false);
   const [weeklyToast, setWeeklyToast] = useState<string | null>(null);
+  const { error: mutationError, setError: setMutationError, clearError: clearMutationError } = useErrorState();
 
   const navigate = useNavigate();
+
+  const { patchChapter, changeChapterType, deleteChapter } = useOutlineMutations({
+    bookId: id,
+    userId: book?.user_id,
+    chapters,
+    setError: setMutationError,
+  });
+
+  const chapterActions = useMemo<ChapterActions>(() => ({
+    onSelectChapter: (cid) => navigate(`/books/${id}/editor?chapter=${cid}`),
+    onStatusChange: (cid, status) => { void patchChapter(cid, { status }); },
+    onTypeChange: (cid, type) => { void changeChapterType(cid, type); },
+    onDeleteChapter: (cid) => { void deleteChapter(cid); },
+  }), [navigate, id, patchChapter, changeChapterType, deleteChapter]);
 
   const { isMobile } = useResponsive();
   const [showMobileSb, setShowMobileSb] = useState(false);
@@ -149,15 +171,19 @@ export default function Dashboard() {
     [chapters]
   );
 
+  const draftWords = draftScenes?.reduce((total, scene) => total + scene.words, 0) ?? 0;
   const statCards = useMemo(() => {
     if (!book || !chapters || !characters || !stats) return [];
     const protagonistCount = characters.filter((c) => c.role === 'protagonist').length;
     const secondaryCount = characters.filter((c) => c.role === 'secondary').length;
     return [
       {
-        l: 'Слов написано',
+        l: 'Слов в главах',
         v: fmtNumber(book.words),
-        sub: book.goal > 0 ? `из ${fmtNumber(book.goal)}` : 'цель не задана',
+        sub: <>
+          {book.goal > 0 ? 'из ' + fmtNumber(book.goal) : 'цель не задана'}
+          {draftWords > 0 && <div>{fmtNumber(draftWords)} {plural(draftWords, 'слово', 'слова', 'слов')} в свободных сценах</div>}
+        </>,
         delta: book.goal > 0 ? `${stats.goalPct}% от цели` : '—',
       },
       {
@@ -193,7 +219,7 @@ export default function Dashboard() {
         };
       })(),
     ];
-  }, [book, chapters, characters, stats]);
+  }, [book, chapters, characters, stats, draftWords]);
 
   if (!id) return <Navigate to="/books" replace />;
 
@@ -230,7 +256,7 @@ export default function Dashboard() {
   if (error) {
     return (
       <div className="as page-fill--error" style={{ gap: 16 }}>
-        <div style={{ color: 'var(--danger)', fontSize: 14 }}>Ошибка загрузки: {error}</div>
+        <div style={{ color: 'var(--danger)', fontSize: 'var(--fs-md)' }}>Ошибка загрузки: {error}</div>
         <Link to="/books" className="btn btn--ghost" style={{ textDecoration: 'none', alignSelf: 'flex-start' }}>← К полке</Link>
       </div>
     );
@@ -245,17 +271,18 @@ export default function Dashboard() {
         <div style={{ padding: '32px 40px', display: 'flex', flexDirection: 'column', gap: 20, background: 'var(--bg)', overflow: 'hidden' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 16 }}>
             {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="skeleton" style={{ height: 116, borderRadius: 12 }} />
+              <div key={i} className="skeleton" style={{ height: 116, borderRadius: 'var(--r-3)' }} />
             ))}
           </div>
-          <div className="skeleton" style={{ height: 72, borderRadius: 12 }} />
+          <div className="skeleton" style={{ height: 72, borderRadius: 'var(--r-3)' }} />
           <Skeleton lines={4} height={18} widths={[60, 75, 50, 70]} />
         </div>
       </div>
     );
   }
 
-  const isEmpty = book.words === 0 && chapters.length === 0 && characters.length === 0;
+  const isEmpty = book.words === 0 && draftWords === 0 && chapters.length === 0 && characters.length === 0;
+  const editorLabel = book.words === 0 ? 'Начать писать' : 'Открыть редактор';
 
   const navTo = (path: string) => `/books/${id}${path}`;
 
@@ -267,7 +294,7 @@ export default function Dashboard() {
           <Sidebar
             book={book}
             chapters={chapters}
-            chapterActions={{ onSelectChapter: (cid) => navigate(`/books/${id}/editor?chapter=${cid}`) }}
+            chapterActions={chapterActions}
           />
         )}
 
@@ -278,7 +305,7 @@ export default function Dashboard() {
                 <Icon name="panel" size={16} />
               </button>
             )}
-            <span style={{ font: '500 13px var(--font-ui)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span style={{ font: '500 var(--fs-ui) var(--font-ui)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {isMobile ? book.title : `Дэшборд · ${book.title}`}
             </span>
             <div style={{ display: 'flex', gap: isMobile ? 4 : 8, alignItems: 'center', flexShrink: 0 }}>
@@ -297,17 +324,23 @@ export default function Dashboard() {
                   <Link to={navTo('/export')} className="btn btn--ghost" style={{ textDecoration: 'none' }}><Icon name="download" size={14} /> Экспорт</Link>
                 </>
               )}
-              <Link to={navTo('/editor')} className="btn btn--primary" style={{ textDecoration: 'none' }} aria-label="Открыть редактор">
-                <Icon name="book" size={14} />{!isMobile && ' Открыть редактор'}
+              <Link to={navTo('/editor')} className="btn btn--primary" style={{ textDecoration: 'none' }} aria-label={editorLabel}>
+                <Icon name="book" size={14} />{(!isMobile || book.words === 0) && editorLabel}
               </Link>
             </div>
           </div>
 
+          {mutationError && !(isMobile && showMobileSb) && (
+            <div style={{ flexShrink: 0, padding: isMobile ? '12px 16px 0' : '16px 32px 0' }}>
+              <ErrorBanner message={mutationError} onDismiss={clearMutationError} />
+            </div>
+          )}
+
           <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: isMobile ? '20px 16px 40px' : '28px 32px 40px' }}>
             {isEmpty ? (
-              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 12, padding: isMobile ? '24px 20px' : '28px 32px', marginBottom: 20 }}>
-                <div style={{ font: '500 15px var(--font-ui)', color: 'var(--ink)', marginBottom: 6 }}>Книга создана. Пора начинать.</div>
-                <div style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 20, lineHeight: 1.5 }}>
+              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-3)', padding: isMobile ? '24px 20px' : '28px 32px', marginBottom: 20 }}>
+                <div style={{ font: '500 var(--fs-lg) var(--font-ui)', color: 'var(--ink)', marginBottom: 6 }}>Книга создана. Пора начинать.</div>
+                <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 20, lineHeight: 1.5 }}>
                   Добавьте первую главу или сразу откройте редактор.
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -323,11 +356,11 @@ export default function Dashboard() {
             ) : (
               <div className="dash-stat-grid" style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: isMobile ? 10 : 16, marginBottom: 20 }}>
                 {statCards.map((s) => (
-                  <div key={s.l} style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 12, padding: '18px 20px' }}>
-                    <div style={{ font: '500 10.5px var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 10 }}>{s.l}</div>
-                    <div style={{ font: '600 32px var(--font-mono)', letterSpacing: '-0.012em', color: 'var(--ink)' }}>{s.v}</div>
-                    <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4 }}>{s.sub}</div>
-                    <div style={{ font: '500 11px var(--font-mono)', color: 'var(--ink-3)', marginTop: 10, letterSpacing: '0.04em' }}>{s.delta}</div>
+                  <div key={s.l} style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-3)', padding: '18px 20px' }}>
+                    <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 10 }}>{s.l}</div>
+                    <div style={{ font: '600 var(--fs-display) var(--font-mono)', letterSpacing: '-0.012em', color: 'var(--ink)' }}>{s.v}</div>
+                    <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-3)', marginTop: 4 }}>{s.sub}</div>
+                    <div style={{ font: '500 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', marginTop: 10, letterSpacing: '0.04em' }}>{s.delta}</div>
                   </div>
                 ))}
               </div>
@@ -337,7 +370,9 @@ export default function Dashboard() {
               <ActivityHeatmap activityData={activityData} />
             </div>
 
-            <div style={{ font: '500 10.5px var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 10, marginTop: 4 }}>
+            <OfflineBookCard bookId={id} bookTitle={book.title} chapters={chapters} />
+
+            <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 10, marginTop: 4 }}>
               Быстрые действия
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 20 }}>
@@ -351,7 +386,7 @@ export default function Dashboard() {
                     width: 32,
                     height: 32,
                     background: 'oklch(0.63 0.16 30 / 0.13)',
-                    borderRadius: 8,
+                    borderRadius: 'var(--r-2)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -360,23 +395,23 @@ export default function Dashboard() {
                   }}>
                     <Icon name={icon} size={15} />
                   </div>
-                  <div style={{ font: '500 12.5px var(--font-ui)', color: 'var(--ink)' }}>{title}</div>
-                  <div style={{ font: '400 10.5px var(--font-mono)', letterSpacing: '0.06em', color: 'var(--ink-3)', marginTop: 'auto' }}>{dest}</div>
+                  <div style={{ font: '500 var(--fs-sm) var(--font-ui)', color: 'var(--ink)' }}>{title}</div>
+                  <div style={{ font: '400 var(--fs-label) var(--font-mono)', letterSpacing: '0.06em', color: 'var(--ink-3)', marginTop: 'auto' }}>{dest}</div>
                 </Link>
               ))}
             </div>
 
             {book.goal > 0 && stats && (
-              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 12, padding: '20px 24px', marginBottom: 20 }}>
+              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-3)', padding: '20px 24px', marginBottom: 20 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: '4px 8px', marginBottom: 14 }}>
-                  <div style={{ font: '500 13px var(--font-ui)' }}>Цель по словам</div>
-                  <span style={{ font: '500 11.5px var(--font-mono)', color: 'var(--ink)' }}>{fmtNumber(book.words)} / {fmtNumber(book.goal)} · {stats.goalPct}%</span>
+                  <div style={{ font: '500 var(--fs-ui) var(--font-ui)' }}>Цель по словам</div>
+                  <span style={{ font: '500 var(--fs-meta) var(--font-mono)', color: 'var(--ink)' }}>{fmtNumber(book.words)} / {fmtNumber(book.goal)} · {stats.goalPct}%</span>
                 </div>
-                <div style={{ height: 8, background: 'var(--surface-2)', borderRadius: 999, position: 'relative', overflow: 'hidden' }}>
+                <div style={{ height: 8, background: 'var(--surface-2)', borderRadius: 'var(--r-full)', position: 'relative', overflow: 'hidden' }}>
                   <div style={{ position: 'absolute', inset: 0, width: `${stats.goalPct}%`, background: 'linear-gradient(90deg, oklch(0.50 0.14 30), var(--accent))' }} />
                 </div>
                 {book.goal > book.words && (
-                  <div style={{ marginTop: 10, fontSize: 12, color: 'var(--ink-3)' }}>
+                  <div style={{ marginTop: 10, fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
                     Осталось <span style={{ color: 'var(--ink-2)' }}>{fmtNumber(book.goal - book.words)}</span> {plural(book.goal - book.words, 'слово', 'слова', 'слов')} до цели.
                   </div>
                 )}
@@ -384,7 +419,7 @@ export default function Dashboard() {
                   const pace = Math.round(activityData.avg7);
                   const etaDays = Math.ceil((book.goal - book.words) / pace);
                   return (
-                    <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-3)' }}>
+                    <div style={{ marginTop: 6, fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
                       Темп за 7 дней:{' '}
                       <span style={{ color: 'var(--ink-2)' }}>{fmtNumber(pace)} слов/день</span>
                       {' · '}завершение через{' '}
@@ -395,13 +430,13 @@ export default function Dashboard() {
               </div>
             )}
 
-            <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 12, padding: '20px 24px', marginBottom: 20 }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-3)', padding: '20px 24px', marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
-                <div style={{ font: '500 13px var(--font-ui)' }}>Последние правки</div>
-                <Link to={navTo('/outline')} className="btn btn--ghost" style={{ textDecoration: 'none', fontSize: 12 }}>все главы →</Link>
+                <div style={{ font: '500 var(--fs-ui) var(--font-ui)' }}>Последние правки</div>
+                <Link to={navTo('/outline')} className="btn btn--ghost" style={{ textDecoration: 'none', fontSize: 'var(--fs-sm)' }}>все главы →</Link>
               </div>
               {recentChapters.length === 0 ? (
-                <div style={{ padding: '24px 0', color: 'var(--ink-3)', fontSize: 13, textAlign: 'center' }}>
+                <div style={{ padding: '24px 0', color: 'var(--ink-3)', fontSize: 'var(--fs-ui)', textAlign: 'center' }}>
                   В книге ещё нет глав. <Link to={navTo('/editor')} style={{ color: 'var(--accent)' }}>Открыть редактор →</Link>
                 </div>
               ) : (
@@ -412,10 +447,10 @@ export default function Dashboard() {
                       to={navTo(`/editor?chapter=${ch.id}`)}
                       className="db-recent-link"
                     >
-                      <span style={{ width: 6, height: 6, borderRadius: 999, background: STATUS_DOT[ch.status], flexShrink: 0 }} />
+                      <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: STATUS_DOT[ch.status], flexShrink: 0 }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ font: '500 13px var(--font-ui)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ch.title}</div>
-                        <div style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em' }}>
+                        <div style={{ font: '500 var(--fs-ui) var(--font-ui)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ch.title}</div>
+                        <div style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em' }}>
                           {fmtNumber(ch.words)} {plural(ch.words, 'слово', 'слова', 'слов')} · {new Date(ch.updated_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
                         </div>
                       </div>
@@ -440,7 +475,7 @@ export default function Dashboard() {
           <div
             role="presentation"
             onClick={() => setShowMobileSb(false)}
-            style={{ position: 'fixed', inset: 0, background: 'oklch(0 0 0 / 0.45)', zIndex: 'calc(var(--z-drawer) - 1)' }}
+            style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 'calc(var(--z-drawer) - 1)' }}
           />
           <div
             ref={mobileSbPanelRef}
@@ -450,14 +485,21 @@ export default function Dashboard() {
             tabIndex={-1}
             onKeyDown={trapMobileSbTab}
             className="as"
-            style={{ position: 'fixed', top: 0, left: 0, width: 280, height: '100%', zIndex: 'var(--z-drawer)', boxShadow: '4px 0 32px oklch(0.05 0.01 50 / 0.35)', outline: 'none' }}
+            style={{ position: 'fixed', top: 0, left: 0, width: 280, height: '100%', zIndex: 'var(--z-drawer)', boxShadow: 'var(--shadow-drawer-left)', outline: 'none' }}
           >
             <Sidebar
               book={book}
               chapters={chapters}
-              chapterActions={{ onSelectChapter: (cid) => navigate(`/books/${id}/editor?chapter=${cid}`) }}
+              chapterActions={chapterActions}
             />
           </div>
+          {mutationError && (
+            <ErrorBanner
+              message={mutationError}
+              onDismiss={clearMutationError}
+              style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'var(--z-toast)', borderRadius: 0 }}
+            />
+          )}
         </>
       )}
     </WithMode>
@@ -471,7 +513,7 @@ export default function Dashboard() {
           animate="animate"
           exit="exit"
         >
-          <span style={{ fontSize: 16 }}>📅</span>
+          <span style={{ fontSize: 'var(--fs-lg)' }}>📅</span>
           {weeklyToast}
         </motion.div>
       )}

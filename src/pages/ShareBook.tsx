@@ -99,14 +99,14 @@ export default function ShareBook() {
           </Link>
           <div style={{ width: 1, height: 16, background: 'var(--border-soft)', flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ font: '500 13px var(--font-ui)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {book?.title}
             </div>
             {meta && (
-              <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-4)', marginTop: 1 }}>{meta}</div>
+              <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', marginTop: 1 }}>{meta}</div>
             )}
           </div>
-          <Link to="/" style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)', whiteSpace: 'nowrap', textDecoration: 'none', border: '1px solid var(--border-soft)', borderRadius: 6, padding: '4px 10px' }}>
+          <Link to="/" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', whiteSpace: 'nowrap', textDecoration: 'none', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: '4px 10px' }}>
             Открыть студию
           </Link>
         </div>
@@ -117,7 +117,7 @@ export default function ShareBook() {
         {chapters.length > 1 && (
           <nav aria-label="Главы книги" style={{ flexShrink: 0, width: 200, paddingTop: 32 }}>
             <div style={{ position: 'sticky', top: 72, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <div style={{ font: '500 10px var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', padding: '0 8px 8px' }}>
+              <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', padding: '0 8px 8px' }}>
                 Главы
               </div>
               {chapters.map((c, i) => (
@@ -132,7 +132,7 @@ export default function ShareBook() {
                     border: 'none', borderRadius: 5, cursor: 'pointer', textAlign: 'left', width: '100%',
                   }}
                 >
-                  <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-4)', flexShrink: 0 }}>
+                  <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)', flexShrink: 0 }}>
                     {String(i + 1).padStart(2, '0')}
                   </span>
                   <span style={{
@@ -156,12 +156,12 @@ export default function ShareBook() {
             </div>
           ) : active ? (
             <>
-              <h1 style={{ font: '600 26px var(--font-serif)', color: 'var(--ink)', marginBottom: 28, letterSpacing: '-0.01em', overflowWrap: 'anywhere' }}>
+              <h1 style={{ font: '600 var(--fs-display-sm) var(--font-serif)', color: 'var(--ink)', marginBottom: 28, letterSpacing: '-0.01em', overflowWrap: 'anywhere' }}>
                 {active.title || 'Без названия'}
               </h1>
               <div
                 className="tiptap"
-                style={{ font: '400 17px/1.75 var(--font-serif)', color: 'var(--ink)', maxWidth: 640 }}
+                style={{ font: '400 var(--fs-title)/1.75 var(--font-serif)', color: 'var(--ink)', maxWidth: 640 }}
                 dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(active.content) }}
               />
               <div style={{ display: 'flex', gap: 8, marginTop: 40, paddingTop: 24, borderTop: '1px solid var(--border-soft)' }}>
@@ -198,7 +198,7 @@ export default function ShareBook() {
 
       {/* Footer */}
       <footer style={{ borderTop: '1px solid var(--border-soft)', padding: '16px 24px', textAlign: 'center' }}>
-        <span style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-4)' }}>
+        <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)' }}>
           Создано в{' '}
           <Link to="/" style={{ color: 'var(--ink-3)', textDecoration: 'underline' }}>Авторской студии</Link>
         </span>

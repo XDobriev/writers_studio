@@ -74,7 +74,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
 
   if (isLoading) {
     return (
-      <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 12, textAlign: 'center' }}>
+      <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }}>
         Загрузка…
       </div>
     );
@@ -85,7 +85,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
       {chapterTitle && (
         <div style={{
           padding: '8px 0 6px',
-          font: '400 11.5px var(--font-ui)',
+          font: '400 var(--fs-meta) var(--font-ui)',
           color: 'var(--ink-3)',
           borderBottom: '1px solid var(--border-soft)',
           marginBottom: 4,
@@ -107,7 +107,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
               <VersionCard key={v.id} version={v} isPro={isPro} onOpen={setSelected} onDelete={handleDelete} />
             ))
           ) : (
-            <div style={{ fontSize: 11.5, color: 'var(--ink-4)', lineHeight: 1.5, paddingBottom: 2 }}>
+            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', lineHeight: 1.5, paddingBottom: 2 }}>
               Нажмите «+ Сохранить текущую версию», чтобы создать именованную версию.
             </div>
           )
@@ -128,12 +128,12 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
       ))}
 
       {versions.length === 0 && (
-        <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 12, textAlign: 'center' }}>
+        <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }}>
           Нет сохранённых копий
         </div>
       )}
 
-      <div style={{ font: '400 10.5px var(--font-mono)', color: 'var(--ink-4)', lineHeight: 1.6, marginTop: 8, textAlign: 'center' }}>
+      <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)', lineHeight: 1.6, marginTop: 8, textAlign: 'center' }}>
         {isPro ? 'Авто: каждые 30 мин · смена главы · закрытие' : 'Авто: каждые 2 ч · смена главы · закрытие'}
       </div>
 
@@ -142,7 +142,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
           background: 'color-mix(in oklch, var(--accent) 5%, var(--surface))',
           border: '1px solid color-mix(in oklch, var(--accent) 20%, var(--border-soft))',
           borderRadius: 'var(--r-2)',
-          padding: '10px 12px', fontSize: 11.5, color: 'var(--ink-3)', lineHeight: 1.55,
+          padding: '10px 12px', fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', lineHeight: 1.55,
           marginTop: 8,
         }}>
           Хранятся последние 10 копий.<br />
@@ -160,7 +160,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
             style={{
               width: '100%', height: 30,
               border: '1px dashed var(--border)', borderRadius: 'var(--r-2)',
-              font: '400 12px var(--font-ui)', color: 'var(--ink-3)',
+              font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)',
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
             }}
           >
@@ -173,7 +173,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         <div className="vc-save-fade" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <input
             className="input"
-            style={{ fontSize: 12, height: 32 }}
+            style={{ fontSize: 'var(--fs-sm)', height: 32 }}
             placeholder="Название версии…"
             aria-label="Название версии"
             value={labelInput}
@@ -187,14 +187,14 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
             <button
               className="btn btn--ghost"
-              style={{ fontSize: 12 }}
+              style={{ fontSize: 'var(--fs-sm)' }}
               onClick={() => { setShowLabelForm(false); setLabelInput(''); }}
             >
               Отмена
             </button>
             <button
               className="btn btn--primary"
-              style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
+              style={{ fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 5 }}
               onClick={() => void handleSaveLabel()}
               disabled={saving || !labelInput.trim()}
             >
@@ -232,7 +232,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <div style={{
       padding: '10px 0 4px',
-      font: '500 10.5px var(--font-mono)',
+      font: '500 var(--fs-label) var(--font-mono)',
       letterSpacing: '0.14em',
       textTransform: 'uppercase',
       color: 'var(--ink-4)',
@@ -262,7 +262,7 @@ function VersionCard({ version, isPro, onOpen, onDelete }: {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{
-            fontSize: 12,
+            fontSize: 'var(--fs-sm)',
             color: isNamed ? 'var(--accent)' : 'var(--ink)',
             fontWeight: isNamed ? 500 : 400,
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1,
@@ -272,16 +272,16 @@ function VersionCard({ version, isPro, onOpen, onDelete }: {
           {chip && (
             <span style={{
               display: 'inline-flex', alignItems: 'center', flexShrink: 0,
-              height: 16, padding: '0 6px', borderRadius: 999,
+              height: 16, padding: '0 6px', borderRadius: 'var(--r-full)',
               border: '1px solid var(--border)',
-              font: '400 10.5px var(--font-mono)', color: 'var(--ink-4)',
+              font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)',
               whiteSpace: 'nowrap',
             }}>
               {chip}
             </span>
           )}
         </div>
-        <div style={{ font: '400 11.5px var(--font-mono)', color: 'var(--ink-3)' }}>
+        <div style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)' }}>
           {version.word_count ?? 0} сл.{isNamed ? ` · ${formatDateShort(version.created_at)}` : ''}
         </div>
       </button>
@@ -293,7 +293,7 @@ function VersionCard({ version, isPro, onOpen, onDelete }: {
             onClick={(e) => void onDelete(version.id, e)}
             style={{
               background: 'none', border: 'none', color: 'var(--ink-4)',
-              cursor: 'pointer', fontSize: 13, padding: '0 2px', lineHeight: 1, flexShrink: 0,
+              cursor: 'pointer', fontSize: 'var(--fs-ui)', padding: '0 2px', lineHeight: 1, flexShrink: 0,
             }}
           >
             ×

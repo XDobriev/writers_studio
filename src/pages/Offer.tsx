@@ -3,6 +3,8 @@ import { LogoMark } from '../components/LogoMark';
 import { usePageMeta } from '../lib/usePageMeta';
 import { breadcrumbJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { LIFETIME_PRICE, PRO_PRICES, formatRub, isGrandfatheringActive, proPrice } from '../lib/pricing';
+import { plural } from '../lib/i18n';
+import { useLifetimeSlots } from '../lib/useLifetimeSlots';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -10,7 +12,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h2 style={{ font: '600 20px/1.3 var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 14, color: 'var(--ink)' }}>
         {title}
       </h2>
-      <div style={{ font: '400 15px/1.7 var(--font-serif)', color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ font: '400 var(--fs-lg)/1.7 var(--font-serif)', color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {children}
       </div>
     </div>
@@ -19,6 +21,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function Offer() {
   const early = isGrandfatheringActive();
+  const lifetimeSlots = useLifetimeSlots();
   const proMonthly = proPrice('monthly', early);
   const proAnnual = proPrice('annual', early);
 
@@ -34,14 +37,14 @@ export default function Offer() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 48 }}>
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>
             <LogoMark size={20} />
-            <span style={{ font: '500 12px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+            <span style={{ font: '500 var(--fs-sm) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
           </Link>
         </div>
 
         <h1 style={{ font: '600 36px/1.1 var(--font-serif)', letterSpacing: '-0.02em', marginBottom: 8 }}>
           Публичная оферта
         </h1>
-        <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 48 }}>
+        <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 48 }}>
           Редакция от 22 октября 2026 г. Самозанятый Добриев Хамзат Юсупович предлагает заключить договор на условиях ниже.
         </p>
 
@@ -83,8 +86,16 @@ export default function Offer() {
           <p>
             <strong>Lifetime — {formatRub(LIFETIME_PRICE)}, единоразово.</strong><br />
             Включает всё из тарифа Pro плюс все будущие обновления Pro без дополнительной оплаты.
-            Предложение ограничено количеством мест по цене раннего доступа; актуальное число
-            свободных мест указано на странице <Link to="/#pricing" style={{ color: 'var(--accent)' }}>тарифов</Link>.
+            Предложение ограничено количеством мест по цене раннего доступа.{' '}
+            {lifetimeSlots === null ? (
+              <>Актуальное число свободных мест указано на странице <Link to="/#pricing" style={{ color: 'var(--accent)' }}>тарифов</Link>.</>
+            ) : lifetimeSlots === 0 ? (
+              <strong data-testid="lifetime-slots">Места закончились.</strong>
+            ) : (
+              <strong data-testid="lifetime-slots">
+                Сейчас осталось {lifetimeSlots} {plural(lifetimeSlots, 'место', 'места', 'мест')}.
+              </strong>
+            )}
           </p>
           <p>
             Цены указаны в рублях Российской Федерации и включают НПД (налог на профессиональный
@@ -207,7 +218,7 @@ export default function Offer() {
           </p>
         </Section>
 
-        <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 32, marginTop: 48, display: 'flex', gap: 24, flexWrap: 'wrap', font: '400 13px var(--font-ui)', color: 'var(--ink-3)' }}>
+        <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 32, marginTop: 48, display: 'flex', gap: 24, flexWrap: 'wrap', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>
           <Link to="/" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>← На главную</Link>
           <Link to="/terms" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>Соглашение</Link>
           <Link to="/privacy" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>Конфиденциальность</Link>

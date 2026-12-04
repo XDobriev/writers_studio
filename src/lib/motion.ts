@@ -1,7 +1,6 @@
 import type { Variants, Transition } from 'framer-motion';
 
 const springModal: Transition  = { type: 'spring', stiffness: 420, damping: 28 };
-const springCard: Transition   = { type: 'spring', stiffness: 400, damping: 25 };
 const springDrop: Transition   = { type: 'spring', stiffness: 380, damping: 26 };
 const springToast: Transition  = { type: 'spring', stiffness: 380, damping: 28 };
 const springLanding: Transition = { type: 'spring', stiffness: 300, damping: 30 };
@@ -35,8 +34,6 @@ export const dropdownVariants: Variants = {
   animate: { opacity: 1, scale: 1,    y: 0,  transition: springDrop },
   exit:    { opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.12, ease: 'easeIn' } },
 };
-
-export const cardHoverTransition: Transition = springCard;
 
 export const heroContainerVariants: Variants = {
   initial: {},

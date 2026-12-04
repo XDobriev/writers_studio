@@ -100,11 +100,11 @@ function BulkPovButton({
             <div style={{
               ...dropdownStyle,
               background: 'var(--bg-deep)', border: '1px solid var(--border-strong)',
-              borderRadius: 8, padding: 6, minWidth: 200,
-              boxShadow: '0 6px 20px oklch(0.05 0.01 50 / 0.4)',
+              borderRadius: 'var(--r-2)', padding: 6, minWidth: 200,
+              boxShadow: 'var(--shadow-pop)',
             }}>
               <div style={{
-                font: '500 9px var(--font-mono)', color: 'var(--ink-4)',
+                font: '500 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-4)',
                 letterSpacing: '0.12em', textTransform: 'uppercase',
                 padding: '3px 6px 7px', borderBottom: '1px solid var(--border-soft)',
                 marginBottom: 4,
@@ -124,7 +124,7 @@ function BulkPovButton({
                     style={{ padding: '5px 6px', borderRadius: 5, gap: 7 }}
                   >
                     <CharacterAvatar name={char.name} color={color} />
-                    <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-2)', flex: 1 }}>
+                    <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-2)', flex: 1 }}>
                       {displayName}
                     </span>
                   </button>
@@ -196,14 +196,14 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
           className="pov-pill"
           style={compact ? {
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 22, height: 22, padding: 0, borderRadius: 999,
+            width: 22, height: 22, padding: 0, borderRadius: 'var(--r-full)',
             border: '1px dashed var(--border)',
-            font: '500 12px var(--font-mono)', color: 'var(--ink-4)',
+            font: '500 var(--fs-sm) var(--font-mono)', color: 'var(--ink-4)',
           } : {
             display: 'flex', alignItems: 'center',
-            height: 22, padding: '0 8px', borderRadius: 999,
+            height: 22, padding: '0 8px', borderRadius: 'var(--r-full)',
             border: '1px dashed var(--border)',
-            font: '500 10px var(--font-mono)',
+            font: '500 var(--fs-label) var(--font-mono)',
             color: 'var(--ink-4)', letterSpacing: '0.08em',
             whiteSpace: 'nowrap',
           }}
@@ -224,7 +224,7 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
             cursor: 'pointer', flexShrink: 0,
           } : {
             display: 'flex', alignItems: 'center', gap: 5,
-            height: 22, padding: '0 8px 0 4px', borderRadius: 999,
+            height: 22, padding: '0 8px 0 4px', borderRadius: 'var(--r-full)',
             border: `1px solid ${getCharacterColor(povEntries[0].character_index)}`,
             background: `color-mix(in oklch, ${getCharacterColor(povEntries[0].character_index)} 14%, transparent)`,
             cursor: 'pointer', maxWidth: 140, minWidth: 0,
@@ -233,7 +233,7 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
           <CharacterAvatar name={povEntries[0].character_name} color={getCharacterColor(povEntries[0].character_index)} size={compact ? 22 : 16} />
           {!compact && (
             <span style={{
-              font: '500 10px var(--font-mono)', letterSpacing: '0.03em',
+              font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.03em',
               color: getCharacterColor(povEntries[0].character_index),
               overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', minWidth: 0,
             }}>
@@ -255,7 +255,7 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
             padding: 0, background: 'transparent', border: 'none', cursor: 'pointer', flexShrink: 0,
           } : {
             display: 'flex', alignItems: 'center', gap: 5,
-            height: 22, padding: '0 8px 0 4px', borderRadius: 999,
+            height: 22, padding: '0 8px 0 4px', borderRadius: 'var(--r-full)',
             border: '1px solid var(--border)',
           }}
         >
@@ -265,7 +265,7 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
                 width: compact ? 22 : 18, height: compact ? 22 : 18, borderRadius: '50%',
                 background: getCharacterColor(e.character_index),
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: compact ? 10 : 8, color: 'oklch(0.98 0 0)', fontWeight: 600, flexShrink: 0,
+                fontSize: compact ? 10 : 8, color: 'var(--on-accent)', fontWeight: 600, flexShrink: 0,
                 marginLeft: idx > 0 ? -5 : 0,
                 border: '2px solid var(--bg-deep)',
               }}>
@@ -274,7 +274,7 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
             ))}
           </div>
           {!compact && (
-            <span style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-3)' }}>
+            <span style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)' }}>
               {povEntries.length} POV
             </span>
           )}
@@ -287,11 +287,11 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
           {dropdownStyle && <div style={{
             ...dropdownStyle,
             background: 'var(--bg-deep)', border: '1px solid var(--border-strong)',
-            borderRadius: 8, padding: 6, minWidth: 180, maxWidth: 240,
-            boxShadow: '0 6px 20px oklch(0.05 0.01 50 / 0.4)',
+            borderRadius: 'var(--r-2)', padding: 6, minWidth: 180, maxWidth: 240,
+            boxShadow: 'var(--shadow-pop)',
           }}>
           <div style={{
-            font: '500 9px var(--font-mono)', color: 'var(--ink-4)',
+            font: '500 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-4)',
             letterSpacing: '0.12em', textTransform: 'uppercase',
             padding: '3px 6px 7px', borderBottom: '1px solid var(--border-soft)',
             marginBottom: 4,
@@ -315,11 +315,11 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
                 }}
               >
                 <CharacterAvatar name={char.name} color={color} />
-                <span style={{ font: '400 12px var(--font-ui)', color: isPov ? color : 'var(--ink-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: isPov ? color : 'var(--ink-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
                   {displayName}
                 </span>
                 {isPov && (
-                  <span style={{ font: '400 10px var(--font-ui)', color: 'var(--ink-4)' }}>✕</span>
+                  <span style={{ font: '400 var(--fs-label) var(--font-ui)', color: 'var(--ink-4)' }}>✕</span>
                 )}
               </button>
             );
@@ -411,7 +411,7 @@ function SortableChapterRow({
         position: 'relative',
         display: 'flex',
         alignItems: 'center',
-        borderRadius: 8,
+        borderRadius: 'var(--r-2)',
       }}
     >
       <button
@@ -433,7 +433,7 @@ function SortableChapterRow({
 
       {isRenaming ? (
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 14, padding: '8px 40px 8px 0' }}>
-          <span style={{ font: '500 12px var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.04em', minWidth: 28 }}>
+          <span style={{ font: '500 var(--fs-sm) var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.04em', minWidth: 28 }}>
             {rankInfo.displayNumber}
           </span>
           <input
@@ -447,9 +447,9 @@ function SortableChapterRow({
             }}
             aria-label="Название главы"
             style={{
-              flex: 1, font: '500 15px var(--font-serif)', color: 'var(--ink)',
+              flex: 1, font: '500 var(--fs-lg) var(--font-serif)', color: 'var(--ink)',
               background: 'var(--bg-deep)', border: '1px solid var(--accent)',
-              borderRadius: 4, padding: '2px 6px', outline: 'none',
+              borderRadius: 'var(--r-1)', padding: '2px 6px', outline: 'none',
             }}
           />
         </div>
@@ -458,14 +458,14 @@ function SortableChapterRow({
           to={`/books/${bookId}/editor?chapter=${c.id}`}
           style={{
             flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-start', gap: 14,
-            padding: '12px 8px 12px 0', borderRadius: 8, textDecoration: 'none',
+            padding: '12px 8px 12px 0', borderRadius: 'var(--r-2)', textDecoration: 'none',
           }}
         >
-          <span style={{ font: '500 12px var(--font-mono)', color: c.status === 'draft' ? 'var(--ink-4)' : 'var(--accent)', letterSpacing: '0.04em', marginTop: 3, minWidth: 28 }}>
+          <span style={{ font: '500 var(--fs-sm) var(--font-mono)', color: c.status === 'draft' ? 'var(--ink-4)' : 'var(--accent)', letterSpacing: '0.04em', marginTop: 3, minWidth: 28 }}>
             {rankInfo.displayNumber}
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ font: '500 15px var(--font-serif)', color: c.status === 'draft' ? 'var(--ink-3)' : 'var(--ink)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+            <div style={{ font: '500 var(--fs-lg) var(--font-serif)', color: c.status === 'draft' ? 'var(--ink-3)' : 'var(--ink)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
               {c.title || 'Без названия'}
             </div>
             {pct > 0 && (
@@ -475,12 +475,12 @@ function SortableChapterRow({
               </div>
             )}
           </div>
-          <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-3)', marginTop: 4, flexShrink: 0, whiteSpace: 'nowrap' }}>
+          <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', marginTop: 4, flexShrink: 0, whiteSpace: 'nowrap' }}>
             {c.words.toLocaleString('ru')} сл
           </span>
           <span
             aria-label={c.status === 'done' ? 'Готово' : c.status === 'progress' ? 'В работе' : 'Черновик'}
-            style={{ width: 6, height: 6, borderRadius: 999, marginTop: 8, background: STATUS_COLOR[c.status] }}
+            style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', marginTop: 8, background: STATUS_COLOR[c.status] }}
           />
         </Link>
       )}
@@ -507,7 +507,7 @@ function SortableChapterRow({
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: menuFor === c.id ? 'var(--bg-deep)' : 'transparent',
-            border: 'none', cursor: 'pointer', borderRadius: 4, color: 'var(--ink-3)',
+            border: 'none', cursor: 'pointer', borderRadius: 'var(--r-1)', color: 'var(--ink-3)',
           }}
           title="Действия"
           aria-label="Действия"
@@ -522,13 +522,13 @@ function SortableChapterRow({
           <div style={{
             ...menuDropdownStyle,
             background: 'var(--bg-deep)', border: '1px solid var(--border-strong)',
-            borderRadius: 6, padding: 4, minWidth: 160,
-            boxShadow: '0 8px 24px oklch(0.05 0.01 50 / 0.35)',
+            borderRadius: 'var(--r-6)', padding: 4, minWidth: 160,
+            boxShadow: 'var(--shadow-pop)',
             overscrollBehavior: 'contain',
           }}>
             {deleteConfirmFor === c.id ? (
               <div style={{ padding: '6px 8px' }}>
-                <div style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
+                <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
                   Удалить главу? Текст будет потерян.
                 </div>
                 <div style={{ display: 'flex', gap: 4 }}>
@@ -540,7 +540,7 @@ function SortableChapterRow({
                   <button
                     type="button"
                     onClick={() => setDeleteConfirmFor(null)}
-                    style={{ flex: 1, fontSize: 11, padding: '5px 0', background: 'var(--surface)', color: 'var(--ink-2)', border: 'none', borderRadius: 4, cursor: 'pointer', font: '400 11px var(--font-ui)' }}
+                    style={{ flex: 1, fontSize: 'var(--fs-meta)', padding: '5px 0', background: 'var(--surface)', color: 'var(--ink-2)', border: 'none', borderRadius: 'var(--r-1)', cursor: 'pointer', font: '400 var(--fs-meta) var(--font-ui)' }}
                   >Отмена</button>
                 </div>
               </div>
@@ -554,7 +554,7 @@ function SortableChapterRow({
                   Переименовать
                 </button>
                 <div style={{ height: 1, background: 'var(--border-soft)', margin: '4px 0' }} />
-                <div style={{ font: '500 10px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>
+                <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>
                   Тип главы
                 </div>
                 {(
@@ -579,7 +579,7 @@ function SortableChapterRow({
                       style={isCurrent ? { background: 'var(--bg-deep)' } : undefined}
                     >
                       {t.label}
-                      {isCurrent && <span style={{ marginLeft: 'auto', font: '400 10px var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
+                      {isCurrent && <span style={{ marginLeft: 'auto', font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)' }}>✓</span>}
                     </button>
                   );
                 })}
@@ -677,7 +677,7 @@ export default function Outline() {
               <button className="sb-tab sb-tab--on" aria-current="true">Структура</button>
               <button className="sb-tab" onClick={() => bookId && navigate(`/books/${bookId}/corkboard`)}>Доска</button>
             </div>
-            <div style={{ padding: '18px 18px 14px', color: 'var(--ink-3)', fontSize: 12 }}>
+            <div style={{ padding: '18px 18px 14px', color: 'var(--ink-3)', fontSize: 'var(--fs-sm)' }}>
               Дерево структуры показывает книгу целиком. Перетащите главы, чтобы изменить порядок.
             </div>
             <div style={{ padding: '4px 14px 0', display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -694,7 +694,7 @@ export default function Outline() {
                   <Icon name="panel" size={16} />
                 </button>
               )}
-              <span style={{ font: '500 13px var(--font-ui)', color: 'var(--ink)' }}>Структура</span>
+              <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>Структура</span>
               {!isMobile && <span className="chip">{totals.count} {plural(totals.count, 'глава', 'главы', 'глав')} · {totals.words.toLocaleString('ru')} сл</span>}
             </div>
             <div className="workspace-toolbar__actions">
@@ -748,9 +748,9 @@ export default function Outline() {
               {chapters && (
                 <div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid var(--border-soft)' }}>
-                    <h2 style={{ font: '600 22px var(--font-serif)', letterSpacing: '-0.01em' }}>Главы</h2>
+                    <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em' }}>Главы</h2>
                     <span style={{ flex: 1 }} />
-                    <span style={{ font: '400 11.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.06em' }}>
+                    <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.06em' }}>
                       {totals.done} готово · {totals.progress} в работе · {totals.draft} {plural(totals.draft, 'черновик', 'черновика', 'черновиков')}
                     </span>
                   </div>

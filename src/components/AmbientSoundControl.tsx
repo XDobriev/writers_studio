@@ -57,9 +57,9 @@ export function AmbientSoundControl({ variant = 'status' }: AmbientSoundControlP
           width: 220,
           background: 'var(--surface)',
           border: '1px solid var(--border-soft)',
-          borderRadius: 8,
+          borderRadius: 'var(--r-2)',
           padding: '10px 12px',
-          boxShadow: '0 4px 16px oklch(0 0 0 / 0.12)',
+          boxShadow: 'var(--shadow-pop)',
           animation: 'dropdown-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both',
         }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
@@ -71,9 +71,9 @@ export function AmbientSoundControl({ variant = 'status' }: AmbientSoundControlP
                 aria-pressed={activeSound === s.id}
                 className="note-kind-chip"
                 style={{
-                  font: '400 12px var(--font-ui)',
+                  font: '400 var(--fs-sm) var(--font-ui)',
                   padding: '3px 10px',
-                  borderRadius: 999,
+                  borderRadius: 'var(--r-full)',
                   border: activeSound === s.id ? '1.5px solid var(--accent)' : '1px solid var(--border-soft)',
                   color: activeSound === s.id ? 'var(--ink)' : 'var(--ink-3)',
                 }}
@@ -98,7 +98,7 @@ export function AmbientSoundControl({ variant = 'status' }: AmbientSoundControlP
                 cursor: 'pointer',
               }}
             />
-            <span style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-3)', width: 28, textAlign: 'right' }}>
+            <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', width: 28, textAlign: 'right' }}>
               {Math.round(volume * 100)}%
             </span>
           </div>
@@ -109,10 +109,10 @@ export function AmbientSoundControl({ variant = 'status' }: AmbientSoundControlP
               className="vc-save-btn"
               style={{
                 width: '100%',
-                font: '400 12px var(--font-ui)',
+                font: '400 var(--fs-sm) var(--font-ui)',
                 padding: '4px 0',
                 border: '1px solid var(--border-soft)',
-                borderRadius: 4,
+                borderRadius: 'var(--r-1)',
                 color: 'var(--ink-3)',
               }}
             >

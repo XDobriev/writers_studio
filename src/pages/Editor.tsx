@@ -9,27 +9,30 @@ import { type Book } from '../lib/supabase';
 import { updateBook } from '../lib/books';
 import {
   countWords,
-  getChapterContent,
+  getChapterContentOfflineAware,
+  type ChapterMeta,
   type ChapterStatus,
 } from '../lib/chapters';
+import { useOfflineBookPreload } from '../lib/offlinePreload';
+import { lastChapterStorageKey } from '../lib/chapterMutations';
 import {
   type DraftConvertPlacement,
   type DraftInsertPosition,
 } from '../lib/draftScenes';
 import { type ChapterType } from '../lib/chapterNumbering';
-import { QUERY_KEYS, useBook, useChapters, useChapterContent, useDraftScenes } from '../lib/queries';
+import { QUERY_KEYS, useBook, useChapters, useDraftScenes } from '../lib/queries';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { useUserDisplay } from '../lib/useUserDisplay';
-import { useChapterVersioning } from '../lib/useChapterVersioning';
-import { useChapterAutosave, useRecoveredChapterContent } from '../lib/useChapterAutosave';
+import { useChapterAutosave } from '../lib/useChapterAutosave';
+import { useChapterSession } from '../lib/useChapterSession';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 
-const LAST_CHAPTER_KEY = (bookId: string) => `lastChapter_${bookId}`;
+const LAST_CHAPTER_KEY = lastChapterStorageKey;
 
 export default function Editor() {
   const { id: bookId } = useParams<{ id: string }>();
   const [search, setSearch] = useSearchParams();
-  const { user } = useAuth();
+  const { user, isOfflineSession } = useAuth();
 
   const queryClient = useQueryClient();
 
@@ -42,8 +45,9 @@ export default function Editor() {
     if (!storedId) return;
     void queryClient.prefetchQuery({
       queryKey: QUERY_KEYS.chapterContent(storedId),
-      queryFn: () => getChapterContent(storedId),
+      queryFn: () => getChapterContentOfflineAware(storedId, bookId),
       staleTime: 30_000,
+      networkMode: 'offlineFirst',
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -51,17 +55,20 @@ export default function Editor() {
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const { data: draftScenes = [], isSuccess: draftsLoaded } = useDraftScenes(bookId);
+  useOfflineBookPreload(bookId, chapters);
   const { error: mutationError, setError, clearError } = useErrorState();
   // Только фатальные ошибки загрузки (книга/главы) заменяют экран целиком.
-  // mutationError (статус главы, удаление и т.п.) — некритичен, показывается баннером поверх редактора.
+  // Ошибки действий показываются внутри редактора, чтобы можно было продолжать работу.
   const error = (bookError ?? chaptersError)?.message;
 
   const activeDraftId = search.get('draft');
   const activeId = activeDraftId ? null : search.get('chapter');
+  const activeIdRef = useRef<string | null>(activeId);
+  activeIdRef.current = activeId;
+  const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
 
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
-  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro });
+  const { isPro } = useUserDisplay();
+  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const {
     flush,
     saveState,
@@ -73,14 +80,6 @@ export default function Editor() {
     draftSavedAt,
   } = autosave;
 
-  // Контент только активной главы — загружается отдельно, не вместе с метаданными.
-  // До загрузки (ready) редактор не засеивается — защита от записи ввода в ещё
-  // не загруженную главу. Локальный черновик, не дошедший до сервера, подмешивается здесь.
-  const { data: chapterContentData } = useChapterContent(activeId ?? undefined);
-  const activeMetaUpdatedAt = chapters?.find((c) => c.id === activeId)?.updated_at;
-  const { content: activeContent, ready: activeContentReady } = useRecoveredChapterContent(
-    activeId, chapterContentData, activeMetaUpdatedAt, autosave, { userId: user?.id, isPro },
-  );
 
   useEffect(() => {
     if (activeDraftId) {
@@ -93,6 +92,7 @@ export default function Editor() {
       return;
     }
     if (!chapters || chapters.length === 0) return;
+    if (deletingChapterId && activeId === deletingChapterId) return;
     const exists = activeId && chapters.some((c) => c.id === activeId);
     if (!exists) {
       const firstId = chapters[0].id;
@@ -101,7 +101,7 @@ export default function Editor() {
       next.set('chapter', firstId);
       setSearch(next, { replace: true });
     }
-  }, [chapters, activeId, activeDraftId, draftScenes, draftsLoaded, search, setSearch, bookId]);
+  }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId]);
 
   const activeChapter = useMemo(
     () => (chapters && activeId ? chapters.find((c) => c.id === activeId) ?? null : null),
@@ -137,6 +137,7 @@ export default function Editor() {
     chapters,
     draftScenes,
     setError,
+    onCancelChapterSave: autosave.cancelChapter,
     onCancelDraftSave: cancelDraftSave,
     onRebaseChapter: autosave.rebase,
   });
@@ -231,35 +232,28 @@ export default function Editor() {
     }, 2500);
   }, []);
 
-  const { onContentTracked, onChapterSwitch } = useChapterVersioning({
+  // Контент только активной главы — загружается отдельно, не вместе с метаданными.
+  // До загрузки (ready) редактор не засеивается — защита от записи ввода в ещё
+  // не загруженную главу. Локальный черновик, не дошедший до сервера, подмешивается здесь.
+  const {
+    content: activeContent,
+    ready: activeContentReady,
+    onEdit,
+    skipSwitchSnapshot,
+  } = useChapterSession(autosave, {
     chapterId: activeId,
+    bookId,
+    updatedAt: chapters?.find((c) => c.id === activeId)?.updated_at,
     userId: user?.id,
     isPro,
     onVersionCreated: handleVersionCreated,
+    onBeforeSwitch: () => { void flush(); },
   });
-
-  const lastActiveIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    const newId = activeChapter?.id ?? null;
-    if (lastActiveIdRef.current && lastActiveIdRef.current !== newId) {
-      void flush();
-      onChapterSwitch(lastActiveIdRef.current);
-    }
-    lastActiveIdRef.current = newId;
-  }, [activeChapter, flush, onChapterSwitch]);
-
-  // ВАЖНО: этот effect должен быть ПОСЛЕ chapter_switch effect выше.
-  // Оба могут сработать в одном цикле рендера (когда activeChapter и activeContent
-  // меняются одновременно при переходе на закэшированную главу).
-  // Порядок объявления = порядок выполнения: chapter_switch читает currentContentRef
-  // до того, как он будет перезаписан контентом новой главы.
-  useEffect(() => { onContentTracked(activeContent); }, [activeContent, onContentTracked]);
 
   const onContentChange = useCallback((html: string) => {
     if (!activeChapter) return;
-    onContentTracked(html);
-    autosave.scheduleContent(activeChapter.id, html);
-  }, [activeChapter, autosave, onContentTracked]);
+    onEdit(html);
+  }, [activeChapter, onEdit]);
 
   const onTitleChange = useCallback((title: string) => {
     if (!activeChapter) return;
@@ -295,21 +289,42 @@ export default function Editor() {
   const onChapterHover = useCallback((id: string) => {
     void queryClient.prefetchQuery({
       queryKey: QUERY_KEYS.chapterContent(id),
-      queryFn: () => getChapterContent(id),
+      queryFn: () => getChapterContentOfflineAware(id, bookId),
       staleTime: 30_000,
+      networkMode: 'offlineFirst',
     });
-  }, [queryClient]);
+  }, [queryClient, bookId]);
 
   const onDeleteChapter = useCallback(async (id: string) => {
-    const remaining = (chapters ?? []).filter((c) => c.id !== id);
-    await autosave.discard(id, true);
-    const ok = await bookStructure.deleteChapter(id);
-    if (ok && id === activeId && remaining.length > 0) {
-      const next = new URLSearchParams(search);
-      next.set('chapter', remaining[0].id);
-      setSearch(next, { replace: false });
+    setDeletingChapterId(id);
+    const restoreSnapshot = id === activeIdRef.current ? skipSwitchSnapshot(id) : () => {};
+    try {
+      const ok = await bookStructure.deleteChapter(id);
+      if (!ok) {
+        if (activeIdRef.current === id) restoreSnapshot();
+        return;
+      }
+      const latestChapters = (bookId
+        ? queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))
+        : undefined) ?? [];
+      const remaining = latestChapters.filter((c) => c.id !== id);
+      if (activeIdRef.current === id) {
+        if (bookId) {
+          if (remaining.length > 0) localStorage.setItem(LAST_CHAPTER_KEY(bookId), remaining[0].id);
+          else localStorage.removeItem(LAST_CHAPTER_KEY(bookId));
+        }
+        setSearch((prev) => {
+          if (prev.get('chapter') !== id) return prev;
+          const next = new URLSearchParams(prev);
+          if (remaining.length > 0) next.set('chapter', remaining[0].id);
+          else next.delete('chapter');
+          return next;
+        }, { replace: true });
+      }
+    } finally {
+      setDeletingChapterId((cur) => (cur === id ? null : cur));
     }
-  }, [autosave, chapters, bookStructure, activeId, search, setSearch]);
+  }, [bookStructure, bookId, queryClient, setSearch, skipSwitchSnapshot]);
 
   const handleManualSave = useCallback(() => {
     if (activeDraft) void flushDraftSave();
@@ -326,7 +341,7 @@ export default function Editor() {
     return (
       <div className="as page-fill--error">
         <div style={{ color: 'var(--danger)' }}>Ошибка: {error}</div>
-        <Link to="/books" style={{ color: 'var(--accent)', fontSize: 13 }}>← К книгам</Link>
+        <Link to="/books" style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)' }}>← К книгам</Link>
       </div>
     );
   }
@@ -344,18 +359,6 @@ export default function Editor() {
 
   return (
     <div style={{ height: '100dvh', overflow: 'hidden', position: 'relative' }}>
-      {mutationError && (
-        <ErrorBanner
-          message={mutationError}
-          onDismiss={clearError}
-          style={{
-            position: 'fixed', top: effectiveSaveState === 'error' ? 40 : 0, left: 0, right: 0, zIndex: 'var(--z-toast)',
-            borderRadius: 0,
-          }}
-        />
-      )}
-      {effectiveSaveState === 'error' && <UnsavedBanner onRetry={handleManualSave} />}
-      {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
       <EditorHybrid
         defaultMode="studio"
         book={book}
@@ -383,6 +386,13 @@ export default function Editor() {
         onRebase={autosave.rebase}
         saveState={effectiveSaveState}
         savedAt={effectiveSavedAt}
+        notices={(
+          <>
+            {effectiveSaveState === 'error' && <UnsavedBanner onRetry={handleManualSave} />}
+            {mutationError && <ErrorBanner message={mutationError} onDismiss={clearError} style={{ borderRadius: 0, flexShrink: 0 }} />}
+            {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
+          </>
+        )}
         versionToast={versionToast}
       />
     </div>

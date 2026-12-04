@@ -27,15 +27,15 @@ export function SettingsInterfaceTab() {
     <div id="sm-panel-interface" role="tabpanel" aria-labelledby="sm-tab-interface" tabIndex={0} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
-          <div style={{ font: '500 13px var(--font-ui)', color: 'var(--ink)', marginBottom: 2 }}>Тема</div>
-          <div style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>Оформление интерфейса</div>
+          <div style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)', marginBottom: 2 }}>Тема</div>
+          <div style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>Оформление интерфейса</div>
         </div>
         <div style={{ display: 'flex', gap: 4 }}>
           <button
             onClick={() => handleTheme('dark')}
             aria-pressed={theme === 'dark'}
             className={'btn' + (theme === 'dark' ? ' btn--primary' : ' btn--ghost')}
-            style={{ fontSize: 12, gap: 5 }}
+            style={{ fontSize: 'var(--fs-sm)', gap: 5 }}
           >
             <Icon name="moon" size={13} /> Тёмная
           </button>
@@ -43,7 +43,7 @@ export function SettingsInterfaceTab() {
             onClick={() => handleTheme('light')}
             aria-pressed={theme === 'light'}
             className={'btn' + (theme === 'light' ? ' btn--primary' : ' btn--ghost')}
-            style={{ fontSize: 12, gap: 5 }}
+            style={{ fontSize: 'var(--fs-sm)', gap: 5 }}
           >
             <Icon name="sun" size={13} /> Светлая
           </button>
@@ -54,8 +54,8 @@ export function SettingsInterfaceTab() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div>
-          <div style={{ font: '500 13px var(--font-ui)', color: 'var(--ink)', marginBottom: 2 }}>Шрифт редактора</div>
-          <div style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>Используется при наборе текста</div>
+          <div style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)', marginBottom: 2 }}>Шрифт редактора</div>
+          <div style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>Используется при наборе текста</div>
         </div>
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
           {EDITOR_FONTS.map(f => (
@@ -65,7 +65,7 @@ export function SettingsInterfaceTab() {
               aria-pressed={activeFont === f.id}
               style={{
                 fontFamily: f.family,
-                fontSize: 13,
+                fontSize: 'var(--fs-ui)',
                 padding: '0 12px',
                 height: 30,
                 borderRadius: 7,
@@ -84,13 +84,13 @@ export function SettingsInterfaceTab() {
         <div style={{
           background: 'var(--bg-deep)',
           border: '1px solid var(--border-soft)',
-          borderRadius: 10,
+          borderRadius: 'var(--r-10)',
           padding: '12px 14px',
         }}>
-          <div style={{ font: '500 10px var(--font-mono)', letterSpacing: '0.09em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 8 }}>
+          <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.09em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 8 }}>
             {EDITOR_FONTS.find(f => f.id === activeFont)?.fullName} · предпросмотр
           </div>
-          <div style={{ fontFamily: EDITOR_FONTS.find(f => f.id === activeFont)?.family, fontSize: 17, lineHeight: 1.78, color: 'var(--ink-2)', transition: 'font-family 0.2s ease' }}>
+          <div style={{ fontFamily: EDITOR_FONTS.find(f => f.id === activeFont)?.family, fontSize: 'var(--fs-title)', lineHeight: 1.78, color: 'var(--ink-2)', transition: 'font-family 0.2s ease' }}>
             Она вошла тихо, как входят люди, которые боятся спугнуть что-то хрупкое.{' '}
             <em>Письмо было всё ещё на столе.</em>
           </div>

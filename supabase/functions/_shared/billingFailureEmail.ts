@@ -2,6 +2,7 @@
 // за период. Отправляет billing-scheduler, один раз на plan_expires_at
 // (claim_billing_failure_notice). Чистый модуль — тестируется из src/lib.
 import { escapeHtml } from './crypto.ts';
+import { emailLayout } from './emailLayout.ts';
 
 /** Дней после окончания периода до понижения (downgrade_expired_subscriptions, p_grace). */
 export const GRACE_DAYS = 3;
@@ -19,12 +20,11 @@ export function billingFailureEmail(planExpiresAt: string): { subject: string; h
   ];
   return {
     subject: 'Не удалось продлить подписку Pro',
-    html: `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"></head>
-<body style="font-family:Georgia,serif;max-width:600px;margin:0 auto;padding:40px 20px;color:#1a1a1a;background:#fff;">
-  ${lines.map((l) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(l)}</p>`).join('\n  ')}
-  <p style="margin:0 0 20px;"><a href="https://avtorstudio.com/books" style="color:#a0522d;">Открыть студию</a></p>
-  <p style="margin:0;font-size:13px;color:#666;">Вопросы — support@avtorstudio.com. Условия — avtorstudio.com/offer</p>
-</body></html>`,
+    html: emailLayout({
+      paragraphs: lines.map(escapeHtml),
+      button: { label: 'Открыть студию', href: 'https://avtorstudio.com/books' },
+      note: 'Вопросы — support@avtorstudio.com. Условия — avtorstudio.com/offer',
+    }),
     plaintext: [...lines, '', 'Открыть студию: https://avtorstudio.com/books', 'Вопросы: support@avtorstudio.com'].join('\n'),
   };
 }

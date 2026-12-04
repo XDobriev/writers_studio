@@ -68,8 +68,8 @@ const TEXT_COLORS = [
   { label: 'Розовый',      value: '#ec4899', bg: '#ec4899' },
 ];
 
-// Очищаем мягкие переносы при вставке, чтобы виджеты Hyphenation (\u00AD)
-// не утекали в HTML документа при копировании/вставке внутри редактора.
+// Мягкие переносы существуют только как виджеты Hyphenation: вычищаем их при
+// вставке, загрузке и сохранении, чтобы в документ они не попадали.
 export function stripSoftHyphensFromText(text: string): string {
   return text.replace(/\u00AD/g, '');
 }
@@ -192,7 +192,7 @@ export function RichEditor({
       hyphenationExt,
       langToolExt,
     ],
-    content: value || '',
+    content: stripSoftHyphensFromHtml(value || ''),
     editorProps: {
       attributes: {
         class: 'tiptap',
@@ -203,7 +203,7 @@ export function RichEditor({
       transformPastedHTML: stripSoftHyphensFromHtml,
     },
     onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
+      onChange(stripSoftHyphensFromHtml(editor.getHTML()));
     },
   }, [contentKey]);
 
@@ -242,8 +242,9 @@ export function RichEditor({
   useEffect(() => {
     if (!editor || editor.isDestroyed || !contentReady || seededRef.current) return;
     seededRef.current = true;
-    if ((value || '') !== editor.getHTML()) {
-      editor.commands.setContent(value || '', { emitUpdate: false });
+    const clean = stripSoftHyphensFromHtml(value || '');
+    if (clean !== editor.getHTML()) {
+      editor.commands.setContent(clean, { emitUpdate: false });
     }
     if (highlightCharacters !== false) {
       const decos = findCharacterDecorations(editor.state.doc, charsRef.current);
@@ -440,7 +441,7 @@ export function RichEditor({
                     onMouseDown={e => e.preventDefault()}
                   onClick={() => { applyColor(value); }}
                   >
-                    {bg === null && <span style={{ fontSize: 10, color: 'oklch(72% 0 0)', lineHeight: 1 }}>×</span>}
+                    {bg === null && <span style={{ fontSize: 'var(--fs-label)', color: 'oklch(0.72 0.012 70)', lineHeight: 1 }}>×</span>}
                   </button>
                 );
               })}

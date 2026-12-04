@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useResponsive } from '../lib/useResponsive';
 import { Icon } from '../components/Icon';
@@ -6,15 +6,11 @@ import { RichEditor } from '../components/RichEditor';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { type ChapterMeta } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
-import { useBook, useChapters, useChapterContent } from '../lib/queries';
+import { useBook, useChapters } from '../lib/queries';
 import { useAuth } from '../lib/auth';
 import { useUserDisplay } from '../lib/useUserDisplay';
-import { useChapterVersioning } from '../lib/useChapterVersioning';
-import {
-  useChapterAutosave,
-  useRecoveredChapterContent,
-  type ChapterAutosave,
-} from '../lib/useChapterAutosave';
+import { useChapterAutosave, type ChapterAutosave } from '../lib/useChapterAutosave';
+import { useChapterSession } from '../lib/useChapterSession';
 
 type Side = 'left' | 'right';
 
@@ -23,9 +19,8 @@ export default function Split() {
   const { isMobile } = useResponsive();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
-  const { user } = useAuth();
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
+  const { user, isOfflineSession } = useAuth();
+  const { isPro } = useUserDisplay();
 
   useEffect(() => {
     if (isMobile && bookId) navigate(`/books/${bookId}/editor`, { replace: true });
@@ -37,7 +32,7 @@ export default function Split() {
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const loadError = (bookError ?? chaptersError)?.message ?? null;
 
-  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro });
+  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
 
   const leftId = search.get('left');
@@ -75,8 +70,8 @@ export default function Split() {
       const mod = /mac/i.test(navigator.platform) ? e.metaKey : e.ctrlKey;
       if (mod && e.code === 'KeyS') { e.preventDefault(); void flush(); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [flush]);
 
   const chapterRanks = useMemo(() => computeChapterRanks(chapters ?? []), [chapters]);
@@ -116,26 +111,25 @@ export default function Split() {
   if (chapters.length < 2) {
     return (
       <div className="as page-fill--center" style={{ color: 'var(--ink-2)', padding: 32, flexDirection: 'column', gap: 14 }}>
-        <div style={{ font: '500 16px var(--font-serif)' }}>Для сравнения нужно минимум две главы.</div>
-        <div style={{ color: 'var(--ink-3)', fontSize: 13 }}>Сейчас в книге {chapters.length === 0 ? 'нет глав' : 'одна глава'}.</div>
+        <div style={{ font: '500 var(--fs-lg) var(--font-serif)' }}>Для сравнения нужно минимум две главы.</div>
+        <div style={{ color: 'var(--ink-3)', fontSize: 'var(--fs-ui)' }}>Сейчас в книге {chapters.length === 0 ? 'нет глав' : 'одна глава'}.</div>
         <Link to={`/books/${bookId}/editor`} className="btn btn--primary" style={{ textDecoration: 'none' }}>← Открыть редактор</Link>
       </div>
     );
   }
 
   const statusText = saveState === 'saving' ? 'сохранение…'
+    : saveState === 'offline' ? '● офлайн · сохранено на устройстве'
     : saveState === 'error' ? 'не сохранено — повтор автоматически'
     : saveState === 'saved' ? '● обе панели сохранены'
     : 'автосохранение';
 
   return (
     <div className="as as-app" style={{ height: '100dvh', overflow: 'hidden' }}>
-      {saveState === 'error' && <UnsavedBanner onRetry={() => { void flush(); }} />}
-      {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
       <main style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, background: 'var(--bg)', overflow: 'hidden', gridColumn: '1 / -1' }}>
         <div className="tb" style={{ justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Link to={`/books/${bookId}`} className="btn btn--ghost" style={{ textDecoration: 'none', fontSize: 12 }}>← {book.title}</Link>
+            <Link to={`/books/${bookId}`} className="btn btn--ghost" style={{ textDecoration: 'none', fontSize: 'var(--fs-sm)' }}>← {book.title}</Link>
             <span className="chip" style={{ borderColor: 'var(--accent)', color: 'var(--accent)', background: 'var(--accent-soft)' }}>Сравнение глав</span>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -143,6 +137,8 @@ export default function Split() {
             <Link to={`/books/${bookId}/focus${leftId ? `?chapter=${leftId}` : ''}`} className="tb-btn" style={{ textDecoration: 'none' }} title="Фокус" aria-label="Фокус"><Icon name="focus" size={15} /></Link>
           </div>
         </div>
+        {saveState === 'error' && <UnsavedBanner onRetry={() => { void flush(); }} />}
+        {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
 
         <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, background: 'var(--border-soft)', overflow: 'hidden' }}>
           {(['left', 'right'] as const).map((side) => (
@@ -184,25 +180,13 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
   isPro: boolean;
   onSelect: (id: string) => void;
 }) {
-  const chapterId = chapter?.id ?? null;
-  const { data: contentData } = useChapterContent(chapterId ?? undefined);
-  const { content, ready } = useRecoveredChapterContent(
-    chapterId, contentData, chapter?.updated_at, autosave, { userId, isPro },
-  );
-  const { onContentTracked, onChapterSwitch } = useChapterVersioning({ chapterId, userId, isPro });
-  useEffect(() => { onContentTracked(content); }, [content, onContentTracked]);
-
-  const lastIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (lastIdRef.current && lastIdRef.current !== chapterId) onChapterSwitch(lastIdRef.current);
-    lastIdRef.current = chapterId;
-  }, [chapterId, onChapterSwitch]);
-
-  const onContentChange = useCallback((html: string) => {
-    if (!chapterId) return;
-    onContentTracked(html);
-    autosave.scheduleContent(chapterId, html);
-  }, [chapterId, autosave, onContentTracked]);
+  const { content, ready, onEdit: onContentChange } = useChapterSession(autosave, {
+    chapterId: chapter?.id ?? null,
+    bookId: chapter?.book_id,
+    updatedAt: chapter?.updated_at,
+    userId,
+    isPro,
+  });
 
   const paneEditorStyle =
     'outline:none;font-family:var(--font-serif);color:var(--ink);font-size:15.5px;line-height:1.7;';
@@ -210,7 +194,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
   return (
     <div style={{ background: 'var(--bg)', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <div style={{ height: 36, flexShrink: 0, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--border-soft)', background: 'var(--bg-deep)' }}>
-        <span style={{ font: '500 9.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', flexShrink: 0 }}>{side === 'left' ? 'слева' : 'справа'}</span>
+        <span style={{ font: '500 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', flexShrink: 0 }}>{side === 'left' ? 'слева' : 'справа'}</span>
         <select
           value={chapter?.id ?? ''}
           onChange={(e) => onSelect(e.target.value)}
@@ -223,7 +207,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
             </option>
           ))}
         </select>
-        <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-3)', flexShrink: 0 }}>{chapter ? `${chapter.words.toLocaleString('ru-RU')} сл` : ''}</span>
+        <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', flexShrink: 0 }}>{chapter ? `${chapter.words.toLocaleString('ru-RU')} сл` : ''}</span>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', justifyContent: 'center', padding: '28px 24px 60px', background: 'var(--bg)' }}>
         {chapter && (

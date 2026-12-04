@@ -5,6 +5,7 @@ import type { DragEndEvent } from '@dnd-kit/core';
 import type { NavigateFunction } from 'react-router-dom';
 import {
   createChapter,
+  listChaptersMeta,
   deleteChapter,
   updateChapter,
   reorderChapters,
@@ -24,9 +25,12 @@ import {
 } from './draftScenes';
 import { invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import {
+  clearStoredLastChapterIfMatches,
   createChapterWithCache,
-  deleteChapterWithCache,
+  removeChapterFromCache,
+  invalidateAfterChapterDelete,
   invalidateChaptersCache,
+  queueChapterDeleteOffline,
   updateChaptersTitlesWithCache,
 } from './chapterMutations';
 import {
@@ -35,6 +39,9 @@ import {
   getChaptersNeedingRenumber,
   type ChapterType,
 } from './chapterNumbering';
+import { newClientUuid, putCachedChapterContent } from './offlineStore';
+import { offlineChapters, offlineDrafts } from './offlineEntities';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 export interface UseOutlineMutationsOptions {
   bookId: string | undefined;
@@ -43,7 +50,8 @@ export interface UseOutlineMutationsOptions {
   draftScenes?: DraftScene[];
   navigate?: NavigateFunction;
   setError?: (msg: string) => void;
-  onCancelDraftSave?: (id: string) => void;
+  onCancelChapterSave?: (id: string, opts?: { clearOutbox?: boolean }) => void;
+  onCancelDraftSave?: (id: string, opts?: { clearOutbox?: boolean }) => void;
   onRebaseChapter?: (chapterId: string, updatedAt: string, words?: number) => void;
 }
 
@@ -54,6 +62,7 @@ export function useOutlineMutations({
   draftScenes,
   navigate,
   setError = () => {},
+  onCancelChapterSave,
   onCancelDraftSave,
   onRebaseChapter,
 }: UseOutlineMutationsOptions) {
@@ -64,12 +73,38 @@ export function useOutlineMutations({
     if (!bookId || !userId || creatingRef.current) return null;
     creatingRef.current = true;
     try {
-      const title = getNextChapterTitle(chapters ?? []);
-      const created = await createChapter(bookId, userId, {
-        title,
-        position: chapters?.length ?? 0,
-      });
-      createChapterWithCache(queryClient, bookId, created);
+      // Список ещё не загружен — без него новая глава стала бы «Главой 1» на позиции 0.
+      // Офлайн дозагрузить нечем, остаётся пустой список.
+      const list = chapters ?? (isNavigatorOffline()
+        ? queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))
+        : await queryClient.fetchQuery({
+            queryKey: QUERY_KEYS.chapters(bookId),
+            queryFn: () => listChaptersMeta(bookId),
+          }));
+      const title = getNextChapterTitle(list ?? []);
+      const position = list?.length ?? 0;
+      if (isNavigatorOffline()) {
+        const now = new Date().toISOString();
+        const id = newClientUuid();
+        const payload = { id, title, position, content: '', words: 0, status: 'draft' as const, synopsis: '' };
+        const localChapter: Chapter = offlineChapters.toRow(payload, { bookId, userId, createdAt: now });
+        await createChapterWithCache(queryClient, bookId, localChapter);
+        await putCachedChapterContent({
+          id,
+          bookId,
+          content: '',
+          updatedAt: now,
+          cachedAt: Date.now(),
+        });
+        await offlineChapters.queueCreate(bookId, payload);
+        if (navigateOnCreate && navigate) {
+          navigate(`/books/${bookId}/editor?chapter=${id}`);
+        }
+        return localChapter;
+      }
+
+      const created = await createChapter(bookId, userId, { title, position });
+      await createChapterWithCache(queryClient, bookId, created);
       if (navigateOnCreate && navigate) {
         navigate(`/books/${bookId}/editor?chapter=${created.id}`);
       }
@@ -84,26 +119,56 @@ export function useOutlineMutations({
 
   const deleteChapterAction = useCallback(async (id: string): Promise<boolean> => {
     if (!bookId) return false;
-    deleteChapterWithCache(queryClient, bookId, id);
+    const useOfflinePath = isNavigatorOffline() || offlineChapters.isQueuedSync(id);
+    if (useOfflinePath) onCancelChapterSave?.(id, { clearOutbox: false });
+    else onCancelChapterSave?.(id);
+    const prevChapters = queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId));
+    const removedIndex = prevChapters ? prevChapters.findIndex((c) => c.id === id) : -1;
+    const removedChapter = removedIndex >= 0 && prevChapters ? prevChapters[removedIndex] : undefined;
+    const prevContent = queryClient.getQueryData<{ id: string; content: string }>(
+      QUERY_KEYS.chapterContent(id),
+    );
+    removeChapterFromCache(queryClient, bookId, id);
+    if (useOfflinePath) {
+      await queueChapterDeleteOffline(queryClient, bookId, id);
+      return true;
+    }
     try {
       await deleteChapter(id);
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-      void queryClient.invalidateQueries({ queryKey: ['books'] });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
+      clearStoredLastChapterIfMatches(bookId, id);
+      invalidateAfterChapterDelete(queryClient, bookId);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      if (removedChapter) {
+        queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) => {
+          if (!prev) return prev;
+          if (prev.some((c) => c.id === id)) return prev;
+          const next = [...prev];
+          const insertAt = Math.min(Math.max(removedIndex, 0), next.length);
+          next.splice(insertAt, 0, removedChapter);
+          return next;
+        });
+      }
+      if (prevContent !== undefined) {
+        queryClient.setQueryData(QUERY_KEYS.chapterContent(id), prevContent);
+      }
       invalidateChaptersCache(queryClient, bookId);
       return false;
     }
-  }, [bookId, queryClient, setError]);
+  }, [bookId, onCancelChapterSave, queryClient, setError]);
 
   // Правка метаданных главы (название, статус, синопсис) с оптимистичным кэшем.
   const onPatch = useCallback(async (id: string, patch: Omit<ChapterPatch, 'content' | 'words'>) => {
     if (!bookId) return;
+    const prevMeta = queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))?.find((c) => c.id === id);
     queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) =>
       (prev ?? []).map((c) => (c.id === id ? { ...c, ...patch } : c)),
     );
+    if (isNavigatorOffline() || offlineChapters.isQueuedSync(id)) {
+      await offlineChapters.queueUpdate(bookId, id, { patch, baseUpdatedAt: prevMeta?.updated_at ?? null });
+      return;
+    }
     try {
       await updateChapter(id, patch);
     } catch (e) {
@@ -167,6 +232,21 @@ export function useOutlineMutations({
     try {
       const position = draftScenes?.length ?? 0;
       const defaultTitle = title || `Сцена ${position + 1}`;
+      if (isNavigatorOffline()) {
+        const payload = { id: newClientUuid(), title: defaultTitle, content: '', words: 0, position };
+        const localDraft: DraftScene = offlineDrafts.toRow(payload, {
+          bookId,
+          userId,
+          createdAt: new Date().toISOString(),
+        });
+        queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) => [
+          ...(prev ?? []),
+          localDraft,
+        ]);
+        await offlineDrafts.queueCreate(bookId, payload);
+        return localDraft;
+      }
+
       const created = await createDraftScene(bookId, userId, {
         title: defaultTitle,
         position,
@@ -184,11 +264,17 @@ export function useOutlineMutations({
 
   const deleteDraft = useCallback(async (id: string): Promise<boolean> => {
     if (!bookId) return false;
-    onCancelDraftSave?.(id);
+    const useOfflinePath = isNavigatorOffline() || offlineDrafts.isQueuedSync(id);
+    // При офлайн-удалении не очищаем outbox до queueOfflineDelete, чтобы draft_create + draft_delete аннулировались.
+    onCancelDraftSave?.(id, { clearOutbox: !useOfflinePath });
     queryClient.setQueryData<DraftScene[]>(
       QUERY_KEYS.draftScenes(bookId),
       (prev) => (prev ? prev.filter((d) => d.id !== id) : prev),
     );
+    if (useOfflinePath) {
+      await offlineDrafts.queueDelete(bookId, id);
+      return true;
+    }
     try {
       await deleteDraftScene(id);
       return true;
@@ -209,6 +295,8 @@ export function useOutlineMutations({
     onCancelDraftSave?.(sceneId);
     try {
       const { chapter, nextChapters } = await convertDraftSceneToChapter(scene, chapters, placement);
+      // Загрузка списка, начатая до конвертации, затёрла бы новую главу.
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
       queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), nextChapters);
       queryClient.setQueryData<{ id: string; content: string }>(
         QUERY_KEYS.chapterContent(chapter.id),

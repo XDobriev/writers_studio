@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toastVariants } from '../lib/motion';
 import { useGoalToast } from '../lib/useGoalToast';
@@ -12,11 +12,11 @@ import { Sidebar, RailNav } from './Chrome';
 import { StatusBar } from './StatusBar';
 import { RightPanel } from './RightPanel';
 import { SAMPLE_PROSE } from '../data/sample';
-import { RichEditor, type Editor } from './RichEditor';
+import { RichEditor, stripSoftHyphensFromHtml, type Editor } from './RichEditor';
 import { EditorToolbar, ModeSegment } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import type { Book } from '../lib/supabase';
-import { countChars, type ChapterMeta, type ChapterActions } from '../lib/chapters';
+import { countChars, type ChapterMeta, type ChapterActions, type SaveState } from '../lib/chapters';
 import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConvertDraftModal, InsertDraftModal } from './DraftModals';
@@ -34,7 +34,6 @@ import { plural } from '../lib/i18n';
 import type { Character } from '../lib/characters';
 
 type Mode = 'studio' | 'left' | 'right' | 'page';
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 interface ChapterSheetProps {
   chapter: ChapterMeta;
@@ -103,6 +102,13 @@ function ManuscriptSheet({
 
   const handleSheetClick = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement | null;
+    if (target === e.currentTarget || target?.classList.contains('sheet-body')) {
+      e.currentTarget
+        .querySelector<HTMLElement>('.sheet-body .tiptap[contenteditable="true"]:has(.is-editor-empty)')
+        ?.focus();
+      return;
+    }
+
     const mention = target?.closest<HTMLElement>('.char-mention-first, .char-mention-subsequent');
     if (!mention) return;
 
@@ -384,7 +390,8 @@ function formatTime(d: Date): string {
 
 function saveLabel(state: SaveState, savedAt: Date | null): string {
   if (state === 'saving') return 'Сохранение…';
-  if (state === 'error') return 'Нет соединения · текст в памяти';
+  if (state === 'offline') return savedAt ? `Сохранено локально · ${formatTime(savedAt)}` : 'Офлайн · на устройстве';
+  if (state === 'error') return 'Изменения не отправлены';
   if (state === 'saved' && savedAt) return `Сохранено · ${formatTime(savedAt)}`;
   if (savedAt) return `Сохранено · ${formatTime(savedAt)}`;
   return 'Готов к работе';
@@ -408,6 +415,7 @@ interface EditorHybridProps {
   onGoalChange?: (goal: number) => void;
   saveState?: SaveState;
   savedAt?: Date | null;
+  notices?: ReactNode;
   /** Вызывается по Ctrl+S — принудительный flush debounce */
   onSave?: () => void;
   /** Отменить pending-автосейв перед восстановлением версии (защита от затирания) */
@@ -436,6 +444,7 @@ export function EditorHybrid({
   onGoalChange,
   saveState = 'idle',
   savedAt = null,
+  notices,
   onSave,
   onBeforeRestore,
   onRebase,
@@ -450,7 +459,7 @@ export function EditorHybrid({
   // потомков (модалки/дропдауны) шириной панели. Снимаем animation после входа.
   const [rightPanelEntered, setRightPanelEntered] = useState(false);
   const restoreContent = useCallback((content: string) => {
-    editor?.commands.setContent(content, { emitUpdate: false });
+    editor?.commands.setContent(stripSoftHyphensFromHtml(content), { emitUpdate: false });
   }, [editor]);
   const { isMobile, showLeft, showRight, isPage, cols, sheetWidth, sheetPad, wrapPad } = useEditorLayout(mode);
   const { sidebar, right } = useMobileDrawers(isMobile);
@@ -480,14 +489,23 @@ export function EditorHybrid({
 
   const trapTabIn = (panelRef: React.RefObject<HTMLDivElement>) => (e: React.KeyboardEvent<HTMLElement>) => trapTab(e, panelRef.current);
   const isReal = Boolean(chapters);
+  const firstOpenedBook = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (demo || !book || !activeChapter || activeDraft || !activeContentReady || !editor || editor.isDestroyed) return;
+    if (firstOpenedBook.current === book.id) return;
+    firstOpenedBook.current = book.id;
+    if (!isMobile && chapters?.length === 1 && editor.isEmpty && document.activeElement === document.body) {
+      editor.commands.focus('start', { scrollIntoView: false });
+    }
+  }, [demo, book, activeChapter, activeDraft, activeContentReady, editor, isMobile, chapters]);
+
   const nextChapter = (() => {
     if (!chapters || !activeChapter) return null;
     const idx = chapters.findIndex((c) => c.id === activeChapter.id);
     return idx !== -1 && idx < chapters.length - 1 ? chapters[idx + 1] : null;
   })();
   const writingStats = useWritingStats(demo ? undefined : book?.id, book?.imported_words ?? 0);
-  const { plan } = useUserDisplay();
-  const isPro = plan === 'pro' || plan === 'lifetime';
+  const { isPro } = useUserDisplay();
 
   const { data: characters = [] } = useCharacters(book?.id);
   const [focusedChar, setFocusedChar] = useState<{ id: string; ts: number } | null>(null);
@@ -580,7 +598,7 @@ export function EditorHybrid({
               <Icon name="panel" size={16} />
             </button>
             {(activeDraft || activeChapter) && (
-              <span style={{ font: '500 13px var(--font-serif)', color: 'var(--ink)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ font: '500 var(--fs-ui) var(--font-serif)', color: 'var(--ink)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {(activeDraft ? activeDraft.title : activeChapter?.title) || 'Без названия'}
               </span>
             )}
@@ -622,7 +640,7 @@ export function EditorHybrid({
                 <Icon name="panel" size={16} />
               </button>
               {activeChapter && (
-                <span style={{ font: '500 13px var(--font-serif)', color: 'var(--ink)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span style={{ font: '500 var(--fs-ui) var(--font-serif)', color: 'var(--ink)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {activeChapter.title || 'Без названия'}
                 </span>
               )}
@@ -646,6 +664,8 @@ export function EditorHybrid({
           <EditorToolbar editor={editor} mode={mode} setMode={setMode} variant="studio" showModes={!isMobile} isMobile={isMobile} />
         )}
 
+        {notices}
+
         {showPageHint && (
           <div
             style={{
@@ -658,7 +678,7 @@ export function EditorHybrid({
               borderBottom: '1px solid var(--border-soft)',
             }}
           >
-            <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)', flex: 1 }}>
+            <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', flex: 1 }}>
               Страница — чистый лист без панелей. Для структуры и заметок переключитесь в другой режим.
             </span>
             <button
@@ -667,10 +687,10 @@ export function EditorHybrid({
                 background: 'transparent',
                 border: 'none',
                 color: 'var(--accent)',
-                font: '500 12px var(--font-ui)',
+                font: '500 var(--fs-sm) var(--font-ui)',
                 cursor: 'pointer',
                 padding: '2px 6px',
-                borderRadius: 4,
+                borderRadius: 'var(--r-1)',
                 flexShrink: 0,
               }}
             >
@@ -717,8 +737,8 @@ export function EditorHybrid({
               />
             ) : (
               <div className="sheet" style={{ width: sheetWidth, padding: sheetPad, color: 'var(--ink-3)', textAlign: 'center' }}>
-                <div style={{ font: '500 18px var(--font-serif)', color: 'var(--ink-2)', marginBottom: 8 }}>Глав пока нет.</div>
-                <div style={{ marginBottom: 18, fontSize: 13 }}>Создайте первую главу — она появится в боковой панели.</div>
+                <div style={{ font: '500 var(--fs-title) var(--font-serif)', color: 'var(--ink-2)', marginBottom: 8 }}>Глав пока нет.</div>
+                <div style={{ marginBottom: 18, fontSize: 'var(--fs-ui)' }}>Создайте первую главу — она появится в боковой панели.</div>
                 <button className="btn btn--primary" onClick={chapterActions?.onCreateChapter}>
                   <Icon name="plus" size={14} /> Новая глава
                 </button>
@@ -737,7 +757,7 @@ export function EditorHybrid({
             bookId={book?.id}
             chapterId={activeChapter?.id}
             chapterTitle={activeChapter?.title}
-            userId={activeChapter?.user_id}
+            userId={user?.id ?? book?.user_id ?? activeChapter?.user_id}
             currentContent={activeContent}
             isPro={isPro}
             onRestoreContent={restoreContent}
@@ -781,7 +801,7 @@ export function EditorHybrid({
           <div
             role="presentation"
             onClick={sidebar.close}
-            style={{ position: 'fixed', inset: 0, background: 'oklch(0 0 0 / 0.45)', zIndex: 'calc(var(--z-drawer) - 1)' }}
+            style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 'calc(var(--z-drawer) - 1)' }}
           />
           <div
             ref={mobileSidebarPanelRef}
@@ -791,7 +811,7 @@ export function EditorHybrid({
             tabIndex={-1}
             onKeyDown={trapTabIn(mobileSidebarPanelRef)}
             className="as"
-            style={{ position: 'fixed', top: 0, left: 0, width: 280, height: '100%', zIndex: 'var(--z-drawer)', boxShadow: '4px 0 32px oklch(0.05 0.01 50 / 0.35)', outline: 'none' }}
+            style={{ position: 'fixed', top: 0, left: 0, width: 280, height: '100%', zIndex: 'var(--z-drawer)', boxShadow: 'var(--shadow-drawer-left)', outline: 'none' }}
           >
             <Sidebar
               book={book}
@@ -805,6 +825,7 @@ export function EditorHybrid({
               activeDraftId={activeDraft?.id ?? null}
               draftActions={draftActions ? {
                 ...draftActions,
+                onCreateDraft: draftActions.onCreateDraft ? () => { draftActions.onCreateDraft?.(); sidebar.close(); } : undefined,
                 onSelectDraft: (id) => { draftActions.onSelectDraft?.(id); sidebar.close(); },
               } : undefined}
               demo={demo}
@@ -818,7 +839,7 @@ export function EditorHybrid({
           <div
             role="presentation"
             onClick={right.close}
-            style={{ position: 'fixed', inset: 0, background: 'oklch(0 0 0 / 0.45)', zIndex: 'calc(var(--z-drawer) - 1)' }}
+            style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 'calc(var(--z-drawer) - 1)' }}
           />
           <div
             ref={mobileRightPanelRef}
@@ -828,13 +849,13 @@ export function EditorHybrid({
             tabIndex={-1}
             onKeyDown={trapTabIn(mobileRightPanelRef)}
             onAnimationEnd={() => setRightPanelEntered(true)}
-            style={{ position: 'fixed', top: 0, right: 0, width: 300, maxWidth: '90vw', height: '100%', zIndex: 'var(--z-drawer)', boxShadow: '-4px 0 32px oklch(0.05 0.01 50 / 0.35)', animation: rightPanelEntered ? 'none' : 'panel-enter-right 0.22s cubic-bezier(0.22, 1, 0.36, 1) both', outline: 'none' }}
+            style={{ position: 'fixed', top: 0, right: 0, width: 300, maxWidth: '90vw', height: '100%', zIndex: 'var(--z-drawer)', boxShadow: 'var(--shadow-drawer-right)', animation: rightPanelEntered ? 'none' : 'panel-enter-right 0.22s cubic-bezier(0.22, 1, 0.36, 1) both', outline: 'none' }}
           >
             <RightPanel
               bookId={book?.id}
               chapterId={activeChapter?.id}
               chapterTitle={activeChapter?.title}
-              userId={activeChapter?.user_id}
+              userId={user?.id ?? book?.user_id ?? activeChapter?.user_id}
               currentContent={activeContent}
               isPro={isPro}
               onRestoreContent={restoreContent}
@@ -881,14 +902,14 @@ export function EditorHybrid({
               padding: '10px 16px',
               background: 'var(--surface-2)',
               border: '1px solid var(--border)',
-              borderRadius: 10,
-              boxShadow: '0 8px 24px oklch(0 0 0 / 0.35)',
-              font: '400 13px var(--font-ui)',
+              borderRadius: 'var(--r-10)',
+              boxShadow: 'var(--shadow-pop)',
+              font: '400 var(--fs-ui) var(--font-ui)',
               color: 'var(--ink)',
               pointerEvents: 'none',
             }}
           >
-            <span style={{ fontSize: 16 }}>{goalToast === 'exceeded' ? '💪' : '🎉'}</span>
+            <span style={{ fontSize: 'var(--fs-lg)' }}>{goalToast === 'exceeded' ? '💪' : '🎉'}</span>
             <span>
               {goalToast === 'exceeded'
                 ? `Превысил цель! +${writingStats.todayWords.toLocaleString('ru')} ${plural(writingStats.todayWords, 'слово', 'слова', 'слов')} сегодня`
@@ -916,14 +937,14 @@ export function EditorHybrid({
               padding: '8px 14px',
               background: 'var(--surface-2)',
               border: '1px solid var(--border)',
-              borderRadius: 10,
-              boxShadow: '0 8px 24px oklch(0 0 0 / 0.35)',
-              font: '400 12px var(--font-ui)',
+              borderRadius: 'var(--r-10)',
+              boxShadow: 'var(--shadow-pop)',
+              font: '400 var(--fs-sm) var(--font-ui)',
               color: 'var(--ink-3)',
               pointerEvents: 'none',
             }}
           >
-            <span style={{ fontSize: 13, opacity: 0.7 }}>◷</span>
+            <span style={{ fontSize: 'var(--fs-ui)', opacity: 0.7 }}>◷</span>
             <span>Снимок сохранён</span>
           </motion.div>
         )}

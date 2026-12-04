@@ -101,7 +101,7 @@ Apple Books, PocketBook). FB2 — стандарт для русскоязычн
 
 ## Технические детали
 
-Frontend: Vite + React + TypeScript. Backend: Supabase (PostgreSQL + Auth).
+Frontend: Vite + React + TypeScript. Backend: PostgreSQL + Auth (облачный провайдер).
 Авторизация: email/пароль, Telegram, VK ID. Хостинг: Timeweb VPS (Россия)
 и Vercel (зеркало). Открытый исходный код фронтенда: github.com/XDobriev/writers_studio.
 

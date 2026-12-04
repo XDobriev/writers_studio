@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import Offer from './Offer';
+
+const { getLifetimeSlotsRemaining } = vi.hoisted(() => ({ getLifetimeSlotsRemaining: vi.fn() }));
+vi.mock('../lib/profiles', () => ({ getLifetimeSlotsRemaining }));
+vi.mock('../lib/usePageMeta', () => ({ usePageMeta: vi.fn() }));
+vi.mock('../lib/useJsonLd', () => ({ useJsonLd: vi.fn(), breadcrumbJsonLd: vi.fn() }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+async function renderOffer() {
+  await act(async () => {
+    root.render(<MemoryRouter><Offer /></MemoryRouter>);
+  });
+}
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.resetAllMocks();
+});
+
+const slotsText = () => host.querySelector('[data-testid="lifetime-slots"]')?.textContent ?? null;
+
+it('показывает остаток мест Lifetime с правильным склонением', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(37);
+  await renderOffer();
+  expect(slotsText()).toBe('Сейчас осталось 37 мест.');
+});
+
+it('склоняет «место» для 1 и «места» для 22', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(21);
+  await renderOffer();
+  expect(slotsText()).toBe('Сейчас осталось 21 место.');
+  act(() => root.unmount());
+  root = createRoot(host);
+  getLifetimeSlotsRemaining.mockResolvedValue(22);
+  await renderOffer();
+  expect(slotsText()).toBe('Сейчас осталось 22 места.');
+});
+
+it('сообщает, что места закончились', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(0);
+  await renderOffer();
+  expect(slotsText()).toBe('Места закончились.');
+});
+
+it('без данных отсылает к странице тарифов и не ломает оферту', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(null);
+  await renderOffer();
+  expect(slotsText()).toBeNull();
+  expect(host.textContent).toContain('указано на странице');
+});
+
+it('при ошибке загрузки счётчика оферта по-прежнему отображается', async () => {
+  getLifetimeSlotsRemaining.mockRejectedValue(new Error('network'));
+  await renderOffer();
+  expect(slotsText()).toBeNull();
+  expect(host.textContent).toContain('Lifetime');
+});

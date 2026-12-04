@@ -6,8 +6,9 @@ import { updateDisplayName, type Profile } from '../lib/profiles';
 import { useProfile, QUERY_KEYS } from '../lib/queries';
 import { PasswordInput } from './PasswordInput';
 import { plural } from '../lib/i18n';
+import { setMarketingConsent } from '../lib/marketingConsent';
 
-const FL: CSSProperties = { font: '400 12px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 4 };
+const FL: CSSProperties = { font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 4 };
 const FG: CSSProperties = { display: 'flex', flexDirection: 'column' };
 const ROW: CSSProperties = { display: 'flex', gap: 8 };
 const H = 38;
@@ -36,6 +37,29 @@ export function SettingsProfileTab() {
   const [passSaving, setPassSaving] = useState(false);
   const [passError, setPassError] = useState<string | null>(null);
   const [passSaved, setPassSaved] = useState(false);
+  const [consentSaving, setConsentSaving] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
+
+  // Согласие меняется и вне этой вкладки (отписка по ссылке), а кэш профиля живёт дольше перезагрузки.
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(userId) });
+  }, [userId, queryClient]);
+
+  const handleConsent = async(consent: boolean) => {
+    if (!user) return;
+    setConsentSaving(true); setConsentError(null);
+    try {
+      await setMarketingConsent(consent);
+      queryClient.setQueryData<Profile | null>(QUERY_KEYS.profile(user.id), (prev) =>
+        prev ? { ...prev, marketing_consent: consent } : prev,
+      );
+    } catch {
+      setConsentError('Не удалось сохранить');
+    } finally {
+      setConsentSaving(false);
+    }
+  };
 
   const profileLoaded = profile !== undefined;
   const savedDisplayName = profile?.display_name;
@@ -89,18 +113,18 @@ export function SettingsProfileTab() {
             onChange={(e) => { setName(e.target.value); setNameSaved(false); setNameError(null); }}
             placeholder="Ваше имя"
             maxLength={100}
-            style={{ flex: 1, minWidth: 0, fontSize: 13, height: H }}
+            style={{ flex: 1, minWidth: 0, fontSize: 'var(--fs-ui)', height: H }}
           />
           <button
             className="btn btn--primary"
-            style={{ fontSize: 13, padding: '0 14px', height: H, flexShrink: 0, minWidth: 88 }}
+            style={{ fontSize: 'var(--fs-ui)', padding: '0 14px', height: H, flexShrink: 0, minWidth: 88 }}
             onClick={handleSaveName}
             disabled={nameSaving || !isNameDirty}
           >
             {nameSaving ? '…' : nameSaved ? '✓' : 'Сохранить'}
           </button>
         </div>
-        {nameError && <span style={{ font: '400 12px var(--font-ui)', color: 'var(--danger)', marginTop: 6 }}>{nameError}</span>}
+        {nameError && <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--danger)', marginTop: 6 }}>{nameError}</span>}
       </div>
 
       <div style={FG}>
@@ -110,7 +134,7 @@ export function SettingsProfileTab() {
           className="input"
           value={accountDisplay}
           readOnly
-          style={{ fontSize: 13, height: H, opacity: 0.5, cursor: 'default' }}
+          style={{ fontSize: 'var(--fs-ui)', height: H, opacity: 0.5, cursor: 'default' }}
         />
       </div>
 
@@ -131,32 +155,49 @@ export function SettingsProfileTab() {
             <button
               type="submit"
               className="btn btn--primary"
-              style={{ fontSize: 13, padding: '0 14px', height: H, flexShrink: 0, minWidth: 88 }}
+              style={{ fontSize: 'var(--fs-ui)', padding: '0 14px', height: H, flexShrink: 0, minWidth: 88 }}
               disabled={passSaving || !newPass}
             >
               {passSaving ? '…' : passSaved ? '✓' : 'Сменить'}
             </button>
           </div>
-          {passError && <span style={{ font: '400 12px var(--font-ui)', color: 'var(--danger)', marginTop: 6 }}>{passError}</span>}
-          {passSaved && <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ok)', marginTop: 6 }}>Пароль изменён</span>}
+          {passError && <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--danger)', marginTop: 6 }}>{passError}</span>}
+          {passSaved && <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ok)', marginTop: 6 }}>Пароль изменён</span>}
         </form>
       )}
 
       <div style={FG}>
         <label style={FL}>Пользовательский словарь</label>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: H }}>
-          <span style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)' }}>
+          <span style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>
             {(profile?.user_dictionary?.length ?? 0)} {plural(profile?.user_dictionary?.length ?? 0, 'слово', 'слова', 'слов')}
           </span>
           <button
             className="btn btn--ghost"
-            style={{ fontSize: 13, padding: '0 10px', height: 30 }}
+            style={{ fontSize: 'var(--fs-ui)', padding: '0 10px', height: 30 }}
             onClick={() => navigate('/dictionary')}
           >
             Открыть →
           </button>
         </div>
       </div>
+
+      {/* У Telegram/VK синтетический адрес *.local — письма туда не доходят. */}
+      {!isTelegram && !isVk && (
+        <div style={FG}>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1.5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={profile?.marketing_consent ?? false}
+              disabled={!profile || consentSaving}
+              onChange={(e) => void handleConsent(e.target.checked)}
+              style={{ marginTop: 3, accentColor: 'var(--accent)' }}
+            />
+            <span>Письма с советами по работе со студией и напоминаниями о книге</span>
+          </label>
+          {consentError && <span role="alert" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--danger)', marginTop: 6 }}>{consentError}</span>}
+        </div>
+      )}
 
       <button
         className="settings-signout-btn"

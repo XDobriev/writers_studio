@@ -87,11 +87,11 @@ function MockStatusBar() {
   const isNarrow = useMediaQuery('(max-width: 639px)');
 
   return (
-    <div style={{ position: 'relative', height: 28, background: 'var(--bg-deep)', borderTop: '1px solid var(--border-soft)', display: 'flex', alignItems: 'center', padding: '0 12px', gap: 10, flexShrink: 0, font: '400 10.5px var(--font-ui)', color: 'var(--ink-2)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+    <div style={{ position: 'relative', height: 28, background: 'var(--bg-deep)', borderTop: '1px solid var(--border-soft)', display: 'flex', alignItems: 'center', padding: '0 12px', gap: 10, flexShrink: 0, font: '400 var(--fs-label) var(--font-ui)', color: 'var(--ink-2)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
 
       {/* Left */}
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-        <span style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--ok)', display: 'inline-block', flexShrink: 0 }} />
+        <span style={{ width: 5, height: 5, borderRadius: 'var(--r-full)', background: 'var(--ok)', display: 'inline-block', flexShrink: 0 }} />
         Сохранено
       </span>
       {!isNarrow && (
@@ -123,7 +123,7 @@ function MockStatusBar() {
         onClick={() => setFocusOn(v => !v)}
         title="Режим фокуса"
         tabIndex={-1}
-        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, border: 'none', background: 'none', cursor: 'pointer', padding: 0, color: focusOn ? 'var(--accent)' : 'var(--ink-3)', borderRadius: 4 }}
+        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, border: 'none', background: 'none', cursor: 'pointer', padding: 0, color: focusOn ? 'var(--accent)' : 'var(--ink-3)', borderRadius: 'var(--r-1)' }}
       >
         <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
           <circle cx="12" cy="12" r="3"/>
@@ -138,21 +138,21 @@ function MockStatusBar() {
           onClick={() => { setFontOpen(v => !v); setSoundOpen(false); }}
           title="Шрифт редактора"
           tabIndex={-1}
-          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, border: 'none', background: 'none', cursor: 'pointer', padding: 0, color: fontOpen ? 'var(--accent)' : 'var(--ink-3)', borderRadius: 4, font: '500 11px var(--font-ui)', letterSpacing: '-0.02em' }}
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, border: 'none', background: 'none', cursor: 'pointer', padding: 0, color: fontOpen ? 'var(--accent)' : 'var(--ink-3)', borderRadius: 'var(--r-1)', font: '500 var(--fs-meta) var(--font-ui)', letterSpacing: '-0.02em' }}
         >
           Aa
         </button>
         {fontOpen && (
-          <div style={{ position: 'absolute', bottom: 'calc(100% + 6px)', right: 0, width: 172, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8, padding: 6, zIndex: 'var(--z-dropdown)', boxShadow: '0 4px 16px oklch(0 0 0 / 0.18)' }}>
+          <div style={{ position: 'absolute', bottom: 'calc(100% + 6px)', right: 0, width: 172, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)', padding: 6, zIndex: 'var(--z-dropdown)', boxShadow: '0 4px 16px oklch(0 0 0 / 0.18)' }}>
             {MOCK_FONTS.map((f, i) => (
               <button
                 key={f.label}
                 onClick={() => { setActiveFont(i); setFontOpen(false); }}
                 tabIndex={-1}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '5px 8px', border: 'none', background: 'none', cursor: 'pointer', borderRadius: 5, fontFamily: f.family, fontSize: 13, color: activeFont === i ? 'var(--ink)' : 'var(--ink-3)', textAlign: 'left' }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '5px 8px', border: 'none', background: 'none', cursor: 'pointer', borderRadius: 5, fontFamily: f.family, fontSize: 'var(--fs-ui)', color: activeFont === i ? 'var(--ink)' : 'var(--ink-3)', textAlign: 'left' }}
               >
                 {f.label}
-                {activeFont === i && <span style={{ color: 'var(--accent)', fontSize: 11 }}>✓</span>}
+                {activeFont === i && <span style={{ color: 'var(--accent)', fontSize: 'var(--fs-meta)' }}>✓</span>}
               </button>
             ))}
           </div>
@@ -165,7 +165,7 @@ function MockStatusBar() {
           onClick={() => { setSoundOpen(v => !v); setFontOpen(false); }}
           title="Фоновые звуки"
           tabIndex={-1}
-          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, border: 'none', background: 'none', cursor: 'pointer', padding: 0, color: activeSound ? 'var(--accent)' : 'var(--ink-3)', borderRadius: 4 }}
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, border: 'none', background: 'none', cursor: 'pointer', padding: 0, color: activeSound ? 'var(--accent)' : 'var(--ink-3)', borderRadius: 'var(--r-1)' }}
         >
           <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
             <path d="M3 18v-6a9 9 0 0 1 18 0v6"/>
@@ -174,14 +174,14 @@ function MockStatusBar() {
           </svg>
         </button>
         {soundOpen && (
-          <div style={{ position: 'absolute', bottom: 'calc(100% + 6px)', right: 0, width: 220, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8, padding: '10px 12px', zIndex: 'var(--z-dropdown)', boxShadow: '0 4px 16px oklch(0 0 0 / 0.18)' }}>
+          <div style={{ position: 'absolute', bottom: 'calc(100% + 6px)', right: 0, width: 220, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)', padding: '10px 12px', zIndex: 'var(--z-dropdown)', boxShadow: '0 4px 16px oklch(0 0 0 / 0.18)' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
               {MOCK_SOUNDS.map(s => (
                 <button
                   key={s}
                   onClick={() => setActiveSound(activeSound === s ? null : s)}
                   tabIndex={-1}
-                  style={{ font: '400 11.5px var(--font-ui)', padding: '3px 10px', borderRadius: 999, border: activeSound === s ? '1.5px solid var(--accent)' : '1px solid var(--border-soft)', background: 'transparent', color: activeSound === s ? 'var(--ink)' : 'var(--ink-3)', cursor: 'pointer' }}
+                  style={{ font: '400 var(--fs-meta) var(--font-ui)', padding: '3px 10px', borderRadius: 'var(--r-full)', border: activeSound === s ? '1.5px solid var(--accent)' : '1px solid var(--border-soft)', background: 'transparent', color: activeSound === s ? 'var(--ink)' : 'var(--ink-3)', cursor: 'pointer' }}
                 >
                   {s}
                 </button>
@@ -194,7 +194,7 @@ function MockStatusBar() {
                 tabIndex={-1}
                 style={{ flex: 1, accentColor: 'var(--accent)', height: 4, cursor: 'pointer' }}
               />
-              <span style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-3)', width: 28, textAlign: 'right' }}>
+              <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', width: 28, textAlign: 'right' }}>
                 {Math.round(volume * 100)}%
               </span>
             </div>
@@ -202,7 +202,7 @@ function MockStatusBar() {
               <button
                 onClick={() => setActiveSound(null)}
                 tabIndex={-1}
-                style={{ width: '100%', font: '400 12px var(--font-ui)', padding: '4px 0', border: '1px solid var(--border-soft)', borderRadius: 4, background: 'transparent', color: 'var(--ink-3)', cursor: 'pointer' }}
+                style={{ width: '100%', font: '400 var(--fs-sm) var(--font-ui)', padding: '4px 0', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-1)', background: 'transparent', color: 'var(--ink-3)', cursor: 'pointer' }}
               >
                 × Стоп
               </button>
@@ -229,7 +229,7 @@ function MockSidebar() {
     <div style={{ background: 'var(--bg-deep)', borderRight: '1px solid var(--border-soft)', display: 'flex', flexDirection: 'column', overflow: 'hidden', height: '100%' }}>
       <div style={{ padding: '12px 12px 10px', borderBottom: '1px solid var(--border-soft)', flexShrink: 0 }}>
         <div style={{ font: '400 8px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 4 }}>Роман</div>
-        <div style={{ font: '600 12.5px var(--font-serif)', color: 'var(--ink)', lineHeight: 1.25, marginBottom: 8 }}>Город, которого нет</div>
+        <div style={{ font: '600 var(--fs-sm) var(--font-serif)', color: 'var(--ink)', lineHeight: 1.25, marginBottom: 8 }}>Город, которого нет</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
           <div style={{ flex: 1, height: 2, borderRadius: 1, background: 'var(--border-soft)', overflow: 'hidden' }}>
             <div style={{ width: '23%', height: '100%', background: 'var(--accent)', borderRadius: 1 }} />
@@ -239,7 +239,7 @@ function MockSidebar() {
       </div>
       <div style={{ flex: 1, padding: '6px 5px', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 1 }}>
         {STUDIO_CHAPTERS.map(c => (
-          <div key={c.num} style={{ padding: '5px 7px', borderRadius: 4, background: c.active ? 'var(--surface)' : 'transparent', border: c.active ? '1px solid var(--border-soft)' : '1px solid transparent', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div key={c.num} style={{ padding: '5px 7px', borderRadius: 'var(--r-1)', background: c.active ? 'var(--surface)' : 'transparent', border: c.active ? '1px solid var(--border-soft)' : '1px solid transparent', display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ font: '500 8.5px var(--font-mono)', color: c.done ? 'var(--accent)' : c.progress ? 'oklch(0.72 0.14 145)' : 'var(--ink-4)', flexShrink: 0, width: 14, textAlign: 'center' }}>
               {c.done ? '✓' : c.progress ? '●' : '○'}
             </span>
@@ -248,10 +248,10 @@ function MockSidebar() {
         ))}
       </div>
       <div style={{ padding: '8px 10px', borderTop: '1px solid var(--border-soft)', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
-        <div style={{ width: 22, height: 22, borderRadius: 999, background: 'color-mix(in oklch, var(--accent-2) 22%, var(--surface-2))', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', font: '600 9px var(--font-ui)', color: 'var(--ink)', letterSpacing: '0.02em' }}>АВ</div>
+        <div style={{ width: 22, height: 22, borderRadius: 'var(--r-full)', background: 'color-mix(in oklch, var(--accent-2) 22%, var(--surface-2))', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', font: '600 var(--fs-tiny) var(--font-ui)', color: 'var(--ink)', letterSpacing: '0.02em' }}>АВ</div>
         <div style={{ flex: 1, overflow: 'hidden' }}>
-          <div style={{ font: '500 10px var(--font-ui)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Аней Ворон</div>
-          <div style={{ font: '400 9px var(--font-mono)', color: 'var(--accent)' }}>Pro</div>
+          <div style={{ font: '500 var(--fs-label) var(--font-ui)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Аней Ворон</div>
+          <div style={{ font: '400 var(--fs-tiny) var(--font-mono)', color: 'var(--accent)' }}>Pro</div>
         </div>
       </div>
     </div>
@@ -264,7 +264,7 @@ function MockPaper({ wide }: { wide?: boolean }) {
       <div style={{ background: 'var(--paper)', width: '100%', maxWidth: wide ? 560 : 440, borderRadius: '2px 2px 0 0', padding: '26px 30px 20px', boxShadow: '0 4px 28px oklch(0 0 0 / 0.32)', overflow: 'hidden', flexShrink: 0 }}>
         <div style={{ font: '400 8.5px var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 6, opacity: 0.7 }}>Глава первая</div>
         <div style={{ font: '700 20px var(--font-serif)', color: 'var(--paper-ink)', letterSpacing: '-0.01em', marginBottom: 18, lineHeight: 1.1 }}>Исчезновение</div>
-        <div style={{ font: '400 12.5px/1.85 var(--font-serif)', color: 'var(--paper-ink)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ font: '400 var(--fs-sm)/1.85 var(--font-serif)', color: 'var(--paper-ink)', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <p style={{ margin: 0 }}>Аней Ворон получила письмо утром третьего октября — за час до того, как закрыли архив.</p>
           <p style={{ margin: 0 }}>В конверте лежал один лист. Почерк она узнала сразу: наставник не пользовался машинописью принципиально. Три строки. Дата. Подпись.</p>
           <p style={{ margin: 0, fontStyle: 'italic', paddingLeft: 18, opacity: 0.78 }}>«Ворна исчезла. Никому не говори.»</p>
@@ -287,7 +287,7 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
             key={t}
             onClick={() => onTabChange(t)}
             tabIndex={-1}
-            style={{ flex: 1, height: 34, font: '500 10.5px var(--font-ui)', color: activeTab === t ? 'var(--ink)' : 'var(--ink-4)', background: 'transparent', border: 'none', borderBottom: activeTab === t ? '2px solid var(--accent)' : '2px solid transparent', cursor: 'pointer', transition: 'color 150ms' }}
+            style={{ flex: 1, height: 34, font: '500 var(--fs-label) var(--font-ui)', color: activeTab === t ? 'var(--ink)' : 'var(--ink-4)', background: 'transparent', border: 'none', borderBottom: activeTab === t ? '2px solid var(--accent)' : '2px solid transparent', cursor: 'pointer', transition: 'color 150ms' }}
           >
             {t}
           </button>
@@ -300,11 +300,11 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
           <div style={{ padding: '9px 9px 8px', borderBottom: '1px solid var(--border-soft)', flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }}>
               <span style={{ font: '500 8.5px var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)' }}>Заметки</span>
-              <span style={{ font: '500 10px var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1 }}>+</span>
+              <span style={{ font: '500 var(--fs-label) var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1 }}>+</span>
             </div>
-            <div style={{ background: 'color-mix(in oklch, var(--accent-2) 6%, var(--surface))', border: '1px solid color-mix(in oklch, var(--accent-2) 18%, var(--border-soft))', borderRadius: 4, padding: '6px 8px' }}>
-              <div style={{ font: '500 10px var(--font-serif)', color: 'var(--ink)', marginBottom: 3 }}>Архивариус Лих</div>
-              <div style={{ font: '400 9.5px/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>Полковник упоминает архив — проверить связь с Ворной.</div>
+            <div style={{ background: 'color-mix(in oklch, var(--accent-2) 6%, var(--surface))', border: '1px solid color-mix(in oklch, var(--accent-2) 18%, var(--border-soft))', borderRadius: 'var(--r-1)', padding: '6px 8px' }}>
+              <div style={{ font: '500 var(--fs-label) var(--font-serif)', color: 'var(--ink)', marginBottom: 3 }}>Архивариус Лих</div>
+              <div style={{ font: '400 var(--fs-tiny)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>Полковник упоминает архив — проверить связь с Ворной.</div>
             </div>
           </div>
 
@@ -313,17 +313,17 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
             <div style={{ font: '500 8.5px var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 7 }}>Персонажи главы</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {/* POV character */}
-              <div style={{ background: 'color-mix(in oklch, var(--accent) 7%, var(--surface))', border: '1px solid color-mix(in oklch, var(--accent) 20%, var(--border-soft))', borderRadius: 4, padding: '5px 7px' }}>
+              <div style={{ background: 'color-mix(in oklch, var(--accent) 7%, var(--surface))', border: '1px solid color-mix(in oklch, var(--accent) 20%, var(--border-soft))', borderRadius: 'var(--r-1)', padding: '5px 7px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 2 }}>
                   <span style={{ font: '600 7px var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.08em', background: 'color-mix(in oklch, var(--accent) 14%, var(--surface))', padding: '1px 4px', borderRadius: 2 }}>POV</span>
-                  <span style={{ font: '500 10.5px var(--font-serif)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Аней Ворон</span>
+                  <span style={{ font: '500 var(--fs-label) var(--font-serif)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Аней Ворон</span>
                 </div>
-                <div style={{ font: '400 9px var(--font-ui)', color: 'var(--ink-3)' }}>Главный герой</div>
+                <div style={{ font: '400 var(--fs-tiny) var(--font-ui)', color: 'var(--ink-3)' }}>Главный герой</div>
               </div>
               {/* Other character */}
-              <div style={{ background: 'transparent', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '5px 7px' }}>
-                <div style={{ font: '500 10.5px var(--font-serif)', color: 'var(--ink)', marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Наставник</div>
-                <div style={{ font: '400 9px var(--font-ui)', color: 'var(--ink-3)' }}>Второй план</div>
+              <div style={{ background: 'transparent', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-1)', padding: '5px 7px' }}>
+                <div style={{ font: '500 var(--fs-label) var(--font-serif)', color: 'var(--ink)', marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Наставник</div>
+                <div style={{ font: '400 var(--fs-tiny) var(--font-ui)', color: 'var(--ink-3)' }}>Второй план</div>
               </div>
             </div>
           </div>
@@ -334,10 +334,10 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
           <div style={{ font: '500 8.5px var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 8 }}>Версии главы</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             {STUDIO_VERSIONS.map(v => (
-              <div key={v.tag} style={{ background: v.current ? 'var(--surface)' : 'transparent', border: v.current ? '1px solid var(--border-soft)' : '1px solid transparent', borderRadius: 4, padding: '5px 7px', display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+              <div key={v.tag} style={{ background: v.current ? 'var(--surface)' : 'transparent', border: v.current ? '1px solid var(--border-soft)' : '1px solid transparent', borderRadius: 'var(--r-1)', padding: '5px 7px', display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                 <span style={{ font: '500 8.5px var(--font-mono)', color: 'var(--accent)', flexShrink: 0, paddingTop: 1 }}>{v.tag}</span>
                 <div style={{ flex: 1, overflow: 'hidden' }}>
-                  <div style={{ font: '400 10px var(--font-ui)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</div>
+                  <div style={{ font: '400 var(--fs-label) var(--font-ui)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</div>
                   <div style={{ font: '400 8.5px var(--font-mono)', color: 'var(--ink-4)', marginTop: 1 }}>{v.when}</div>
                 </div>
               </div>
@@ -368,9 +368,9 @@ function MockStudioFull() {
               key={m}
               onClick={() => setMode(m)}
               tabIndex={-1}
-              style={{ height: 26, padding: '0 11px', borderRadius: 5, display: 'flex', alignItems: 'center', gap: 5, font: '500 11px var(--font-ui)', color: mode === m ? 'var(--ink)' : 'var(--ink-4)', background: mode === m ? 'var(--surface)' : 'transparent', border: mode === m ? '1px solid var(--border-soft)' : '1px solid transparent', cursor: 'pointer', transition: 'all 150ms', flexShrink: 0 }}
+              style={{ height: 26, padding: '0 11px', borderRadius: 5, display: 'flex', alignItems: 'center', gap: 5, font: '500 var(--fs-meta) var(--font-ui)', color: mode === m ? 'var(--ink)' : 'var(--ink-4)', background: mode === m ? 'var(--surface)' : 'transparent', border: mode === m ? '1px solid var(--border-soft)' : '1px solid transparent', cursor: 'pointer', transition: 'all 150ms', flexShrink: 0 }}
             >
-              {mode === m && <span style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--accent)', display: 'inline-block' }} />}
+              {mode === m && <span style={{ width: 5, height: 5, borderRadius: 'var(--r-full)', background: 'var(--accent)', display: 'inline-block' }} />}
               {m}
             </button>
           ))}
@@ -400,11 +400,11 @@ function MockCorkboard() {
   return (
     <div style={{ height: '100%', padding: 24, background: 'repeating-linear-gradient(45deg,var(--bg) 0 24px,var(--bg-deep) 24px 25px)', display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gridTemplateRows: 'repeat(2,1fr)', gap: 14 }}>
       {MC.slice(0, 6).map((c, i) => (
-        <div key={c.num} style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 6, padding: '10px 12px', position: 'relative' }}>
-          <span style={{ position: 'absolute', top: -5, left: 14, width: 8, height: 8, borderRadius: 999, background: 'var(--accent-2)', border: '1.5px solid var(--bg-deep)' }} />
-          <div style={{ font: '500 9px var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.1em', marginBottom: 4 }}>Гл. {String(c.num).padStart(2, '0')}</div>
-          <div style={{ font: '500 12px var(--font-serif)', color: 'var(--ink)', marginBottom: 6 }}>{c.title}</div>
-          <div style={{ fontSize: 10.5, color: 'var(--ink-2)', lineHeight: 1.5 }}>{MS[i]}</div>
+        <div key={c.num} style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: '10px 12px', position: 'relative' }}>
+          <span style={{ position: 'absolute', top: -5, left: 14, width: 8, height: 8, borderRadius: 'var(--r-full)', background: 'var(--accent-2)', border: '1.5px solid var(--bg-deep)' }} />
+          <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.1em', marginBottom: 4 }}>Гл. {String(c.num).padStart(2, '0')}</div>
+          <div style={{ font: '500 var(--fs-sm) var(--font-serif)', color: 'var(--ink)', marginBottom: 6 }}>{c.title}</div>
+          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-2)', lineHeight: 1.5 }}>{MS[i]}</div>
         </div>
       ))}
     </div>
@@ -486,8 +486,8 @@ function MockDashboard() {
   return (
     <div style={{ height: '100%', padding: '14px 14px 10px', background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 7, overflow: 'hidden' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexShrink: 0 }}>
-        <span style={{ font: '500 11px var(--font-ui)', color: 'var(--ink)' }}>История активности</span>
-        <span style={{ font: '400 9.5px var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em' }}>рекорд: 2 341 слов</span>
+        <span style={{ font: '500 var(--fs-meta) var(--font-ui)', color: 'var(--ink)' }}>История активности</span>
+        <span style={{ font: '400 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em' }}>рекорд: 2 341 слов</span>
       </div>
 
       <div style={{ display: 'flex', gap: GAP, paddingLeft: DAY_W + GAP, flexShrink: 0, height: 11 }}>
@@ -533,7 +533,7 @@ function MockDashboard() {
       <div style={{ flex: 1, minHeight: 44, display: 'flex', flexDirection: 'column', gap: 5 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexShrink: 0 }}>
           <span style={{ font: '500 8px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>Накопленный объём</span>
-          <span style={{ font: '400 9px var(--font-mono)', color: 'var(--ink-3)' }}>+143 200 за год</span>
+          <span style={{ font: '400 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-3)' }}>+143 200 за год</span>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <svg viewBox="0 0 300 56" preserveAspectRatio="none" style={{ width: '100%', height: '100%', display: 'block' }}>
@@ -563,10 +563,10 @@ function BrowserMock({ children, mockHeight = 380 }: { children: ReactNode; mock
     <div data-theme="dark">
     <div className="lnd-browser-mock" style={{ borderRadius: 14, overflow: 'hidden', background: 'var(--bg-deep)', border: '1px solid var(--border)', boxShadow: '0 0 0 1px var(--border), 0 24px 72px oklch(0 0 0 / 0.55), 0 0 56px oklch(0.63 0.16 30 / 0.07)' }}>
       <div style={{ height: 32, background: 'oklch(0.20 0.014 50)', display: 'flex', alignItems: 'center', padding: '0 12px', gap: 6, borderBottom: '1px solid var(--border-soft)' }}>
-        <span style={{ width: 11, height: 11, borderRadius: 999, background: 'oklch(0.62 0.16 25)' }} />
-        <span style={{ width: 11, height: 11, borderRadius: 999, background: 'oklch(0.78 0.12 80)' }} />
-        <span style={{ width: 11, height: 11, borderRadius: 999, background: 'oklch(0.66 0.14 145)' }} />
-        <span style={{ flex: 1, textAlign: 'center', font: '400 11px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.06em' }}>avtorstudio.com</span>
+        <span style={{ width: 11, height: 11, borderRadius: 'var(--r-full)', background: 'oklch(0.62 0.16 25)' }} />
+        <span style={{ width: 11, height: 11, borderRadius: 'var(--r-full)', background: 'oklch(0.78 0.12 80)' }} />
+        <span style={{ width: 11, height: 11, borderRadius: 'var(--r-full)', background: 'oklch(0.66 0.14 145)' }} />
+        <span style={{ flex: 1, textAlign: 'center', font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.06em' }}>avtorstudio.com</span>
       </div>
       <div className="lnd-mock-content" style={{ height: mockHeight, position: 'relative', overflow: 'hidden' }}>{children}</div>
     </div>
@@ -585,7 +585,7 @@ function FeatureRowFull({ headline, body, mock }: { headline: string; body: stri
     >
       <div style={{ marginBottom: 36, maxWidth: 700 }}>
         <h3 style={{ font: '600 clamp(24px,3vw,38px)/1.1 var(--font-serif)', letterSpacing: '-0.015em', marginBottom: 16, color: 'var(--ink)' }}>{headline}</h3>
-        <p style={{ font: '400 16px/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 580 }}>{body}</p>
+        <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 580 }}>{body}</p>
       </div>
       <div aria-hidden="true">{mock}</div>
     </motion.div>
@@ -608,7 +608,7 @@ function FeatureRow({ headline, body, mock, reverse, noBrowserChrome, mockHeight
     >
       <motion.div variants={reverse ? featTextVariantsRev : featTextVariants}>
         <h3 style={{ font: `600 ${largeHeadline ? 'clamp(28px,3.5vw,48px)' : 'clamp(24px,3vw,38px)'}/1.1 var(--font-serif)`, letterSpacing: '-0.015em', marginBottom: 18, color: 'var(--ink)' }}>{headline}</h3>
-        <p style={{ font: '400 16px/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480 }}>{body}</p>
+        <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480 }}>{body}</p>
       </motion.div>
       <motion.div variants={reverse ? featMockVariantsRev : featMockVariants} aria-hidden="true">
         {noBrowserChrome

@@ -85,7 +85,7 @@ describe('VersionModal restore', () => {
     const onRestored = vi.fn();
 
     getVersionContentMock
-      .mockResolvedValueOnce('<p>Один два три четыре пять</p>')
+      .mockResolvedValueOnce('<p>Один два три че­тыре пять</p>')
       .mockResolvedValueOnce('<p>Один два</p>');
     updateChapterMock
       .mockResolvedValueOnce({ ...chapterMeta, content: '<p>Один два три четыре пять</p>', words: 5, updated_at: '2026-06-15T11:00:00Z' })

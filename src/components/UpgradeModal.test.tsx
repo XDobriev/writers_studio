@@ -72,18 +72,12 @@ describe('UpgradeModal', () => {
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(dialog.getAttribute('aria-label')).toBe('Перейти на Pro');
 
-    // Проверяем гибкую высоту, отсутствие контура фокуса и flex-колонку диалога
-    expect(dialog.style.maxHeight).toBe('min(92dvh, 760px)');
-    expect(dialog.style.display).toBe('flex');
-    expect(dialog.style.flexDirection).toBe('column');
-    expect(dialog.style.overflow).toBe('hidden');
-    expect(dialog.style.outline).toBe('none');
-
-    // Проверяем наличие скроллируемого контейнера содержимого с плавным тач-скроллом
-    const scrollContainer = dialog.querySelector<HTMLElement>('div[style*="overflow-y: auto"]');
-    expect(scrollContainer).toBeTruthy();
-    expect(scrollContainer?.style.overflowY).toBe('auto');
-    expect(scrollContainer?.style.flex).toMatch(/^1/);
+    // Общая оболочка Dialog: панель без отступов, поверх других модалок,
+    // прокручивается тело (.dialog__body), а шапка с крестиком остаётся на месте.
+    expect(dialog.classList.contains('dialog')).toBe(true);
+    expect(dialog.classList.contains('dialog--flush')).toBe(true);
+    expect(dialog.closest('.dialog-scrim')?.classList.contains('dialog-scrim--top')).toBe(true);
+    expect(dialog.querySelector('.dialog__body')).toBeTruthy();
 
     // Проверяем нативный тултип кнопки закрытия
     const closeBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Закрыть"]');

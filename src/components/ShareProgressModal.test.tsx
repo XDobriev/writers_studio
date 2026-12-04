@@ -56,7 +56,7 @@ afterEach(() => {
 describe('ShareProgressModal', () => {
   it('не рендерит ничего при isOpen: false', () => {
     const el = mount({ isOpen: false });
-    expect(el.querySelector('.modal-overlay')).toBeNull();
+    expect(el.querySelector('.dialog-scrim')).toBeNull();
   });
 
   it('рендерит модальное окно и элементы при isOpen: true', () => {

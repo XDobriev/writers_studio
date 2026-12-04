@@ -1,19 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, Navigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import { displayEmail, fmtNum } from '../lib/admin';
 import { supabase } from '../lib/supabase';
 import { LogoMark } from '../components/LogoMark';
 import { useErrorState } from '../lib/useErrorState';
+import { parseLocalISODate } from '../lib/useLocalDateKey';
 import { ErrorBanner } from '../components/ErrorBanner';
-
-function displayEmail(email: string): string {
-  const m = email.match(/^vk-(\d+)@vk\.local$/);
-  return m ? `ВКонтакте #${m[1]}` : email;
-}
-
-function isVkEmail(email: string): boolean {
-  return /^vk-\d+@vk\.local$/.test(email);
-}
 
 interface BookSummary {
   id: string;
@@ -31,14 +24,14 @@ interface PlanHistoryEntry {
 interface UserDetail {
   email: string | null;
   created_at: string | null;
-  plan: string | null;
-  suspended: boolean | null;
+  last_sign_in_at: string | null;
+  writing_activity?: { date: string; written_words: number }[];
   books: BookSummary[];
   plan_history: PlanHistoryEntry[];
 }
 
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+function fmtDate(value: string | Date): string {
+  return new Date(value).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function fmtWords(n: number): string {
@@ -58,21 +51,33 @@ function formatHistoryDetail(action: string, payload: Record<string, string> | n
 const thStyle: React.CSSProperties = {
   padding: '10px 16px',
   textAlign: 'left',
-  font: '500 11px var(--font-mono)',
+  font: '500 var(--fs-meta) var(--font-mono)',
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
   color: 'var(--ink-3)',
 };
 
+const sectionTitleStyle: React.CSSProperties = {
+  font: '500 var(--fs-meta) var(--font-mono)',
+  letterSpacing: '0.14em',
+  textTransform: 'uppercase',
+  color: 'var(--accent)',
+  margin: '0 0 12px',
+};
+
 export default function AdminUserDetail() {
   const { userId } = useParams<{ userId: string }>();
+  return <UserDetailPage key={userId} userId={userId} />;
+}
+
+function UserDetailPage({ userId }: { userId: string | undefined }) {
   const { user, loading } = useAuth();
   const { error, setError } = useErrorState();
   const [detail, setDetail] = useState<UserDetail | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [resetDone, setResetDone] = useState(false);
+  const userEmail = detail?.email;
 
   useEffect(() => {
     if (!user || !userId) return;
@@ -82,9 +87,8 @@ export default function AdminUserDetail() {
       if (err?.code === '42501') { setIsAdmin(false); return; }
       setIsAdmin(true);
       if (err) { setError(err.message); return; }
-      const d = data as unknown as UserDetail;
-      setDetail(d);
-      if (d.email) setUserEmail(d.email);
+      if (data === null) { setError('Пользователь не найден.'); return; }
+      setDetail(data as unknown as UserDetail);
     });
     return () => { cancelled = true; };
   }, [user, userId, setError]);
@@ -110,12 +114,12 @@ export default function AdminUserDetail() {
       <div style={{ height: 56, display: 'flex', alignItems: 'center', padding: '0 32px', gap: 12, borderBottom: '1px solid var(--border-soft)', background: 'var(--bg-deep)' }}>
         <Link to="/books" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>
           <LogoMark size={18} />
-          <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+          <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
         </Link>
-        <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-4)' }}>/</span>
-        <Link to="/admin" style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent)', textDecoration: 'none' }}>admin</Link>
-        <span style={{ font: '400 11px var(--font-mono)', color: 'var(--ink-4)' }}>/</span>
-        <span style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.08em', color: 'var(--ink-2)' }}>пользователь</span>
+        <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)' }}>/</span>
+        <Link to="/admin" style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent)', textDecoration: 'none' }}>admin</Link>
+        <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)' }}>/</span>
+        <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.08em', color: 'var(--ink-2)' }}>пользователь</span>
       </div>
 
       <div style={{ padding: '36px 40px', maxWidth: 900 }}>
@@ -123,15 +127,15 @@ export default function AdminUserDetail() {
           <ErrorBanner message={error} style={{ marginBottom: 20 }} />
         )}
 
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, marginBottom: 32 }}>
-          <h1 style={{ font: '600 24px var(--font-serif)', letterSpacing: '-0.01em', margin: 0 }}>
-            {userEmail ? displayEmail(userEmail) : userId}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 16, marginBottom: 32 }}>
+          <h1 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', margin: 0, overflowWrap: 'anywhere' }}>
+            {userEmail ? displayEmail(userEmail) : 'Пользователь'}
           </h1>
-          {userEmail && !isVkEmail(userEmail) && (
+          {userEmail && !userEmail.endsWith('.local') && (
             <button
               onClick={handleResetPassword}
               disabled={resetting || resetDone}
-              style={{ font: '400 12px var(--font-ui)', color: resetDone ? 'var(--ink-3)' : 'var(--accent)', background: 'none', border: '1px solid var(--border-soft)', borderRadius: 6, padding: '4px 12px', cursor: resetting || resetDone ? 'default' : 'pointer' }}
+              style={{ font: '400 var(--fs-sm) var(--font-ui)', color: resetDone ? 'var(--ink-3)' : 'var(--accent)', background: 'none', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: '4px 12px', cursor: resetting || resetDone ? 'default' : 'pointer' }}
             >
               {resetDone ? 'Письмо отправлено' : resetting ? '…' : 'Сбросить пароль'}
             </button>
@@ -139,16 +143,46 @@ export default function AdminUserDetail() {
         </div>
 
         {detail === null ? (
-          <div style={{ color: 'var(--ink-3)', fontSize: 13 }}>Загрузка…</div>
+          !error && <div style={{ color: 'var(--ink-3)', fontSize: 'var(--fs-ui)' }}>Загрузка…</div>
         ) : (
           <>
-            <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
-              Книги ({detail.books.length})
-            </div>
+            {detail.writing_activity && (
+              <section aria-labelledby="user-activity" style={{ marginBottom: 36 }}>
+                <h2 id="user-activity" style={sectionTitleStyle}>Активность пользователя</h2>
+                <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '8px 16px', margin: '0 0 16px', fontSize: 'var(--fs-ui)' }}>
+                  <dt>Регистрация</dt>
+                  <dd style={{ margin: 0 }}>{detail.created_at ? fmtDate(detail.created_at) : '—'}</dd>
+                  <dt>Последний вход</dt>
+                  <dd style={{ margin: 0 }}>{detail.last_sign_in_at ? fmtDate(detail.last_sign_in_at) : '—'}</dd>
+                </dl>
+                {detail.writing_activity.length === 0 ? (
+                  <div style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-ui)' }}>За последние 30 дней нет записей о написанных словах</div>
+                ) : (
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-ui)' }}>
+                    <caption style={{ textAlign: 'left', color: 'var(--ink-2)', marginBottom: 4 }}>Письмо за последние 30 дней</caption>
+                    <thead>
+                      <tr style={{ borderBottom: '1px solid var(--border-soft)' }}>
+                        <th scope="col" style={thStyle}>Дата</th>
+                        <th scope="col" style={thStyle}>Написано слов</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.writing_activity.map(({ date, written_words }) => (
+                        <tr key={date} style={{ borderBottom: '1px solid var(--border-soft)' }}>
+                          <td style={{ padding: '10px 16px' }}>{fmtDate(parseLocalISODate(date))}</td>
+                          <td style={{ padding: '10px 16px' }}>{fmtNum(written_words)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
+            )}
+            <h2 style={sectionTitleStyle}>Книги ({detail.books.length})</h2>
             {detail.books.length === 0 ? (
-              <div style={{ color: 'var(--ink-4)', fontSize: 13, marginBottom: 32 }}>Нет книг</div>
+              <div style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-ui)', marginBottom: 32 }}>Нет книг</div>
             ) : (
-              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 10, overflow: 'hidden', marginBottom: 36 }}>
+              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-10)', overflow: 'hidden', marginBottom: 36 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border-soft)' }}>
@@ -160,9 +194,9 @@ export default function AdminUserDetail() {
                   <tbody>
                     {detail.books.map((b, i) => (
                       <tr key={b.id} style={{ borderBottom: i < detail.books.length - 1 ? '1px solid var(--border-soft)' : 'none' }}>
-                        <td style={{ padding: '10px 16px', font: '400 13px var(--font-ui)', color: 'var(--ink)' }}>{b.title || '(без названия)'}</td>
-                        <td style={{ padding: '10px 16px', font: '400 12px var(--font-mono)', color: 'var(--ink-2)' }}>{b.chapters_count}</td>
-                        <td style={{ padding: '10px 16px', font: '400 12px var(--font-mono)', color: 'var(--ink-2)' }}>{fmtWords(Number(b.words_total))}</td>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>{b.title || '(без названия)'}</td>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)' }}>{b.chapters_count}</td>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)' }}>{fmtWords(Number(b.words_total))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -170,13 +204,11 @@ export default function AdminUserDetail() {
               </div>
             )}
 
-            <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
-              История действий
-            </div>
+            <h2 style={sectionTitleStyle}>Журнал аудита</h2>
             {detail.plan_history.length === 0 ? (
-              <div style={{ color: 'var(--ink-4)', fontSize: 13 }}>Нет записей</div>
+              <div style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-ui)' }}>Для этого пользователя пока нет записей аудита</div>
             ) : (
-              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 10, overflow: 'hidden' }}>
+              <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-10)', overflow: 'hidden' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border-soft)' }}>
@@ -188,9 +220,9 @@ export default function AdminUserDetail() {
                   <tbody>
                     {detail.plan_history.map((e, i) => (
                       <tr key={i} style={{ borderBottom: i < detail.plan_history.length - 1 ? '1px solid var(--border-soft)' : 'none' }}>
-                        <td style={{ padding: '10px 16px', font: '400 12px var(--font-mono)', color: 'var(--ink-2)', whiteSpace: 'nowrap' }}>{fmtDate(e.created_at)}</td>
-                        <td style={{ padding: '10px 16px', font: '500 12px var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.05em' }}>{e.action}</td>
-                        <td style={{ padding: '10px 16px', font: '400 12px var(--font-mono)', color: 'var(--ink-2)' }}>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)', whiteSpace: 'nowrap' }}>{fmtDate(e.created_at)}</td>
+                        <td style={{ padding: '10px 16px', font: '500 var(--fs-sm) var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.05em' }}>{e.action}</td>
+                        <td style={{ padding: '10px 16px', font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)' }}>
                           {formatHistoryDetail(e.action, e.payload)}
                         </td>
                       </tr>

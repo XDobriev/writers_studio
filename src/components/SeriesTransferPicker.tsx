@@ -61,7 +61,7 @@ export function SeriesTransferPicker({ books, value, onChange, disabled }: Serie
           disabled={disabled}
           onChange={(e) => toggleEnabled(e.target.checked)}
         />
-        <span style={{ font: '500 13px var(--font-ui)', color: 'var(--ink-1)' }}>
+        <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>
           Это продолжение серии
         </span>
       </label>
@@ -71,7 +71,7 @@ export function SeriesTransferPicker({ books, value, onChange, disabled }: Serie
           style={{
             marginTop: 10,
             padding: 14,
-            borderRadius: 8,
+            borderRadius: 'var(--r-2)',
             border: '1px solid var(--border-soft)',
             background: 'color-mix(in oklch, var(--accent) 4%, var(--surface))',
             display: 'flex',
@@ -117,14 +117,14 @@ export function SeriesTransferPicker({ books, value, onChange, disabled }: Serie
                       disabled={disabled || empty}
                       onChange={(e) => onChange({ ...value, [o.key]: e.target.checked })}
                     />
-                    <span style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-2)' }}>
+                    <span style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-2)' }}>
                       {o.label}
                     </span>
-                    <span style={{ font: '400 12px var(--font-mono)', color: 'var(--ink-4)' }}>
+                    <span style={{ font: '400 var(--fs-sm) var(--font-mono)', color: 'var(--ink-4)' }}>
                       {isPending ? '…' : o.count}
                     </span>
                     {o.hint && (
-                      <span className="hide-sm" style={{ font: '400 11px var(--font-ui)', color: 'var(--ink-4)' }}>
+                      <span className="hide-sm" style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)' }}>
                         · {o.hint}
                       </span>
                     )}

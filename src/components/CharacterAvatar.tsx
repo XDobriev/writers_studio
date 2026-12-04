@@ -13,7 +13,7 @@ export function CharacterAvatar({ name, color, size = 18 }: CharacterAvatarProps
       width: size, height: size, borderRadius: '50%', background: color,
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       fontSize: Math.max(8, Math.round(size * 0.5)),
-      color: 'oklch(0.98 0 0)', fontWeight: 600, flexShrink: 0,
+      color: 'var(--on-accent)', fontWeight: 600, flexShrink: 0,
     }}>
       {name[0]?.toUpperCase() ?? '?'}
     </span>

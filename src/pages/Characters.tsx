@@ -35,8 +35,9 @@ import { useCharacterMutations, charInfiniteUpdate } from '../lib/useCharacterMu
 import { CharacterHeroBlock } from '../components/CharacterHeroBlock';
 import { CharacterRelationshipsSection } from '../components/CharacterRelationsBlock';
 import { CharacterChaptersTab } from '../components/CharacterChaptersTab';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
 
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
 type DetailTab = 'info' | 'chapters' | 'relationships';
 
 const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
@@ -49,7 +50,8 @@ const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
 
 export default function Characters() {
   const { id: bookId } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, isOfflineSession } = useAuth();
+  const isOnline = useOnlineStatus();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -82,9 +84,16 @@ export default function Characters() {
 
   const isSearchActive = debouncedQuery.trim() !== '' || roleFilter !== 'all';
   const isTyping = query !== debouncedQuery;
-  const { data: searchResults } = useCharacterSearch(bookId, debouncedQuery, roleFilter);
+  const allowServerSearch = isOnline && !isOfflineSession;
+  const { data: searchResults } = useCharacterSearch(
+    allowServerSearch ? bookId : undefined,
+    debouncedQuery,
+    roleFilter,
+  );
   const clientFiltered = useCharacterFilter(characters, roleFilter, query);
-  const filtered = isSearchActive && !isTyping ? (searchResults ?? clientFiltered) : clientFiltered;
+  const filtered = isSearchActive && !isTyping && allowServerSearch
+    ? (searchResults ?? clientFiltered)
+    : clientFiltered;
 
   const { activeId, search, setSearch, viewMode, setViewMode, selectCharacter, goToGrid, clearCharacter } = useCharacterNavigation({
     isMobile,
@@ -116,8 +125,8 @@ export default function Characters() {
     async (id, patch) => {
       setSaveState('saving');
       try {
-        await onUpdate(id, patch);
-        setSaveState('saved');
+        const res = await onUpdate(id, patch);
+        setSaveState(res.offline ? 'offline' : 'saved');
       } catch (e) {
         setSaveState('error');
         setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
@@ -185,8 +194,8 @@ export default function Characters() {
     bookId,
     userId: user?.id,
     characters,
-    active,
     hasNextPage,
+    isOfflineSession,
     cancelSave,
     onError: setError,
     onCreated: handleCreated,
@@ -212,9 +221,9 @@ export default function Characters() {
   if (queryError) {
     return (
       <div className="as page-fill--center" style={{ flexDirection: 'column', gap: 8 }}>
-        <span style={{ font: '500 14px var(--font-ui)', color: 'var(--danger)' }}>Ошибка загрузки</span>
-        <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
-        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 13, marginTop: 4 }}>← К книге</a>
+        <span style={{ font: '500 var(--fs-md) var(--font-ui)', color: 'var(--danger)' }}>Ошибка загрузки</span>
+        <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
+        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)', marginTop: 4 }}>← К книге</a>
       </div>
     );
   }
@@ -231,6 +240,7 @@ export default function Characters() {
     idle: '',
     saving: 'Сохранение…',
     saved: 'Сохранено',
+    offline: 'Сохранено локально',
     error: 'Ошибка сохранения',
   };
 
@@ -272,7 +282,7 @@ export default function Characters() {
                     Сетка
                   </button>
                 )}
-                <span style={{ font: '500 13px var(--font-ui)', color: 'var(--ink)' }}>
+                <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>
                   {!isMobile && viewMode === 'detail' && active ? (active.name || 'Без имени') : (isMobile ? 'Персонажи' : 'Картотека персонажей')}
                 </span>
               </div>
@@ -286,7 +296,7 @@ export default function Characters() {
 
                 {/* Detail: статус сохранения + стрелки навигации */}
                 {!showGrid && (
-                  <span style={{ font: '400 12px var(--font-ui)', color: saveState === 'error' ? 'var(--danger)' : 'var(--ink-3)' }}>
+                  <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: saveState === 'error' ? 'var(--danger)' : 'var(--ink-3)' }}>
                     {saveLabel[saveState]}
                   </span>
                 )}
@@ -373,7 +383,7 @@ export default function Characters() {
           {!showGrid && active ? (
             <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: isMobile ? '20px 16px' : '32px 48px' }}>
               <div style={{ width: '100%', maxWidth: 1160, margin: '0 auto', minWidth: 0 }}>
-              <CharacterHeroBlock character={active} bookId={bookId!} onChange={(patch) => scheduleSave(active.id, patch)} onError={setError} isMobile={isMobile} />
+              <CharacterHeroBlock character={active} bookId={bookId!} onChange={(patch) => scheduleSave(active.id, patch)} onError={setError} isMobile={isMobile} isOfflineSession={isOfflineSession} />
 
               {/* Вкладки */}
               <div className="char-tabs" role="tablist" onKeyDown={onTablistKeyDown} aria-label="Вкладки персонажа">
@@ -466,6 +476,7 @@ export default function Characters() {
                     activeId={active.id}
                     characters={characters}
                     userId={user?.id}
+                    isOfflineSession={isOfflineSession}
                     onSelectCharacter={selectCharacter}
                     onNavigateChapter={(id) => navigate(`/books/${bookId}/editor?chapter=${id}`)}
                   />

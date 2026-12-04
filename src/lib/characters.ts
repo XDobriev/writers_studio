@@ -1,7 +1,9 @@
 import { supabase, ensureAuthReady, storagePathFromPublicUrl } from './supabase';
 import { createRepository, DbError } from './repository';
 import { optimizeImage, AVATAR_OPTS } from './imageOptimize';
+import { removeOutboxItem } from './offlineStore';
 import type { Tables } from './database.types';
+import { offlineCharacters } from './offlineEntities';
 
 export type CharacterRole = 'protagonist' | 'secondary' | 'minor';
 
@@ -59,20 +61,37 @@ export function isBlankCharacter(c: Character): boolean {
   );
 }
 
-export function createCharacter(
+export async function createCharacter(
   bookId: string,
   userId: string,
-  patch: { name?: string; role?: CharacterRole; position?: number } = {},
+  patch: ({ id?: string } & CharacterPatch) = {},
 ): Promise<Character> {
-  return repo.create(bookId, userId, patch);
+  try {
+    return await repo.create(bookId, userId, patch);
+  } catch (err) {
+    // Идемпотентный повтор после офлайн-создания (запись уже создана с этим client UUID).
+    if (patch.id && (err as { code?: string })?.code === '23505') {
+      const { id, ...rest } = patch;
+      if (Object.keys(rest).length > 0) return repo.update(id, rest);
+      const { data, error } = await supabase
+        .from('characters')
+        .select('*')
+        .eq('id', id)
+        .single();
+      if (error) throw new DbError(error.message, error.code, 'characters');
+      return data as Character;
+    }
+    throw err;
+  }
 }
 
 export function updateCharacter(id: string, patch: CharacterPatch): Promise<Character> {
   return repo.update(id, patch);
 }
 
-export function deleteCharacter(id: string): Promise<void> {
-  return repo.delete(id);
+export async function deleteCharacter(id: string): Promise<void> {
+  await repo.delete(id);
+  void removeOutboxItem(offlineCharacters.key(id));
 }
 
 export async function uploadCharacterAvatar(characterId: string, userId: string, file: File): Promise<string> {

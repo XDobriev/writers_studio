@@ -3,7 +3,7 @@ import { useQuery, useInfiniteQuery, type QueryClient } from '@tanstack/react-qu
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
 import type { Book } from './supabase';
-import { listChaptersMeta, getChapterContent, type ChapterMeta } from './chapters';
+import { listChaptersMeta, getChapterContentOfflineAware, type ChapterMeta } from './chapters';
 import { hasAnyCharacter, listCharactersPage, searchCharactersServer, type Character } from './characters';
 import type { CharacterRole } from './characters';
 import { listRelationships, type CharacterRelationship } from './relationships';
@@ -17,6 +17,8 @@ import { toLocalISODate } from './dates';
 import { listChapterCharacters, listChapterMembers, type ChapterCharacterRow, type ChapterMemberRow } from './crossrefs';
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
+import { listOutboxItems, useOutboxBookItems } from './offlineStore';
+import { offlineCharacters, offlineNotes, offlineTimeline } from './offlineEntities';
 
 const CHARACTERS_PAGE_SIZE = 50;
 
@@ -83,12 +85,16 @@ export function useChapters(bookId: string | undefined) {
   ));
 }
 
-export function useChapterContent(chapterId: string | undefined) {
-  return useQuery<{ id: string; content: string }>(makeQuery(
-    chapterId ? QUERY_KEYS.chapterContent(chapterId) : ['chapter-content', null],
-    () => getChapterContent(chapterId!),
-    30_000,
-  ));
+export function useChapterContent(chapterId: string | undefined, bookId?: string) {
+  return useQuery<{ id: string; content: string }>({
+    ...makeQuery(
+      chapterId ? QUERY_KEYS.chapterContent(chapterId) : ['chapter-content', null],
+      () => getChapterContentOfflineAware(chapterId!, bookId),
+      30_000,
+    ),
+    // offlineFirst: в офлайне queryFn всё равно выполняется и читает текст главы из IndexedDB.
+    networkMode: 'offlineFirst',
+  });
 }
 
 export function useCharacters(bookId: string | undefined) {
@@ -104,7 +110,11 @@ export function useCharacters(bookId: string | undefined) {
     enabled: !!bookId,
     staleTime: 2 * 60_000,
   });
-  const data = useMemo(() => result.data?.pages.flat(), [result.data]);
+  const outbox = useOutboxBookItems(bookId);
+  const data = useMemo(() => {
+    if (!result.data || !bookId) return undefined;
+    return offlineCharacters.overlay(bookId, result.data.pages.flat(), outbox);
+  }, [result.data, bookId, outbox]);
   return {
     ...result,
     data,
@@ -114,11 +124,20 @@ export function useCharacters(bookId: string | undefined) {
   };
 }
 
+async function fetchNotesWithOfflineOverlay(bookId: string): Promise<Note[]> {
+  const [serverNotes, outbox] = await Promise.all([
+    fetchNotes(bookId),
+    listOutboxItems(bookId),
+  ]);
+  return offlineNotes.overlay(bookId, serverNotes, outbox);
+}
+
 export function useNotes(bookId: string | undefined) {
   // Быстрый reload может восстановить кэш до последней записи persister.
+  // Накладываем pending-заметки из outbox, чтобы рефетч при возврате сети их не стирал.
   return useQuery<Note[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.notes(bookId) : ['notes', null],
-    () => fetchNotes(bookId!),
+    () => fetchNotesWithOfflineOverlay(bookId!),
     2 * 60_000,
   ), refetchOnMount: 'always' });
 }
@@ -154,13 +173,28 @@ export function useLocations(bookId: string | undefined) {
   ));
 }
 
+async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Promise<TimelineEvent[]> {
+  const [serverEvents, outbox] = await Promise.all([
+    listTimelineEvents(bookId),
+    listOutboxItems(bookId),
+  ]);
+  return offlineTimeline.overlay(bookId, serverEvents, outbox);
+}
+
 export function useTimelineEvents(bookId: string | undefined) {
   // Быстрый reload может восстановить кэш до последней записи persister.
-  return useQuery<TimelineEvent[]>({ ...makeQuery(
+  // Накладываем pending-события из outbox и при fetch, и поверх кэша в офлайне.
+  const query = useQuery<TimelineEvent[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.timelineEvents(bookId) : ['timeline-events', null],
-    () => listTimelineEvents(bookId!),
+    () => fetchTimelineEventsWithOfflineOverlay(bookId!),
     2 * 60_000,
   ), refetchOnMount: 'always' });
+  const outbox = useOutboxBookItems(bookId);
+  const data = useMemo(() => {
+    if (!query.data || !bookId) return query.data;
+    return offlineTimeline.overlay(bookId, query.data, outbox);
+  }, [query.data, bookId, outbox]);
+  return { ...query, data };
 }
 
 export function useConnections(bookId: string | undefined) {

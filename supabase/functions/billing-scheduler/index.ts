@@ -17,9 +17,10 @@
 // Подпись child-платежа: MerchantLogin:OutSum:InvId:Receipt(raw JSON):Password1:Shp_plan=…:Shp_user_id=…
 // PreviousInvoiceID в подпись не входит.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-import { escapeHtml, md5hex, timingSafeEqual } from '../_shared/crypto.ts';
+import { md5hex, timingSafeEqual } from '../_shared/crypto.ts';
 import { SYSTEM_ADMIN_ID, bearer, json } from '../_shared/http.ts';
 import { contactEmail, sendEmail } from '../_shared/email.ts';
+import { billingReminderEmail } from '../_shared/billingReminderEmail.ts';
 import { DESCRIPTIONS, formatRubles, planForInterval, priceFor, type BillingInterval } from '../_shared/pricing.ts';
 import { buildReceipt, fetchOpState, newInvId } from '../_shared/robokassa.ts';
 import { isDeclined, retryDecision } from '../_shared/billingRetry.ts';
@@ -61,28 +62,10 @@ type ReminderRow = {
   renewal_amount: number | null;
 };
 
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' });
-}
-
 function reminderEmail(r: ReminderRow): { subject: string; html: string; plaintext: string } {
   const sum = formatRubles(Number(r.renewal_amount ?? priceFor(planForInterval(r.plan_interval), r.grandfathered)));
   const period = r.plan_interval === 'annual' ? 'год' : 'месяц';
-  const date = fmtDate(r.plan_expires_at);
-  const lines = [
-    `${date} подписка Pro продлится автоматически: спишем ${sum} за следующий ${period} с карты, которой вы оплачивали подписку.`,
-    'Если продлевать не нужно — отмените автопродление в «Настройки → Подписка» до этой даты. Доступ сохранится до конца оплаченного периода.',
-  ];
-  return {
-    subject: `Подписка Pro продлится ${date}`,
-    html: `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"></head>
-<body style="font-family:Georgia,serif;max-width:600px;margin:0 auto;padding:40px 20px;color:#1a1a1a;background:#fff;">
-  ${lines.map((l) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;">${escapeHtml(l)}</p>`).join('\n  ')}
-  <p style="margin:0 0 20px;"><a href="https://avtorstudio.com/books" style="color:#a0522d;">Открыть студию</a></p>
-  <p style="margin:0;font-size:13px;color:#666;">Вопросы — support@avtorstudio.com. Условия — avtorstudio.com/offer</p>
-</body></html>`,
-    plaintext: [...lines, '', 'Открыть студию: https://avtorstudio.com/books', 'Вопросы: support@avtorstudio.com'].join('\n'),
-  };
+  return billingReminderEmail(r.plan_expires_at, sum, period);
 }
 
 Deno.serve(async (req) => {

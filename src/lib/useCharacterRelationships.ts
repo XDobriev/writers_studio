@@ -12,6 +12,10 @@ import { QUERY_KEYS, useRelationships, useChapters } from './queries';
 import { useRelationshipHistory, relationshipEventsKey } from './useRelationshipHistory';
 import type { RelationshipWorkspaceDraft } from '../components/CharacterRelationsBlock';
 import type { Character } from './characters';
+import { isNavigatorOffline } from './useOnlineStatus';
+
+const OFFLINE_REL_ERROR = 'Изменение связей доступно при подключении к сети.';
+
 
 export interface UseCharacterRelationshipsOptions {
   bookId: string | undefined;
@@ -19,6 +23,7 @@ export interface UseCharacterRelationshipsOptions {
   activeId: string | undefined;
   characters: Character[] | undefined;
   enabled?: boolean;
+  isOfflineSession?: boolean;
 }
 
 export function useCharacterRelationships({
@@ -27,12 +32,14 @@ export function useCharacterRelationships({
   activeId,
   characters,
   enabled = true,
+  isOfflineSession = false,
 }: UseCharacterRelationshipsOptions) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useSearchParams();
+  const offlineNow = useCallback(() => isNavigatorOffline() || isOfflineSession, [isOfflineSession]);
 
   const relsQuery = useRelationships(bookId);
-  const relationHistory = useRelationshipHistory(bookId, userId, enabled);
+  const relationHistory = useRelationshipHistory(bookId, userId, enabled, isOfflineSession);
   const relationChapters = useChapters(enabled || relationHistory.data ? bookId : undefined);
 
   const [relationshipTrail, setRelationshipTrail] = useState<string[]>([]);
@@ -70,6 +77,10 @@ export function useCharacterRelationships({
     sourceId = activeId,
   ) => {
     if (!bookId || !userId || !sourceId) return false;
+    if (offlineNow()) {
+      setError(OFFLINE_REL_ERROR);
+      return false;
+    }
     try {
       const created = await createRelationship(bookId, userId, sourceId, toId, labelMine, labelTheirs, isSecret);
       queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) => [...(prev ?? []), created]);
@@ -78,10 +89,14 @@ export function useCharacterRelationships({
       setError(e instanceof Error ? e.message : 'Не удалось создать связь');
       return false;
     }
-  }, [bookId, userId, activeId, queryClient]);
+  }, [bookId, userId, activeId, offlineNow, queryClient]);
 
   const onDelete = useCallback(async (id: string) => {
     if (!bookId) return false;
+    if (offlineNow()) {
+      setError(OFFLINE_REL_ERROR);
+      return false;
+    }
     try {
       await deleteRelationship(id);
       queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
@@ -93,10 +108,14 @@ export function useCharacterRelationships({
       setError(e instanceof Error ? e.message : 'Не удалось удалить связь');
       return false;
     }
-  }, [bookId, queryClient]);
+  }, [bookId, offlineNow, queryClient]);
 
   const onLabelChange = useCallback(async (id: string, patch: RelationshipState) => {
     if (!bookId) return false;
+    if (offlineNow()) {
+      setError(OFFLINE_REL_ERROR);
+      return false;
+    }
     try {
       const updated = await updateRelationshipLabels(id, patch);
       queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
@@ -107,7 +126,7 @@ export function useCharacterRelationships({
       setError(e instanceof Error ? e.message : 'Не удалось обновить связь');
       return false;
     }
-  }, [bookId, queryClient]);
+  }, [bookId, offlineNow, queryClient]);
 
   const previousCharacter = characters?.find((c) => c.id === relationshipTrail[relationshipTrail.length - 1])?.name;
 

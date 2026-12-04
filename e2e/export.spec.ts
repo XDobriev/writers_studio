@@ -1,11 +1,15 @@
 import { test, expect, loginAndGetBookHref } from './fixtures';
+import { serverClient, createChapterWithText } from './chapters';
 
 /**
  * Экспорт книги в DOCX.
  * Проверяем что файл начинает скачиваться — не парсим содержимое.
  */
 test('export: скачать DOCX', async ({ page }) => {
+  const sb = await serverClient();
   const bookHref = await loginAndGetBookHref(page);
+  // Без глав кнопка скачивания неактивна — главу с текстом создаём сами.
+  await createChapterWithText(page, sb, bookHref, `E2E-Export-${Date.now()}`, 'Текст для экспорта в DOCX.');
 
   await page.goto(bookHref + '/export');
 
@@ -17,7 +21,7 @@ test('export: скачать DOCX', async ({ page }) => {
 
   // DOCX выбран — проверяем кнопку скачивания
   const downloadBtn = page.getByRole('button', { name: /Скачать DOCX/i });
-  await expect(downloadBtn).toBeVisible({ timeout: 5_000 });
+  await expect(downloadBtn).toBeEnabled({ timeout: 10_000 });
 
   // Ловим событие download
   const [download] = await Promise.all([

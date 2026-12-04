@@ -65,7 +65,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
       const { error } = await signIn(email, password);
       if (error) setFormErr(translateAuthError(error));
     } else {
-      const { error } = await signUp(email, password);
+      const { error } = await signUp(email, password, consentMarketing);
       if (error) setFormErr(translateAuthError(error));
       else setInfo('Аккаунт создан. Входим…');
     }
@@ -78,14 +78,14 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
       {/* ── reset-sent ── */}
       {flow === 'reset-sent' && (
         <>
-          <h2 style={{ font: '600 22px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 8 }}>Проверьте почту.</h2>
-          <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24, lineHeight: 1.6 }}>
+          <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 8 }}>Проверьте почту.</h2>
+          <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24, lineHeight: 1.6 }}>
             Ссылка для сброса пароля отправлена на <strong style={{ color: 'var(--ink-2)' }}>{email}</strong>. Перейдите по ней в течение часа.
           </p>
           <button
             type="button"
             className="btn btn--ghost"
-            style={{ fontSize: 13 }}
+            style={{ fontSize: 'var(--fs-ui)' }}
             onClick={() => { setFlow('auth'); clearErr(); }}
           >
             ← Вернуться к входу
@@ -99,12 +99,12 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
           <button
             type="button"
             onClick={() => { setFlow('auth'); clearErr(); }}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', font: '400 13px var(--font-ui)', color: 'var(--ink-3)', padding: '0 0 20px', display: 'flex', alignItems: 'center', gap: 6 }}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', padding: '0 0 20px', display: 'flex', alignItems: 'center', gap: 6 }}
           >
             ← Назад
           </button>
-          <h2 style={{ font: '600 22px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6 }}>Сброс пароля.</h2>
-          <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
+          <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6 }}>Сброс пароля.</h2>
+          <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
             Введите почту — пришлём ссылку для создания нового пароля.
           </p>
           <div style={{ marginBottom: 16 }}>
@@ -123,7 +123,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
             />
           </div>
           {err && (
-            <div role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 'var(--r-1)', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', color: 'var(--danger-ink)', fontSize: 13 }}>
+            <div role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 'var(--r-1)', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', color: 'var(--danger-ink)', fontSize: 'var(--fs-ui)' }}>
               {err}
             </div>
           )}
@@ -131,7 +131,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
             type="submit"
             disabled={busy || !supabaseConfigured}
             className="btn btn--primary"
-            style={{ width: '100%', height: 44, fontSize: 13, justifyContent: 'center', display: 'flex', alignItems: 'center', gap: 8 }}
+            style={{ width: '100%', height: 44, fontSize: 'var(--fs-ui)', justifyContent: 'center', display: 'flex', alignItems: 'center', gap: 8 }}
           >
             {busy && <span className="btn-spinner" />}
             {busy ? 'Отправляем…' : 'Отправить ссылку'}
@@ -176,14 +176,14 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, padding: '12px 14px', borderRadius: 'var(--r-2)', border: '1px solid var(--border)', background: 'var(--surface)' }}>
                 <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 <div>
-                  <div style={{ font: '500 13px var(--font-ui)', color: 'var(--ink)', marginBottom: 2 }}>Регистрация временно закрыта</div>
-                  <div style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1.5 }}>Новые аккаунты сейчас не принимаются. Если вы уже зарегистрированы — войдите ниже.</div>
+                  <div style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)', marginBottom: 2 }}>Регистрация временно закрыта</div>
+                  <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1.5 }}>Новые аккаунты сейчас не принимаются. Если вы уже зарегистрированы — войдите ниже.</div>
                 </div>
               </div>
               <button
                 type="button"
                 className="btn btn--primary"
-                style={{ width: '100%', height: 44, fontSize: 13, justifyContent: 'center', display: 'flex', alignItems: 'center' }}
+                style={{ width: '100%', height: 44, fontSize: 'var(--fs-ui)', justifyContent: 'center', display: 'flex', alignItems: 'center' }}
                 onClick={() => setTab('signin')}
               >
                 Войти в студию
@@ -191,16 +191,16 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
             </div>
           ) : (
             <>
-              <h2 style={{ font: '600 22px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6 }}>
+              <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6 }}>
                 {tab === 'signin' ? 'С возвращением.' : 'Откройте студию.'}
               </h2>
-              <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
+              <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
                 {tab === 'signin' ? 'Войдите по почте или через Telegram / VK.' : 'Минимальная регистрация — или один клик через Telegram / VK.'}
               </p>
 
               {!supabaseConfigured && (
-                <div style={{ marginBottom: 16, padding: '10px 12px', borderRadius: 'var(--r-2)', border: '1px solid var(--danger-border)', background: 'var(--danger-bg)', color: 'var(--ink-2)', fontSize: 13, lineHeight: 1.5 }}>
-                  Supabase не сконфигурирован. Скопируйте <code style={{ font: '400 11px var(--font-mono)' }}>.env.example</code> в <code style={{ font: '400 11px var(--font-mono)' }}>.env</code> и заполните значения из Supabase → Project Settings → API.
+                <div style={{ marginBottom: 16, padding: '10px 12px', borderRadius: 'var(--r-2)', border: '1px solid var(--danger-border)', background: 'var(--danger-bg)', color: 'var(--ink-2)', fontSize: 'var(--fs-ui)', lineHeight: 1.5 }}>
+                  Supabase не сконфигурирован. Скопируйте <code style={{ font: '400 var(--fs-meta) var(--font-mono)' }}>.env.example</code> в <code style={{ font: '400 var(--fs-meta) var(--font-mono)' }}>.env</code> и заполните значения из Supabase → Project Settings → API.
                 </div>
               )}
 
@@ -229,7 +229,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
                   </div>
                 )}
                 {oauthBusy === 'telegram' && (
-                  <div style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', textAlign: 'center' }}>Подтверждение Telegram…</div>
+                  <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', textAlign: 'center' }}>Подтверждение Telegram…</div>
                 )}
 
                 <button
@@ -267,16 +267,16 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
                     <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
                       Политикой конфиденциальности
                     </a>.{' '}
-                    <span style={{ color: 'var(--danger)', fontSize: 10.5 }}>обязательно</span>
+                    <span style={{ color: 'var(--danger)', fontSize: 'var(--fs-label)' }}>обязательно</span>
                   </ConsentCheckbox>
                   <ConsentCheckbox checked={consentMarketing} onChange={setConsentMarketing}>
-                    Согласен получать письма с советами по работе со студией.{' '}
-                    <span style={{ color: 'var(--ink-4)', fontSize: 10.5 }}>необязательно</span>
+                    Согласен получать письма с советами по работе со студией и напоминаниями о книге.{' '}
+                    <span style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-label)' }}>необязательно</span>
                   </ConsentCheckbox>
                 </div>
               )}
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '4px 0 18px', color: 'var(--ink-4)', font: '400 10.5px var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '4px 0 18px', color: 'var(--ink-4)', font: '400 var(--fs-label) var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
                 <span style={{ flex: 1, height: 1, background: 'var(--border-soft)' }} />
                 <span>или по почте</span>
                 <span style={{ flex: 1, height: 1, background: 'var(--border-soft)' }} />
@@ -306,7 +306,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
                         ref={resetTrigger}
                         type="button"
                         onClick={() => { clearErr(); setInfo(null); setFlow('reset-request'); }}
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', font: '400 13px var(--font-ui)', color: 'var(--ink-3)', padding: '16px 0', margin: '-16px 0', lineHeight: 1 }}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', padding: '16px 0', margin: '-16px 0', lineHeight: 1 }}
                       >
                         Забыли пароль?
                       </button>
@@ -326,12 +326,12 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
               </div>
 
               {err && (
-                <div role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 'var(--r-1)', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', color: 'var(--danger-ink)', fontSize: 13 }}>
+                <div role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 'var(--r-1)', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', color: 'var(--danger-ink)', fontSize: 'var(--fs-ui)' }}>
                   {err}
                 </div>
               )}
               {info && (
-                <div style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 'var(--r-1)', background: 'oklch(0.72 0.14 145 / 0.12)', color: 'var(--ok)', fontSize: 13 }}>
+                <div style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 'var(--r-1)', background: 'oklch(0.72 0.14 145 / 0.12)', color: 'var(--ok)', fontSize: 'var(--fs-ui)' }}>
                   {info}
                 </div>
               )}
@@ -340,7 +340,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
                 type="submit"
                 disabled={busy || !supabaseConfigured || (tab === 'signup' && !consent)}
                 className="btn btn--primary"
-                style={{ width: '100%', height: 44, fontSize: 13, justifyContent: 'center', display: 'flex', alignItems: 'center', gap: 8 }}
+                style={{ width: '100%', height: 44, fontSize: 'var(--fs-ui)', justifyContent: 'center', display: 'flex', alignItems: 'center', gap: 8 }}
               >
                 {busy && <span className="btn-spinner" />}
                 {busy

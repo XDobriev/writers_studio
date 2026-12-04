@@ -28,7 +28,7 @@ export function ModeSegment({ mode, setMode }: { mode: EditorMode; setMode: (m: 
     ['page', 'focus', 'Фокус — чистый лист, без боковых панелей'],
   ];
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, padding: 2, borderRadius: 8, background: 'var(--bg-deep)', border: '1px solid var(--border-soft)' }}>
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, padding: 2, borderRadius: 'var(--r-2)', background: 'var(--bg-deep)', border: '1px solid var(--border-soft)' }}>
       {opts.map(([k, icn, tip]) => (
         <button
           key={k}
@@ -37,7 +37,7 @@ export function ModeSegment({ mode, setMode }: { mode: EditorMode; setMode: (m: 
           title={tip}
           aria-label={tip}
           className={'tb-btn' + (mode === k ? ' tb-btn--on' : '')}
-          style={{ height: 24, padding: '0 6px', borderRadius: 6, color: mode === k ? 'var(--ink)' : 'var(--ink-3)' }}
+          style={{ height: 24, padding: '0 6px', borderRadius: 'var(--r-6)', color: mode === k ? 'var(--ink)' : 'var(--ink-3)' }}
         >
           <Icon name={icn} size={14} />
         </button>
@@ -205,32 +205,32 @@ function HeadingDropdown({ editor }: { editor: Editor | null }) {
       {open && btnRef.current && (
         <PortalDropdown anchor={btnRef.current} onClose={() => setOpen(false)}>
           <div style={{
-            background: 'var(--bg-deep)', border: '1px solid var(--border)', borderRadius: 8,
-            padding: 4, boxShadow: '0 12px 28px oklch(0.05 0.01 50 / 0.35)',
+            background: 'var(--bg-deep)', border: '1px solid var(--border)', borderRadius: 'var(--r-2)',
+            padding: 4, boxShadow: 'var(--shadow-pop)',
             minWidth: 160, display: 'flex', flexDirection: 'column', gap: 2,
           }}>
             <button
               type="button"
               className={btnCls(!editor?.isActive('heading'))}
-              style={{ justifyContent: 'flex-start', padding: '6px 10px', fontSize: 13 }}
+              style={{ justifyContent: 'flex-start', padding: '6px 10px', fontSize: 'var(--fs-ui)' }}
               onMouseDown={keepFocus} onClick={set(() => editor?.chain().focus().setParagraph().run())}
             >Обычный текст</button>
             <button
               type="button"
               className={btnCls(!!editor?.isActive('heading', { level: 1 }))}
-              style={{ justifyContent: 'flex-start', padding: '6px 10px', fontSize: 17, fontWeight: 600, fontFamily: 'var(--font-serif)' }}
+              style={{ justifyContent: 'flex-start', padding: '6px 10px', fontSize: 'var(--fs-title)', fontWeight: 600, fontFamily: 'var(--font-serif)' }}
               onMouseDown={keepFocus} onClick={set(() => editor?.chain().focus().toggleHeading({ level: 1 }).run())}
             >Заголовок 1</button>
             <button
               type="button"
               className={btnCls(!!editor?.isActive('heading', { level: 2 }))}
-              style={{ justifyContent: 'flex-start', padding: '6px 10px', fontSize: 15, fontWeight: 600, fontFamily: 'var(--font-serif)' }}
+              style={{ justifyContent: 'flex-start', padding: '6px 10px', fontSize: 'var(--fs-lg)', fontWeight: 600, fontFamily: 'var(--font-serif)' }}
               onMouseDown={keepFocus} onClick={set(() => editor?.chain().focus().toggleHeading({ level: 2 }).run())}
             >Заголовок 2</button>
             <button
               type="button"
               className={btnCls(!!editor?.isActive('heading', { level: 3 }))}
-              style={{ justifyContent: 'flex-start', padding: '6px 10px', fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-serif)' }}
+              style={{ justifyContent: 'flex-start', padding: '6px 10px', fontSize: 'var(--fs-ui)', fontWeight: 600, fontFamily: 'var(--font-serif)' }}
               onMouseDown={keepFocus} onClick={set(() => editor?.chain().focus().toggleHeading({ level: 3 }).run())}
             >Заголовок 3</button>
           </div>
@@ -283,8 +283,8 @@ function ColorPopover({ editor, kind }: ColorPopoverProps) {
       {open && btnRef.current && (
         <PortalDropdown anchor={btnRef.current} onClose={() => setOpen(false)}>
           <div style={{
-            background: 'var(--bg-deep)', border: '1px solid var(--border)', borderRadius: 8,
-            padding: 8, boxShadow: '0 12px 28px oklch(0.05 0.01 50 / 0.35)',
+            background: 'var(--bg-deep)', border: '1px solid var(--border)', borderRadius: 'var(--r-2)',
+            padding: 8, boxShadow: 'var(--shadow-pop)',
             display: 'flex', flexDirection: 'column', gap: 6,
           }}>
             <button
@@ -295,7 +295,7 @@ function ColorPopover({ editor, kind }: ColorPopoverProps) {
               style={{
                 height: 22, borderRadius: 5, padding: '0 8px',
                 border: '1px solid var(--border-soft)',
-                fontSize: 11, color: 'var(--ink-3)',
+                fontSize: 'var(--fs-meta)', color: 'var(--ink-3)',
               }}
             >
               {kind === 'text' ? 'По умолчанию' : 'Снять выделение'}
@@ -415,7 +415,7 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
             ),
             left: Math.max(8, Math.min(rect.left, window.innerWidth - 310)), zIndex: 'var(--z-dropdown)',
             background: 'var(--bg-deep)', border: '1px solid var(--border)',
-            borderRadius: 10, padding: 10, boxShadow: '0 12px 28px oklch(0.05 0.01 50 / 0.35)',
+            borderRadius: 'var(--r-10)', padding: 10, boxShadow: 'var(--shadow-pop)',
             width: 302, maxWidth: 'calc(100vw - 16px)', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 6,
           }}
           onMouseDown={e => e.stopPropagation()}
@@ -431,15 +431,15 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
             }}
             placeholder="https://..."
             className="input"
-            style={{ width: '100%', fontSize: 13, boxSizing: 'border-box' }}
+            style={{ width: '100%', fontSize: 'var(--fs-ui)', boxSizing: 'border-box' }}
           />
           <div style={{ display: 'flex', gap: 4 }}>
             <button
               type="button"
               onMouseDown={keepFocus} onClick={e => { e.preventDefault(); apply(); }}
               style={{
-                flex: 1, height: 28, borderRadius: 6, border: 'none', cursor: 'pointer',
-                background: 'var(--accent-deep)', color: 'oklch(0.98 0 0)', fontSize: 12, fontWeight: 500,
+                flex: 1, height: 28, borderRadius: 'var(--r-6)', border: 'none', cursor: 'pointer',
+                background: 'var(--accent-deep)', color: 'var(--on-accent)', fontSize: 'var(--fs-sm)', fontWeight: 500,
               }}
             >Применить</button>
             {active && (
@@ -449,7 +449,7 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
                 aria-label="Открыть ссылку"
                 onMouseDown={keepFocus} onClick={openHref}
                 className="tb-icon-btn"
-                style={{ width: 28, height: 28, borderRadius: 6, border: '1px solid var(--border-soft)', color: 'var(--ink-2)' }}
+                style={{ width: 28, height: 28, borderRadius: 'var(--r-6)', border: '1px solid var(--border-soft)', color: 'var(--ink-2)' }}
               ><Icon name="eye" size={13} /></button>
             )}
             {active && (
@@ -459,7 +459,7 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
                 aria-label="Убрать ссылку"
                 onMouseDown={keepFocus} onClick={remove}
                 className="tb-icon-btn"
-                style={{ width: 28, height: 28, borderRadius: 6, border: '1px solid var(--border-soft)', color: 'var(--ink-2)' }}
+                style={{ width: 28, height: 28, borderRadius: 'var(--r-6)', border: '1px solid var(--border-soft)', color: 'var(--ink-2)' }}
               ><Icon name="unlink" size={13} /></button>
             )}
           </div>
@@ -638,29 +638,14 @@ export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showM
 
   if (variant === 'studio') {
     return (
-      <div style={{
-        height: 44, flexShrink: 0,
-        background: 'var(--bg)',
-        borderBottom: '1px solid var(--border-soft)',
-        display: 'flex', alignItems: 'center',
-        position: 'relative',
-      }}>
-        <div style={{ flex: 1, display: 'flex', justifyContent: isMobile ? 'flex-start' : 'center', minWidth: 0, overflow: 'hidden', position: 'relative' }}>
-          <div ref={scrollRef} className="tb" style={{ width: isMobile ? '100%' : 680, maxWidth: '100%', flex: 'none', height: '100%', background: 'transparent', borderBottom: 'none' } as React.CSSProperties}>
+      <div className={'editor-toolbar' + (isMobile ? ' editor-toolbar--mobile' : '')}>
+        <div className="editor-toolbar__formatting">
+          <div ref={scrollRef} className="tb">
             {buttons}
           </div>
-          {/* Индикатор скролла тулбара: fade у правого края. Над пустым местом
-              (десктоп, тулбар центрирован и не переполнен) невидим — transparent→--bg
-              поверх --bg. Виден ровно когда контент доходит до края, т.е. при overflow
-              (планшет/узкий десктоп/мобилка). pointer-events:none, aria-hidden. */}
-          <div aria-hidden style={{
-            position: 'absolute', right: 0, top: 0, bottom: 0, width: 40,
-            pointerEvents: 'none',
-            background: 'linear-gradient(to right, transparent, var(--bg))',
-          }} />
         </div>
         {showModes && mode && setMode && (
-          <div style={{ flexShrink: 0, margin: '0 14px 0 8px' }}>
+          <div className="editor-toolbar__modes">
             <ModeSegment mode={mode} setMode={setMode} />
           </div>
         )}
@@ -672,7 +657,7 @@ export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showM
     <div style={{
       display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'nowrap',
       background: 'var(--bg-deep)', border: '1px solid var(--border)', borderRadius: 18,
-      padding: '6px 10px', boxShadow: '0 8px 28px oklch(0.05 0.01 50 / 0.35)',
+      padding: '6px 10px', boxShadow: 'var(--shadow-pop)',
       maxWidth: '100%', overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'none',
     } as React.CSSProperties}>
       {buttons}

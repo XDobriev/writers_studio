@@ -1,9 +1,20 @@
 import { supabase } from './supabase';
 import type { Tables } from './database.types';
 import type { ChapterType } from './chapterNumbering';
+import { readDraft } from './chapterDrafts';
+import {
+  deleteCachedChapterContent,
+  dismissOfflineConflictByChapter,
+  getCachedChapterContent,
+  getOutboxItem,
+  putCachedChapterContent,
+  removeOutboxItem,
+} from './offlineStore';
+import { offlineChapters } from './offlineEntities';
+import { isNavigatorOffline } from './useOnlineStatus';
 
 export type ChapterStatus = 'draft' | 'progress' | 'done';
-export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+export type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
 
 // Выведено из БД (Tables<'chapters'>); status сужен до union.
 export type Chapter = Omit<Tables<'chapters'>, 'status'> & { status: ChapterStatus };
@@ -139,33 +150,125 @@ export async function listChaptersMeta(bookId: string): Promise<ChapterMeta[]> {
 }
 
 // Контент конкретной главы — загружать только при открытии
-export async function getChapterContent(id: string): Promise<{ id: string; content: string }> {
+export async function getChapterContent(id: string): Promise<{ id: string; content: string; updated_at?: string }> {
   const { data, error } = await supabase
     .from('chapters')
-    .select('id, content')
+    .select('id, content, updated_at')
     .eq('id', id)
     .single();
   if (error) throw error;
-  return data as { id: string; content: string };
+  return data as { id: string; content: string; updated_at?: string };
+}
+
+async function readLocalChapterFallback(id: string): Promise<{ id: string; content: string } | null> {
+  const outbox = await getOutboxItem(offlineChapters.key(id));
+  if (outbox?.kind === 'chapter_create') {
+    return { id, content: outbox.payload.content };
+  }
+  if (outbox?.kind === 'chapter_update' && outbox.patch.content !== undefined) {
+    return { id, content: outbox.patch.content };
+  }
+  const cached = await getCachedChapterContent(id);
+  if (cached) return { id, content: cached.content };
+  const draft = readDraft(id);
+  if (draft) return { id, content: draft.content };
+  return null;
+}
+
+// Загрузка контента с поддержкой офлайна (IndexedDB + outbox + localStorage-черновик).
+// Если в outbox уже есть несинхронизированный текст этой главы — возвращаем именно его,
+// чтобы сетевой ответ не откатил локальные правки до завершения синхронизации.
+export async function getChapterContentOfflineAware(
+  id: string,
+  bookId?: string,
+): Promise<{ id: string; content: string }> {
+  const pending = await getOutboxItem(offlineChapters.key(id));
+  if (pending?.kind === 'chapter_create') {
+    return { id, content: pending.payload.content };
+  }
+  if (pending?.kind === 'chapter_update' && pending.patch.content !== undefined) {
+    return { id, content: pending.patch.content };
+  }
+
+  const offline = isNavigatorOffline();
+  if (offline) {
+    const local = await readLocalChapterFallback(id);
+    if (local) return local;
+    throw new Error('Глава ещё не загружена для офлайн-работы. Откройте книгу при подключении к сети.');
+  }
+
+  try {
+    const data = await getChapterContent(id);
+    const latestPending = await getOutboxItem(offlineChapters.key(id));
+    if (latestPending?.kind === 'chapter_create') {
+      return { id, content: latestPending.payload.content };
+    }
+    if (latestPending?.kind === 'chapter_update' && latestPending.patch.content !== undefined) {
+      return { id, content: latestPending.patch.content };
+    }
+    void putCachedChapterContent({
+      id: data.id,
+      bookId: bookId ?? '',
+      content: data.content,
+      updatedAt: data.updated_at ?? null,
+      cachedAt: Date.now(),
+    });
+    return { id: data.id, content: data.content };
+  } catch (err) {
+    const local = await readLocalChapterFallback(id);
+    if (local) return local;
+    throw err;
+  }
+}
+
+// Пакетная загрузка контента глав для фонового кэширования книги в IndexedDB.
+export async function listChaptersContentByIds(
+  bookId: string,
+  ids: string[],
+): Promise<Array<{ id: string; content: string; updated_at: string }>> {
+  if (ids.length === 0) return [];
+  const { data, error } = await supabase
+    .from('chapters')
+    .select('id, content, updated_at')
+    .eq('book_id', bookId)
+    .in('id', ids);
+  if (error) throw error;
+  return (data ?? []) as Array<{ id: string; content: string; updated_at: string }>;
 }
 
 export async function createChapter(
   bookId: string,
   userId: string,
-  patch: { title?: string; position?: number; content?: string; words?: number } = {},
+  patch: {
+    id?: string;
+    title?: string;
+    position?: number;
+    content?: string;
+    words?: number;
+    status?: ChapterStatus;
+    synopsis?: string;
+  } = {},
 ): Promise<Chapter> {
   const { data, error } = await supabase
     .from('chapters')
     .insert({
+      ...(patch.id !== undefined && { id: patch.id }),
       book_id: bookId,
       user_id: userId,
       title: patch.title ?? 'Без названия',
       position: patch.position ?? 0,
       ...(patch.content !== undefined && { content: patch.content }),
       ...(patch.words !== undefined && { words: patch.words }),
+      ...(patch.status !== undefined && { status: patch.status }),
+      ...(patch.synopsis !== undefined && { synopsis: patch.synopsis }),
     })
     .select('*')
     .single();
+  // Идемпотентность при повторной отправке офлайн-создания (client-side UUID уже вставлен).
+  if (error && patch.id && (error as { code?: string }).code === '23505') {
+    const { id: _id, ...updateFields } = patch;
+    return updateChapter(patch.id, updateFields);
+  }
   if (error) throw error;
   return data as Chapter;
 }
@@ -261,6 +364,9 @@ export async function getChapterState(id: string): Promise<{ content: string; up
 export async function deleteChapter(id: string): Promise<void> {
   const { error } = await supabase.from('chapters').delete().eq('id', id);
   if (error) throw error;
+  void deleteCachedChapterContent(id);
+  void removeOutboxItem(offlineChapters.key(id));
+  void dismissOfflineConflictByChapter(id);
 }
 
 export async function reorderChapters(updates: { id: string; position: number }[]): Promise<void> {

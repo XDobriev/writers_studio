@@ -90,10 +90,10 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
                 animation: 'spin 0.9s linear infinite',
               }}
             />
-            <p style={{ font: '500 15px var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
+            <p style={{ font: '500 var(--fs-lg) var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
               Проверяем оплату…
             </p>
-            <p style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-4)', margin: 0 }}>
+            <p style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)', margin: 0 }}>
               Это займёт несколько секунд
             </p>
           </>
@@ -105,19 +105,19 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
               width: 56, height: 56, borderRadius: '50%',
               background: 'color-mix(in oklch, var(--ok) 12%, var(--bg))',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 28,
+              fontSize: 'var(--fs-display-sm)',
             }}>
               ✓
             </div>
-            <h1 style={{ font: '600 20px var(--font-ui)', color: 'var(--ink)', margin: 0, letterSpacing: '-0.02em' }}>
+            <h1 style={{ font: '600 var(--fs-xl) var(--font-ui)', color: 'var(--ink)', margin: 0, letterSpacing: '-0.02em' }}>
               Добро пожаловать в {planLabel}!
             </h1>
-            <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', margin: 0 }}>
+            <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', margin: 0 }}>
               Оплата тарифа подтверждена
             </p>
             <button
               className="btn btn--primary"
-              style={{ height: 40, paddingInline: 28, fontSize: 14 }}
+              style={{ height: 40, paddingInline: 28, fontSize: 'var(--fs-md)' }}
               onClick={() => navigate('/books')}
             >
               Начать писать
@@ -127,7 +127,7 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
 
         {(state === 'missing' || state === 'unavailable') && (
           <>
-            <h1 style={{ font: '600 17px var(--font-ui)', color: 'var(--ink)', margin: 0 }}>
+            <h1 style={{ font: '600 var(--fs-title) var(--font-ui)', color: 'var(--ink)', margin: 0 }}>
               {state === 'missing' ? 'Платёж не найден' : 'Платёж закрыт'}
             </h1>
             <button className="btn btn--primary" onClick={() => navigate('/books')}>
@@ -138,10 +138,10 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
 
         {state === 'review' && (
           <>
-            <h1 style={{ font: '600 17px var(--font-ui)', color: 'var(--ink)', margin: 0 }}>
+            <h1 style={{ font: '600 var(--fs-title) var(--font-ui)', color: 'var(--ink)', margin: 0 }}>
               Платёж требует проверки
             </h1>
-            <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', margin: 0 }}>
+            <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', margin: 0 }}>
               Оплата по счёту {invoiceId} получена. По вопросам активации обратитесь на{' '}
               <a href="mailto:support@avtorstudio.com" style={{ color: 'var(--accent)' }}>support@avtorstudio.com</a>.
             </p>
@@ -151,10 +151,10 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
         {state === 'timeout' && (
           <>
             <div style={{ fontSize: 40 }}>🕐</div>
-            <h1 style={{ font: '600 17px var(--font-ui)', color: 'var(--ink)', margin: 0 }}>
+            <h1 style={{ font: '600 var(--fs-title) var(--font-ui)', color: 'var(--ink)', margin: 0 }}>
               Платёж обрабатывается
             </h1>
-            <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', margin: 0, maxWidth: 340 }}>
+            <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', margin: 0, maxWidth: 340 }}>
               Статус подписки обновится в течение нескольких минут.
               {' '}Номер заказа: <strong style={{ color: 'var(--ink-2)' }}>{invoiceId}</strong>.
               {' '}Если через 5 минут ничего не изменилось — напишите на{' '}
@@ -162,7 +162,7 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
             </p>
             <button
               className="btn btn--primary"
-              style={{ height: 40, paddingInline: 24, fontSize: 14 }}
+              style={{ height: 40, paddingInline: 24, fontSize: 'var(--fs-md)' }}
               onClick={() => navigate('/books')}
             >
               Перейти в студию

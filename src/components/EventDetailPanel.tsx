@@ -56,7 +56,7 @@ export function EventDetailPanel({
           zIndex: 'var(--z-drawer)',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '-8px 0 32px oklch(0 0 0 / 0.1)',
+          boxShadow: 'var(--shadow-drawer-right)',
           outline: 'none',
         }}
       >
@@ -79,14 +79,14 @@ export function EventDetailPanel({
               flexShrink: 0,
             }}
           />
-          <span style={{ font: '500 13px var(--font-ui)', flex: 1 }}>Детали события</span>
+          <span style={{ font: '500 var(--fs-ui) var(--font-ui)', flex: 1 }}>Детали события</span>
           <button
             type="button"
             onClick={onClose}
             className="icon-close-btn"
             title="Закрыть"
             aria-label="Закрыть панель"
-            style={{ color: 'var(--ink-4)', padding: '4px 8px', fontSize: 18, lineHeight: 1 }}
+            style={{ color: 'var(--ink-4)', padding: '4px 8px', fontSize: 'var(--fs-title)', lineHeight: 1 }}
           >
             ×
           </button>

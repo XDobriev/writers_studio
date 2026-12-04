@@ -1,3 +1,4 @@
+import { trapTab } from '../lib/useModalFocus';
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
@@ -11,30 +12,40 @@ function SessionExpiredOverlay({ onDismiss }: { onDismiss: () => void }) {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      backdropFilter: 'blur(6px)',
-      WebkitBackdropFilter: 'blur(6px)',
-      background: 'oklch(0 0 0 / 0.45)',
-    }}>
-      <div style={{
-        background: 'var(--bg-deep)',
-        border: '1px solid var(--border)',
-        borderRadius: 12,
-        padding: '28px 32px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 10,
-        textAlign: 'center',
-        maxWidth: 280,
-        boxShadow: '0 8px 32px oklch(0 0 0 / 0.4)',
-      }}>
-        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--ink)' }}>
+      padding: 16,
+      background: 'var(--scrim)',
+    }}
+    // Клик мимо окна не должен уводить фокус на страницу под ним.
+    onMouseDown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}
+    >
+      {/* Не Dialog: закрыть окно можно только входом заново — без Esc и клика мимо. */}
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="session-expired-title"
+        aria-describedby="session-expired-desc"
+        onKeyDown={(e) => trapTab(e)}
+        style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--border-soft)',
+          borderRadius: 'var(--r-3)',
+          padding: '28px 32px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 10,
+          textAlign: 'center',
+          maxWidth: 280,
+          boxShadow: 'var(--shadow-modal)',
+        }}
+      >
+        <div id="session-expired-title" style={{ fontSize: 'var(--fs-lg)', fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--ink)' }}>
           Сессия завершена
         </div>
-        <div style={{ fontSize: 13, color: 'var(--ink-3)', lineHeight: 1.55 }}>
+        <div id="session-expired-desc" style={{ fontSize: 'var(--fs-ui)', color: 'var(--ink-3)', lineHeight: 1.55 }}>
           Время авторизации истекло. Войдите снова — ваши данные в сохранности.
         </div>
-        <button className="btn" onClick={onDismiss} style={{ marginTop: 6 }}>
+        <button className="btn" onClick={onDismiss} style={{ marginTop: 6 }} autoFocus>
           Войти снова
         </button>
       </div>
@@ -51,7 +62,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   // редиректить нельзя до получения окончательного ответа.
   if (initializing && !session) {
     return (
-      <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)', fontSize: 13 }}>
+      <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)', fontSize: 'var(--fs-ui)' }}>
         Загрузка…
       </div>
     );

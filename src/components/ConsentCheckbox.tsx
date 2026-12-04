@@ -17,7 +17,7 @@ export function ConsentCheckbox({ checked, onChange, children }: ConsentCheckbox
         onChange={(e) => onChange(e.target.checked)}
         style={{ marginTop: 2 }}
       />
-      <span style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1.55 }}>
+      <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1.55 }}>
         {children}
       </span>
     </label>

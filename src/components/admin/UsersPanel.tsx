@@ -23,7 +23,7 @@ interface Props {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ font: '500 11px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
+    <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 12 }}>
       {children}
     </div>
   );
@@ -31,19 +31,19 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 function StatCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
-    <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 10, padding: '18px 20px' }}>
-      <div style={{ font: '400 11px var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 8 }}>{label}</div>
-      <div style={{ font: '600 28px var(--font-serif)', color: 'var(--ink)', letterSpacing: '-0.01em' }}>
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-10)', padding: '18px 20px' }}>
+      <div style={{ font: '400 var(--fs-meta) var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 8 }}>{label}</div>
+      <div style={{ font: '600 var(--fs-display-sm) var(--font-serif)', color: 'var(--ink)', letterSpacing: '-0.01em' }}>
         {typeof value === 'number' ? fmtNum(value) : value}
       </div>
-      {sub && <div style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)', marginTop: 4 }}>{sub}</div>}
+      {sub && <div style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', marginTop: 4 }}>{sub}</div>}
     </div>
   );
 }
 
 function SortIcon({ active, dir }: { active: boolean; dir: 'asc' | 'desc' }) {
   return (
-    <span style={{ opacity: active ? 1 : 0.3, fontSize: 10, marginLeft: 4 }}>
+    <span style={{ opacity: active ? 1 : 0.3, fontSize: 'var(--fs-label)', marginLeft: 4 }}>
       {active ? (dir === 'asc' ? '↑' : '↓') : '↕'}
     </span>
   );
@@ -134,12 +134,12 @@ export function UsersPanel({
           placeholder="Кол-во слотов"
           value={lifetimeSlots}
           onChange={(e) => setLifetimeSlots(e.target.value)}
-          style={{ width: 120, height: 32, fontSize: 13 }}
+          style={{ width: 120, height: 32, fontSize: 'var(--fs-ui)' }}
         />
         <button
           onClick={() => onSaveSlots(parseInt(lifetimeSlots, 10))}
           disabled={slotsSaving || lifetimeSlots === ''}
-          style={{ font: '400 12px var(--font-ui)', color: 'var(--accent)', background: 'none', border: '1px solid var(--accent)', borderRadius: 6, padding: '4px 14px', cursor: slotsSaving ? 'wait' : 'pointer', opacity: slotsSaving ? 0.5 : 1 }}
+          style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--accent)', background: 'none', border: '1px solid var(--accent)', borderRadius: 'var(--r-6)', padding: '4px 14px', cursor: slotsSaving ? 'wait' : 'pointer', opacity: slotsSaving ? 0.5 : 1 }}
         >
           Сохранить
         </button>
@@ -161,7 +161,7 @@ export function UsersPanel({
           <button
             onClick={() => users && handleExportCsv(users)}
             disabled={!users}
-            style={{ font: '400 12px var(--font-ui)', color: 'var(--ink-3)', background: 'none', border: '1px solid var(--border-soft)', borderRadius: 6, padding: '4px 12px', cursor: 'pointer' }}
+            style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', background: 'none', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: '4px 12px', cursor: 'pointer' }}
           >
             Выгрузить CSV
           </button>
@@ -171,13 +171,13 @@ export function UsersPanel({
             placeholder="Поиск по email…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 240, height: 32, fontSize: 13 }}
+            style={{ width: 240, height: 32, fontSize: 'var(--fs-ui)' }}
           />
         </div>
       </div>
 
       {users == null ? (
-        <div style={{ color: 'var(--ink-3)', fontSize: 13 }}>Загрузка…</div>
+        <div style={{ color: 'var(--ink-3)', fontSize: 'var(--fs-ui)' }}>Загрузка…</div>
       ) : (
         <div className="admin-table-wrap">
           <table className="admin-table">
@@ -224,7 +224,7 @@ export function UsersPanel({
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--ink-4)', fontSize: 13 }}>
+                  <td colSpan={9} style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--ink-4)', fontSize: 'var(--fs-ui)' }}>
                     Нет результатов
                   </td>
                 </tr>
@@ -248,12 +248,12 @@ export function UsersPanel({
                       disabled={planChanging === u.id}
                       onChange={(e) => onPlanChange(u, e.target.value as Plan)}
                       style={{
-                        font: '500 11px var(--font-mono)',
+                        font: '500 var(--fs-meta) var(--font-mono)',
                         letterSpacing: '0.08em',
                         color: PLAN_COLOR[u.plan],
                         background: 'var(--surface-2)',
                         border: `1px solid ${PLAN_COLOR[u.plan]}`,
-                        borderRadius: 4,
+                        borderRadius: 'var(--r-1)',
                         padding: '3px 6px',
                         cursor: planChanging === u.id ? 'wait' : 'pointer',
                         opacity: planChanging === u.id ? 0.5 : 1,
@@ -269,7 +269,7 @@ export function UsersPanel({
                     <button
                       onClick={() => onExtendPlan(u)}
                       disabled={extending === u.id}
-                      style={{ font: '400 11px var(--font-mono)', color: 'oklch(0.62 0.18 270)', background: 'none', border: '1px solid oklch(0.62 0.18 270 / 0.4)', borderRadius: 4, padding: '2px 7px', cursor: extending === u.id ? 'wait' : 'pointer', opacity: extending === u.id ? 0.5 : 1 }}
+                      style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--info)', background: 'none', border: '1px solid oklch(from var(--info) l c h / 0.4)', borderRadius: 'var(--r-1)', padding: '2px 7px', cursor: extending === u.id ? 'wait' : 'pointer', opacity: extending === u.id ? 0.5 : 1 }}
                     >
                       +7д
                     </button>
@@ -279,7 +279,7 @@ export function UsersPanel({
                       onClick={() => onMarkTest(u)}
                       disabled={markingTest === u.id}
                       title={u.is_test ? 'Снять метку тестового' : 'Пометить как тестовый'}
-                      style={{ font: '500 10px var(--font-mono)', letterSpacing: '0.06em', color: u.is_test ? 'oklch(0.62 0.14 50)' : 'var(--ink-4)', background: u.is_test ? 'oklch(0.62 0.14 50 / 0.10)' : 'none', border: `1px solid ${u.is_test ? 'oklch(0.62 0.14 50 / 0.5)' : 'var(--border-soft)'}`, borderRadius: 4, padding: '2px 7px', cursor: markingTest === u.id ? 'wait' : 'pointer', opacity: markingTest === u.id ? 0.5 : 1 }}
+                      style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.06em', color: u.is_test ? 'var(--warn)' : 'var(--ink-4)', background: u.is_test ? 'oklch(from var(--warn) l c h / 0.1)' : 'none', border: `1px solid ${u.is_test ? 'oklch(from var(--warn) l c h / 0.5)' : 'var(--border-soft)'}`, borderRadius: 'var(--r-1)', padding: '2px 7px', cursor: markingTest === u.id ? 'wait' : 'pointer', opacity: markingTest === u.id ? 0.5 : 1 }}
                     >
                       {u.is_test ? 'TEST' : 'test'}
                     </button>
@@ -288,7 +288,7 @@ export function UsersPanel({
                     <button
                       onClick={() => onSuspend(u)}
                       disabled={suspending === u.id}
-                      style={{ font: '400 11px var(--font-mono)', color: u.suspended ? 'var(--danger)' : 'var(--ink-3)', background: 'none', border: `1px solid ${u.suspended ? 'oklch(0.65 0.18 25 / 0.5)' : 'var(--border-soft)'}`, borderRadius: 4, padding: '2px 7px', cursor: suspending === u.id ? 'wait' : 'pointer', opacity: suspending === u.id ? 0.5 : 1 }}
+                      style={{ font: '400 var(--fs-meta) var(--font-mono)', color: u.suspended ? 'var(--danger)' : 'var(--ink-3)', background: 'none', border: `1px solid ${u.suspended ? 'oklch(0.65 0.18 25 / 0.5)' : 'var(--border-soft)'}`, borderRadius: 'var(--r-1)', padding: '2px 7px', cursor: suspending === u.id ? 'wait' : 'pointer', opacity: suspending === u.id ? 0.5 : 1 }}
                     >
                       {u.suspended ? 'Разблок.' : 'Suspend'}
                     </button>

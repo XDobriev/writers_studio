@@ -17,17 +17,17 @@ export default function Privacy() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 48 }}>
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>
             <LogoMark size={20} />
-            <span style={{ font: '500 12px var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
+            <span style={{ font: '500 var(--fs-sm) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
           </Link>
         </div>
 
-        <h1 style={{ font: '600 36px/1.1 var(--font-serif)', letterSpacing: '-0.02em', marginBottom: 8 }}>
+        <h1 style={{ font: '600 var(--fs-display)/1.1 var(--font-serif)', letterSpacing: '-0.02em', marginBottom: 8 }}>
           Политика обработки персональных данных
         </h1>
-        <p style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
-          Дата вступления в силу: 19 мая 2026 г. Редакция от 22 октября 2026 г.
+        <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
+          Дата вступления в силу: 19 мая 2026 г. Редакция от 4 декабря 2026 г.
         </p>
-        <p style={{ font: '400 14px/1.7 var(--font-ui)', color: 'var(--ink-2)', marginBottom: 48, padding: '14px 16px', background: 'var(--surface)', borderRadius: 10 }}>
+        <p style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', marginBottom: 48, padding: '14px 16px', background: 'var(--surface)', borderRadius: 'var(--r-10)' }}>
           Регистрируясь в сервисе «Авторская студия» или продолжая его использование, вы подтверждаете,
           что ознакомились с настоящей политикой, и даёте своё согласие на обработку персональных данных
           в объёме и на условиях, изложенных ниже.
@@ -80,6 +80,7 @@ export default function Privacy() {
             <li>обеспечения доступа к личным книгам и проектам;</li>
             <li>приёма оплаты, автоматического продления подписки и отправки чеков;</li>
             <li>служебных писем: подтверждение оплаты, уведомление о предстоящем списании, восстановление доступа;</li>
+            <li>писем с советами и напоминаниями о книге — только с вашего согласия; отозвать его можно по ссылке в письме или в настройках профиля;</li>
             <li>поиска и исправления технических ошибок;</li>
             <li>улучшения сервиса по обезличенной статистике посещений — только с вашего согласия.</li>
           </ul>
@@ -92,11 +93,10 @@ export default function Privacy() {
 
         <Section title="4. Где хранятся данные">
           <p>
-            Данные обрабатываются в инфраструктуре провайдера <strong>Supabase</strong> (supabase.com).
-            Серверная инфраструктура Supabase расположена за пределами Российской Федерации.
+            Сайт размещён на сервере Timeweb. Данные аккаунтов и материалы книг сейчас хранятся
+            и обрабатываются на серверах облачного провайдера за пределами Российской Федерации.
             Передача персональных данных осуществляется в соответствии со статьёй 12 ФЗ-152
-            о трансграничной передаче данных. Сервис ведёт работу по переносу первичного хранения
-            данных на российскую инфраструктуру.
+            о трансграничной передаче данных. Сервис планирует перенести первичное хранение этих данных на сервер Timeweb в России.
           </p>
         </Section>
 
@@ -120,10 +120,16 @@ export default function Privacy() {
           </p>
           <ul>
             <li>
-              <strong>Supabase</strong> (supabase.com) — хранение данных и аутентификация.{' '}
-              <a href="https://supabase.com/privacy" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>
-                Политика конфиденциальности Supabase
-              </a>.
+              <strong>Timeweb</strong> — размещение сайта. Через его сервер проходят запросы к сервису,
+              в том числе к данным аккаунтов и книг.
+            </li>
+            <li>
+              <strong>Vercel</strong> (vercel.com, США) — резервная копия сайта (зеркало). При заходе
+              на неё получает технические данные запроса: IP-адрес и тип браузера.
+            </li>
+            <li>
+              <strong>Провайдер облачной инфраструктуры</strong> обеспечивает хранение данных
+              и аутентификацию. Сведения о провайдере можно запросить по адресу из раздела 1.
             </li>
             <li>
               <strong>Telegram</strong> и <strong>VK ID</strong> — вход в аккаунт. Мы получаем от них
@@ -204,7 +210,7 @@ export default function Privacy() {
         <div style={{ marginTop: 48, paddingTop: 24, borderTop: '1px solid var(--border-soft)' }}>
           <Link
             to="/login"
-            style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}
+            style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}
           >
             ← Вернуться к входу
           </Link>
@@ -217,8 +223,8 @@ export default function Privacy() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section style={{ marginBottom: 32 }}>
-      <h2 style={{ font: '500 15px var(--font-ui)', color: 'var(--ink)', marginBottom: 10 }}>{title}</h2>
-      <div style={{ font: '400 14px/1.7 var(--font-ui)', color: 'var(--ink-2)' }}>
+      <h2 style={{ font: '500 var(--fs-lg) var(--font-ui)', color: 'var(--ink)', marginBottom: 10 }}>{title}</h2>
+      <div style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)' }}>
         {children}
       </div>
     </section>

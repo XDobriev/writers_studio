@@ -1,0 +1,391 @@
+// Глобальная фоновая синхронизация outbox:
+// 1. Для книг вне активного редактора (Editor/Focus/Split) синхронизирует все операции
+//    (главы, сцены, заметки, персонажи, события хронологии).
+// 2. Для заметок, персонажей, хронологии и офлайн-удалений синхронизирует всегда
+//    (useChapterAutosave ими не управляет).
+// Порядок выполнения соблюдает FK:
+// chapter_create → character_create / draft_create → note_create / timeline_create → *_update → *_delete.
+
+import { useEffect, useRef } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useAuth } from './auth';
+import { isNavigatorOffline, useOnlineStatus } from './useOnlineStatus';
+import { createChapter, deleteChapter, type Chapter, type ChapterMeta } from './chapters';
+import { errorCode, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './chapterSync';
+import { clearDraft } from './chapterDrafts';
+import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
+import type { OfflineEntityName } from './offlineEntities';
+import { deleteDraftScene } from './draftScenes';
+import { createNote, deleteNote, updateNote } from './notes';
+import { createCharacter, deleteCharacter, updateCharacter } from './characters';
+import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent } from './timeline';
+import { QUERY_KEYS } from './queries';
+import {
+  OFFLINE_OUTBOX_EVENT,
+  completeOutboxItem,
+  deleteCachedChapterContent,
+  listOutboxItems,
+  markOutboxCreateInFlight,
+  putCachedChapterContent,
+  unmarkOutboxCreateInFlight,
+  type OutboxItem,
+} from './offlineStore';
+
+const activeAutosaveBooks = new Map<string, number>();
+
+/** Регистрирует книгу, за синхронизацию которой сейчас отвечает смонтированный useChapterAutosave. */
+export function registerActiveAutosaveBook(bookId: string): () => void {
+  activeAutosaveBooks.set(bookId, (activeAutosaveBooks.get(bookId) ?? 0) + 1);
+  return () => {
+    const next = (activeAutosaveBooks.get(bookId) ?? 1) - 1;
+    if (next <= 0) activeAutosaveBooks.delete(bookId);
+    else activeAutosaveBooks.set(bookId, next);
+  };
+}
+
+function isBookOwnedByActiveEditor(bookId: string): boolean {
+  return (activeAutosaveBooks.get(bookId) ?? 0) > 0;
+}
+
+const SYNC_PRIORITY: Record<OutboxItem['kind'], number> = {
+  chapter_create: 1,
+  character_create: 2,
+  draft_create: 2,
+  note_create: 3,
+  timeline_create: 3,
+  chapter_update: 4,
+  draft_update: 4,
+  note_update: 4,
+  character_update: 4,
+  timeline_update: 4,
+  note_delete: 5,
+  timeline_delete: 5,
+  draft_delete: 5,
+  character_delete: 5,
+  chapter_delete: 5,
+};
+
+function isEditorManagedItem(item: OutboxItem): boolean {
+  return (
+    item.kind === 'chapter_create'
+    || item.kind === 'chapter_update'
+    || item.kind === 'draft_create'
+    || item.kind === 'draft_update'
+  );
+}
+
+async function withCreateInFlight<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  markOutboxCreateInFlight(id);
+  try {
+    return await fn();
+  } finally {
+    unmarkOutboxCreateInFlight(id);
+  }
+}
+
+/** `sent` — запись завершена (в т.ч. отброшена как безнадёжная); `skip` — оставить в очереди. */
+type ReplayOutcome = 'sent' | 'skip';
+
+interface ReplayContext {
+  userId: string;
+  pendingChapterCreateIds: ReadonlySet<string>;
+  queryClient: QueryClient;
+}
+
+/**
+ * Общее правило повторной отправки: «цель исчезла» (FK 23503 для create,
+ * PGRST116 для update) при живой сессии значит, что запись больше некуда применить —
+ * её убирают из очереди. Без сессии ошибка остаётся ошибкой, и запись ждёт следующего прогона.
+ * Сущность, привязанная к главе, сначала пробует отвязаться от удалённой главы
+ * (повтор FK `ON DELETE SET NULL`). Возвращает false, если запись отброшена.
+ */
+async function sendOrDrop(
+  send: (detachFromChapter: boolean) => Promise<unknown>,
+  goneCode: '23503' | 'PGRST116',
+  chapterId: string | null,
+): Promise<boolean> {
+  try {
+    await send(false);
+    return true;
+  } catch (err) {
+    if (chapterId && errorCode(err) === '23503') {
+      try {
+        await send(true);
+        return true;
+      } catch (retryErr) {
+        if (await isGoneOnServer(retryErr, goneCode)) return false;
+        throw retryErr;
+      }
+    }
+    if (await isGoneOnServer(err, goneCode)) return false;
+    throw err;
+  }
+}
+
+type ReplayTable = {
+  [K in OutboxItem['kind']]: (item: Extract<OutboxItem, { kind: K }>, ctx: ReplayContext) => Promise<ReplayOutcome>;
+};
+
+const REPLAY: ReplayTable = {
+  async chapter_create(item, { userId }) {
+    let created: Chapter | null = null;
+    const applied = await sendOrDrop(async () => {
+      created = await withCreateInFlight(item.id, () => createChapter(item.bookId, userId, item.payload));
+    }, '23503', null);
+    if (applied && created) {
+      const row: Chapter = created;
+      clearDraft(item.entityId);
+      await putCachedChapterContent({
+        id: row.id,
+        bookId: item.bookId,
+        content: row.content,
+        updatedAt: row.updated_at,
+        cachedAt: Date.now(),
+      });
+    }
+    return 'sent';
+  },
+
+  async chapter_update(item, { userId, queryClient }) {
+    const result = await sendChapterPatch({
+      id: item.entityId,
+      bookId: item.bookId,
+      userId,
+      patch: item.patch,
+      baseUpdatedAt: item.baseUpdatedAt,
+      chapterTitle: () =>
+        queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
+          ?.find((c) => c.id === item.entityId)?.title
+        ?? 'Глава',
+    });
+    if (result.status === 'gone') return 'sent';
+    if (result.status !== 'saved') return 'skip';
+    if (item.patch.content !== undefined) {
+      clearDraft(item.entityId);
+      await putCachedChapterContent({
+        id: item.entityId,
+        bookId: item.bookId,
+        content: item.patch.content,
+        updatedAt: result.meta.updated_at,
+        cachedAt: Date.now(),
+      });
+    }
+    return 'sent';
+  },
+
+  async chapter_delete(item, { queryClient }) {
+    await deleteChapter(item.entityId);
+    invalidateAfterChapterDelete(queryClient, item.bookId);
+    clearDraft(item.entityId);
+    await deleteCachedChapterContent(item.entityId);
+    return 'sent';
+  },
+
+  async draft_create(item, { userId }) {
+    await sendOrDrop(
+      () => withCreateInFlight(item.id, () => sendDraftPatch({
+        id: item.entityId, bookId: item.bookId, userId, patch: {}, queuedCreate: item.payload,
+      })),
+      '23503',
+      null,
+    );
+    return 'sent';
+  },
+  async draft_update(item) {
+    await sendOrDrop(
+      () => sendDraftPatch({ id: item.entityId, bookId: item.bookId, userId: undefined, patch: item.patch }),
+      'PGRST116',
+      null,
+    );
+    return 'sent';
+  },
+  async draft_delete(item) {
+    await deleteDraftScene(item.entityId);
+    return 'sent';
+  },
+
+  async note_create(item, { userId, pendingChapterCreateIds }) {
+    const p = item.payload;
+    // Глава ещё ждёт chapter_create — заметку отправим следующим прогоном.
+    if (p.chapter_id && pendingChapterCreateIds.has(p.chapter_id)) return 'skip';
+    await sendOrDrop((detach) => withCreateInFlight(item.id, () =>
+      createNote(
+        item.bookId,
+        p.kind,
+        p.text,
+        p.custom_label ?? undefined,
+        p.custom_color ?? undefined,
+        detach ? undefined : (p.chapter_id ?? undefined),
+        { id: p.id, userId, position: p.position },
+      ),
+    ), '23503', p.chapter_id);
+    return 'sent';
+  },
+  async note_update(item) {
+    const p = item.patch;
+    await sendOrDrop(
+      () => updateNote(item.entityId, p.kind, p.text, p.custom_label ?? undefined, p.custom_color ?? undefined),
+      'PGRST116',
+      null,
+    );
+    return 'sent';
+  },
+  async note_delete(item) {
+    await deleteNote(item.entityId);
+    return 'sent';
+  },
+
+  async character_create(item, { userId }) {
+    await sendOrDrop(
+      () => withCreateInFlight(item.id, () => createCharacter(item.bookId, userId, item.payload)),
+      '23503',
+      null,
+    );
+    return 'sent';
+  },
+  async character_update(item) {
+    await sendOrDrop(() => updateCharacter(item.entityId, item.patch), 'PGRST116', null);
+    return 'sent';
+  },
+  async character_delete(item) {
+    await deleteCharacter(item.entityId);
+    return 'sent';
+  },
+
+  async timeline_create(item, { userId, pendingChapterCreateIds }) {
+    const chapterId = item.payload.chapter_id;
+    if (chapterId && pendingChapterCreateIds.has(chapterId)) return 'skip';
+    await sendOrDrop((detach) => withCreateInFlight(item.id, () =>
+      createTimelineEvent(item.bookId, userId, detach ? { ...item.payload, chapter_id: null } : item.payload),
+    ), '23503', chapterId);
+    return 'sent';
+  },
+  async timeline_update(item, { pendingChapterCreateIds }) {
+    const chapterId = item.patch.chapter_id ?? null;
+    if (chapterId && pendingChapterCreateIds.has(chapterId)) return 'skip';
+    await sendOrDrop(
+      (detach) => updateTimelineEvent(item.entityId, detach ? { ...item.patch, chapter_id: null } : item.patch),
+      'PGRST116',
+      chapterId,
+    );
+    return 'sent';
+  },
+  async timeline_delete(item) {
+    await deleteTimelineEvent(item.entityId);
+    return 'sent';
+  },
+};
+
+/** Какие кэши освежить после успешной отправки записей сущности. */
+const AFTER_SYNC: Record<OfflineEntityName, (qc: QueryClient, bookId: string) => void> = {
+  chapter: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.chapters(b) }); },
+  draft: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(b) }); },
+  note: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.notes(b) }); },
+  character: (qc, b) => {
+    void qc.invalidateQueries({ queryKey: QUERY_KEYS.characters(b) });
+    invalidateCharacterDerived(qc, b);
+  },
+  timeline: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.timelineEvents(b) }); },
+};
+
+const entityOf = (item: OutboxItem) =>
+  item.kind.slice(0, item.kind.lastIndexOf('_')) as OfflineEntityName;
+
+/**
+ * Отправляет одну запись outbox. Возвращает сущность, кэши которой надо освежить,
+ * или null, если запись осталась в очереди. Ошибка сети или сервера пробрасывается.
+ */
+export async function replayOutboxItem(item: OutboxItem, ctx: ReplayContext): Promise<OfflineEntityName | null> {
+  if (isEditorManagedItem(item) && isBookOwnedByActiveEditor(item.bookId)) return null;
+  const replay = REPLAY[item.kind] as (it: OutboxItem, c: ReplayContext) => Promise<ReplayOutcome>;
+  if (await replay(item, ctx) === 'skip') return null;
+  await completeOutboxItem(item);
+  return entityOf(item);
+}
+
+export function useGlobalOfflineSync(): void {
+  const { session, isOfflineSession } = useAuth();
+  const isOnline = useOnlineStatus();
+  const queryClient = useQueryClient();
+  const runningRef = useRef(false);
+
+  const userId = session?.user?.id;
+  const accessToken = session?.access_token;
+
+  useEffect(() => {
+    if (!isOnline || isOfflineSession || !userId || !accessToken) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let rerunPending = false;
+
+    const scheduleRun = () => {
+      if (cancelled) return;
+      if (runningRef.current) {
+        rerunPending = true;
+        return;
+      }
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { void run(); }, 400);
+    };
+
+    const run = async () => {
+      if (runningRef.current || cancelled) return;
+      runningRef.current = true;
+      rerunPending = false;
+      try {
+        const rawItems = await listOutboxItems();
+        if (rawItems.length === 0) return;
+
+        const items = [...rawItems].sort((a, b) => {
+          const pa = SYNC_PRIORITY[a.kind];
+          const pb = SYNC_PRIORITY[b.kind];
+          return pa !== pb ? pa - pb : a.queuedAt - b.queuedAt;
+        });
+
+        const pendingChapterCreateIds = new Set(
+          items.filter((it) => it.kind === 'chapter_create').map((it) => it.entityId),
+        );
+
+        const dirty = new Map<OfflineEntityName, Set<string>>();
+        for (const item of items) {
+          if (cancelled || isNavigatorOffline()) break;
+          try {
+            const entity = await replayOutboxItem(item, { userId, pendingChapterCreateIds, queryClient });
+            if (entity === 'chapter' && item.kind === 'chapter_create') {
+              pendingChapterCreateIds.delete(item.entityId);
+            }
+            if (entity && item.bookId) {
+              const books = dirty.get(entity) ?? new Set<string>();
+              books.add(item.bookId);
+              dirty.set(entity, books);
+            }
+          } catch {
+            // Оставляем элемент в outbox — повторим при следующем online / изменении очереди.
+          }
+        }
+
+        for (const [entity, books] of dirty) {
+          for (const bId of books) AFTER_SYNC[entity](queryClient, bId);
+        }
+        if (dirty.has('character')) {
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hasAnyCharacter(userId) });
+        }
+      } finally {
+        runningRef.current = false;
+        if (rerunPending && !cancelled) {
+          rerunPending = false;
+          scheduleRun();
+        }
+      }
+    };
+
+    scheduleRun();
+    window.addEventListener(OFFLINE_OUTBOX_EVENT, scheduleRun);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(OFFLINE_OUTBOX_EVENT, scheduleRun);
+    };
+  }, [isOnline, isOfflineSession, userId, accessToken, queryClient]);
+}

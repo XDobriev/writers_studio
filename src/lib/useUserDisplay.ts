@@ -1,10 +1,12 @@
 import { useAuth } from './auth';
 import { useProfile } from './queries';
-import { effectivePlan } from './profiles';
+import { deriveEntitlements } from './profiles';
 
 export function useUserDisplay() {
   const { user } = useAuth();
   const { data: profile, isLoading } = useProfile(user?.id);
+
+  const { plan, isPro } = deriveEntitlements(profile);
 
   const meta = user?.user_metadata;
   const tgName = meta?.provider === 'telegram'
@@ -29,7 +31,8 @@ export function useUserDisplay() {
     initials,
     // С учётом срока: истёкший pro — 'free' (isPaidPlan). До загрузки профиля тоже 'free',
     // поэтому деструктивное по плану смотрит planLoaded (ретеншн версий теперь серверный).
-    plan: effectivePlan(profile),
+    plan,
+    isPro,
     planLoaded: !isLoading,
     avatarUrl,
   };

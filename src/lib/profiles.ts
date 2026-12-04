@@ -21,7 +21,7 @@ export type PlanFields = {
   cancel_at_period_end?: boolean;
 };
 
-export function isRenewalPending(profile: PlanFields | null | undefined): boolean {
+function isRenewalPending(profile: PlanFields | null | undefined): boolean {
   return profile?.plan === 'pro' && profile.renewal_pending === true && !profile.cancel_at_period_end;
 }
 
@@ -108,7 +108,7 @@ export type Profile = Pick<
   | 'trial_started_at'
   | 'trial_ends_at'
   | 'trial_used'
-> & Partial<Pick<Tables<'profiles'>, 'plan_interval' | 'annual_renewal_at' | 'annual_renewal_amount'>>
+> & Partial<Pick<Tables<'profiles'>, 'plan_interval' | 'annual_renewal_at' | 'annual_renewal_amount' | 'marketing_consent'>>
   & { user_dictionary: string[]; renewal_pending?: boolean };
 
 /** Pro истёк, а автосписание не прошло: счёт есть, попытки были. Подписку не продлили. */
@@ -119,6 +119,51 @@ export function isRenewalFailed(
   if (!profile || profile.plan !== 'pro' || !profile.plan_expires_at) return false;
   return !profile.cancel_at_period_end && !isRenewalPending(profile)
     && new Date(profile.plan_expires_at) <= now && !!profile.recurring_inv_id && profile.billing_attempts > 0;
+}
+
+export interface Entitlements {
+  /** План с учётом срока и триала (effectivePlan). Истёкший pro и отсутствие профиля — 'free'. */
+  plan: EffectivePlan;
+  /** Единственный ответ «доступны ли возможности Pro»: plan !== 'free' (зеркалит is_paid). */
+  isPro: boolean;
+  limits: PlanLimits;
+  planExpiresAt: string | null;
+  planInterval: 'monthly' | 'annual';
+  annualRenewal: { date: string; amount: number } | null;
+  isTrial: boolean;
+  trialEndsAt: string | null;
+  grandfathered: boolean;
+  hasRecurring: boolean;
+  renewalFailed: boolean;
+  renewalPending: boolean;
+  cancelAtPeriodEnd: boolean;
+}
+
+type EntitlementProfile = PlanFields & Partial<Pick<Profile,
+  'plan_interval' | 'annual_renewal_at' | 'annual_renewal_amount' | 'grandfathered' | 'recurring_inv_id' | 'billing_attempts'>>;
+
+/** Все факты о тарифном доступе из профиля (null/undefined — как Free без подписки). Чистая функция. */
+export function deriveEntitlements(profile: EntitlementProfile | null | undefined, now: Date = new Date()): Entitlements {
+  const plan = effectivePlan(profile, now);
+  return {
+    plan,
+    isPro: plan !== 'free',
+    limits: getPlanLimits(profile, now),
+    planExpiresAt: profile?.plan_expires_at ?? null,
+    planInterval: profile?.plan_interval === 'annual' ? 'annual' : 'monthly',
+    annualRenewal: profile?.annual_renewal_at && profile.annual_renewal_amount != null
+      ? { date: profile.annual_renewal_at, amount: profile.annual_renewal_amount }
+      : null,
+    isTrial: isTrialActive(profile, now),
+    trialEndsAt: profile?.trial_ends_at ?? null,
+    grandfathered: profile?.grandfathered ?? false,
+    hasRecurring: Boolean(profile?.recurring_inv_id),
+    renewalFailed: profile
+      ? isRenewalFailed({ ...profile, recurring_inv_id: profile.recurring_inv_id ?? null, billing_attempts: profile.billing_attempts ?? 0 }, now)
+      : false,
+    renewalPending: isRenewalPending(profile),
+    cancelAtPeriodEnd: profile?.cancel_at_period_end ?? false,
+  };
 }
 
 export interface StartTrialResult {
@@ -136,7 +181,7 @@ export async function startProTrial(): Promise<StartTrialResult> {
 export async function getProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('user_id, plan, plan_expires_at, onboarded_at, user_dictionary, grandfathered, recurring_inv_id, cancel_at_period_end, billing_attempts, display_name, avatar_url, checklist_dismissed_at, first_export_at, trial_started_at, trial_ends_at, trial_used, plan_interval, annual_renewal_at, annual_renewal_amount, renewal_pending')
+    .select('user_id, plan, plan_expires_at, onboarded_at, user_dictionary, grandfathered, recurring_inv_id, cancel_at_period_end, billing_attempts, display_name, avatar_url, checklist_dismissed_at, first_export_at, trial_started_at, trial_ends_at, trial_used, plan_interval, annual_renewal_at, annual_renewal_amount, renewal_pending, marketing_consent')
     .eq('user_id', userId)
     .single()
     .overrideTypes<Profile, { merge: false }>();

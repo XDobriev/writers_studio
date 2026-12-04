@@ -81,6 +81,14 @@ describe('GlobalSaveHandler', () => {
     Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true });
   });
 
+  it('не показывает тост, если сочетание уже обработано редактором', () => {
+    act(() => { root.render(<GlobalSaveHandler />); });
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyS', ctrlKey: true });
+    event.preventDefault();
+    act(() => { window.dispatchEvent(event); });
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
   it('при отсутствии интернета показывает тост об ошибке сети', () => {
     const originalOnLine = navigator.onLine;
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
