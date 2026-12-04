@@ -3,6 +3,29 @@
 Email/пароль, Telegram Login Widget и VK ID используют Supabase Auth. После входа
 `usePostAuthRedirect` восстанавливает переход к книгам или ожидающую оплату.
 
+## Закрытие регистрации
+
+`feature_flags.registration_open` управляет созданием новых аккаунтов. Значение
+`false` закрывает регистрацию, а `true` и отсутствие строки разрешают её.
+Форма показывает состояние флага. Supabase Auth независимо проверяет флаг через
+Postgres-хук `public.guard_email_registration(jsonb)` и при закрытой регистрации
+возвращает HTTP 403 с сообщением «Регистрация временно закрыта».
+
+`telegram-auth` и `vk-auth` проверяют флаг перед `admin.createUser`. Хук
+пропускает служебный аккаунт, если его адрес соответствует ID в доверенном
+`app_metadata`. Данные из `user_metadata` на решение не влияют. Вход
+существующих пользователей и восстановление пароля проходят без этого хука.
+
+После применения миграции `20261204120136_guard_email_registration.sql` в
+Supabase Dashboard → Authentication → Hooks включите **Before User Created**,
+выберите тип **Postgres**, схему `public` и функцию `guard_email_registration`.
+Для отката поведения отключите этот хук в Dashboard.
+
+В изолированном окружении проверьте `supabase/tests/guard_email_registration.sql`,
+регистрацию при обоих значениях флага и вход существующего пользователя.
+После повторного открытия регистрации проверьте создание аккаунтов через
+Telegram и VK. [Документация Supabase по Before User Created](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook)
+
 ## Telegram и CSP
 
 Официальный iframe-виджет `https://telegram.org/js/telegram-widget.js?22` использует
