@@ -276,6 +276,7 @@ export function useRegistrationOpen() {
   return useQuery({
     queryKey: QUERY_KEYS.registrationOpen(),
     queryFn: getRegistrationOpen,
+    enabled: true, // Публичный флаг нужен и гостю с отключёнными по умолчанию запросами.
     staleTime: 5 * 60_000,
   });
 }
