@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
   let sent = 0;
   let failed = 0;
   for (const user of (users ?? []) as InactiveUser[]) {
-    // Без токена нет ссылки отписки (не применена 20261204100000) — не шлём.
+    // Без токена нет ссылки отписки (не применена 20261204093556) — не шлём.
     if (!isDeliverableEmail(user.email) || !user.unsubscribe_token) continue;
     const name  = clip(user.display_name || 'Автор', 60);
     const title = clip(user.book_title || 'ваша книга', 80);

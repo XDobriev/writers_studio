@@ -1,5 +1,5 @@
 // Согласие на письма с советами и напоминаниями. Пишется только серверными функциями
-// (20261204100000_marketing_consent.sql).
+// (20261204093556_marketing_consent.sql).
 import { supabase } from './supabase';
 
 export async function setMarketingConsent(consent: boolean): Promise<void> {

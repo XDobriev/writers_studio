@@ -22,7 +22,7 @@ _Зафиксировано: 2026-10-24 (roadmap G-1). Только докуме
 | Auth-письма Supabase (подтверждение, сброс пароля, magic link, смена email) | SMTP на Resend (проверено 25.10.2026: письмо сброса пароля доставлено); HTML-шаблоны готовы — `docs/email-templates/SETUP.md`; шаблон и русская тема сброса пароля применены (проверено 04.12.2026); остальные три шаблона и их темы тоже на русском (Management API, 04.12.2026); срок ссылок `mailer_otp_exp` = 3600 с | `docs/email-templates/*.html` |
 | Cron | `billing-scheduler` 06:00 UTC, `retention-email` 07:00 UTC (pg_cron) | `20261022000900_cron_billing_retention.sql` |
 | Чек Робокассы (РобоЧеки СМЗ) | отдельное письмо от Робокассы, не наше; приходит только на реальные платежи | `docs/features/payments.md` |
-| Согласие на рассылку | `profiles.marketing_consent` (+ `marketing_consent_at`): галочка регистрации по email и переключатель в настройках профиля; у Telegram/VK писем нет (`*.local`) | `20261204100000_marketing_consent.sql`, `src/lib/marketingConsent.ts` |
+| Согласие на рассылку | `profiles.marketing_consent` (+ `marketing_consent_at`): галочка регистрации по email и переключатель в настройках профиля; у Telegram/VK писем нет (`*.local`) | `20261204093556_marketing_consent.sql`, `src/lib/marketingConsent.ts` |
 | Отписка | ссылка в письме о возвращении → `/unsubscribe` (по кнопке), RPC `unsubscribe_marketing`; заголовка `List-Unsubscribe` пока нет | `src/pages/Unsubscribe.tsx` |
 
 4 декабря 2026 года входящую почту перенесли с VK WorkMail на Timeweb Cloud. Публичный DNS возвращает `mx1.timeweb.ru` с приоритетом 10 и `mx2.timeweb.ru` с приоритетом 20. Тестовые письма из Timeweb на все три адреса появились во входящих `hello@avtorstudio.com`. Письма с внешнего ящика (Яндекс) на все три адреса доставлены. Письмо сброса пароля через Resend доставлено на Яндекс: `spf=pass`, `dkim=pass` (`@avtorstudio.com`).
@@ -67,7 +67,7 @@ UniSender Go отвечал 403 (замечено на 1 ₽-оплате 2026-1
 
 ## Что нужно создать до маркетинговых писем (G-1 → G-2)
 
-Согласие, отписка и фильтр для #20 сделаны (`20261204100000_marketing_consent.sql`). Во всех будущих выборках (#12–22) тоже фильтровать по `marketing_consent`. Осталось:
+Согласие, отписка и фильтр для #20 сделаны (`20261204093556_marketing_consent.sql`). Во всех будущих выборках (#12–22) тоже фильтровать по `marketing_consent`. Осталось:
 
 1. Заголовок `List-Unsubscribe`.
 2. Журнал отправок онбординга: `profiles.last_onboarding_email int` (как в blueprint) или таблица `email_log(user_id, template, sent_at)` — вторая лучше: видно, что и когда отправлено, нет гонок между письмами.
