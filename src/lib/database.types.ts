@@ -974,6 +974,8 @@ export type Database = {
           marketing_consent: boolean
           marketing_consent_at: string | null
           onboarded_at: string | null
+          pd_consent_at: string | null
+          pd_consent_revision: string | null
           plan: string
           plan_expires_at: string | null
           plan_interval: string
@@ -1007,6 +1009,8 @@ export type Database = {
           marketing_consent?: boolean
           marketing_consent_at?: string | null
           onboarded_at?: string | null
+          pd_consent_at?: string | null
+          pd_consent_revision?: string | null
           plan?: string
           plan_expires_at?: string | null
           plan_interval?: string
@@ -1040,6 +1044,8 @@ export type Database = {
           marketing_consent?: boolean
           marketing_consent_at?: string | null
           onboarded_at?: string | null
+          pd_consent_at?: string | null
+          pd_consent_revision?: string | null
           plan?: string
           plan_expires_at?: string | null
           plan_interval?: string

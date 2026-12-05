@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import Consent from './Consent';
 import Privacy from './Privacy';
+import { PD_CONSENT_REVISION } from '../../supabase/functions/_shared/pdConsent';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -103,5 +104,17 @@ describe('/privacy — политика оператора', () => {
     const text = render(Privacy);
     expect(text).not.toContain('Уведомление оператора о регистрации');
     expect(text).not.toContain('оставившие email в форме подписки');
+  });
+});
+
+describe('редакция согласия', () => {
+  it('на странице совпадает с той, что сохраняется в базе', () => {
+    const [year, month, day] = PD_CONSENT_REVISION.split('-').map(Number);
+    const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+    expect(render(Consent)).toContain(`Редакция от ${day} ${months[month - 1]} ${year} г.`);
+  });
+
+  it('политика называет сохраняемую отметку о согласии', () => {
+    expect(render(Privacy)).toContain('дата и редакция согласия на обработку');
   });
 });

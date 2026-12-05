@@ -6,6 +6,7 @@ import { clearOfflineStore, ensureOfflineStoreOwner } from './offlineStore';
 import type { TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
 import { isNavigatorOffline } from './useOnlineStatus';
 import { invokeSocialAuth } from './socialAuth';
+import { PD_CONSENT_REVISION } from '../../supabase/functions/_shared/pdConsent';
 
 const SUPABASE_ERRORS: Record<string, string> = {
   'Invalid login credentials': 'Неверная почта или пароль. Проверьте раскладку и регистр.',
@@ -257,8 +258,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signUp: AuthContextValue['signUp'] = async (email, password, marketingConsent) => {
-    // Триггер handle_new_user_profile переносит согласие в profiles.
-    const { error } = await supabase.auth.signUp({ email, password, options: { data: { marketing_consent: marketingConsent } } });
+    // Триггер handle_new_user_profile переносит оба согласия в profiles. Кнопка без галочки неактивна.
+    const { error } = await supabase.auth.signUp({ email, password, options: { data: { marketing_consent: marketingConsent, pd_consent_revision: PD_CONSENT_REVISION } } });
     return { error: error?.message ?? null };
   };
 

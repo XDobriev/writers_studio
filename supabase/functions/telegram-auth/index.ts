@@ -11,7 +11,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { isTelegramAuthData, isTelegramAuthDateValid, verifyTelegramSignature } from '../_shared/telegramAuth.ts';
 import { corsHeaders, json } from '../_shared/http.ts';
 import { findUserByEmail, isEmailSquatter, isRegistrationOpen, releaseSquattedEmail } from '../_shared/authUsers.ts';
-import { hasPdConsent } from '../_shared/pdConsent.ts';
+import { hasPdConsent, PD_CONSENT_REVISION } from '../_shared/pdConsent.ts';
 
 Deno.serve(async (req) => {
   const cors = corsHeaders(req);
@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
     const { data: created, error } = await admin.auth.admin.createUser({
       email,
       email_confirm: true,
-      user_metadata: meta,
+      user_metadata: { ...meta, pd_consent_revision: PD_CONSENT_REVISION },
       app_metadata: appMeta,
     });
     if (error || !created.user) {
