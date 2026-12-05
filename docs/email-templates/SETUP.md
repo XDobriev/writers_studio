@@ -37,6 +37,10 @@
 | Reset password | `Сброс пароля в Авторской студии` | `reset-password.html` |
 | Magic Link | `Вход в Авторскую студию` | `magic-link.html` |
 | Email change | `Подтверждение смены email в Авторской студии` | `email-change.html` |
+| Invite user | `Приглашение в Авторскую студию` | `invite.html` |
+| Reauthentication | `Код подтверждения в Авторской студии` | `reauthentication.html` |
+
+Приложение пока не отправляет приглашения и не запрашивает повторную аутентификацию; шаблоны нужны на случай отправки из Dashboard.
 
 ### Ссылка на сброс пароля (TokenHash vs ConfirmationURL)
 
