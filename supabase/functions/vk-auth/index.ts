@@ -4,7 +4,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { corsHeaders, json as jsonBase } from '../_shared/http.ts';
 import { findUserByEmail, isEmailSquatter, isRegistrationOpen, releaseSquattedEmail } from '../_shared/authUsers.ts';
-import { hasPdConsent } from '../_shared/pdConsent.ts';
+import { hasPdConsent, PD_CONSENT_REVISION } from '../_shared/pdConsent.ts';
 
 const VK_APP_ID = 54634821;
 
@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
     const { data: created, error } = await admin.auth.admin.createUser({
       email,
       email_confirm: true,
-      user_metadata: meta,
+      user_metadata: { ...meta, pd_consent_revision: PD_CONSENT_REVISION },
       app_metadata: appMeta,
     });
     if (error || !created.user) {
