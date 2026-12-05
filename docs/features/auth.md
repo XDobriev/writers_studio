@@ -26,6 +26,16 @@ Supabase Dashboard → Authentication → Hooks включите **Before User C
 После повторного открытия регистрации проверьте создание аккаунтов через
 Telegram и VK. [Документация Supabase по Before User Created](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook)
 
+## Служебные адреса Telegram и VK
+
+`telegram-auth` и `vk-auth` создают пользователя через `admin.createUser`.
+Supabase Auth добавляет ID провайдера в `app_metadata` после вставки
+`auth.users` в той же транзакции. Поэтому служебный адрес `*.local` проверяется
+по итоговой записи перед коммитом. Адрес должен совпасть с ID из
+`app_metadata`. При смене email проверка выполняется до обновления.
+
+Проверка Postgres — `supabase/tests/social_signup_reserved_email.sql`.
+
 ## Telegram и CSP
 
 Официальный iframe-виджет `https://telegram.org/js/telegram-widget.js?22` использует
