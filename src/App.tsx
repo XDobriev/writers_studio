@@ -50,6 +50,7 @@ const Notes      = lazy(() => import('./pages/Notes'));
 const Admin           = lazy(() => import('./pages/Admin'));
 const AdminUserDetail = lazy(() => import('./pages/AdminUserDetail'));
 const Privacy    = lazy(() => import('./pages/Privacy'));
+const Consent    = lazy(() => import('./pages/Consent'));
 const Terms      = lazy(() => import('./pages/Terms'));
 const Changelog  = lazy(() => import('./pages/Changelog'));
 const Offer      = lazy(() => import('./pages/Offer'));
@@ -126,6 +127,7 @@ function AnimatedRoutes() {
         <Route path="/admin" element={<PageMotion><Guard><Admin /></Guard></PageMotion>} />
         <Route path="/admin/users/:userId" element={<PageMotion><Guard><AdminUserDetail /></Guard></PageMotion>} />
         <Route path="/privacy" element={<PageMotion><Privacy /></PageMotion>} />
+        <Route path="/consent" element={<PageMotion><Consent /></PageMotion>} />
         <Route path="/terms" element={<PageMotion><Terms /></PageMotion>} />
         <Route path="/changelog" element={<PageMotion><Changelog /></PageMotion>} />
         <Route path="/offer" element={<PageMotion><Offer /></PageMotion>} />

@@ -7,7 +7,7 @@
  * Usage: node scripts/prerender.mjs
  * Requires: npx playwright install chromium (run once locally or in CI)
  *
- * Routes rendered: /, /privacy, /terms, /offer, /changelog
+ * Routes rendered: /, /privacy, /consent, /terms, /offer, /changelog
  *
  * Env:
  *   SKIP_PRERENDER=1   — пропустить пререндер целиком (CI-проверка сборки без Chromium).
@@ -38,6 +38,7 @@ const DIST = join(ROOT, 'dist');
 const ROUTES = [
   { path: '/', out: 'index.html' },
   { path: '/privacy', out: 'privacy.html' },
+  { path: '/consent', out: 'consent.html' },
   { path: '/terms', out: 'terms.html' },
   { path: '/offer', out: 'offer.html' },
   { path: '/changelog', out: 'changelog.html' },

@@ -1,5 +1,7 @@
 import { isTelegramAuthData, TELEGRAM_AUTH_FIELDS, type TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
 
+import { setPdConsent } from './pdConsent';
+
 const STATE_KEY = 'telegram_login_state';
 type Callback = { data: TelegramAuthData; error: null } | { data: null; error: string };
 let pendingCallback: Callback | null = null;
@@ -23,7 +25,11 @@ export function captureTelegramCallback(): void {
   const params = new URLSearchParams(url.search);
   const hasFragment = url.hash.includes('tgAuthResult=');
   const fragment = url.hash.match(/[#?&]tgAuthResult=([A-Za-z0-9_=-]*)$/)?.[1];
-  if (url.pathname !== '/login' || (!hasFragment && !['tg_state', 'hash', 'auth_date'].some((key) => params.has(key)))) return;
+  if (url.pathname !== '/login' || (!hasFragment && !['tg_state', 'hash', 'auth_date'].some((key) => params.has(key)))) {
+    // Обычная загрузка, не возврат из Telegram: прежняя галочка больше не действует.
+    setPdConsent(false);
+    return;
+  }
   for (const key of [...TELEGRAM_AUTH_FIELDS, 'tg_state']) url.searchParams.delete(key);
   if (hasFragment) url.hash = '';
   window.history.replaceState(window.history.state, '', url);

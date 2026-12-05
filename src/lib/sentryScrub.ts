@@ -12,6 +12,7 @@ function scrubMaybe(value: unknown): unknown {
 }
 
 export function scrubEvent<T extends Event>(event: T): T {
+  delete event.user;
   if (event.request) {
     if (event.request.url) event.request.url = scrubUrl(event.request.url);
     delete event.request.query_string;

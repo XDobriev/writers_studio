@@ -4,15 +4,9 @@
 
 import { timingSafeEqual } from '../_shared/crypto.ts';
 import { json } from '../_shared/http.ts';
-
-const PROVIDER_LABELS: Record<string, string> = {
-  email: 'email',
-  telegram: 'Telegram',
-  vk: 'VK',
-};
+import { newUserMessage } from '../_shared/newUserMessage.ts';
 
 interface NotifyPayload {
-  email: string;
   provider: string;
   created_at: string;
 }
@@ -37,13 +31,7 @@ Deno.serve(async (req) => {
   } catch {
     return json(400, { error: 'invalid json' });
   }
-  if (!payload.email) return json(400, { error: 'missing email' });
-
-  const providerLabel = PROVIDER_LABELS[payload.provider] ?? payload.provider ?? 'email';
-  const createdAt = new Date(payload.created_at || Date.now()).toLocaleString('ru-RU', {
-    timeZone: 'Europe/Moscow',
-  });
-  const text = `Новая регистрация: ${payload.email} (${providerLabel}), ${createdAt}`;
+  const text = newUserMessage(payload.provider, payload.created_at);
 
   try {
     const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {

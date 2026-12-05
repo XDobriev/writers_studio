@@ -17,6 +17,7 @@ const routes = [
   { loc: '/offer', source: 'src/pages/Offer.tsx', changefreq: 'monthly', priority: '0.8' },
   { loc: '/terms', source: 'src/pages/Terms.tsx', changefreq: 'monthly', priority: '0.3' },
   { loc: '/privacy', source: 'src/pages/Privacy.tsx', changefreq: 'monthly', priority: '0.3' },
+  { loc: '/consent', source: 'src/pages/Consent.tsx', changefreq: 'monthly', priority: '0.3' },
   { loc: '/changelog', source: 'src/pages/Changelog.tsx', changefreq: 'weekly', priority: '0.4' },
 ];
 

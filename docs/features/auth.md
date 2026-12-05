@@ -26,6 +26,15 @@ Supabase Dashboard → Authentication → Hooks включите **Before User C
 После повторного открытия регистрации проверьте создание аккаунтов через
 Telegram и VK. [Документация Supabase по Before User Created](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook)
 
+## Согласие на обработку данных
+
+Новый аккаунт через Telegram или VK создаётся только с галочкой на вкладке «Регистрация».
+Галочка хранится в `sessionStorage` (`src/lib/pdConsent.ts`), переживает возврат из Telegram и
+расходуется одним вызовом. `src/lib/socialAuth.ts` передаёт её параметром `?pd_consent=1`;
+без него функции отвечают `403 consent_required`. Вход существующих пользователей не меняется.
+Тело запроса не расширено, чтобы прежняя версия `telegram-auth` продолжала работать:
+сначала выкатывается фронт, затем функции. Факт согласия в базе не сохраняется.
+
 ## Служебные адреса Telegram и VK
 
 `telegram-auth` и `vk-auth` создают пользователя через `admin.createUser`.

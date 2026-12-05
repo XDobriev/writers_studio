@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scrubBreadcrumb, scrubUrl } from './sentryScrub';
+import { scrubBreadcrumb, scrubEvent, scrubUrl } from './sentryScrub';
 
 describe('scrubUrl', () => {
   it('маскирует токен расшаренной книги', () => {
@@ -27,5 +27,12 @@ describe('scrubBreadcrumb', () => {
   it('без data возвращает как есть', () => {
     const crumb = { category: 'console', message: 'hi' };
     expect(scrubBreadcrumb(crumb)).toBe(crumb);
+  });
+});
+
+describe('scrubEvent', () => {
+  it('удаляет данные о пользователе', () => {
+    const event = scrubEvent({ user: { id: 'u1', email: 'a@b.ru', ip_address: '1.2.3.4' }, message: 'x' });
+    expect(event).toEqual({ message: 'x' });
   });
 });

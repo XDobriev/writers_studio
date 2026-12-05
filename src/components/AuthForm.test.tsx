@@ -33,6 +33,7 @@ vi.mock('../lib/queries', () => ({
 }));
 
 import { AuthForm } from './AuthForm';
+import { hasStoredPdConsent } from '../lib/socialAuth';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -121,5 +122,28 @@ describe('согласие на письма при регистрации', () 
       container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(mockSignUp).toHaveBeenCalledWith('', '', marketing);
+  });
+});
+
+describe('согласие на обработку ПДн', () => {
+  it('обязательная галочка ссылается на отдельный документ и на политику', () => {
+    renderForm('/login?tab=signup');
+    const label = container.querySelector('input[type="checkbox"]')!.closest('label')!;
+    const links = Array.from(label.querySelectorAll('a'), (a) => [a.getAttribute('href'), a.textContent]);
+    expect(links).toEqual([
+      ['/consent', 'согласие на обработку персональных данных'],
+      ['/privacy', 'Политикой конфиденциальности'],
+    ]);
+  });
+});
+
+describe('согласие для входа через соцсети', () => {
+  it('запоминается по галочке и сбрасывается при смене вкладки', () => {
+    sessionStorage.clear();
+    renderForm('/login?tab=signup');
+    act(() => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    expect(hasStoredPdConsent()).toBe(true);
+    act(() => container.querySelector<HTMLButtonElement>('[role="tab"]')!.click());
+    expect(hasStoredPdConsent()).toBe(false);
   });
 });

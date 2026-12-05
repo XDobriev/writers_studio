@@ -6,6 +6,7 @@ import { useRegistrationOpen } from '../lib/queries';
 import { useTelegramAuth, TG_BOT_USERNAME } from '../lib/useTelegramAuth';
 import { useVkAuth } from '../lib/useVkAuth';
 import { supabaseConfigured } from '../lib/supabase';
+import { setPdConsent } from '../lib/pdConsent';
 import { PasswordInput } from './PasswordInput';
 import { ConsentCheckbox } from './ConsentCheckbox';
 import { onTablistKeyDown } from '../lib/tablistKeys';
@@ -43,9 +44,14 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
   const clearErr = () => { clearFormErr(); tgAuth.clearError(); vkAuth.clearError(); };
   const oauthBusy = tgAuth.busy ? 'telegram' : vkAuth.busy ? 'vk' : null;
 
+  const handleConsentChange = (given: boolean) => {
+    setConsent(given);
+    setPdConsent(given);
+  };
+
   const handleTabChange = (newTab: Tab) => {
     setTab(newTab);
-    setConsent(false);
+    handleConsentChange(false);
     setConsentMarketing(false);
   };
 
@@ -246,6 +252,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
                   }}
                   onClick={() => {
                     clearErr();
+                    setPdConsent(consent);
                     void vkAuth.startLogin();
                   }}
                 >
@@ -262,8 +269,12 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
 
               {tab === 'signup' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '4px 0 18px' }}>
-                  <ConsentCheckbox checked={consent} onChange={setConsent}>
-                    Я даю согласие на обработку персональных данных в соответствии с{' '}
+                  <ConsentCheckbox checked={consent} onChange={handleConsentChange}>
+                    Я даю{' '}
+                    <a href="/consent" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
+                      согласие на обработку персональных данных
+                    </a>{' '}
+                    и ознакомился с{' '}
                     <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
                       Политикой конфиденциальности
                     </a>.{' '}
