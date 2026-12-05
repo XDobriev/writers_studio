@@ -87,12 +87,16 @@ describe('/privacy — политика оператора', () => {
 
   it('называет всех получателей данных и ссылается на согласие', () => {
     const text = render(Privacy);
-    for (const part of ['облачной инфраструктуры', 'Timeweb', 'Yandex Cloud', 'Vercel', 'Sentry', 'Робокасса', 'Resend', 'Telegram']) {
+    for (const part of ['облачной инфраструктуры', 'Timeweb', 'Yandex Cloud', 'Sentry', 'Робокасса', 'Resend', 'Telegram']) {
       expect(text).toContain(part);
     }
     expect(text).toContain('подтверждение регистрации');
     expect(text).toContain('напоминания о книге');
     expect(container.querySelector('a[href="/consent"]')).not.toBeNull();
+  });
+
+  it.each([['/privacy', Privacy], ['/consent', Consent]])('%s не называет отключённое зеркало', (_path, Page) => {
+    expect(render(Page)).not.toContain('Vercel');
   });
 
   it('не описывает формы подписки и уведомление с адресом, которых больше нет', () => {
