@@ -26,6 +26,7 @@ import { useUserDisplay } from '../lib/useUserDisplay';
 import { useChapterAutosave } from '../lib/useChapterAutosave';
 import { useChapterSession } from '../lib/useChapterSession';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
+import { clearImportNotice, readImportNotice } from '../lib/importNotice';
 
 const LAST_CHAPTER_KEY = lastChapterStorageKey;
 
@@ -57,6 +58,9 @@ export default function Editor() {
   const { data: draftScenes = [], isSuccess: draftsLoaded } = useDraftScenes(bookId);
   useOfflineBookPreload(bookId, chapters);
   const { error: mutationError, setError, clearError } = useErrorState();
+  // Закрытие стирает запись в sessionStorage; состояние нужно только ради перерисовки.
+  const [, setDismissedImportNotice] = useState<string | null>(null);
+  const importNotice = bookId ? readImportNotice(bookId) : null;
   // Только фатальные ошибки загрузки (книга/главы) заменяют экран целиком.
   // Ошибки действий показываются внутри редактора, чтобы можно было продолжать работу.
   const error = (bookError ?? chaptersError)?.message;
@@ -390,6 +394,9 @@ export default function Editor() {
           <>
             {effectiveSaveState === 'error' && <UnsavedBanner onRetry={handleManualSave} />}
             {mutationError && <ErrorBanner message={mutationError} onDismiss={clearError} style={{ borderRadius: 0, flexShrink: 0 }} />}
+            {bookId && importNotice && (
+              <SaveNotice message={importNotice} onDismiss={() => { clearImportNotice(bookId); setDismissedImportNotice(bookId); }} />
+            )}
             {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
           </>
         )}

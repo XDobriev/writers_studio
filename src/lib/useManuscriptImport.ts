@@ -6,6 +6,7 @@ import { createBook, deleteBook, updateBook } from './books';
 import { toUserMessage } from './errors';
 import { createChaptersBulk } from './chapters';
 import { uploadImportedImages } from './chapterImages';
+import { saveImportNotice } from './importNotice';
 import { QUERY_KEYS } from './queries';
 import type { Book } from './supabase';
 import {
@@ -214,7 +215,7 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade }: {
         cover,
         author: state.parsed.author,
       });
-      const { htmls } = await uploadImportedImages(userId, book.id, chapters.map((c) => c.html), state.parsed.images);
+      const { htmls, skipped } = await uploadImportedImages(userId, book.id, chapters.map((c) => c.html), state.parsed.images);
       const created = await createChaptersBulk(
         book.id,
         userId,
@@ -226,6 +227,7 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade }: {
       await updateBook(book.id, { imported_words: words }).catch(() => undefined);
       const created0 = created[0];
       queryClient.setQueryData<Book[]>(QUERY_KEYS.books(userId), (prev) => [{ ...book!, words, imported_words: words }, ...(prev ?? [])]);
+      saveImportNotice(book.id, skipped);
       navigate(`/books/${book.id}/editor${created0 ? `?chapter=${created0.id}` : ''}`);
     } catch (e) {
       // Атомарность: книга без глав никому не нужна и съедает лимит Free.
