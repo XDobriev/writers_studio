@@ -36,7 +36,7 @@ Telegram и VK. [Документация Supabase по Before User Created](htt
 сначала выкатывается фронт, затем функции.
 
 Дата и редакция согласия сохраняются в `profiles.pd_consent_at` и `pd_consent_revision`
-(миграция `20261205000000_pd_consent_record.sql`, проверка `supabase/tests/pd_consent_record.sql`).
+(миграция `20261205233428_pd_consent_record.sql`, проверка `supabase/tests/pd_consent_record.sql`).
 Редакция передаётся в `user_metadata` при создании аккаунта, дату ставит триггер; пользователь изменить
 эти колонки не может. Редакция — константа `PD_CONSENT_REVISION` в `supabase/functions/_shared/pdConsent.ts`:
 меняя текст `/consent`, меняйте и её (фронт и функции выкатываются оба). Аккаунты, созданные раньше,
