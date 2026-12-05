@@ -5,6 +5,7 @@ import { stopAmbientSound } from './ambientSound';
 import { clearOfflineStore, ensureOfflineStoreOwner } from './offlineStore';
 import type { TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
 import { isNavigatorOffline } from './useOnlineStatus';
+import { invokeSocialAuth } from './socialAuth';
 
 const SUPABASE_ERRORS: Record<string, string> = {
   'Invalid login credentials': 'Неверная почта или пароль. Проверьте раскладку и регистр.',
@@ -15,6 +16,8 @@ const SUPABASE_ERRORS: Record<string, string> = {
   'Email rate limit exceeded': 'Слишком много попыток. Повторите позже.',
   'For security purposes, you can only request this once every 60 seconds': 'По соображениям безопасности — не чаще одного запроса в 60 секунд.',
   'Unable to validate email address: invalid format': 'Неверный формат адреса электронной почты.',
+  consent_required: 'Аккаунта ещё нет. Откройте «Регистрация», отметьте согласие и войдите этим же способом.',
+  registration_closed: 'Регистрация временно закрыта.',
   'Auth session missing!': 'Сессия устарела. Запросите новую ссылку.',
   'New password should be different from the old password.': 'Новый пароль должен отличаться от текущего.',
 };
@@ -264,29 +267,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // AuthProvider (в т.ч. на SIGNED_IN, вызванном самим логином) → повторный монтаж
   // виджета и риск двойного входа.
   const signInWithTelegram = useCallback<AuthContextValue['signInWithTelegram']>(async (data) => {
-    const { data: res, error } = await supabase.functions.invoke('telegram-auth', { body: data });
-    if (error) return { error: error.message };
-    const token_hash = (res as { token_hash?: string } | null)?.token_hash;
-    if (!token_hash) return { error: 'telegram-auth: token_hash отсутствует' };
+    const { tokenHash: token_hash, error } = await invokeSocialAuth('telegram-auth', data);
+    if (error || !token_hash) return { error };
     const { error: verifyErr } = await supabase.auth.verifyOtp({ token_hash, type: 'magiclink' });
     return { error: verifyErr?.message ?? null };
   }, []);
 
   const signInWithVk = useCallback<AuthContextValue['signInWithVk']>(async (accessToken, userId) => {
-    const { data: res, error } = await supabase.functions.invoke('vk-auth', {
-      body: { access_token: accessToken, user_id: userId },
-    });
-    if (error) {
-      let detail = error.message;
-      try {
-        const body = await (error.context as Response | undefined)?.json() as { error?: string } | undefined;
-        if (body?.error) detail = body.error;
-      } catch { /* ignore */ }
-      console.error('[vk-auth] edge function error:', detail);
-      return { error: detail };
-    }
-    const token_hash = (res as { token_hash?: string } | null)?.token_hash;
-    if (!token_hash) return { error: 'vk-auth: token_hash отсутствует' };
+    const { tokenHash: token_hash, error } = await invokeSocialAuth('vk-auth', { access_token: accessToken, user_id: userId });
+    if (error || !token_hash) return { error };
     const { error: verifyErr } = await supabase.auth.verifyOtp({ token_hash, type: 'magiclink' });
     return { error: verifyErr?.message ?? null };
   }, []);

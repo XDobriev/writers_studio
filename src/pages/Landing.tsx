@@ -4,14 +4,11 @@ import { motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
 import { Icon } from '../components/Icon';
 import { LogoMark } from '../components/LogoMark';
-import { supabase } from '../lib/supabase';
 import { heroContainerVariants, heroItemVariants, revealVariants } from '../lib/motion';
 import { SpotlightButton } from '../components/SpotlightButton';
 import { LandingFeatures } from '../components/LandingFeaturesSection';
 import { LandingProcess } from '../components/LandingProcessSection';
 import { LandingPricing } from '../components/LandingPricingSection';
-import { ExitIntentPopup } from '../components/ExitIntentPopup';
-import { useFeatureFlag } from '../lib/useFeatureFlag';
 import { faqJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { usePageMeta } from '../lib/usePageMeta';
 
@@ -22,7 +19,6 @@ export default function Landing() {
     path: '/',
   });
   const { session, initializing } = useAuth();
-  const { enabled: exitIntentEnabled } = useFeatureFlag('exit_intent_popup');
 
   // Нижние секции откладываем (content-visibility), только если в ссылке нет якоря: высоты пропущенных секций
   // браузер оценивает приблизительно, и переход на /#faq промахивался бы мимо цели.
@@ -51,13 +47,11 @@ export default function Landing() {
         <div className={deferClass}><LandingFeatures /></div>
         <div className={deferClass}><LandingProcess /></div>
         <div className={deferClass}><LandingPrinciples /></div>
-        <div className={deferClass}><LandingEmailCapture /></div>
         <div className={deferClass}><LandingPricing /></div>
         <div className={deferClass}><LandingFAQ /></div>
         <div className={deferClass}><LandingCTA /></div>
       </main>
       <div className={deferClass}><LandingFooter /></div>
-      {exitIntentEnabled && <ExitIntentPopup />}
     </div>
   );
 }
@@ -305,78 +299,6 @@ function LandingPrinciples() {
           ))}
         </div>
       </div>
-    </section>
-  );
-}
-
-// ─── Email capture ────────────────────────────────────────────────────────────
-
-function LandingEmailCapture() {
-  const [email, setEmail] = useState('');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const val = email.trim().toLowerCase();
-    if (!val) return;
-    setStatus('loading');
-    const { error } = await supabase.from('waitlist').insert({ email: val });
-    if (error && error.code !== '23505') {
-      setStatus('error');
-    } else {
-      setStatus('done');
-    }
-  };
-
-  return (
-    <section style={{ padding: 'clamp(64px,8vw,80px) clamp(20px,4vw,56px)', background: 'var(--bg)', borderTop: '1px solid var(--border-soft)' }}>
-      <motion.div
-        className="lnd-max"
-        style={{ maxWidth: 560, margin: '0 auto', textAlign: 'center' }}
-        variants={revealVariants}
-        initial="initial"
-        whileInView="animate"
-        viewport={{ once: true, margin: '-80px' }}
-      >
-        <h2 style={{ font: '600 clamp(26px,3vw,40px)/1.08 var(--font-serif)', letterSpacing: '-0.018em', marginBottom: 12, color: 'var(--ink)' }}>
-          Письма для авторов.
-        </h2>
-        <p style={{ font: '400 var(--fs-lg)/1.6 var(--font-serif)', color: 'var(--ink-2)', marginBottom: 20 }}>
-          Обновления, новые фичи, закрытые приглашения. Не чаще раза в месяц.
-        </p>
-        {status === 'done' ? (
-          <p style={{ font: '500 var(--fs-lg) var(--font-serif)', color: 'var(--ok)', padding: '12px 0' }}>
-            Готово — будем писать.
-          </p>
-        ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 14, maxWidth: 400, margin: '0 auto', flexWrap: 'wrap', justifyContent: 'center' }}>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="ваш@email.ru"
-              className="input"
-              aria-label="Адрес электронной почты"
-              style={{ flex: 1, minWidth: 200, height: 44 }}
-              disabled={status === 'loading'}
-            />
-            <button
-              type="submit"
-              className="btn btn--primary"
-              style={{ height: 44, padding: '0 20px', fontSize: 'var(--fs-md)' }}
-              disabled={status === 'loading'}
-            >
-              {status === 'loading' ? '…' : 'Подписаться'}
-            </button>
-          </form>
-        )}
-        {status === 'error' && (
-          <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--danger)', marginTop: 10 }}>
-            Что-то пошло не так. Попробуйте ещё раз.
-          </p>
-        )}
-      </motion.div>
     </section>
   );
 }

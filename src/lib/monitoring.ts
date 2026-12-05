@@ -46,6 +46,7 @@ async function load() {
     enabled: !!import.meta.env.VITE_SENTRY_DSN,
     initialScope: { tags: { deploy_target: target } },
     tracesSampleRate: 0.2,
+    sendDefaultPii: false,
     beforeSend: (event) => scrubEvent(event),
     beforeSendTransaction: (event) => scrubEvent(event),
     beforeBreadcrumb: (crumb) => scrubBreadcrumb(crumb),

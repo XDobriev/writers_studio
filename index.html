@@ -86,7 +86,7 @@
         try {
           var p = location.pathname.replace(/\/+$/, '') || '/';
           if (p === '/index.html') p = '/';
-          var prerendered = p === '/' || p === '/privacy' || p === '/terms' || p === '/offer' || p === '/changelog';
+          var prerendered = p === '/' || p === '/privacy' || p === '/consent' || p === '/terms' || p === '/offer' || p === '/changelog';
           // Update canonical to current page for non-prerendered routes
           var c = document.querySelector('link[rel="canonical"]');
           if (c && !prerendered) c.href = location.origin + p;

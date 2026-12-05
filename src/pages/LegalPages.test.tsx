@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, createElement, type ComponentType } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import Consent from './Consent';
+import Privacy from './Privacy';
+
+let root: Root;
+let container: HTMLDivElement;
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+function render(Page: ComponentType) {
+  act(() => {
+    root.render(createElement(MemoryRouter, null, createElement(Page)));
+  });
+  return container.textContent ?? '';
+}
+
+describe('/consent — отдельный документ согласия', () => {
+  it('содержит обязательные реквизиты', () => {
+    const text = render(Consent);
+    expect(container.querySelector('h1')?.textContent).toBe('Согласие на обработку персональных данных');
+    for (const part of [
+      'Добриев Хамзат Юсупович',
+      'самозанятый',
+      'support@avtorstudio.com',
+      'Цели обработки',
+      'Перечень персональных данных',
+      'Действия с данными',
+      'Кому передаются данные',
+      'Срок действия',
+      'отозвать',
+      'провайдер облачной инфраструктуры',
+      'Resend',
+      'за пределами Российской Федерации',
+    ]) {
+      expect(text).toContain(part);
+    }
+    expect(container.querySelector('a[href="/privacy"]')).not.toBeNull();
+  });
+});
+
+describe('/privacy — политика оператора', () => {
+  it('не выдаёт регистрацию и использование за согласие', () => {
+    const text = render(Privacy);
+    expect(text).not.toContain('даёте своё согласие');
+    expect(text).not.toContain('продолжая его использование');
+    expect(text).toContain('статьи 18.1');
+  });
+
+  it('не заявляет о передаче по статье 12', () => {
+    const text = render(Privacy);
+    expect(text).not.toContain('в соответствии со статьёй 12');
+    expect(text).toContain('за пределами Российской Федерации');
+    for (const part of ['Европейск', 'США', 'Supabase', 'планирует перенести']) {
+      expect(text).not.toContain(part);
+    }
+  });
+
+  it('по каждой цели указывает субъектов, данные, основание, срок и уничтожение', () => {
+    render(Privacy);
+    const blocks = Array.from(container.querySelectorAll('[data-purpose]'));
+    expect(blocks.length).toBeGreaterThanOrEqual(6);
+    for (const block of blocks) {
+      const terms = Array.from(block.querySelectorAll('dt'), (el) => el.textContent);
+      expect(terms).toEqual([
+        'Субъекты',
+        'Данные',
+        'Правовое основание',
+        'Способ и срок хранения',
+        'Уничтожение',
+      ]);
+    }
+  });
+
+  it('называет всех получателей данных и ссылается на согласие', () => {
+    const text = render(Privacy);
+    for (const part of ['облачной инфраструктуры', 'Timeweb', 'Yandex Cloud', 'Vercel', 'Sentry', 'Робокасса', 'Resend', 'Telegram']) {
+      expect(text).toContain(part);
+    }
+    expect(text).toContain('подтверждение регистрации');
+    expect(text).toContain('напоминания о книге');
+    expect(container.querySelector('a[href="/consent"]')).not.toBeNull();
+  });
+
+  it('не описывает формы подписки и уведомление с адресом, которых больше нет', () => {
+    const text = render(Privacy);
+    expect(text).not.toContain('Уведомление оператора о регистрации');
+    expect(text).not.toContain('оставившие email в форме подписки');
+  });
+});
