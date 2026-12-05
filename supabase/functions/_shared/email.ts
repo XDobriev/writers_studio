@@ -28,6 +28,7 @@ export async function sendEmail(msg: {
   subject: string;
   html: string;
   plaintext: string;
+  headers?: Record<string, string>;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   if (!apiKey) return { ok: false, error: 'RESEND_API_KEY is not set' };
@@ -42,6 +43,7 @@ export async function sendEmail(msg: {
         subject: msg.subject,
         html: msg.html,
         text: msg.plaintext,
+        ...(msg.headers && { headers: msg.headers }),
       }),
     });
     if (!res.ok) {

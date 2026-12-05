@@ -11,6 +11,7 @@ import { clip, timingSafeEqual } from '../_shared/crypto.ts';
 import { bearer, json } from '../_shared/http.ts';
 import { isDeliverableEmail, sendEmail } from '../_shared/email.ts';
 import { retentionEmail } from '../_shared/retentionEmail.ts';
+import { listUnsubscribeHeaders } from '../_shared/unsubscribe.ts';
 
 type InactiveUser = {
   user_id: string;
@@ -51,6 +52,7 @@ Deno.serve(async (req) => {
 
     const res = await sendEmail({
       to: user.email,
+      headers: listUnsubscribeHeaders(`${supabaseUrl}/functions/v1/email-unsubscribe?token=${user.unsubscribe_token}`),
       ...retentionEmail(name, title, `https://avtorstudio.com/unsubscribe?token=${user.unsubscribe_token}`),
     });
     if (res.ok) {
