@@ -51,6 +51,7 @@ function nodeBufferInput(buf: ArrayBuffer): { buffer?: never } {
 
 export async function parseDocx(buf: ArrayBuffer): Promise<DocxResult> {
   const images: ImportImages = new Map();
+  let imageCount = 0;
   const { default: mammoth } = await import('mammoth');
   const [props, result] = await Promise.all([
     readCoreProps(buf),
@@ -63,10 +64,14 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxResult> {
         ignoreEmptyParagraphs: false,
         // Картинка — метка в HTML, байты — в images: в Storage они уйдут при создании книги.
         convertImage: mammoth.images.imgElement(async (image) => {
-          const id = `img${images.size + 1}`;
-          // read() без кодировки в браузерной сборке требует Buffer — его там нет, mammoth молча теряет картинку.
-          const bin = atob(await image.read('base64'));
-          images.set(id, { bytes: Uint8Array.from(bin, (c) => c.charCodeAt(0)), mime: image.contentType });
+          const id = `img${++imageCount}`;
+          try {
+            // read() без кодировки в браузерной сборке требует Buffer — его там нет, mammoth молча теряет картинку.
+            const bin = atob(await image.read('base64'));
+            images.set(id, { bytes: Uint8Array.from(bin, (c) => c.charCodeAt(0)), mime: image.contentType });
+          } catch {
+            // Внешняя ссылка (r:link): байтов нет, но метка остаётся — так картинка попадёт в счётчик пропущенных.
+          }
           return { src: '', [IMPORT_IMAGE_ATTR]: id };
         }),
       },
