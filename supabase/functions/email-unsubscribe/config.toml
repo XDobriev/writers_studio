@@ -1,0 +1,3 @@
+# Вызывается почтовыми клиентами без JWT. Деплой: --no-verify-jwt.
+[functions.email-unsubscribe]
+verify_jwt = false
