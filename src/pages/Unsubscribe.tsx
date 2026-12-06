@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { unsubscribeMarketing } from '../lib/marketingConsent';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type State = 'idle' | 'busy' | 'done' | 'invalid' | 'error';
 
 /** Отписка по ссылке из письма. Только по кнопке: почтовые сканеры открывают ссылки сами. */
 export default function Unsubscribe() {
   const token = useSearchParams()[0].get('token') ?? '';
-  const [state, setState] = useState<State>(/^[0-9a-f-]{36}$/i.test(token) ? 'idle' : 'invalid');
+  const [state, setState] = useState<State>(UUID_RE.test(token) ? 'idle' : 'invalid');
 
   const unsubscribe = async () => {
     setState('busy');

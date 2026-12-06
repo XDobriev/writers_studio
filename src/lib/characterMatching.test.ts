@@ -37,3 +37,18 @@ describe('matchesAlias', () => {
     expect(matchesAlias('Ан', 'Анна')).toBe(false);
   });
 });
+
+describe('стем не короче 4 символов', () => {
+  it('«Мария» не находит «март», но находит падежные формы', () => {
+    const p = makeAliasPattern('Мария')!;
+    expect(p.test('в марте было холодно')).toBe(false);
+    expect(p.test('Он любил Марию')).toBe(true);
+    expect(matchesAlias('март', 'Мария')).toBe(false);
+    expect(matchesAlias('Марию', 'Мария')).toBe(true);
+  });
+
+  it('«Ольга» не находит «ольха»', () => {
+    expect(makeAliasPattern('Ольга')!.test('под ольхой')).toBe(false);
+    expect(makeAliasPattern('Ольга')!.test('Ольгой')).toBe(true);
+  });
+});
