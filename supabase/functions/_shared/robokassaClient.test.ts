@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { md5hex, timingSafeEqual } from './crypto.ts';
 import { buildReceipt } from './robokassa.ts';
+import { CHECKOUT_URL, RECURRING_URL, buildSignatureString, createRobokassaClient } from './robokassaClient.ts';
 
 // ---------- legacy: create-payment-url/index.ts (до рефакторинга) ----------
 type Receipt = { json: string; encoded: string };
@@ -311,6 +312,90 @@ describe('legacy: robokassa-webhook (золотые значения)', () => {
     it(c.name, () => {
       expect(legacyWebhook(c.body, PASSWORD2)).toEqual(GOLDEN.webhook[i]);
     });
+  });
+});
+
+// ---------- новый клиент == legacy ----------
+describe('robokassaClient: эквивалентность legacy', () => {
+  CHECKOUT_CASES.forEach((c, i) => {
+    it(`checkoutUrl: ${c.name}`, () => {
+      const receipt = buildReceipt(c.description, c.outSum, c.email);
+      const client = createRobokassaClient({ merchantLogin: LOGIN, password1: c.password1, isTest: c.isTestMode });
+      const url = client.checkoutUrl({
+        outSum: c.outSum, invId: c.invId, description: c.description, plan: c.plan, userId: c.userId,
+        receipt, recurring: c.sendRecurring,
+      });
+      expect(url).toBe(legacyCheckout({ merchantLogin: LOGIN, ...c, receipt }).url);
+      expect(url).toBe(GOLDEN.checkout[i].url);
+    });
+  });
+
+  RECURRING_CASES.forEach((c, i) => {
+    it(`recurringBody: ${c.name}`, () => {
+      const receipt = buildReceipt(c.description, c.outSum, c.email);
+      const client = createRobokassaClient({ merchantLogin: LOGIN, password1: c.password1, isTest: c.isTestMode });
+      const body = client.recurringBody({
+        outSum: c.outSum, invId: c.invId, description: c.description, plan: c.shpPlan, userId: c.userId,
+        receipt, previousInvId: c.previousInvId,
+      });
+      expect(body).toBe(legacyRecurring({ merchantLogin: LOGIN, ...c, receipt }).body);
+      expect(body).toBe(GOLDEN.recurring[i].body);
+    });
+  });
+
+  WEBHOOK_CASES.forEach((c, i) => {
+    it(`verifyResult: ${c.name}`, () => {
+      const client = createRobokassaClient({ password2: PASSWORD2, isTest: false });
+      const params = new URLSearchParams(c.body);
+      const outSum = params.get('OutSum') ?? '';
+      const invId = params.get('InvId') ?? '';
+      const signatureValue = params.get('SignatureValue') ?? '';
+      const plan = params.get('Shp_plan') ?? '';
+      const userId = params.get('Shp_user_id') ?? '';
+      // Обработчик сначала отсекает пустые поля, и только потом проверяет подпись.
+      const complete = !!(outSum && invId && signatureValue && plan && userId);
+      const decision = !complete ? 'missing_params'
+        : client.verifyResult({ outSum, invId, signatureValue, plan, userId }) ? 'ok' : 'bad_sign';
+      expect(decision).toBe(legacyWebhook(c.body, PASSWORD2).decision);
+      expect(decision).toBe(GOLDEN.webhook[i].decision);
+    });
+  });
+
+  it('verifyResult без пароля #2 всегда отклоняет', () => {
+    const client = createRobokassaClient({ isTest: false });
+    expect(client.verifyResult({ outSum: '1', invId: '2', signatureValue: 'x', plan: 'pro', userId: 'u' })).toBe(false);
+  });
+
+  it('URL и подпись не зависят от режима, кроме IsTest', () => {
+    const receipt = buildReceipt('x', '1.00', null);
+    const base = { outSum: '1.00', invId: '1', description: 'x', plan: 'pro', userId: 'u', receipt, recurring: false };
+    const live = createRobokassaClient({ merchantLogin: LOGIN, password1: 'p', isTest: false }).checkoutUrl(base);
+    const test = createRobokassaClient({ merchantLogin: LOGIN, password1: 'p', isTest: true }).checkoutUrl(base);
+    expect(live).toContain('IsTest=0');
+    expect(test).toBe(live.replace('IsTest=0', 'IsTest=1'));
+    expect(live.startsWith(`${CHECKOUT_URL}?`)).toBe(true);
+  });
+
+  it('адрес Recurring не изменился', () => {
+    expect(RECURRING_URL).toBe('https://auth.robokassa.ru/Merchant/Recurring');
+    expect(CHECKOUT_URL).toBe('https://auth.robokassa.ru/Merchant/Index.aspx');
+  });
+});
+
+describe('buildSignatureString', () => {
+  it('ResultURL: OutSum:InvId:Password2:Shp_… по алфавиту', () => {
+    expect(buildSignatureString(['100.00', '42'], 'pass2', { Shp_user_id: 'u-1', Shp_plan: 'pro' }))
+      .toBe('100.00:42:pass2:Shp_plan=pro:Shp_user_id=u-1');
+  });
+
+  it('checkout: MerchantLogin:OutSum:InvId:Receipt:Password1:Shp_…', () => {
+    expect(buildSignatureString(['test_shop', '299.00', '1001', '{"items":[]}'], 'pass1', { Shp_plan: 'pro' }))
+      .toBe('test_shop:299.00:1001:{"items":[]}:pass1:Shp_plan=pro');
+  });
+
+  it('MD5 по примеру из документации Робокассы', () => {
+    const s = buildSignatureString(['100.000000', '450009'], 'password_2', { Shp_oplata: '1', Shp_login: 'Vasya' });
+    expect(md5hex(s)).toBe('4adcef23deded52faef69a96efdf67e8');
   });
 });
 
