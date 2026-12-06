@@ -2,7 +2,7 @@
 // Раньше счётчик стоял безусловно в index.html и работал даже после «Отклонить».
 //
 // Вебвизор включён, но приватное не записывается: всё содержимое защищённых маршрутов
-// (/books/*, /admin, /dictionary, /payment-success) и /share/* обёрнуто в App.tsx в
+// (/books/*, /admin, /dictionary, /payment-success) и /share/*, /invite/* обёрнуто в App.tsx в
 // контейнер с классами ym-hide-content + ym-disable-keys (текст скрыт, нажатия клавиш
 // не пишутся); порталы с текстом рукописи (hover-карточка персонажа, подсказки орфографии)
 // помечены теми же классами. Отключать Вебвизор по маршруту в SPA ненадёжно: он
@@ -25,7 +25,7 @@ let lastUrl: string | null = null;
 
 // Ключ книги и одноразовый state входа не уходят в Метрику и referer.
 function pageUrl(): string {
-  const url = new URL(location.href.replace(/\/share\/[^/?#]+/, '/share/[token]'));
+  const url = new URL(location.href.replace(/\/(share|invite)\/[^/?#]+/, '/$1/[token]'));
   url.searchParams.delete('tg_state');
   return url.href;
 }

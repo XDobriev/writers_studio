@@ -33,6 +33,7 @@ function MaintenancePage() {
 const Auth          = lazy(() => import('./pages/Auth'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
+const Invite = lazy(() => import('./pages/Invite'));
 const Landing    = lazy(() => import('./pages/Landing'));
 const Demo       = lazy(() => import('./pages/Demo'));
 const Home       = lazy(() => import('./pages/Home'));
@@ -124,6 +125,7 @@ function AnimatedRoutes() {
 
         <Route path="/unsubscribe" element={<PageMotion><AnalyticsPrivate><Unsubscribe /></AnalyticsPrivate></PageMotion>} />
         <Route path="/share/:token" element={<PageMotion><AnalyticsPrivate><ShareBook /></AnalyticsPrivate></PageMotion>} />
+        <Route path="/invite/:token" element={<PageMotion><Guard><Invite /></Guard></PageMotion>} />
         <Route path="/admin" element={<PageMotion><Guard><Admin /></Guard></PageMotion>} />
         <Route path="/admin/users/:userId" element={<PageMotion><Guard><AdminUserDetail /></Guard></PageMotion>} />
         <Route path="/privacy" element={<PageMotion><Privacy /></PageMotion>} />
@@ -199,7 +201,7 @@ export default function App() {
             // на `promise.then is not a function`, выбрасывая весь кэш.
             shouldDehydrateQuery: (query) => {
               const key = query.queryKey[0];
-              return defaultShouldDehydrateQuery(query) && key !== 'chapter-content' && key !== 'chapter-versions' && key !== 'checkout-payment';
+              return defaultShouldDehydrateQuery(query) && key !== 'chapter-content' && key !== 'chapter-versions' && key !== 'checkout-payment' && key !== 'book-collaborators';
             },
           },
         }}

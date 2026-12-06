@@ -40,6 +40,8 @@ alter table public.book_invitations enable row level security;
 -- Напрямую приглашения недоступны; соавторов пишут только RPC.
 revoke all on public.book_invitations from anon, authenticated;
 revoke insert, update, delete on public.book_collaborators from anon, authenticated;
+-- Читать свои строки клиент может (политика ниже); права по умолчанию не выдаём по умолчанию, а задаём явно.
+grant select on public.book_collaborators to authenticated;
 
 -- ============================================================
 -- 2. Функции ролей

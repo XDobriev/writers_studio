@@ -81,6 +81,23 @@ begin
   perform pg_temp.act(v, 'v@example.test');
   perform public.accept_book_invitation(t_view);
 
+  -- таблица соавторов: участник видит свою строку, владелец — всех, прямая запись закрыта
+  perform pg_temp.act(e);
+  select count(*) into n from public.book_collaborators where book_id = book;
+  if n <> 1 then raise exception 'editor sees % collaborator rows', n; end if;
+  if not pg_temp.fails(format($q$ insert into public.book_collaborators (book_id, user_id, role) values (%L, %L, 'editor') $q$, book, s)) then
+    raise exception 'direct insert into book_collaborators allowed';
+  end if;
+  if not pg_temp.fails(format($q$ update public.book_collaborators set role = 'viewer' where book_id = %L $q$, book)) then
+    raise exception 'direct update of book_collaborators allowed';
+  end if;
+  perform pg_temp.act(o);
+  select count(*) into n from public.book_collaborators where book_id = book;
+  if n <> 2 then raise exception 'owner sees % collaborator rows', n; end if;
+  perform pg_temp.act(s);
+  select count(*) into n from public.book_collaborators where book_id = book;
+  if n <> 0 then raise exception 'stranger sees % collaborator rows', n; end if;
+
   -- редактор: видит, правит, создаёт; автор строки не меняется
   perform pg_temp.act(e);
   select count(*) into n from public.chapters where book_id = book;

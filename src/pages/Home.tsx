@@ -29,7 +29,7 @@ import { EditBookModal } from '../components/EditBookModal';
 import { isSampleBook } from '../lib/onboardingTemplates';
 import { useAuth } from '../lib/auth';
 import { useUserDisplay } from '../lib/useUserDisplay';
-import { useBooks, useHasAnyCharacter, useProfile, useSeries, QUERY_KEYS } from '../lib/queries';
+import { useBooks, useHasAnyCharacter, useMyCollaborations, useProfile, useSeries, QUERY_KEYS } from '../lib/queries';
 import { useFeatureFlag } from '../lib/useFeatureFlag';
 
 import { plural } from '../lib/i18n';
@@ -49,7 +49,11 @@ export default function Home() {
   }, [avatarUrl]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { data: books, error: booksError } = useBooks(user?.id);
+  const { data: allBooks, error: booksError } = useBooks(user?.id);
+  const { data: collaborations } = useMyCollaborations(user?.id);
+  // Своё и чужое разделено: лимиты тарифа, серии, продолжения и паспорт книги — только про свои книги.
+  const books = useMemo(() => allBooks?.filter((b) => b.user_id === user?.id), [allBooks, user?.id]);
+  const sharedBooks = useMemo(() => allBooks?.filter((b) => b.user_id !== user?.id) ?? [], [allBooks, user?.id]);
   const { data: seriesList } = useSeries(user?.id);
   const { data: profile } = useProfile(user?.id);
   const defaultAuthor = profile?.display_name?.trim() || (displayName && !displayName.includes('@') ? displayName : null);
@@ -62,14 +66,14 @@ export default function Home() {
   const { data: hasCharacter } = useHasAnyCharacter(user?.id, checklistVisible);
   // Автоматическое открытие развилки при первом входе в пустой аккаунт (G-7)
   useEffect(() => {
-    if (books && books.length === 0 && user) {
+    if (allBooks && allBooks.length === 0 && user) {
       const key = `fork_seen_${user.id}`;
       if (!sessionStorage.getItem(key)) {
         sessionStorage.setItem(key, '1');
         setShowFork(true)
       }
     }
-  }, [books, user]);
+  }, [allBooks, user]);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('fork') === 'true') {
       setShowFork(true);
@@ -289,7 +293,7 @@ export default function Home() {
         {books == null && !booksError && <Skeleton lines={3} height={64} gap={14} />}
 
         {/* ─── Empty state ─── */}
-        {books && books.length === 0 && (
+        {books && books.length === 0 && sharedBooks.length === 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '80px 32px', textAlign: 'center' }}>
             <div style={{ width: 96, height: 120, marginBottom: 32, position: 'relative', flexShrink: 0 }}>
               <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(160deg, var(--surface-2), var(--surface))', borderRadius: '4px 10px 10px 4px', border: '1px solid var(--border-soft)', boxShadow: '4px 6px 20px oklch(0 0 0 / 0.25)' }} />
@@ -319,7 +323,7 @@ export default function Home() {
         )}
 
         {/* ─── Books grid ─── */}
-        {books && books.length > 0 && (
+        {books && (books.length > 0 || sharedBooks.length > 0) && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 36 }}>
             {seriesGroups.map(([sid, arr]) => (
               <section key={sid}>
@@ -342,6 +346,22 @@ export default function Home() {
                 <div style={GRID_STYLE}>
                   {standaloneBooks.map((b) => (
                     <BookCard key={b.id} book={b} defaultAuthor={defaultAuthor} onEdit={() => openEditBook(b)} onCreateSequel={() => handleCreateSequel(b)} />
+                  ))}
+                </div>
+              </section>
+            )}
+            {sharedBooks.length > 0 && (
+              <section>
+                <BookGroupHeading count={sharedBooks.length}>Книги, где вы соавтор</BookGroupHeading>
+                <div style={GRID_STYLE}>
+                  {sharedBooks.map((b) => (
+                    <BookCard
+                      key={b.id}
+                      book={b}
+                      onEdit={() => undefined}
+                      onCreateSequel={() => undefined}
+                      sharedRole={collaborations?.[b.id] ?? 'editor'}
+                    />
                   ))}
                 </div>
               </section>
