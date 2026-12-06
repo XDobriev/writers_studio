@@ -24,7 +24,7 @@ declare
   e uuid := gen_random_uuid();   -- редактор
   v uuid := gen_random_uuid();   -- читатель
   s uuid := gen_random_uuid();   -- посторонний
-  book uuid; ch uuid; ch2 uuid; t_ed text; t_view text; n int; usr uuid; ver uuid;
+  book uuid; ch uuid; ch2 uuid; t_ed text; t_view text; n int; usr uuid; ver uuid; spoof uuid;
 begin
   insert into auth.users (id, email) values
     (o, 'o-' || o || '@example.test'), (e, 'e-' || e || '@example.test'),
@@ -90,9 +90,11 @@ begin
   select user_id into usr from public.chapters where id = ch;
   if usr <> o then raise exception 'user_id changed by editor update'; end if;
   insert into public.chapters (book_id, user_id, title) values (book, e, 'Глава редактора');
-  if not pg_temp.fails(format($q$ insert into public.chapters (book_id, user_id, title) values (%L, %L, 'x') $q$, book, o)) then
-    raise exception 'editor inserted row on behalf of owner';
-  end if;
+  -- подмена автора при вставке: триггер set_user_id ставит вызывающего
+  insert into public.chapters (book_id, user_id, title) values (book, o, 'spoof') returning id into spoof;
+  select user_id into usr from public.chapters where id = spoof;
+  if usr <> e then raise exception 'editor inserted row on behalf of owner'; end if;
+  delete from public.chapters where id = spoof;
   insert into public.chapter_versions (chapter_id, user_id, content, trigger) values (ch, e, 'v1', 'manual') returning id into ver;
   perform public.reorder_chapters(jsonb_build_array(
     jsonb_build_object('id', ch, 'position', 5), jsonb_build_object('id', ch2, 'position', 6)));
