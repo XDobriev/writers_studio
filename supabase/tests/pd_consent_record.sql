@@ -1,4 +1,4 @@
--- Проверка 20261205233428_pd_consent_record.sql. Запускать в изолированном окружении.
+-- Проверка 20261205233428_pd_consent_record.sql и 20261206130000_pd_consent_known_revisions.sql. Запускать в изолированном окружении.
 begin;
 
 do $$
@@ -6,6 +6,7 @@ declare
   a uuid := gen_random_uuid();
   b uuid := gen_random_uuid();
   c uuid := gen_random_uuid();
+  d uuid := gen_random_uuid();
   p record;
 begin
   insert into auth.users (id, email, raw_user_meta_data)
@@ -26,6 +27,13 @@ begin
   select * into p from public.profiles where user_id = c;
   if p.pd_consent_revision is not null or p.pd_consent_at is not null then
     raise exception 'malformed revision was recorded: %', p;
+  end if;
+
+  insert into auth.users (id, email, raw_user_meta_data)
+  values (d, 'd-' || d || '@example.test', '{"pd_consent_revision":"2099-01-01"}');
+  select * into p from public.profiles where user_id = d;
+  if p.pd_consent_revision is not null or p.pd_consent_at is not null then
+    raise exception 'unknown revision was recorded: %', p;
   end if;
 
   if has_column_privilege('authenticated', 'public.profiles', 'pd_consent_at', 'UPDATE')
