@@ -111,6 +111,7 @@ describe('/privacy — политика оператора', () => {
     expect(text).toContain('Соавторы книги');
     expect(text).toContain('email приглашённого');
     expect(text).toContain('приглашение действует 7 дней');
+    expect(text).toContain('удаляется через 30 дней после истечения срока');
     expect(text).toContain('приглашения соавторов в книгу');
   });
 });
