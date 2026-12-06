@@ -366,7 +366,7 @@ begin
     raise exception 'invalid email' using errcode = '22023';
   end if;
 
-  -- Лимиты: не более 20 приглашений в сутки и 5 соавторов+ожидающих на книгу.
+  -- Лимиты: не более 20 приглашений в сутки и 3 соавторов+ожидающих на книгу.
   if (select count(*) from public.book_invitations
        where invited_by = v_uid and created_at > now() - interval '1 day') >= 20 then
     raise exception 'rate_limit' using errcode = 'P0001';
@@ -379,7 +379,7 @@ begin
 
   if (select count(*) from public.book_collaborators where book_id = p_book)
      + (select count(*) from public.book_invitations
-         where book_id = p_book and accepted_at is null and expires_at > now()) >= 5 then
+         where book_id = p_book and accepted_at is null and expires_at > now()) >= 3 then
     raise exception 'collaborator_limit' using errcode = 'P0001';
   end if;
 

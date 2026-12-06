@@ -180,6 +180,14 @@ begin
   perform pg_temp.act(o);
   select count(*) into n from public.list_book_collaborators(book) where kind = 'member';
   if n <> 0 then raise exception 'members left: %', n; end if;
+
+  -- лимит: 3 соавтора и ожидающих приглашения на книгу
+  perform public.create_book_invitation(book, 'lim1@example.test', 'editor');
+  perform public.create_book_invitation(book, 'lim2@example.test', 'editor');
+  perform public.create_book_invitation(book, 'lim3@example.test', 'editor');
+  if not pg_temp.fails(format($q$ select public.create_book_invitation(%L, 'lim4@example.test', 'editor') $q$, book)) then
+    raise exception 'collaborator limit not enforced';
+  end if;
 end $$;
 
 rollback;
