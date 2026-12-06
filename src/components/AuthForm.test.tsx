@@ -147,3 +147,22 @@ describe('согласие для входа через соцсети', () => {
     expect(hasStoredPdConsent()).toBe(false);
   });
 });
+
+describe('отказ новому аккаунту через соцсеть', () => {
+  const hint = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Перейти к регистрации');
+  const selectedTab = () => container.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+
+  it('предлагает перейти к регистрации и переключает вкладку', () => {
+    mockVkError = 'VK: consent_required';
+    renderForm('/login');
+    act(() => hint()!.click());
+    expect(selectedTab()).toBe('Регистрация');
+    expect(hint()).toBeUndefined();
+  });
+
+  it('не предлагает при другой ошибке', () => {
+    mockVkError = 'VK: что-то другое';
+    renderForm('/login');
+    expect(hint()).toBeUndefined();
+  });
+});
