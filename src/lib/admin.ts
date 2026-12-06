@@ -179,6 +179,14 @@ export async function rpcSuspendUser(targetUserId: string, suspend: boolean): Pr
   if (error) throw new AdminRpcError(error.message, error.code);
 }
 
+/** Сроки выдачи Pro вручную. extend_plan принимает любое число, в том числе отрицательное, поэтому клиент ограничивает выбор. */
+export const EXTEND_PLAN_DAYS = [7, 30, 60, 90] as const;
+type ExtendPlanDays = (typeof EXTEND_PLAN_DAYS)[number];
+
+export function isExtendPlanDays(n: number): n is ExtendPlanDays {
+  return (EXTEND_PLAN_DAYS as readonly number[]).includes(n);
+}
+
 export async function rpcExtendPlan(targetUserId: string, days: number): Promise<void> {
   const { error } = await supabase.rpc('extend_plan', { target_user_id: targetUserId, days });
   if (error) throw new AdminRpcError(error.message, error.code);
