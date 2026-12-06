@@ -52,7 +52,9 @@ vi.mock('../lib/queries', () => ({
     profile: (id: string) => ['profile', id],
     book: (id: string) => ['book', id],
     books: (id: string) => ['books', id],
+    booksAll: () => ['books'],
   },
+  isBookScopedKey: () => false,
 }));
 
 vi.mock('../lib/export', async (importOriginal) => {

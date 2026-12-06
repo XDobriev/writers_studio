@@ -16,7 +16,8 @@ import { SeriesNameEdit } from '../components/SeriesNameEdit';
 import { COVERS } from '../components/CoverPicker';
 import { OnboardingChecklist } from '../components/OnboardingChecklist';
 import { type Book } from '../lib/supabase';
-import { updateBook, deleteBook as deleteBookApi, updateSeries, uploadBookCover, type Series } from '../lib/books';
+import { useBookMutations } from '../lib/useBookMutations';
+import { updateSeries, uploadBookCover, type Series } from '../lib/books';
 import {
   INITIAL_SERIES_TRANSFER,
   type SeriesTransferState,
@@ -48,6 +49,7 @@ export default function Home() {
     setAvatarError(false);
   }, [avatarUrl]);
   const queryClient = useQueryClient();
+  const bookMutations = useBookMutations();
   const navigate = useNavigate();
   const { data: books, error: booksError } = useBooks(user?.id);
   const { data: seriesList } = useSeries(user?.id);
@@ -89,11 +91,7 @@ export default function Home() {
     if (!editBook) return;
     setDeleting(true);
     try {
-      await deleteBookApi(editBook.id);
-      queryClient.setQueryData<Book[]>(QUERY_KEYS.books(user!.id), (prev) => prev?.filter((b) => b.id !== editBook.id));
-      const deletedId = editBook.id;
-      queryClient.removeQueries({ predicate: (q) => q.queryKey[1] === deletedId });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.seriesList(user!.id) });
+      await bookMutations.remove(editBook.id);
       setEditBook(null);
       setConfirmDeleteBook(false);
     } catch (e) {
@@ -116,9 +114,7 @@ export default function Home() {
     cover: string;
   }) => {
     if (!editBook) return;
-    const data = await updateBook(editBook.id, patch);
-    queryClient.setQueryData<Book[]>(QUERY_KEYS.books(user!.id), (prev) => prev?.map((b) => b.id === editBook.id ? data : b));
-    queryClient.setQueryData<Book>(QUERY_KEYS.book(editBook.id), data);
+    await bookMutations.update(editBook.id, patch);
     setEditBook(null);
   };
 

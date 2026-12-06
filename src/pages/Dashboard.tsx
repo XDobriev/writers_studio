@@ -2,18 +2,17 @@ import { Link, Navigate, useParams, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toastVariants } from '../lib/motion';
 import { useMemo, useState, useEffect, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import { Sidebar, WithMode } from '../components/Chrome';
 import { Skeleton } from '../components/Skeleton';
 import { EditBookModal } from '../components/EditBookModal';
 import { ErrorBanner } from '../components/ErrorBanner';
-import { updateBook, uploadBookCover } from '../lib/books';
-import { type Book } from '../lib/supabase';
+import { uploadBookCover } from '../lib/books';
+import { useBookMutations } from '../lib/useBookMutations';
 import { DbError } from '../lib/repository';
 import { READING_WPM, type Chapter, type ChapterActions } from '../lib/chapters';
 import { plural, pluralDays, fmtNumber } from '../lib/i18n';
-import { QUERY_KEYS, useBook, useChapters, useCharacters, useDraftScenes, useWritingSnapshots } from '../lib/queries';
+import { useBook, useChapters, useCharacters, useDraftScenes, useWritingSnapshots } from '../lib/queries';
 import { useOfflineBookPreload } from '../lib/offlinePreload';
 import { useErrorState } from '../lib/useErrorState';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
@@ -46,7 +45,7 @@ function daysBetween(a: Date, b: Date): number {
 
 export default function Dashboard() {
   const { id } = useParams<{ id: string }>();
-  const queryClient = useQueryClient();
+  const bookMutations = useBookMutations();
 
   const { data: book, error: bookError } = useBook(id);
   const { data: chapters, error: chaptersError } = useChapters(id);
@@ -109,13 +108,7 @@ export default function Dashboard() {
     cover: string;
   }) => {
     if (!id) return;
-    const data = await updateBook(id, patch);
-    queryClient.setQueryData(QUERY_KEYS.book(id), data);
-    if (book?.user_id) {
-      queryClient.setQueryData<Book[]>(QUERY_KEYS.books(book.user_id), (prev) =>
-        prev?.map((b) => (b.id === id ? data : b)),
-      );
-    }
+    await bookMutations.update(id, patch);
     setEditOpen(false);
   };
 
