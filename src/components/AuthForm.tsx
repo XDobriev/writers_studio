@@ -42,6 +42,8 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
 
   const err = formErr ?? tgAuth.error ?? vkAuth.error;
   const clearErr = () => { clearFormErr(); tgAuth.clearError(); vkAuth.clearError(); };
+  // Новый аккаунт через соцсеть на вкладке «Войти»: даём прямой путь к галочке согласия.
+  const needsSignup = tab === 'signin' && !!err?.includes(translateAuthError('consent_required'));
   const oauthBusy = tgAuth.busy ? 'telegram' : vkAuth.busy ? 'vk' : null;
 
   const handleConsentChange = (given: boolean) => {
@@ -339,6 +341,16 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
               {err && (
                 <div role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 'var(--r-1)', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', color: 'var(--danger-ink)', fontSize: 'var(--fs-ui)' }}>
                   {err}
+                  {needsSignup && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      style={{ display: 'block', marginTop: 8 }}
+                      onClick={() => { clearErr(); handleTabChange('signup'); }}
+                    >
+                      Перейти к регистрации
+                    </button>
+                  )}
                 </div>
               )}
               {info && (
