@@ -105,6 +105,14 @@ describe('/privacy — политика оператора', () => {
     expect(text).not.toContain('Уведомление оператора о регистрации');
     expect(text).not.toContain('оставившие email в форме подписки');
   });
+
+  it('описывает приглашение соавторов: кому, какие данные, срок и письма через Resend', () => {
+    const text = render(Privacy);
+    expect(text).toContain('Соавторы книги');
+    expect(text).toContain('email приглашённого');
+    expect(text).toContain('приглашение действует 7 дней');
+    expect(text).toContain('приглашения соавторов в книгу');
+  });
 });
 
 describe('редакция согласия', () => {
