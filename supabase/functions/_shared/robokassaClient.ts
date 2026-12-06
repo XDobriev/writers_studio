@@ -23,12 +23,12 @@ export interface RobokassaConfig {
 }
 
 /** Receipt как его отдаёт buildReceipt: json — в подпись, encoded — в параметр Receipt. */
-export interface ReceiptParts {
+interface ReceiptParts {
   json: string;
   encoded: string;
 }
 
-export interface ChargeInput {
+interface ChargeInput {
   outSum: string;
   invId: string;
   description: string;
@@ -37,17 +37,17 @@ export interface ChargeInput {
   receipt: ReceiptParts;
 }
 
-export interface CheckoutInput extends ChargeInput {
+interface CheckoutInput extends ChargeInput {
   /** Флаг Recurring=true в ссылке (первый платёж подписки). */
   recurring: boolean;
 }
 
-export interface RecurringInput extends ChargeInput {
+interface RecurringInput extends ChargeInput {
   /** InvId родительского платежа (profiles.recurring_inv_id); в подпись не входит. */
   previousInvId: string;
 }
 
-export interface ResultParams {
+interface ResultParams {
   outSum: string;
   invId: string;
   signatureValue: string;
