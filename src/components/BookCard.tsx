@@ -7,6 +7,7 @@ import { useMenuDismiss } from '../lib/useMenuDismiss';
 import { pluralDays } from '../lib/i18n';
 import type { Book } from '../lib/supabase';
 import { isSampleBook } from '../lib/onboardingTemplates';
+import { ROLE_LABELS, type InviteRole } from '../lib/collaborators';
 
 const isImageUrl = (v: string) => v.startsWith('http') || v.startsWith('blob:');
 
@@ -23,9 +24,11 @@ interface BookCardProps {
   defaultAuthor?: string | null;
   onEdit: () => void;
   onCreateSequel: () => void;
+  /** Чужая книга, куда пригласили: роль вместо меню владельца (править паспорт и создавать продолжение может только владелец). */
+  sharedRole?: InviteRole;
 }
 
-export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel }: BookCardProps) {
+export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRole }: BookCardProps) {
   const b = book;
   const authorLabel = b.author || defaultAuthor;
   const hasImage = b.cover ? isImageUrl(b.cover) : false;
@@ -50,6 +53,25 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel }: BookCa
           padding: '18px 20px', borderBottom: '1px solid var(--border-soft)',
           position: 'relative', overflow: 'hidden',
         }}>
+          {sharedRole && (
+            <div style={{
+              position: 'absolute',
+              top: 12,
+              right: 12,
+              zIndex: 2,
+              font: '500 var(--fs-label) var(--font-mono)',
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              color: 'var(--ink)',
+              background: 'color-mix(in oklch, var(--bg-deep) 80%, transparent)',
+              border: '1px solid var(--border-soft)',
+              borderRadius: 'var(--r-full)',
+              padding: '3px 8px',
+              backdropFilter: 'blur(4px)',
+            }}>
+              {ROLE_LABELS[sharedRole]}
+            </div>
+          )}
           {isSample && (
             <div style={{
               position: 'absolute',
@@ -114,6 +136,7 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel }: BookCa
           </div>
         </div>
       </Link>
+      {!sharedRole && (
       <div ref={menuRef} className="book-card__menu">
         <button
           type="button"
@@ -158,6 +181,7 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel }: BookCa
           )}
         </AnimatePresence>
       </div>
+      )}
     </div>
   );
 }

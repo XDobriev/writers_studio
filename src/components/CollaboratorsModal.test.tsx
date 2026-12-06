@@ -1,0 +1,131 @@
+// @vitest-environment jsdom
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { CollaboratorsModal } from './CollaboratorsModal';
+import { CollaboratorError, type CollaboratorEntry } from '../lib/collaborators';
+
+const inviteCollaborator = vi.fn();
+const removeCollaborator = vi.fn();
+const revokeInvitation = vi.fn();
+const listCollaborators = vi.fn();
+
+vi.mock('../lib/collaborators', async (orig) => ({
+  ...(await orig<typeof import('../lib/collaborators')>()),
+  inviteCollaborator: (...a: unknown[]) => inviteCollaborator(...a),
+  removeCollaborator: (...a: unknown[]) => removeCollaborator(...a),
+  revokeInvitation: (...a: unknown[]) => revokeInvitation(...a),
+  listCollaborators: (...a: unknown[]) => listCollaborators(...a),
+}));
+
+const MEMBER: CollaboratorEntry = { kind: 'member', id: null, userId: 'u1', email: 'anna@example.com', role: 'editor', createdAt: '2026-12-01T00:00:00Z', expiresAt: null };
+const PENDING: CollaboratorEntry = { kind: 'invitation', id: 'i1', userId: null, email: null, role: 'editor', createdAt: '2026-12-02T00:00:00Z', expiresAt: '2026-12-09T00:00:00Z' };
+
+let root: Root;
+let host: HTMLDivElement;
+
+async function mount(entries: CollaboratorEntry[] = []) {
+  listCollaborators.mockResolvedValue(entries);
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => {
+    root.render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+      createElement(CollaboratorsModal, { open: true, onClose: vi.fn(), bookId: 'book-1' })));
+  });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+}
+
+const q = <T extends Element>(sel: string) => document.body.querySelector<T>(sel);
+const buttonByText = (re: RegExp) => [...document.body.querySelectorAll('button')].find((b) => re.test(b.textContent ?? ''));
+
+async function typeEmail(value: string) {
+  const input = q<HTMLInputElement>('#collab-email')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+beforeEach(() => { vi.clearAllMocks(); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+describe('CollaboratorsModal', () => {
+  it('пустой список объясняет, что книга видна только владельцу', async () => {
+    await mount([]);
+    expect(document.body.textContent).toContain('Пока никого. Книга видна только вам.');
+  });
+
+  it('показывает участников и ожидающие приглашения', async () => {
+    await mount([MEMBER, PENDING]);
+    expect(document.body.textContent).toContain('anna@example.com');
+    expect(document.body.textContent).toContain('Редактор');
+    expect(document.body.textContent).toContain('По ссылке');
+    expect(buttonByText(/^Убрать$/)).toBeTruthy();
+    expect(buttonByText(/^Отозвать$/)).toBeTruthy();
+  });
+
+  it('не отправляет приглашение на неверный адрес', async () => {
+    await mount();
+    await typeEmail('не-адрес');
+    await act(async () => { buttonByText(/Пригласить/)!.click(); });
+    expect(inviteCollaborator).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Введите адрес почты соавтора');
+  });
+
+  it('приглашает редактора по почте и показывает ссылку', async () => {
+    inviteCollaborator.mockResolvedValue({ link: 'https://avtorstudio.com/invite/tok', emailed: true });
+    await mount();
+    await typeEmail('  boris@example.com ');
+    await act(async () => { buttonByText(/Пригласить/)!.click(); });
+    expect(inviteCollaborator).toHaveBeenCalledWith({ bookId: 'book-1', role: 'editor', email: 'boris@example.com' });
+    expect(document.body.textContent).toContain('Письмо отправлено на boris@example.com');
+    expect(q<HTMLInputElement>('input[aria-label="Ссылка-приглашение"]')?.value).toBe('https://avtorstudio.com/invite/tok');
+  });
+
+  it('если письмо не ушло, предлагает передать ссылку самому', async () => {
+    inviteCollaborator.mockResolvedValue({ link: 'https://avtorstudio.com/invite/tok', emailed: false });
+    await mount();
+    await typeEmail('boris@example.com');
+    await act(async () => { buttonByText(/Пригласить/)!.click(); });
+    expect(document.body.textContent).toContain('Письмо не отправилось');
+  });
+
+  it('ссылка без письма идёт без адреса', async () => {
+    inviteCollaborator.mockResolvedValue({ link: 'https://avtorstudio.com/invite/tok2', emailed: false });
+    await mount();
+    await act(async () => { buttonByText(/Получить ссылку/)!.click(); });
+    expect(inviteCollaborator).toHaveBeenCalledWith({ bookId: 'book-1', role: 'editor', email: null });
+    expect(q<HTMLInputElement>('input[aria-label="Ссылка-приглашение"]')?.value).toContain('/invite/tok2');
+  });
+
+  it('показывает ошибку лимита', async () => {
+    inviteCollaborator.mockRejectedValue(new CollaboratorError('collaborator_limit', 'В книге уже максимум соавторов и приглашений.'));
+    await mount();
+    await typeEmail('boris@example.com');
+    await act(async () => { buttonByText(/Пригласить/)!.click(); });
+    expect(document.body.textContent).toContain('максимум соавторов');
+  });
+
+  it('убрать соавтора — только после подтверждения', async () => {
+    removeCollaborator.mockResolvedValue(undefined);
+    await mount([MEMBER]);
+    await act(async () => { buttonByText(/^Убрать$/)!.click(); });
+    expect(removeCollaborator).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('доступ он потеряет');
+    const confirm = [...document.body.querySelectorAll('.confirm-dialog button')].find((b) => /^Убрать/.test(b.textContent ?? ''))!;
+    await act(async () => { confirm.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(removeCollaborator).toHaveBeenCalledWith('book-1', 'u1');
+  });
+
+  it('отзыв приглашения зовёт revokeInvitation', async () => {
+    revokeInvitation.mockResolvedValue(undefined);
+    await mount([PENDING]);
+    await act(async () => { buttonByText(/^Отозвать$/)!.click(); });
+    const confirm = [...document.body.querySelectorAll('.confirm-dialog button')].find((b) => /^Отозвать/.test(b.textContent ?? ''))!;
+    await act(async () => { confirm.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(revokeInvitation).toHaveBeenCalledWith('i1');
+  });
+});

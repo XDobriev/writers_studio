@@ -78,6 +78,38 @@ export type Database = {
         }
         Relationships: []
       }
+      book_collaborators: {
+        Row: {
+          book_id: string
+          created_at: string
+          invited_by: string | null
+          role: string
+          user_id: string
+        }
+        Insert: {
+          book_id: string
+          created_at?: string
+          invited_by?: string | null
+          role: string
+          user_id: string
+        }
+        Update: {
+          book_id?: string
+          created_at?: string
+          invited_by?: string | null
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "book_collaborators_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "books"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       book_plans: {
         Row: {
           book_id: string
@@ -1275,6 +1307,21 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_book_invitation: { Args: { p_token: string }; Returns: string }
+      list_book_collaborators: {
+        Args: { p_book: string }
+        Returns: {
+          created_at: string
+          email: string | null
+          expires_at: string | null
+          id: string | null
+          kind: string
+          role: string
+          user_id: string | null
+        }[]
+      }
+      remove_book_collaborator: { Args: { p_book: string; p_user: string }; Returns: undefined }
+      revoke_book_invitation: { Args: { p_invitation: string }; Returns: undefined }
       set_marketing_consent: { Args: { p_consent: boolean }; Returns: undefined }
       unsubscribe_marketing: { Args: { p_token: string }; Returns: boolean }
       activate_payment: {

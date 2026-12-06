@@ -6,6 +6,9 @@ import { Icon } from '../components/Icon';
 import { Sidebar, WithMode } from '../components/Chrome';
 import { Skeleton } from '../components/Skeleton';
 import { EditBookModal } from '../components/EditBookModal';
+import { CollaboratorsModal } from '../components/CollaboratorsModal';
+import { useAuth } from '../lib/auth';
+import { isBookOwner } from '../lib/collaborators';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { uploadBookCover } from '../lib/books';
 import { useBookMutations } from '../lib/useBookMutations';
@@ -57,6 +60,10 @@ export default function Dashboard() {
   const isBookNotFound = bookError instanceof DbError && bookError.code === 'PGRST116';
 
   const [editOpen, setEditOpen] = useState(false);
+  const [collabOpen, setCollabOpen] = useState(false);
+  const { user } = useAuth();
+  // Паспорт книги и соавторов меняет только владелец; редактор работает с содержимым.
+  const isOwner = isBookOwner(book, user?.id);
   const [weeklyToast, setWeeklyToast] = useState<string | null>(null);
   const { error: mutationError, setError: setMutationError, clearError: clearMutationError } = useErrorState();
 
@@ -299,21 +306,29 @@ export default function Dashboard() {
               </button>
             )}
             <span style={{ font: '500 var(--fs-ui) var(--font-ui)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {isMobile ? book.title : `Дэшборд · ${book.title}`}
+              {(isMobile ? book.title : `Дэшборд · ${book.title}`) + (user && !isOwner ? ' · вы соавтор' : '')}
             </span>
             <div style={{ display: 'flex', gap: isMobile ? 4 : 8, alignItems: 'center', flexShrink: 0 }}>
               {isMobile ? (
                 <>
-                  <button className="tb-btn" onClick={openEdit} title="Изменить книгу" aria-label="Изменить книгу">
-                    <Icon name="pencil" size={15} />
-                  </button>
+                  {isOwner && (
+                    <button className="tb-btn" onClick={openEdit} title="Изменить книгу" aria-label="Изменить книгу">
+                      <Icon name="pencil" size={15} />
+                    </button>
+                  )}
+                  {isOwner && (
+                    <button className="tb-btn" onClick={() => setCollabOpen(true)} title="Соавторы" aria-label="Соавторы">
+                      <Icon name="user" size={15} />
+                    </button>
+                  )}
                   <Link to={navTo('/export')} className="tb-btn" title="Экспорт" aria-label="Экспорт">
                     <Icon name="download" size={15} />
                   </Link>
                 </>
               ) : (
                 <>
-                  <button className="btn btn--ghost" onClick={openEdit}><Icon name="pencil" size={14} /> Изменить</button>
+                  {isOwner && <button className="btn btn--ghost" onClick={openEdit}><Icon name="pencil" size={14} /> Изменить</button>}
+                  {isOwner && <button className="btn btn--ghost" onClick={() => setCollabOpen(true)}><Icon name="user" size={14} /> Соавторы</button>}
                   <Link to={navTo('/export')} className="btn btn--ghost" style={{ textDecoration: 'none' }}><Icon name="download" size={14} /> Экспорт</Link>
                 </>
               )}
@@ -343,7 +358,7 @@ export default function Dashboard() {
                   <Link to={navTo('/editor')} className="btn btn--ghost" style={{ textDecoration: 'none' }}>
                     <Icon name="book" size={14} /> Открыть редактор
                   </Link>
-                  <button className="btn btn--ghost" onClick={openEdit}>Настроить книгу</button>
+                  {isOwner && <button className="btn btn--ghost" onClick={openEdit}>Настроить книгу</button>}
                 </div>
               </div>
             ) : (
@@ -455,6 +470,9 @@ export default function Dashboard() {
           </div>
         </main>
 
+        {isOwner && (
+          <CollaboratorsModal open={collabOpen} onClose={() => setCollabOpen(false)} bookId={book.id} />
+        )}
         <EditBookModal
           isOpen={editOpen}
           onClose={() => setEditOpen(false)}

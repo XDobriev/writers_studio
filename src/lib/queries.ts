@@ -14,6 +14,7 @@ import { listConnections, type LocationConnection } from './connections';
 import { listStamps, type MapStamp } from './mapStamps';
 import { listVersions, type ChapterVersionMeta } from './versions';
 import { toLocalISODate } from './dates';
+import { listCollaborators, listMyCollaborations, type CollaboratorEntry, type InviteRole } from './collaborators';
 import { listChapterCharacters, listChapterMembers, type ChapterCharacterRow, type ChapterMemberRow } from './crossrefs';
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
@@ -48,6 +49,8 @@ export const QUERY_KEYS = {
   chapterPovMap: (bookId: string) => ['chapter-pov-map', bookId] as const,
   registrationOpen: () => ['registration-open'] as const,
   seriesList: (userId: string) => ['series', userId] as const,
+  myCollaborations: (userId: string) => ['my-collaborations', userId] as const,
+  bookCollaborators: (bookId: string) => ['book-collaborators', bookId] as const,
   seriesAll: () => ['series'] as const,
   bookContentCounts: (bookId: string) => ['book-content-counts', bookId] as const,
   draftScenes: (bookId: string) => ['draft-scenes', bookId] as const,
@@ -73,6 +76,7 @@ const BOOK_SCOPED_ROOTS: ReadonlySet<unknown> = new Set([
   QUERY_KEYS.chapterPovMap(''),
   QUERY_KEYS.bookContentCounts(''),
   QUERY_KEYS.draftScenes(''),
+  QUERY_KEYS.bookCollaborators(''),
   QUERY_KEYS.characterSearch('', '', ''),
 ].map((key) => key[0]));
 
@@ -272,6 +276,27 @@ export function useBooks(userId: string | undefined) {
     listBooks,
     2 * 60_000,
   ));
+}
+
+/** Книги, куда пользователя пригласили, и его роль в них. Для своих книг пусто — владелец определяется по book.user_id. */
+export function useMyCollaborations(userId: string | undefined) {
+  return useQuery<Record<string, InviteRole>>(makeQuery(
+    userId ? QUERY_KEYS.myCollaborations(userId) : ['my-collaborations', null],
+    () => listMyCollaborations(userId!),
+    2 * 60_000,
+  ));
+}
+
+/** Соавторы и ожидающие приглашения; только для владельца (RPC отвечает 42501 остальным). */
+export function useBookCollaborators(bookId: string | undefined, enabled = true) {
+  return useQuery<CollaboratorEntry[]>({
+    ...makeQuery(
+      bookId ? QUERY_KEYS.bookCollaborators(bookId) : ['book-collaborators', null],
+      () => listCollaborators(bookId!),
+      30_000,
+    ),
+    enabled: enabled && !!bookId,
+  });
 }
 
 export function useProfile(userId: string | undefined) {

@@ -61,7 +61,7 @@ Outline/Corkboard (структура глав по ходу письма).
 
 ## Модель данных
 
-`book_plans` — миграция [20260715_book_plans.sql](../../supabase/migrations/20260715_book_plans.sql).
+`book_plans` — миграция [202607151_book_plans.sql](../../supabase/migrations/202607151_book_plans.sql).
 
 | Колонка | Тип | Заметка |
 |---|---|---|

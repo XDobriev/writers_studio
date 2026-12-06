@@ -19,6 +19,8 @@ import { useEscapeToClose } from '../../lib/useEscapeToClose';
 import { useErrorState } from '../../lib/useErrorState';
 import { ErrorBanner } from '../ErrorBanner';
 import { useProfile } from '../../lib/queries';
+import { useAuth } from '../../lib/auth';
+import { isBookOwner } from '../../lib/collaborators';
 
 const SB_STATUS_LABEL: Record<ChapterStatus, string> = {
   draft: 'Черновик',
@@ -63,6 +65,9 @@ export function Sidebar({
   const isReal = Boolean(chapters);
   const showDraftSection = Boolean(draftScenes || draftActions);
   const bookMutations = useBookMutations();
+  const { user } = useAuth();
+  // Публичная ссылка пишет в books — это может только владелец.
+  const isOwner = isBookOwner(book, user?.id);
   const { data: authorProfile } = useProfile(demo ? undefined : book?.user_id);
   const [statusMenuFor, setStatusMenuFor] = useState<string | null>(null);
   const [deleteConfirmFor, setDeleteConfirmFor] = useState<string | null>(null);
@@ -176,7 +181,7 @@ export function Sidebar({
         <div className="sb-book-author">
           {subtitle ?? (book ? [book.author || authorProfile?.display_name?.trim(), book.genres?.length ? book.genres.join(', ') : book.genre].filter(Boolean).join(' · ') || 'без описания' : `${NOVEL.author} · ${NOVEL.genre}`)}
         </div>
-        {!demo && book?.id && shareEnabled && (
+        {!demo && book?.id && shareEnabled && isOwner && (
           <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
             {shareToken ? (
               <>

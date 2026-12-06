@@ -278,12 +278,17 @@ export default function Editor() {
 
   const onGoalChange = useCallback(async (goal: number) => {
     if (!bookId) return;
+    // Цель дня хранится в books: соавтор её менять не может, и тихо откатываться незачем.
+    if (book && user && book.user_id !== user.id) {
+      setError('Цель дня меняет владелец книги.');
+      return;
+    }
     try {
       await bookMutations.update(bookId, { daily_goal: goal }, { optimistic: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось сохранить цель');
     }
-  }, [bookId, bookMutations, setError]);
+  }, [bookId, book, user, bookMutations, setError]);
 
   const onChapterHover = useCallback((id: string) => {
     void queryClient.prefetchQuery({

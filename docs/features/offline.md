@@ -27,7 +27,7 @@
 - `getChapterContentOfflineAware()` в [src/lib/chapters.ts](../../src/lib/chapters.ts) + `networkMode: 'offlineFirst'` в `useChapterContent()` ([src/lib/queries.ts](../../src/lib/queries.ts)): при офлайне или обрыве сети отдаёт главу из `outbox` → `IndexedDB` → `chapterDrafts`.
 
 ### 4. Персистентная очередь синхронизации (Outbox) и UX
-- [src/lib/useChapterAutosave.ts](../../src/lib/useChapterAutosave.ts):
+- [src/lib/useChapterAutosave.ts](../../src/lib/useChapterAutosave.ts) (очередь — [saveQueue.ts](../../src/lib/saveQueue.ts)):
   - Правки глав (`content`, `title`, `words`, `status`, `synopsis`) и свободных сцен (`draft_scenes`) пишутся в `outbox` с схлопыванием по ключу (`chapter:<id>`, `draft:<id>`) и сохранением исходного `baseUpdatedAt`.
   - При открытии книги очередь гидрируется из `IndexedDB`, восстанавливает несинхронизированные правки в кэш React Query и при наличии сети сразу отправляет их.
   - Конфликты после долгого офлайна разрешаются прежним механизмом оптимистичной блокировки: серверная версия уходит в «Историю версий», локальный текст остаётся в главе.

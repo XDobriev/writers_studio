@@ -15,7 +15,7 @@
 ## БД
 
 - Таблица `characters`. Поля: `name`, `role`, `age`, `quote`, `appearance`, `personality`, `interior_life`, `exterior_life`, `gap`, `backstory`, `notes`, `position`, `avatar_url`, `aliases` (text[]).
-- Таблица `character_relationships` — `char_a_id + char_b_id` (каноническое хранение: `char_a_id < char_b_id`), `label_a`, `label_b` (пусто = симметрия), `book_id`. При создании пустая подпись партнёра («Как они видят вас») заполняется подписью автора (`createRelationship`) — иначе у партнёра связь без подписи. RLS по `user_id`. Миграция: `0020_character_relationships.sql`.
+- Таблица `character_relationships` — `char_a_id + char_b_id` (каноническое хранение: `char_a_id < char_b_id`), `label_a`, `label_b` (пусто = симметрия), `book_id`. При создании пустая подпись партнёра («Как они видят вас») заполняется подписью автора (`createRelationship`) — иначе у партнёра связь без подписи. RLS по `user_id`. Миграция: `00201_character_relationships.sql`.
 - Таблица `character_relations` — **устаревшая** (директивные связи). Файл `character_relations.ts` существует, но UI не использует. Данные мигрированы в `character_relationships`.
 - Таблица `chapter_characters` связывает персонажа с главой. Три независимых признака связи — `auto_detected` для упоминания в тексте, `manually_added` для ручной привязки и `is_pov` для рассказчика. Уникальный ключ — `(chapter_id, character_id)`. Удаление главы или персонажа каскадно удаляет связь.
 

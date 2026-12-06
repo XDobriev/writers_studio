@@ -1,10 +1,10 @@
 import type { Breadcrumb, Event } from '@sentry/react';
 
-// Токен из /share/<token> — это доступ к книге: любой, кто видит событие в Sentry,
+// Токен из /share/<token> и /invite/<token> — это доступ к книге: любой, кто видит событие в Sentry,
 // открыл бы рукопись. Query string и hash режем целиком: там бывают фильтры Supabase
 // (id пользователей/книг) и токены авторизации из редиректов (#access_token=…).
 export function scrubUrl(url: string): string {
-  return url.replace(/\/share\/[^/?#]+/g, '/share/[token]').replace(/[?#].*$/, '');
+  return url.replace(/\/(share|invite)\/[^/?#]+/g, '/$1/[token]').replace(/[?#].*$/, '');
 }
 
 function scrubMaybe(value: unknown): unknown {
