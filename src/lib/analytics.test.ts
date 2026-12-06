@@ -37,6 +37,14 @@ describe('Метрика: просмотры страниц в SPA', async () =>
     expect(JSON.stringify(calls)).not.toContain('abc123secret');
   });
 
+  it('токен приглашения маскируется', () => {
+    history.pushState({}, '', '/invite/inv123secret');
+    trackPageView();
+    const last = calls[calls.length - 1];
+    expect(last[2]).toBe('https://avtorstudio.com/invite/[token]');
+    expect(JSON.stringify(calls)).not.toContain('inv123secret');
+  });
+
   it('временный Telegram state не попадает в hit и referer', () => {
     history.pushState({}, '', '/login?plan=pro&tg_state=secret-login-state');
     trackPageView();

@@ -5,6 +5,7 @@ describe('scrubUrl', () => {
   it('маскирует токен расшаренной книги', () => {
     expect(scrubUrl('https://avtorstudio.com/share/abc123')).toBe('https://avtorstudio.com/share/[token]');
     expect(scrubUrl('/share/abc123/')).toBe('/share/[token]/');
+    expect(scrubUrl('https://avtorstudio.com/invite/tok123')).toBe('https://avtorstudio.com/invite/[token]');
   });
 
   it('убирает query string и hash', () => {

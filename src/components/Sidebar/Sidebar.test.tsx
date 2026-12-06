@@ -13,6 +13,11 @@ vi.mock('../../lib/useFeatureFlag', () => ({
   useFeatureFlag: () => ({ enabled: false, loading: false }),
 }));
 
+vi.mock('../../lib/auth', async (orig) => ({
+  ...(await orig<typeof import('../../lib/auth')>()),
+  useAuth: () => ({ user: { id: 'owner' } }),
+}));
+
 vi.mock('./SidebarFoot', () => ({
   SidebarFoot: () => createElement('div', { 'data-testid': 'sidebar-foot' }),
 }));

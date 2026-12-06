@@ -1927,6 +1927,11 @@ select.input {
 /* ── input/btn size variants ── */
 .input--sm { height: 32px; }
 .input--compact { height: 38px; }
+
+/* Поле и кнопка в одну строку: кнопка берёт высоту поля (44px), а не свои 30px */
+.field-row { display: flex; gap: 8px; align-items: stretch; }
+.field-row > .input { flex: 1; min-width: 0; }
+.field-row > .btn { height: auto; padding: 0 18px; font-size: var(--fs-ui); flex-shrink: 0; }
 .btn--sm { font-size: var(--fs-sm); }
 .tb-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 

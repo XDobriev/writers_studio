@@ -338,6 +338,7 @@ Form inputs are functional, undecorated, and immediately legible.
 - **Style:** `oak-surface` background, `--border-input` stroke (1px), 8px radius, 44px height (32px for `.input--sm`), `--fs-md` IBM Plex Sans. Full width within its container.
 - **Focus:** Border shifts to `sienna-ink`. No shadow, no glow. Clean and direct.
 - **Error:** Border shifts to `semantic-danger`. No fill change.
+- **Input with a button in one row:** wrap both in `.field-row`. The button takes the input's 44px height instead of its own 30px; never put a 30px `.btn` next to a 44px `.input` with ad-hoc flex styles.
 - **Labels:** IBM Plex Mono, 10.5px, uppercase, `ink-muted` colour, 6px below the label before the input. Non-negotiable — every input has a label.
 - **Placeholder:** `ink-ghost` colour. Descriptive, not instructional ("Chapter title" not "Enter chapter title here").
 

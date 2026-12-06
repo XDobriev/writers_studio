@@ -11,6 +11,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MapStyleModal } from '../components/MapStyleModal';
 import { WorldMap } from '../components/WorldMap';
 import { useAuth } from '../lib/auth';
+import { isBookOwner } from '../lib/collaborators';
 import { getMapTemplate } from '../lib/mapTemplates';
 import { generateMapPngBuffer, triggerMapDownload } from '../lib/mapExport';
 import { useBook, useLocations, useConnections, useStamps } from '../lib/queries';
@@ -28,6 +29,8 @@ export default function MapScreen() {
   const { isMobile } = useResponsive();
 
   const { data: book } = useBook(bookId);
+  // Фон и шаблон карты хранятся в books: менять их может только владелец.
+  const isOwner = isBookOwner(book, user?.id);
   const { data: locations, error: locErr } = useLocations(bookId);
   const { data: connections, error: connErr } = useConnections(bookId);
   const { data: stamps = [] } = useStamps(bookId);
@@ -172,15 +175,17 @@ export default function MapScreen() {
             </div>
 
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <button
-                className="btn btn--ghost"
-                onClick={() => setBgModalOpen(true)}
-                aria-label="Стиль карты"
-                style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
-              >
-                <Icon name="image" size={14} />
-                {!isMobile && <span>Фон</span>}
-              </button>
+              {isOwner && (
+                <button
+                  className="btn btn--ghost"
+                  onClick={() => setBgModalOpen(true)}
+                  aria-label="Стиль карты"
+                  style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
+                >
+                  <Icon name="image" size={14} />
+                  {!isMobile && <span>Фон</span>}
+                </button>
+              )}
               <button
                 className="btn btn--ghost"
                 onClick={() => { void onExportPng(); }}
@@ -283,13 +288,15 @@ export default function MapScreen() {
                   <p style={{ font: '400 var(--fs-sm)/1.7 var(--font-ui)', color: 'var(--ink-3)', margin: '0 0 20px' }}>
                     Выберите стиль карты и расставьте локации пинами. Или загрузите свой фон из <strong style={{ color: 'var(--ink-2)' }}>Inkarnate</strong>.
                   </p>
-                  <button
-                    className="btn"
-                    style={{ width: '100%', justifyContent: 'center', display: 'flex', gap: 6, marginBottom: 10 }}
-                    onClick={() => setBgModalOpen(true)}
-                  >
-                    <span>🖼</span> Выбрать стиль карты
-                  </button>
+                  {isOwner && (
+                    <button
+                      className="btn"
+                      style={{ width: '100%', justifyContent: 'center', display: 'flex', gap: 6, marginBottom: 10 }}
+                      onClick={() => setBgModalOpen(true)}
+                    >
+                      <span>🖼</span> Выбрать стиль карты
+                    </button>
+                  )}
                   <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', lineHeight: 1.6 }}>
                     или кликните в любую точку, чтобы сразу добавить локацию
                   </div>
