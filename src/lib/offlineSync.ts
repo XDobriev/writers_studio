@@ -16,7 +16,7 @@ import { clearDraft } from './chapterDrafts';
 import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
 import type { OfflineEntityName } from './offlineEntities';
 import { deleteDraftScene } from './draftScenes';
-import { createNote, deleteNote, updateNote } from './notes';
+import { createNote, deleteNote, reorderNotes, updateNote } from './notes';
 import { createCharacter, deleteCharacter, updateCharacter } from './characters';
 import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent } from './timeline';
 import { QUERY_KEYS } from './queries';
@@ -223,11 +223,13 @@ const REPLAY: ReplayTable = {
   },
   async note_update(item) {
     const p = item.patch;
-    await sendOrDrop(
-      () => updateNote(item.entityId, p.kind, p.text, p.custom_label ?? undefined, p.custom_color ?? undefined),
-      'PGRST116',
-      null,
-    );
+    await sendOrDrop(async () => {
+      // Записи старых версий несут вид и текст целиком; перестановка приходит только с position.
+      if (p.kind !== undefined && p.text !== undefined) {
+        await updateNote(item.entityId, p.kind, p.text, p.custom_label ?? undefined, p.custom_color ?? undefined);
+      }
+      if (p.position !== undefined) await reorderNotes([{ id: item.entityId, position: p.position }]);
+    }, 'PGRST116', null);
     return 'sent';
   },
   async note_delete(item) {

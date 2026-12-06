@@ -336,6 +336,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Офлайн-сессия без обязательного провайдера: вне `AuthProvider` (тесты, изолированные виджеты) — `false`. */
+export function useIsOfflineSession(): boolean {
+  return useContext(AuthContext)?.isOfflineSession ?? false;
+}
+
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');

@@ -6,7 +6,6 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useErrorState } from '../lib/useErrorState';
 import { useResponsive } from '../lib/useResponsive';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import { SectionEmptyState } from '../components/SectionEmptyState';
 import { Sidebar, WithMode } from '../components/Chrome';
@@ -25,13 +24,13 @@ import {
   type Character,
   type CharacterPatch,
 } from '../lib/characters';
-import { QUERY_KEYS, useBook, useCharacters, useRelationships, useCharacterSearch } from '../lib/queries';
+import { useBook, useCharacters, useRelationships, useCharacterSearch } from '../lib/queries';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
 import { useCharacterNavigation } from '../lib/useCharacterNavigation';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
 import { useDiscardEmptyDraft } from '../lib/useDiscardEmptyDraft';
-import { useCharacterMutations, charInfiniteUpdate } from '../lib/useCharacterMutations';
+import { useCharacterMutations } from '../lib/useCharacterMutations';
 import { CharacterHeroBlock } from '../components/CharacterHeroBlock';
 import { CharacterRelationshipsSection } from '../components/CharacterRelationsBlock';
 import { CharacterChaptersTab } from '../components/CharacterChaptersTab';
@@ -52,7 +51,6 @@ export default function Characters() {
   const { id: bookId } = useParams<{ id: string }>();
   const { user, isOfflineSession } = useAuth();
   const isOnline = useOnlineStatus();
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   const { data: profile } = useProfile(user?.id);
@@ -121,6 +119,8 @@ export default function Characters() {
     [characters, activeId],
   );
 
+  // Хук мутаций объявлен ниже (ему нужны обработчики страницы), поэтому патч кэша берём через ref.
+  const patchLocalRef = useRef<(id: string, patch: CharacterPatch) => void>(() => {});
   const { scheduleSave: debouncedSave, flush, cancel: cancelSave } = useDebouncedSave<CharacterPatch>(
     async (id, patch) => {
       setSaveState('saving');
@@ -137,14 +137,10 @@ export default function Characters() {
   );
 
   const scheduleSave = useCallback((id: string, patch: CharacterPatch) => {
-    if (bookId) {
-      queryClient.setQueryData<InfiniteData<Character[]>>(QUERY_KEYS.characters(bookId), (prev) =>
-        charInfiniteUpdate(prev, id, patch),
-      );
-    }
+    patchLocalRef.current(id, patch);
     setSaveState('saving');
     debouncedSave(id, patch);
-  }, [debouncedSave, bookId, queryClient]);
+  }, [debouncedSave]);
 
 
   const lastActiveIdRef = useRef<string | null>(null);
@@ -190,7 +186,7 @@ export default function Characters() {
     setSearch(next, { replace: true });
   }, [search, setSearch, setViewMode, activeId]);
 
-  const { onCreate, onUpdate, onDeleteConfirmed } = useCharacterMutations({
+  const { onCreate, onUpdate, onDeleteConfirmed, patchLocal } = useCharacterMutations({
     bookId,
     userId: user?.id,
     characters,
@@ -202,6 +198,8 @@ export default function Characters() {
     onDeleted: handleDeleted,
     onPlanLimit: () => setShowUpgrade(true),
   });
+
+  patchLocalRef.current = patchLocal;
 
   const onCreateRef = useRef(onCreate);
   onCreateRef.current = onCreate;

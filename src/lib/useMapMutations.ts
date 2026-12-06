@@ -1,13 +1,14 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ChangeEvent } from 'react';
-import { createLocation, updateLocation, deleteLocation, type Location, type LocationPatch } from './locations';
-import { createConnection, updateConnection, deleteConnection, type LocationConnection, type ConnectionPatch } from './connections';
-import { createStamp, updateStamp, deleteStamp, type MapStamp, type StampPatch, type StampType } from './mapStamps';
+import type { Location, LocationPatch } from './locations';
+import type { ConnectionPatch } from './connections';
+import type { StampPatch, StampType } from './mapStamps';
 import { mapBackgroundPath, removeMapBackgroundFile, updateBook } from './books';
 import { supabase, ensureAuthReady } from './supabase';
 import { QUERY_KEYS } from './queries';
-import { mergeConfirmedInList } from './cacheMerge';
+import { connectionsMutations, locationsMutations, stampsMutations } from './offlineAdapters';
+import type { MutationEnv } from './offlineMutations';
 import { optimizeImage, MAP_BG_OPTS } from './imageOptimize';
 
 interface UseMapMutationsOptions {
@@ -29,138 +30,109 @@ function isDuplicateTap(prev: TapMark, x: number, y: number, now: number): boole
 
 export function useMapMutations({ bookId, userId, locations, selectedStampType, setError }: UseMapMutationsOptions) {
   const queryClient = useQueryClient();
+  // Карта работает только онлайн (в outbox и offlineSync этих сущностей нет): общий модуль даёт
+  // оптимистичный кэш, откат и merge ответа сервера без «эха», но не очередь.
+  const env = useMemo<MutationEnv | null>(() => (bookId ? { queryClient, bookId } : null), [queryClient, bookId]);
   const lastLocTapRef = useRef<TapMark>(null);
   const lastStampTapRef = useRef<TapMark>(null);
   const creatingConnRef = useRef(false);
+  const fail = useCallback((e: unknown) => setError(e instanceof Error ? e.message : 'Неизвестная ошибка'), [setError]);
 
   // ── Location ─────────────────────────────────────────────────────────────
 
   const onCreate = useCallback(async (x: number, y: number) => {
-    if (!bookId || !userId) return;
+    if (!env || !userId) return;
     const now = Date.now();
     if (isDuplicateTap(lastLocTapRef.current, x, y, now)) return;
     lastLocTapRef.current = { t: now, x, y };
     try {
-      const created = await createLocation(bookId, userId, { position: locations?.length ?? 0, x, y });
-      queryClient.setQueryData<Location[]>(QUERY_KEYS.locations(bookId), (prev) => [...(prev ?? []), created]);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Неизвестная ошибка'); }
-  }, [bookId, userId, locations, queryClient, setError]);
+      await locationsMutations.create(env, { userId, payload: { position: locations?.length ?? 0, x, y } });
+    } catch (e) { fail(e); }
+  }, [env, userId, locations, fail]);
 
   // true — записано. При ошибке набранное не откатывается (очередь в WorldMap повторит запись).
   const onUpdate = useCallback(async (id: string, patch: LocationPatch): Promise<boolean> => {
-    if (!bookId) return false;
-    queryClient.setQueryData<Location[]>(QUERY_KEYS.locations(bookId), (prev) =>
-      prev ? prev.map((l) => (l.id === id ? { ...l, ...patch } as Location : l)) : prev
-    );
+    if (!env) return false;
     try {
-      const updated = await updateLocation(id, patch);
-      queryClient.setQueryData<Location[]>(QUERY_KEYS.locations(bookId), (prev) =>
-        mergeConfirmedInList(prev, updated, patch as Partial<Location>)
-      );
+      await locationsMutations.update(env, id, patch);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      fail(e);
       return false;
     }
-  }, [bookId, queryClient, setError]);
+  }, [env, fail]);
 
   const onDeleteConfirmed = useCallback(async (id: string) => {
-    if (!bookId) return;
+    if (!env) return;
     try {
-      await deleteLocation(id);
-      queryClient.setQueryData<Location[]>(QUERY_KEYS.locations(bookId), (prev) =>
-        prev ? prev.filter((l) => l.id !== id) : prev
-      );
-    } catch (e) { setError(e instanceof Error ? e.message : 'Неизвестная ошибка'); }
-  }, [bookId, queryClient, setError]);
+      await locationsMutations.remove(env, id);
+    } catch (e) { fail(e); }
+  }, [env, fail]);
 
   // ── Stamp ─────────────────────────────────────────────────────────────────
 
   const onCreateStamp = useCallback(async (x: number, y: number) => {
-    if (!bookId || !userId) return;
+    if (!env || !userId) return;
     const now = Date.now();
     if (isDuplicateTap(lastStampTapRef.current, x, y, now)) return;
     lastStampTapRef.current = { t: now, x, y };
     try {
-      const created = await createStamp(bookId, userId, selectedStampType, x, y);
-      queryClient.setQueryData<MapStamp[]>(QUERY_KEYS.stamps(bookId), (prev) => [...(prev ?? []), created]);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Неизвестная ошибка'); }
-  }, [bookId, userId, selectedStampType, queryClient, setError]);
+      await stampsMutations.create(env, { userId, payload: { type: selectedStampType, x, y } });
+    } catch (e) { fail(e); }
+  }, [env, userId, selectedStampType, fail]);
 
   const onUpdateStamp = useCallback(async (id: string, patch: StampPatch) => {
-    if (!bookId) return;
-    queryClient.setQueryData<MapStamp[]>(QUERY_KEYS.stamps(bookId), (prev) =>
-      prev ? prev.map((s) => (s.id === id ? { ...s, ...patch } as MapStamp : s)) : prev
-    );
+    if (!env) return;
     try {
-      const updated = await updateStamp(id, patch);
-      queryClient.setQueryData<MapStamp[]>(QUERY_KEYS.stamps(bookId), (prev) =>
-        prev ? prev.map((s) => (s.id === id ? updated : s)) : prev
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.stamps(bookId) });
-    }
-  }, [bookId, queryClient, setError]);
+      await stampsMutations.update(env, id, patch);
+    } catch (e) { fail(e); }
+  }, [env, fail]);
 
   const onDeleteStamp = useCallback(async (id: string) => {
-    if (!bookId) return;
-    queryClient.setQueryData<MapStamp[]>(QUERY_KEYS.stamps(bookId), (prev) =>
-      prev ? prev.filter((s) => s.id !== id) : prev
-    );
+    if (!env) return;
     try {
-      await deleteStamp(id);
+      await stampsMutations.remove(env, id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.stamps(bookId) });
+      fail(e);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.stamps(env.bookId) });
     }
-  }, [bookId, queryClient, setError]);
+  }, [env, queryClient, fail]);
 
   // ── Connection ────────────────────────────────────────────────────────────
 
   const onCreateConnection = useCallback(async (fromId: string, toId: string) => {
-    if (!bookId || !userId || creatingConnRef.current) return;
+    if (!env || !userId || creatingConnRef.current) return;
     creatingConnRef.current = true;
     try {
-      const created = await createConnection(bookId, userId, fromId, toId);
-      queryClient.setQueryData<LocationConnection[]>(QUERY_KEYS.connections(bookId), (prev) => [...(prev ?? []), created]);
-      return created;
+      const { row } = await connectionsMutations.create(env, { userId, payload: { fromId, toId } });
+      return row;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      fail(e);
     } finally {
       creatingConnRef.current = false;
     }
-  }, [bookId, userId, queryClient, setError]);
+  }, [env, userId, fail]);
 
   const onUpdateConnection = useCallback(async (id: string, patch: ConnectionPatch): Promise<boolean> => {
-    if (!bookId) return false;
-    queryClient.setQueryData<LocationConnection[]>(QUERY_KEYS.connections(bookId), (prev) =>
-      prev ? prev.map((c) => (c.id === id ? { ...c, ...patch } as LocationConnection : c)) : prev
-    );
+    if (!env) return false;
     try {
-      const updated = await updateConnection(id, patch);
-      queryClient.setQueryData<LocationConnection[]>(QUERY_KEYS.connections(bookId), (prev) =>
-        mergeConfirmedInList(prev, updated, patch as Partial<LocationConnection>)
-      );
+      await connectionsMutations.update(env, id, patch);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      fail(e);
       return false;
     }
-  }, [bookId, queryClient, setError]);
+  }, [env, fail]);
 
   const onDeleteConnection = useCallback(async (id: string) => {
-    if (!bookId) return;
-    queryClient.setQueryData<LocationConnection[]>(QUERY_KEYS.connections(bookId), (prev) =>
-      prev ? prev.filter((c) => c.id !== id) : prev
-    );
+    if (!env) return;
     try {
-      await deleteConnection(id);
+      await connectionsMutations.remove(env, id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections(bookId) });
+      fail(e);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections(env.bookId) });
     }
-  }, [bookId, queryClient, setError]);
+  }, [env, queryClient, fail]);
 
   // ── Background / template ─────────────────────────────────────────────────
 

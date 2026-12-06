@@ -186,6 +186,8 @@ export const offlineDrafts = defineOfflineEntity<'draft', DraftScene>('draft', {
 
 export const offlineNotes = defineOfflineEntity<'note', Note>('note', {
   pendingPlacement: 'prepend',
+  // Перестановка в офлайне приходит патчем position: порядок восстанавливаем по нему (сортировка устойчивая).
+  sort: (a, b) => a.position - b.position,
   toRow: (p, { bookId, userId, createdAt }) => ({
     id: p.id,
     book_id: bookId,

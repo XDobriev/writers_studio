@@ -1,22 +1,17 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { arrayMove } from '@dnd-kit/sortable';
 import type { DragEndEvent } from '@dnd-kit/core';
 import type { NavigateFunction } from 'react-router-dom';
 import {
-  createChapter,
   listChaptersMeta,
   deleteChapter,
-  updateChapter,
-  reorderChapters,
   renumberChapters,
   type Chapter,
   type ChapterMeta,
   type ChapterPatch,
 } from './chapters';
 import {
-  createDraftScene,
-  deleteDraftScene,
   convertDraftSceneToChapter,
   insertDraftSceneIntoChapter,
   type DraftScene,
@@ -31,7 +26,6 @@ import {
   invalidateAfterChapterDelete,
   invalidateChaptersCache,
   queueChapterDeleteOffline,
-  updateChaptersTitlesWithCache,
 } from './chapterMutations';
 import {
   getNextChapterTitle,
@@ -40,8 +34,10 @@ import {
   type ChapterType,
 } from './chapterNumbering';
 import { newClientUuid, putCachedChapterContent } from './offlineStore';
+import { chaptersMutations, draftsMutations } from './offlineAdapters';
 import { offlineChapters, offlineDrafts } from './offlineEntities';
-import { isNavigatorOffline } from './useOnlineStatus';
+import { isOfflineNow, type MutationEnv } from './offlineMutations';
+import { useIsOfflineSession } from './auth';
 
 export interface UseOutlineMutationsOptions {
   bookId: string | undefined;
@@ -67,15 +63,20 @@ export function useOutlineMutations({
   onRebaseChapter,
 }: UseOutlineMutationsOptions) {
   const queryClient = useQueryClient();
+  const isOfflineSession = useIsOfflineSession();
+  const env = useMemo<MutationEnv | null>(
+    () => (bookId ? { queryClient, bookId, isOfflineSession } : null),
+    [queryClient, bookId, isOfflineSession],
+  );
   const creatingRef = useRef(false);
 
   const createChapterAction = useCallback(async (navigateOnCreate = true): Promise<Chapter | null> => {
-    if (!bookId || !userId || creatingRef.current) return null;
+    if (!env || !bookId || !userId || creatingRef.current) return null;
     creatingRef.current = true;
     try {
       // Список ещё не загружен — без него новая глава стала бы «Главой 1» на позиции 0.
       // Офлайн дозагрузить нечем, остаётся пустой список.
-      const list = chapters ?? (isNavigatorOffline()
+      const list = chapters ?? (isOfflineNow(env)
         ? queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))
         : await queryClient.fetchQuery({
             queryKey: QUERY_KEYS.chapters(bookId),
@@ -83,43 +84,35 @@ export function useOutlineMutations({
           }));
       const title = getNextChapterTitle(list ?? []);
       const position = list?.length ?? 0;
-      if (isNavigatorOffline()) {
-        const now = new Date().toISOString();
-        const id = newClientUuid();
-        const payload = { id, title, position, content: '', words: 0, status: 'draft' as const, synopsis: '' };
-        const localChapter: Chapter = offlineChapters.toRow(payload, { bookId, userId, createdAt: now });
-        await createChapterWithCache(queryClient, bookId, localChapter);
-        await putCachedChapterContent({
-          id,
+      const { row } = await chaptersMutations.create(env, {
+        userId,
+        payload: { id: newClientUuid(), title, position, content: '', words: 0, status: 'draft', synopsis: '' },
+        addToCache: (r) => createChapterWithCache(queryClient, bookId, r as Chapter),
+        // Текст новой главы нужен редактору сразу, до отправки очереди.
+        beforeQueue: (r) => putCachedChapterContent({
+          id: r.id,
           bookId,
           content: '',
-          updatedAt: now,
+          updatedAt: r.updated_at,
           cachedAt: Date.now(),
-        });
-        await offlineChapters.queueCreate(bookId, payload);
-        if (navigateOnCreate && navigate) {
-          navigate(`/books/${bookId}/editor?chapter=${id}`);
-        }
-        return localChapter;
-      }
-
-      const created = await createChapter(bookId, userId, { title, position });
-      await createChapterWithCache(queryClient, bookId, created);
+        }),
+      });
       if (navigateOnCreate && navigate) {
-        navigate(`/books/${bookId}/editor?chapter=${created.id}`);
+        navigate(`/books/${bookId}/editor?chapter=${row.id}`);
       }
-      return created;
+      return row as Chapter;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
       return null;
     } finally {
       creatingRef.current = false;
     }
-  }, [bookId, userId, chapters, queryClient, navigate, setError]);
+  }, [env, bookId, userId, chapters, queryClient, navigate, setError]);
 
   const deleteChapterAction = useCallback(async (id: string): Promise<boolean> => {
-    if (!bookId) return false;
-    const useOfflinePath = isNavigatorOffline() || offlineChapters.isQueuedSync(id);
+    if (!env || !bookId) return false;
+    // Решение синхронное: отмена автосохранения должна пройти до любого await.
+    const useOfflinePath = isOfflineNow(env) || offlineChapters.isQueuedSync(id);
     if (useOfflinePath) onCancelChapterSave?.(id, { clearOutbox: false });
     else onCancelChapterSave?.(id);
     const prevChapters = queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId));
@@ -156,134 +149,99 @@ export function useOutlineMutations({
       invalidateChaptersCache(queryClient, bookId);
       return false;
     }
-  }, [bookId, onCancelChapterSave, queryClient, setError]);
+  }, [env, bookId, onCancelChapterSave, queryClient, setError]);
 
   // Правка метаданных главы (название, статус, синопсис) с оптимистичным кэшем.
+  // Сеть недоступна или глава ещё в очереди — правка уходит в outbox, настоящая ошибка попадает в setError.
   const onPatch = useCallback(async (id: string, patch: Omit<ChapterPatch, 'content' | 'words'>) => {
-    if (!bookId) return;
-    const prevMeta = queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))?.find((c) => c.id === id);
-    queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) =>
-      (prev ?? []).map((c) => (c.id === id ? { ...c, ...patch } : c)),
-    );
-    if (isNavigatorOffline() || offlineChapters.isQueuedSync(id)) {
-      await offlineChapters.queueUpdate(bookId, id, { patch, baseUpdatedAt: prevMeta?.updated_at ?? null });
-      return;
-    }
+    if (!env) return;
     try {
-      await updateChapter(id, patch);
+      await chaptersMutations.update(env, id, patch);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      invalidateChaptersCache(queryClient, bookId);
     }
-  }, [bookId, queryClient, setError]);
+  }, [env, setError]);
 
   const onRename = useCallback((id: string, title: string) => onPatch(id, { title }), [onPatch]);
 
   const onDragEnd = useCallback(async (event: DragEndEvent) => {
     const { active, over } = event;
-    if (!over || !bookId || !chapters || active.id === over.id) return;
+    if (!over || !env || !chapters || active.id === over.id) return;
 
     const oldIndex = chapters.findIndex((c) => c.id === active.id);
     const newIndex = chapters.findIndex((c) => c.id === over.id);
     const reordered = arrayMove(chapters, oldIndex, newIndex).map((c, i) => ({ ...c, position: i }));
-
-    queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), reordered);
     try {
-      await reorderChapters(reordered.map((c) => ({ id: c.id, position: c.position })));
+      await chaptersMutations.reorder(env, reordered, chapters);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      invalidateChaptersCache(queryClient, bookId);
     }
-  }, [bookId, chapters, queryClient, setError]);
+  }, [env, chapters, setError]);
 
   const onPovChanged = useCallback(() => {
     if (bookId) void invalidateChapterCharacterLinks(queryClient, bookId);
   }, [queryClient, bookId]);
 
   const onRenumber = useCallback(async () => {
-    if (!bookId || !chapters) return;
+    if (!env || !chapters) return;
     const toUpdate = getChaptersNeedingRenumber(chapters);
     if (toUpdate.length === 0) return;
-    updateChaptersTitlesWithCache(queryClient, bookId, toUpdate);
     try {
-      await renumberChapters(toUpdate);
+      await chaptersMutations.batch(
+        env,
+        toUpdate.map((u) => ({ id: u.id, patch: { title: u.title } })),
+        { send: () => renumberChapters(toUpdate) },
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      invalidateChaptersCache(queryClient, bookId);
     }
-  }, [bookId, chapters, queryClient, setError]);
+  }, [env, chapters, setError]);
 
   const onTypeChange = useCallback(async (chapterId: string, type: ChapterType) => {
-    if (!bookId || !chapters) return;
+    if (!env || !chapters) return;
     const { updates, nextChapters } = recalculateBookChapterTitles(chapters, chapterId, type);
     if (updates.length === 0) return;
-
-    queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), nextChapters);
     try {
-      await renumberChapters(updates);
+      await chaptersMutations.batch(
+        env,
+        updates.map((u) => ({ id: u.id, patch: { title: u.title } })),
+        { nextRows: nextChapters, send: () => renumberChapters(updates) },
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      invalidateChaptersCache(queryClient, bookId);
     }
-  }, [bookId, chapters, queryClient, setError]);
+  }, [env, chapters, setError]);
 
   const createDraft = useCallback(async (title?: string): Promise<DraftScene | null> => {
-    if (!bookId || !userId) return null;
+    if (!env || !userId) return null;
     try {
       const position = draftScenes?.length ?? 0;
       const defaultTitle = title || `Сцена ${position + 1}`;
-      if (isNavigatorOffline()) {
-        const payload = { id: newClientUuid(), title: defaultTitle, content: '', words: 0, position };
-        const localDraft: DraftScene = offlineDrafts.toRow(payload, {
-          bookId,
-          userId,
-          createdAt: new Date().toISOString(),
-        });
-        queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) => [
-          ...(prev ?? []),
-          localDraft,
-        ]);
-        await offlineDrafts.queueCreate(bookId, payload);
-        return localDraft;
-      }
-
-      const created = await createDraftScene(bookId, userId, {
-        title: defaultTitle,
-        position,
+      const { row } = await draftsMutations.create(env, {
+        userId,
+        payload: { id: newClientUuid(), title: defaultTitle, content: '', words: 0, position },
       });
-      queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) => [
-        ...(prev ?? []),
-        created,
-      ]);
-      return created;
+      return row;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось создать черновик');
       return null;
     }
-  }, [bookId, userId, draftScenes?.length, queryClient, setError]);
+  }, [env, userId, draftScenes?.length, setError]);
 
   const deleteDraft = useCallback(async (id: string): Promise<boolean> => {
-    if (!bookId) return false;
-    const useOfflinePath = isNavigatorOffline() || offlineDrafts.isQueuedSync(id);
+    if (!env || !bookId) return false;
+    const useOfflinePath = isOfflineNow(env) || offlineDrafts.isQueuedSync(id);
     // При офлайн-удалении не очищаем outbox до queueOfflineDelete, чтобы draft_create + draft_delete аннулировались.
     onCancelDraftSave?.(id, { clearOutbox: !useOfflinePath });
-    queryClient.setQueryData<DraftScene[]>(
-      QUERY_KEYS.draftScenes(bookId),
-      (prev) => (prev ? prev.filter((d) => d.id !== id) : prev),
-    );
-    if (useOfflinePath) {
-      await offlineDrafts.queueDelete(bookId, id);
-      return true;
-    }
     try {
-      await deleteDraftScene(id);
+      await draftsMutations.remove(env, id);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось удалить черновик');
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return false;
     }
-  }, [bookId, onCancelDraftSave, queryClient, setError]);
+  }, [env, bookId, onCancelDraftSave, queryClient, setError]);
 
   const convertDraftToChapter = useCallback(async (
     sceneId: string,

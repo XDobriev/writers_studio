@@ -6,7 +6,6 @@ import { useResponsive } from '../lib/useResponsive';
 import { Navigate, useParams } from 'react-router-dom';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
 import { useDiscardEmptyDraft } from '../lib/useDiscardEmptyDraft';
-import { useQueryClient } from '@tanstack/react-query';
 import { type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove } from '@dnd-kit/sortable';
 import { Icon } from '../components/Icon';
@@ -18,23 +17,14 @@ import { UpgradePrompt } from '../components/UpgradePrompt';
 import { useAuth } from '../lib/auth';
 import { getPlanLimits, isPlanLimitError } from '../lib/profiles';
 import {
-  DEFAULT_EVENT_TITLE,
-  createTimelineEvent,
-  deleteTimelineEvent,
   isBlankTimelineEvent,
-  reorderTimelineEvents,
-  updateTimelineEvent,
-  type TimelineEvent,
   type TimelineEventPatch,
   type TypeFilter,
 } from '../lib/timeline';
-import { newClientUuid } from '../lib/offlineStore';
-import { offlineTimeline } from '../lib/offlineEntities';
-import { isNavigatorOffline } from '../lib/useOnlineStatus';
+import { useTimelineMutations } from '../lib/useTimelineMutations';
 import { TimelineEventCard } from '../components/TimelineEventCard';
 import { TimelineFilters } from '../components/TimelineFilters';
-import { QUERY_KEYS, useBook, useChapters, useTimelineEvents, useProfile } from '../lib/queries';
-import { mergeConfirmedInList } from '../lib/cacheMerge';
+import { useBook, useChapters, useTimelineEvents, useProfile } from '../lib/queries';
 import { TimelineLane } from '../components/TimelineLane';
 import { EventDetailPanel } from '../components/EventDetailPanel';
 
@@ -43,13 +33,6 @@ type View = 'list' | 'lane';
 export default function Timeline() {
   const { id: bookId } = useParams<{ id: string }>();
   const { user, isOfflineSession } = useAuth();
-  const offlineNow = useCallback(
-    () => isNavigatorOffline() || isOfflineSession,
-    [isOfflineSession],
-  );
-  const deletedIdsRef = useRef(new Set<string>());
-
-  const queryClient = useQueryClient();
   const { data: profile } = useProfile(user?.id);
   const limits = getPlanLimits(profile);
   const [showUpgrade, setShowUpgrade] = useState(false);
@@ -84,21 +67,12 @@ export default function Timeline() {
   // «тронута ли» запись узнаём по самому факту ввода на странице (после создания).
   const typedSinceCreateRef = useRef(false);
 
-  const removeEventById = useCallback(async (id: string) => {
-    if (!bookId) return;
-    deletedIdsRef.current.add(id);
-    if (offlineNow() || await offlineTimeline.isQueued(id)) {
-      queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
-        prev ? prev.filter((e) => e.id !== id) : prev,
-      );
-      await offlineTimeline.queueDelete(bookId, id);
-      return;
-    }
-    await deleteTimelineEvent(id);
-    queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
-      prev ? prev.filter((e) => e.id !== id) : prev,
-    );
-  }, [bookId, offlineNow, queryClient]);
+  const { createEvent, updateEvent, removeEvent, reorderEvents } = useTimelineMutations({
+    bookId,
+    userId: user?.id,
+    isOfflineSession,
+    setError,
+  });
 
   const { markDraft } = useDiscardEmptyDraft({
     isEmpty: (id) => {
@@ -108,10 +82,9 @@ export default function Timeline() {
     discard: async (id) => {
       if (!bookId) return;
       try {
-        await removeEventById(id);
+        await removeEvent(id);
         setActiveEventId((cur) => (cur === id ? null : cur));
       } catch {
-        deletedIdsRef.current.delete(id);
         // Не удалось убрать пустышку — остаётся как раньше; пользователя это не касается.
       }
     },
@@ -123,38 +96,8 @@ export default function Timeline() {
     creatingRef.current = true;
     const position = events?.length ?? 0;
     try {
-      if (offlineNow()) {
-        const id = newClientUuid();
-        const payload = {
-          id,
-          era: '',
-          title: DEFAULT_EVENT_TITLE,
-          description: '',
-          type: 'plot' as const,
-          chapter_id: null,
-          position,
-        };
-        const localEvent: TimelineEvent = offlineTimeline.toRow(payload, {
-          bookId,
-          userId: user.id,
-          createdAt: new Date().toISOString(),
-        });
-        queryClient.setQueryData<TimelineEvent[]>(
-          QUERY_KEYS.timelineEvents(bookId),
-          (prev) => [...(prev ?? []), localEvent],
-        );
-        await offlineTimeline.queueCreate(bookId, payload);
-        typedSinceCreateRef.current = false;
-        markDraft(id);
-        setJustCreatedId(id);
-        return;
-      }
-
-      const created = await createTimelineEvent(bookId, user.id, { position });
-      queryClient.setQueryData<TimelineEvent[]>(
-        QUERY_KEYS.timelineEvents(bookId),
-        (prev) => [...(prev ?? []), created]
-      );
+      const created = await createEvent(position);
+      if (!created) return;
       typedSinceCreateRef.current = false;
       markDraft(created.id);
       setJustCreatedId(created.id);
@@ -167,7 +110,7 @@ export default function Timeline() {
     } finally {
       creatingRef.current = false;
     }
-  }, [bookId, user, events, offlineNow, queryClient, setError, markDraft]);
+  }, [bookId, user, events, createEvent, setError, markDraft]);
 
   const handleCreate = useCallback(() => {
     if ((events?.length ?? 0) >= limits.maxTimelineEvents) {
@@ -180,31 +123,8 @@ export default function Timeline() {
   useCreateOnMount(handleCreate);
 
   const handleUpdate = useCallback(
-    async (id: string, patch: TimelineEventPatch) => {
-      if (!bookId || deletedIdsRef.current.has(id)) return;
-      queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
-        prev ? prev.map((e) => (e.id === id ? ({ ...e, ...patch } as TimelineEvent) : e)) : prev
-      );
-      if (offlineNow() || await offlineTimeline.isQueued(id)) {
-        await offlineTimeline.queueUpdate(bookId, id, { patch });
-        return;
-      }
-      try {
-        const updated = await updateTimelineEvent(id, patch);
-        queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), (prev) =>
-          mergeConfirmedInList(prev, updated, patch as Partial<TimelineEvent>)
-        );
-      } catch (e) {
-        if (offlineNow()) {
-          await offlineTimeline.queueUpdate(bookId, id, { patch });
-          return;
-        }
-        // Набранное не откатываем: карточка вернёт патч в очередь и повторит запись.
-        setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-        throw e;
-      }
-    },
-    [bookId, offlineNow, queryClient, setError]
+    (id: string, patch: TimelineEventPatch) => updateEvent(id, patch),
+    [updateEvent],
   );
 
   const handleCloseDetail = useCallback(() => setActiveEventId(null), []);
@@ -219,12 +139,11 @@ export default function Timeline() {
     if (!bookId || !id) return;
     if (activeEventId === id) setActiveEventId(null);
     try {
-      await removeEventById(id);
+      await removeEvent(id);
     } catch (e) {
-      deletedIdsRef.current.delete(id);
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
     }
-  }, [bookId, confirmDeleteId, activeEventId, removeEventById, setError]);
+  }, [bookId, confirmDeleteId, activeEventId, removeEvent, setError]);
 
   const handleDragEnd = useCallback(
     async (event: DragEndEvent) => {
@@ -238,35 +157,9 @@ export default function Timeline() {
         position: i,
       }));
 
-      queryClient.setQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId), reordered);
-
-      const queueReorderOffline = async () => {
-        for (const item of reordered) {
-          const prev = events.find((e) => e.id === item.id);
-          if (prev && prev.position === item.position) continue;
-          await offlineTimeline.queueUpdate(bookId, item.id, { patch: { position: item.position } });
-        }
-      };
-
-      const hasPendingInOutbox = (await Promise.all(reordered.map((e) => offlineTimeline.isQueued(e.id))))
-        .some(Boolean);
-      if (offlineNow() || hasPendingInOutbox) {
-        await queueReorderOffline();
-        return;
-      }
-
-      try {
-        await reorderTimelineEvents(reordered.map((e) => ({ id: e.id, position: e.position })));
-      } catch (e) {
-        if (offlineNow()) {
-          await queueReorderOffline();
-          return;
-        }
-        setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.timelineEvents(bookId) });
-      }
+      await reorderEvents(reordered, events);
     },
-    [bookId, events, offlineNow, queryClient, setError]
+    [bookId, events, reorderEvents]
   );
 
   const filtered = useMemo(() => {

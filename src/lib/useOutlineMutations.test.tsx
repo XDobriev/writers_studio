@@ -123,7 +123,7 @@ describe('useOutlineMutations chapter types & numbering', () => {
     });
     await act(async () => { await mutations!.createChapter(false); });
 
-    expect(createChapterMock).toHaveBeenCalledWith('book-1', 'user-1', { title: 'Глава 2', position: 1 });
+    expect(createChapterMock).toHaveBeenCalledWith('book-1', 'user-1', expect.objectContaining({ id: expect.any(String), title: 'Глава 2', position: 1 }));
   });
 
   it('onCreate после Пролога создает Главу 1 (а не Главу 2)', async () => {
@@ -161,10 +161,11 @@ describe('useOutlineMutations chapter types & numbering', () => {
       await mutations?.onCreate();
     });
 
-    expect(createChapterMock).toHaveBeenCalledWith('book-1', 'user-1', {
+    expect(createChapterMock).toHaveBeenCalledWith('book-1', 'user-1', expect.objectContaining({
+      id: expect.any(String),
       title: 'Глава 1',
       position: 1,
-    });
+    }));
     expect(navigateMock).toHaveBeenCalledWith('/books/book-1/editor?chapter=c-1');
   });
 
@@ -285,10 +286,11 @@ describe('useOutlineMutations chapter types & numbering', () => {
       created = await mutations?.createDraft();
     });
 
-    expect(createDraftSceneMock).toHaveBeenCalledWith('book-1', 'user-1', {
+    expect(createDraftSceneMock).toHaveBeenCalledWith('book-1', 'user-1', expect.objectContaining({
+      id: expect.any(String),
       title: 'Сцена 1',
       position: 0,
-    });
+    }));
     expect(created).toMatchObject({ id: 'd-1', title: 'Сцена 1' });
     expect(queryClient.getQueryData(QUERY_KEYS.draftScenes('book-1'))).toEqual([
       expect.objectContaining({ id: 'd-1' }),
