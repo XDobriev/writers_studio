@@ -40,13 +40,16 @@ echo "    Безопасность конфига: OK"
 
 echo "==> [2/2] Проверка синтаксиса через nginx -t..."
 
-if ! command -v nginx &>/dev/null; then
+# Модуль Brotli нужен для директив brotli* в nginx.conf (на VPS его ставит vps-setup.sh).
+NGINX_PKGS="nginx libnginx-mod-http-brotli-filter"
+
+if ! command -v nginx &>/dev/null || ! dpkg -s libnginx-mod-http-brotli-filter &>/dev/null; then
     if command -v apt-get &>/dev/null && [ "$(id -u)" -eq 0 ]; then
         echo "    Установка nginx в CI-окружении..."
-        apt-get update -qq && apt-get install -y -qq nginx
+        apt-get update -qq && apt-get install -y -qq $NGINX_PKGS
     elif command -v sudo &>/dev/null && sudo -n true 2>/dev/null; then
         echo "    Установка nginx через sudo..."
-        sudo apt-get update -qq && sudo apt-get install -y -qq nginx
+        sudo apt-get update -qq && sudo apt-get install -y -qq $NGINX_PKGS
     fi
 fi
 
@@ -74,7 +77,9 @@ if command -v nginx &>/dev/null; then
 
     ABS_CONF="$(cd "$(dirname "$CONF_FILE")" && pwd)/$(basename "$CONF_FILE")"
 
+    # modules-enabled подключает динамические модули (в том числе Brotli).
     cat > "$WORK/test-nginx.conf" << EOF
+include /etc/nginx/modules-enabled/*.conf;
 events {
     worker_connections 1024;
 }

@@ -13,7 +13,7 @@ APP_DIR="/var/www/avtorstudio"
 apt-get update -y && apt-get upgrade -y
 
 # --- Nginx + Brotli + Certbot ---
-apt-get install -y nginx libnginx-mod-http-brotli certbot python3-certbot-nginx
+apt-get install -y nginx libnginx-mod-http-brotli-filter certbot python3-certbot-nginx
 
 # --- Создать deploy-пользователя (для GitHub Actions) ---
 if ! id "$DEPLOY_USER" &>/dev/null; then
