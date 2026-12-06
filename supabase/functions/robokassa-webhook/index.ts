@@ -19,17 +19,11 @@
 // Secrets: ROBOKASSA_PASSWORD2 (TEST_PASSWORD2 в тест-режиме), ROBOKASSA_MERCHANT_LOGIN,
 // ROBOKASSA_PASSWORD3 (возврат дубля), GRANDFATHERING_ENDS_AT (необязателен). Деплой: --no-verify-jwt.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-import { md5hex, timingSafeEqual } from '../_shared/crypto.ts';
 import { text } from '../_shared/http.ts';
 import { isPaidPlan, minPrice } from '../_shared/pricing.ts';
 import { parseAmount } from '../_shared/robokassa.ts';
 import { activateRobokassaPayment } from '../_shared/activateRobokassaPayment.ts';
-
-// OutSum:InvId:Password2:Shp_param1=val1:… (Shp_* по алфавиту)
-function buildSignatureString(outSum: string, invId: string, password2: string, shp: Record<string, string>): string {
-  const shpParts = Object.entries(shp).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`);
-  return [outSum, invId, password2, ...shpParts].join(':');
-}
+import { createRobokassaClient } from '../_shared/robokassaClient.ts';
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return text(405, 'method not allowed');
@@ -69,8 +63,9 @@ Deno.serve(async (req) => {
     return text(200, 'ERROR: missing params');
   }
 
-  const expectedSig = md5hex(buildSignatureString(outSum, invId, password2, { Shp_plan: shpPlan, Shp_user_id: shpUserId }));
-  if (!timingSafeEqual(expectedSig.toLowerCase(), signatureValue.toLowerCase())) {
+  // Подпись: MD5(OutSum:InvId:Password2:Shp_plan=…:Shp_user_id=…), сравнение без учёта регистра.
+  const robokassa = createRobokassaClient({ merchantLogin, password2, isTest });
+  if (!robokassa.verifyResult({ outSum, invId, signatureValue, plan: shpPlan, userId: shpUserId })) {
     // Ожидаемую подпись НЕ логируем: это валидная подпись для присланных параметров.
     console.error(`[robokassa-webhook] bad signature invId=${invId}`);
     return text(200, 'BAD SIGN');

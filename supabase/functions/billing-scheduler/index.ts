@@ -17,18 +17,18 @@
 // Подпись child-платежа: MerchantLogin:OutSum:InvId:Receipt(raw JSON):Password1:Shp_plan=…:Shp_user_id=…
 // PreviousInvoiceID в подпись не входит.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-import { md5hex, timingSafeEqual } from '../_shared/crypto.ts';
+import { timingSafeEqual } from '../_shared/crypto.ts';
 import { SYSTEM_ADMIN_ID, bearer, json } from '../_shared/http.ts';
 import { contactEmail, sendEmail } from '../_shared/email.ts';
 import { billingReminderEmail } from '../_shared/billingReminderEmail.ts';
 import { DESCRIPTIONS, formatRubles, planForInterval, priceFor, type BillingInterval } from '../_shared/pricing.ts';
 import { buildReceipt, fetchOpState, newInvId } from '../_shared/robokassa.ts';
+import { RECURRING_URL, createRobokassaClient } from '../_shared/robokassaClient.ts';
 import { isDeclined, retryDecision } from '../_shared/billingRetry.ts';
 import { activateRobokassaPayment } from '../_shared/activateRobokassaPayment.ts';
 import { reconcileCustomerRefunds } from '../_shared/customerRefund.ts';
 import { billingFailureEmail } from '../_shared/billingFailureEmail.ts';
 
-const RECURRING_URL = 'https://auth.robokassa.ru/Merchant/Recurring';
 const MAX_ATTEMPTS = 4;
 const RECONCILIATION_BUDGET_MS = 45_000;
 
@@ -83,6 +83,8 @@ Deno.serve(async (req) => {
     console.error('[billing-scheduler] missing env');
     return json(500, { error: 'server misconfigured' });
   }
+
+  const robokassa = createRobokassaClient({ merchantLogin, password1, password2, isTest: isTestMode });
 
   const token = bearer(req);
   if (!token || !timingSafeEqual(token, schedulerSecret)) return json(401, { error: 'unauthorized' });
@@ -263,24 +265,15 @@ Deno.serve(async (req) => {
       continue;
     }
 
-    const signature = md5hex(`${merchantLogin}:${outSum}:${invId}:${receipt.json}:${password1}:Shp_plan=${shpPlan}:Shp_user_id=${p.user_id}`);
-    const body = new URLSearchParams({
-      MerchantLogin:     merchantLogin,
-      InvId:             invId,
-      OutSum:            outSum,
-      Description:       description,
-      PreviousInvoiceID: p.recurring_inv_id,
-      SignatureValue:    signature,
-      IsTest:            isTestMode ? '1' : '0',
-      Shp_plan:          shpPlan,
-      Shp_user_id:       p.user_id,
+    const body = robokassa.recurringBody({
+      outSum, invId, description, plan: shpPlan, userId: p.user_id, receipt, previousInvId: p.recurring_inv_id,
     });
 
     try {
       const resp = await fetch(RECURRING_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `${body.toString()}&Receipt=${receipt.encoded}`,
+        body,
       });
       const respText = (await resp.text()).slice(0, 300);
       if (!resp.ok || !respText.startsWith('OK')) {

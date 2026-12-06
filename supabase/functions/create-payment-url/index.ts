@@ -16,11 +16,11 @@
 // Ранняя цена: окно GRANDFATHERING_ENDS_AT для новых покупок, либо profiles.grandfathered
 // у пользователя, чья Pro ещё числится (истекла, но в grace). После понижения флаг сброшен.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-import { md5hex } from '../_shared/crypto.ts';
 import { contactEmail } from '../_shared/email.ts';
 import { bearer, clientIp, corsHeaders, json } from '../_shared/http.ts';
 import { DESCRIPTIONS, RECURRING_CONSENT_VERSION, isPaidPlan, priceFor, recurringConsentText } from '../_shared/pricing.ts';
 import { buildReceipt, newInvId } from '../_shared/robokassa.ts';
+import { createRobokassaClient } from '../_shared/robokassaClient.ts';
 
 Deno.serve(async (req) => {
   const cors = corsHeaders(req);
@@ -150,24 +150,13 @@ Deno.serve(async (req) => {
 
   // Telegram/VK без сохранённого адреса — без email: Робокасса спросит его на странице оплаты.
   const receipt = buildReceipt(DESCRIPTIONS[plan], outSum, contactEmail(user.email, profile.billing_email));
-  // Подпись: MerchantLogin:OutSum:InvId:ReceiptJSON:Password1:Shp_plan=…:Shp_user_id=…
-  // Receipt в подписи — raw JSON, в URL — encodeURIComponent (рабочая формула 17-18.06.2026).
-  const sigString = `${merchantLogin}:${outSum}:${invId}:${receipt.json}:${password1}:Shp_plan=${plan}:Shp_user_id=${user.id}`;
-  const signature = md5hex(sigString);
-
-  const params = new URLSearchParams({
-    MerchantLogin:  merchantLogin,
-    OutSum:         outSum,
-    InvId:          invId,
-    Description:    DESCRIPTIONS[plan],
-    SignatureValue: signature,
-    IsTest:         isTestMode ? '1' : '0',
-    Shp_plan:       plan,
-    Shp_user_id:    user.id,
-    ...(sendRecurring ? { Recurring: 'true' } : {}),
+  // Подпись и сборка ссылки — _shared/robokassaClient.ts (формула: MerchantLogin:OutSum:InvId:
+  // ReceiptJSON:Password1:Shp_plan=…:Shp_user_id=…; Receipt в подписи — raw JSON, в URL —
+  // encodeURIComponent, рабочая формула 17-18.06.2026).
+  const robokassa = createRobokassaClient({ merchantLogin, password1, isTest: isTestMode });
+  const url = robokassa.checkoutUrl({
+    outSum, invId, description: DESCRIPTIONS[plan], plan, userId: user.id, receipt, recurring: sendRecurring,
   });
-
-  const url = `https://auth.robokassa.ru/Merchant/Index.aspx?${params.toString()}&Receipt=${receipt.encoded}`;
   console.log(`[create-payment-url] plan=${plan} invId=${invId} isTest=${isTestMode} recurring=${sendRecurring}`);
   return json(200, { url }, cors);
 });
