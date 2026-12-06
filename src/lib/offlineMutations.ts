@@ -154,7 +154,7 @@ export function isOfflineNow(env: Pick<MutationEnv, 'isOfflineSession'>): boolea
 }
 
 /** Писать в очередь: сеть недоступна или одна из сущностей ещё не ушла на сервер. */
-export async function shouldQueue(
+async function shouldQueue(
   env: Pick<MutationEnv, 'isOfflineSession'>,
   queue: Pick<OfflineQueue<{ id: string }, never, never>, 'isQueued'> | null,
   ids: readonly string[],
@@ -166,7 +166,7 @@ export async function shouldQueue(
 
 // ─── Мутации ────────────────────────────────────────────────────────────────
 
-export interface CreateInput<Row, Payload> {
+interface CreateInput<Row, Payload> {
   userId: string;
   /** Полный payload с клиентским `id`: тот же уходит на сервер и в очередь (идемпотентный повтор по 23505). */
   payload: Payload;
@@ -178,12 +178,12 @@ export interface CreateInput<Row, Payload> {
   beforeQueue?: (row: Row) => void | Promise<void>;
 }
 
-export interface UpdateOptions {
+interface UpdateOptions {
   /** `false`, если кэш уже обновлён вызывающим (персонажи патчатся на каждый ввод). */
   optimistic?: boolean;
 }
 
-export interface BatchOptions<Row, Patch> {
+interface BatchOptions<Row, Patch> {
   /** Новый порядок/состав списка целиком (reorder); иначе патчи применяются по одному. */
   nextRows?: Row[];
   /** Пакетная отправка вместо `remote.reorder` (например, `renumberChapters`). */
