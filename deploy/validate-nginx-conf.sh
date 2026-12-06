@@ -41,9 +41,9 @@ echo "    Безопасность конфига: OK"
 echo "==> [2/2] Проверка синтаксиса через nginx -t..."
 
 # Модуль Brotli нужен для директив brotli* в nginx.conf (на VPS его ставит vps-setup.sh).
-NGINX_PKGS="nginx libnginx-mod-http-brotli"
+NGINX_PKGS="nginx libnginx-mod-http-brotli-filter"
 
-if ! command -v nginx &>/dev/null || ! dpkg -s libnginx-mod-http-brotli &>/dev/null; then
+if ! command -v nginx &>/dev/null || ! dpkg -s libnginx-mod-http-brotli-filter &>/dev/null; then
     if command -v apt-get &>/dev/null && [ "$(id -u)" -eq 0 ]; then
         echo "    Установка nginx в CI-окружении..."
         apt-get update -qq && apt-get install -y -qq $NGINX_PKGS
