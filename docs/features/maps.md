@@ -13,7 +13,7 @@
 - Таблица `locations`: `type`, `name`, `role`, `description`, `x` (float 0–1), `y` (float 0–1).
 - Таблица `location_connections`: `from_id`, `to_id`, `label`, `style` (road/river/path/border).
 - Поле `books.map_bg_url` — публичный URL фона из Storage бакета `map-backgrounds`.
-- Миграции: `0007_locations.sql`, `0015_map_connections.sql`.
+- Миграции: `0007_locations.sql`, `00150_map_connections.sql`.
 
 ## Режимы карты (MapMode)
 

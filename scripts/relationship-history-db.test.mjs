@@ -28,7 +28,7 @@ test('relationship migration: ownership, orphan preservation and continuation ba
       create table public.timeline_events (book_id uuid); create table public.map_stamps (book_id uuid);
       create function public.touch_updated_at() returns trigger language plpgsql as $$ begin new.updated_at = now(); return new; end $$;
     `);
-    const base = await readFile(new URL('../supabase/migrations/0020_character_relationships.sql', import.meta.url), 'utf8');
+    const base = await readFile(new URL('../supabase/migrations/00201_character_relationships.sql', import.meta.url), 'utf8');
     await db.exec(base.slice(base.indexOf('create table'), base.indexOf('-- Мигрировать')));
     await db.exec(`
       grant select, insert, update, delete on public.books, public.characters, public.chapters to authenticated;
