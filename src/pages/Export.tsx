@@ -23,7 +23,6 @@ import { ToggleRow } from '../components/ToggleRow';
 import { Icon } from '../components/Icon';
 import { BookExportPreview } from '../components/BookExportPreview';
 import { isImageUrl } from '../components/CoverPicker';
-import { updateBook } from '../lib/books';
 import { listChapters } from '../lib/chapters';
 import { listAllCharacters } from '../lib/characters';
 import { generateMapPngBuffer } from '../lib/mapExport';
@@ -31,6 +30,7 @@ import { plural } from '../lib/i18n';
 import { todayLocalISODate } from '../lib/dates';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { type Book } from '../lib/supabase';
+import { useBookMutations } from '../lib/useBookMutations';
 import {
   type Appendix,
   type Format,
@@ -64,6 +64,7 @@ export default function Export() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const bookMutations = useBookMutations();
 
   const { data: profile } = useProfile(user?.id);
   const limits = getPlanLimits(profile);
@@ -257,19 +258,15 @@ export default function Export() {
     const nextAuthor = trimmedAuthor || null;
     if (trimmedAuthor !== (authorInitial.current ?? '').trim() && nextAuthor !== (book.author ?? null)) {
       try {
-        const updated = await updateBook(bookId, { author: nextAuthor });
+        await bookMutations.update(bookId, { author: nextAuthor });
         authorInitial.current = trimmedAuthor;
-        queryClient.setQueryData<Book>(QUERY_KEYS.book(bookId), updated);
-        if (user) {
-          queryClient.setQueryData<Book[]>(QUERY_KEYS.books(user.id), (prev) => prev?.map((b) => (b.id === bookId ? updated : b)));
-        }
       } catch { /* silent */ }
     }
     setBusy(false);
   }, [book, bookId, authorName, selectedChapters, format, isProLocked, includeChapterTitles, includeTitlePage,
       includeNotes, notes, language, paragraphStyle, filename, includeMap, hasMapContent, mapLocations, mapConnections,
       mapStamps, includeCharacters, includeLocations, characterCount, series,
-      pdfPageSize, setError, clearError, user, profile?.first_export_at, queryClient]);
+      pdfPageSize, setError, clearError, user, profile?.first_export_at, queryClient, bookMutations]);
 
   if (!bookId) return <Navigate to="/books" replace />;
 

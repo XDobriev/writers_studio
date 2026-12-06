@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { useDropdownPosition } from '../../lib/useDropdownPosition';
 import { Icon } from '../Icon';
 import { LogoMark } from '../LogoMark';
@@ -9,7 +8,7 @@ import { type ChapterMeta, type ChapterStatus, type ChapterActions } from '../..
 import { type DraftScene, type DraftSceneActions } from '../../lib/draftScenes';
 import { computeChapterRanks } from '../../lib/chapterNumbering';
 import type { Book } from '../../lib/supabase';
-import { updateBook } from '../../lib/books';
+import { useBookMutations } from '../../lib/useBookMutations';
 import { Skeleton } from '../Skeleton';
 import { SidebarNav } from './SidebarNav';
 import { SidebarFoot } from './SidebarFoot';
@@ -19,7 +18,7 @@ import { useFeatureFlag } from '../../lib/useFeatureFlag';
 import { useEscapeToClose } from '../../lib/useEscapeToClose';
 import { useErrorState } from '../../lib/useErrorState';
 import { ErrorBanner } from '../ErrorBanner';
-import { useProfile, QUERY_KEYS } from '../../lib/queries';
+import { useProfile } from '../../lib/queries';
 import { useAuth } from '../../lib/auth';
 import { isBookOwner } from '../../lib/collaborators';
 
@@ -65,7 +64,7 @@ export function Sidebar({
   const { onSelectDraft, onCreateDraft, onDeleteDraft, onConvertDraftToChapter, onInsertDraftIntoChapter } = draftActions ?? {};
   const isReal = Boolean(chapters);
   const showDraftSection = Boolean(draftScenes || draftActions);
-  const queryClient = useQueryClient();
+  const bookMutations = useBookMutations();
   const { user } = useAuth();
   // Публичная ссылка пишет в books — это может только владелец.
   const isOwner = isBookOwner(book, user?.id);
@@ -111,9 +110,8 @@ export function Sidebar({
     clearShareError();
     const token = crypto.randomUUID();
     try {
-      await updateBook(book.id, { share_token: token });
+      await bookMutations.update(book.id, { share_token: token });
       setShareToken(token);
-      queryClient.setQueryData<Book>(QUERY_KEYS.book(book.id), prev => prev ? { ...prev, share_token: token } : prev);
       void navigator.clipboard.writeText(`${window.location.origin}/share/${token}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -136,9 +134,8 @@ export function Sidebar({
     setSharing(true);
     clearShareError();
     try {
-      await updateBook(book.id, { share_token: null });
+      await bookMutations.update(book.id, { share_token: null });
       setShareToken(null);
-      queryClient.setQueryData<Book>(QUERY_KEYS.book(book.id), prev => prev ? { ...prev, share_token: null } : prev);
       setCopied(false);
     } catch (e) {
       setShareError(e instanceof Error ? e.message : 'Не удалось отозвать доступ');

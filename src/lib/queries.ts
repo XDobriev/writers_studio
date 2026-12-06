@@ -25,6 +25,8 @@ const CHARACTERS_PAGE_SIZE = 50;
 
 export const QUERY_KEYS = {
   books: (userId: string) => ['books', userId] as const,
+  /** Префикс всех списков книг (по любому пользователю). */
+  booksAll: () => ['books'] as const,
   profile: (userId: string) => ['profile', userId] as const,
   hasAnyCharacter: (userId: string) => ['has-any-character', userId] as const,
   book: (id: string) => ['book', id] as const,
@@ -49,11 +51,39 @@ export const QUERY_KEYS = {
   seriesList: (userId: string) => ['series', userId] as const,
   myCollaborations: (userId: string) => ['my-collaborations', userId] as const,
   bookCollaborators: (bookId: string) => ['book-collaborators', bookId] as const,
+  seriesAll: () => ['series'] as const,
   bookContentCounts: (bookId: string) => ['book-content-counts', bookId] as const,
   draftScenes: (bookId: string) => ['draft-scenes', bookId] as const,
   characterSearch: (bookId: string, query: string, role: string) =>
     ['character-search', bookId, query, role] as const,
 };
+
+// Корни ключей, второй элемент которых — id книги. Выводятся из фабрик QUERY_KEYS,
+// чтобы не зависеть от позиции id и не расходиться с ключами при их переименовании.
+// Новый book-scoped ключ с bookId вторым элементом нужно добавить сюда.
+const BOOK_SCOPED_ROOTS: ReadonlySet<unknown> = new Set([
+  QUERY_KEYS.book(''),
+  QUERY_KEYS.chapters(''),
+  QUERY_KEYS.characters(''),
+  QUERY_KEYS.matchableCharacters(''),
+  QUERY_KEYS.notes(''),
+  QUERY_KEYS.relationships(''),
+  QUERY_KEYS.writingSnapshots(''),
+  QUERY_KEYS.locations(''),
+  QUERY_KEYS.timelineEvents(''),
+  QUERY_KEYS.connections(''),
+  QUERY_KEYS.stamps(''),
+  QUERY_KEYS.chapterPovMap(''),
+  QUERY_KEYS.bookContentCounts(''),
+  QUERY_KEYS.draftScenes(''),
+  QUERY_KEYS.bookCollaborators(''),
+  QUERY_KEYS.characterSearch('', '', ''),
+].map((key) => key[0]));
+
+/** Относится ли ключ запроса к данным книги `bookId` (для удаления кэша удалённой книги). */
+export function isBookScopedKey(key: readonly unknown[], bookId: string): boolean {
+  return key[1] === bookId && BOOK_SCOPED_ROOTS.has(key[0]);
+}
 
 export function invalidateChapterCharacterLinks(client: QueryClient, bookId: string, chapterId?: string) {
   return Promise.all([

@@ -5,8 +5,7 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { useQueryClient } from '@tanstack/react-query';
 import { EditorHybrid } from '../components/EditorHybrid';
 import { useAuth } from '../lib/auth';
-import { type Book } from '../lib/supabase';
-import { updateBook } from '../lib/books';
+import { useBookMutations } from '../lib/useBookMutations';
 import {
   countWords,
   getChapterContentOfflineAware,
@@ -36,6 +35,7 @@ export default function Editor() {
   const { user, isOfflineSession } = useAuth();
 
   const queryClient = useQueryClient();
+  const bookMutations = useBookMutations();
 
   // Prefetch контента последней главы при холодном старте (нет chapter в URL).
   // Запускается один раз при монтировании, до того как chapters meta вернётся,
@@ -283,17 +283,12 @@ export default function Editor() {
       setError('Цель дня меняет владелец книги.');
       return;
     }
-    const prevBook = queryClient.getQueryData<Book>(QUERY_KEYS.book(bookId));
-    queryClient.setQueryData<Book>(QUERY_KEYS.book(bookId), (prev) =>
-      prev ? { ...prev, daily_goal: goal } : prev
-    );
     try {
-      await updateBook(bookId, { daily_goal: goal });
+      await bookMutations.update(bookId, { daily_goal: goal }, { optimistic: true });
     } catch (e) {
-      queryClient.setQueryData<Book>(QUERY_KEYS.book(bookId), prevBook);
       setError(e instanceof Error ? e.message : 'Не удалось сохранить цель');
     }
-  }, [bookId, book, user, queryClient, setError]);
+  }, [bookId, book, user, bookMutations, setError]);
 
   const onChapterHover = useCallback((id: string) => {
     void queryClient.prefetchQuery({
