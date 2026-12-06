@@ -72,6 +72,16 @@ describe('sendEmail (Resend)', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).from).toBe('Имя <me@x.ru>');
   });
 
+  it('from и replyTo письма важнее EMAIL_FROM', async () => {
+    stubEnv({ RESEND_API_KEY: 'k', EMAIL_FROM: 'Имя <me@x.ru>' });
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await sendEmail({ ...msg, from: 'Хамзат <s@x.ru>', replyTo: 'support@x.ru' });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.from).toBe('Хамзат <s@x.ru>');
+    expect(body.reply_to).toBe('support@x.ru');
+  });
+
   it('ошибка Resend: в error попадают статус и текст, ключа нет', async () => {
     stubEnv({ RESEND_API_KEY: 'secret-key' });
     vi.stubGlobal(
