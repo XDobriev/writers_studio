@@ -5,7 +5,10 @@
 // - создание вместо обновления, если сущность ещё ждёт chapter_create / draft_create;
 // - оптимистичная блокировка по updated_at для текста главы;
 // - конфликт: серверный текст сохраняется именованной версией и попадает в журнал
-//   конфликтов, затем записывается наш текст без условия;
+//   конфликтов, затем записывается наш текст без условия. Исключение: на сервере ровно тот
+//   текст, который мы сами загрузили или записали (`knownServerContent`) — значит, updated_at
+//   подвинули правкой метаданных (статус, нумерация, название из другого окна), текста никто
+//   не менял: конфликта нет, версия не создаётся, пишем с условием на свежий updated_at;
 // - правило «цель исчезла»: ошибка «нет строки / нет родителя» при живой сессии
 //   значит, что применять правку некуда (без сессии RLS тоже даёт 0 строк — это не удаление);
 // - то же правило блокировки для keepalive-отправки при закрытии вкладки.
@@ -67,6 +70,12 @@ export interface SendChapterPatchOptions {
   baseUpdatedAt: string | null;
   /** Payload ещё не отправленного chapter_create: тогда глава создаётся с патчем поверх. */
   queuedCreate?: ChapterCreatePayload | null;
+  /**
+   * Текст, который, по нашим сведениям, сейчас лежит на сервере (загруженный или записанный
+   * нами последним). Нужен, чтобы отличить правку чужого текста от сдвига updated_at
+   * правкой метаданных. Не задан — любой промах по updated_at считается конфликтом.
+   */
+  knownServerContent?: string | null;
   /** Заголовок главы для журнала конфликтов (вызывается только при конфликте). */
   chapterTitle: () => string;
   isCancelled?: () => boolean;
@@ -79,6 +88,7 @@ export async function sendChapterPatch({
   patch,
   baseUpdatedAt,
   queuedCreate,
+  knownServerContent = null,
   chapterTitle,
   isCancelled = () => false,
 }: SendChapterPatchOptions): Promise<ChapterSendResult> {
@@ -101,6 +111,13 @@ export async function sendChapterPatch({
   const server = await getChapterState(id);
   if (isCancelled()) return { status: 'cancelled' };
   if (!server) return { status: 'gone' };
+
+  // Текст на сервере тот же, что мы знали: сдвинулись только метаданные. Пишем с условием на
+  // новый updated_at — если за это время успели записать чужой текст, 0 строк и повтор разберёт.
+  if (knownServerContent !== null && server.content === knownServerContent) {
+    const rebased = await updateChapterMeta(id, patch, server.updated_at);
+    return rebased ? { status: 'saved', meta: rebased, conflict: false } : { status: 'unsaved' };
+  }
 
   if (userId && server.content && server.content !== patch.content) {
     const versionLabel = `Из другого окна · ${timeLabel(new Date())}`;
