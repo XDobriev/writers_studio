@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   fmtNum, fmtDate, fmtWords, displayEmail,
-  PLAN_COLOR,
+  PLAN_COLOR, EXTEND_PLAN_DAYS, isExtendPlanDays,
   type AdminStats, type AdminUser, type Plan, type SortKey,
 } from '../../lib/admin';
 
@@ -16,7 +16,7 @@ interface Props {
   slotsSaving: boolean;
   onPlanChange: (u: AdminUser, plan: Plan) => void;
   onSuspend: (u: AdminUser) => void;
-  onExtendPlan: (u: AdminUser) => void;
+  onExtendPlan: (u: AdminUser, days: number) => void;
   onMarkTest: (u: AdminUser) => void;
   onSaveSlots: (n: number) => void;
 }
@@ -77,6 +77,7 @@ export function UsersPanel({
   const [sortKey, setSortKey] = useState<SortKey>('created_at');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [lifetimeSlots, setLifetimeSlots] = useState('');
+  const [extendDays, setExtendDays] = useState<Record<string, number>>({});
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -216,7 +217,7 @@ export function UsersPanel({
                   Последняя активность <SortIcon active={sortKey === 'last_active'} dir={sortDir} />
                 </th>
                 <th scope="col" className="admin-th">План</th>
-                <th scope="col" className="admin-th">+7д</th>
+                <th scope="col" className="admin-th">Выдать Pro</th>
                 <th scope="col" className="admin-th">Тест</th>
                 <th scope="col" className="admin-th">Статус</th>
               </tr>
@@ -266,13 +267,28 @@ export function UsersPanel({
                     </select>
                   </td>
                   <td style={{ padding: '8px 16px' }}>
-                    <button
-                      onClick={() => onExtendPlan(u)}
-                      disabled={extending === u.id}
-                      style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--info)', background: 'none', border: '1px solid oklch(from var(--info) l c h / 0.4)', borderRadius: 'var(--r-1)', padding: '2px 7px', cursor: extending === u.id ? 'wait' : 'pointer', opacity: extending === u.id ? 0.5 : 1 }}
-                    >
-                      +7д
-                    </button>
+                    <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                      <select
+                        value={extendDays[u.id] ?? 30}
+                        aria-label={`Срок Pro для ${u.email}`}
+                        disabled={extending === u.id}
+                        onChange={(e) => {
+                          const d = Number(e.target.value);
+                          if (isExtendPlanDays(d)) setExtendDays((prev) => ({ ...prev, [u.id]: d }));
+                        }}
+                        style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-2)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-1)', padding: '2px 4px' }}
+                      >
+                        {EXTEND_PLAN_DAYS.map((d) => <option key={d} value={d}>{d} дн.</option>)}
+                      </select>
+                      <button
+                        onClick={() => onExtendPlan(u, extendDays[u.id] ?? 30)}
+                        disabled={extending === u.id}
+                        title="Выдать Pro на выбранный срок"
+                        style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--info)', background: 'none', border: '1px solid oklch(from var(--info) l c h / 0.4)', borderRadius: 'var(--r-1)', padding: '2px 7px', cursor: extending === u.id ? 'wait' : 'pointer', opacity: extending === u.id ? 0.5 : 1 }}
+                      >
+                        + Pro
+                      </button>
+                    </div>
                   </td>
                   <td style={{ padding: '8px 16px' }}>
                     <button

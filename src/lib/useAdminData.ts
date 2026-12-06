@@ -5,7 +5,7 @@ import {
   AdminRpcError,
   fetchAdminStats, fetchAdminUsers, fetchAuditLog, fetchRevenue, fetchFeatureFlags,
   rpcSetUserPlan, rpcSuspendUser, rpcExtendPlan, rpcSetLifetimeSlots,
-  rpcSetFeatureFlag, rpcSetUserTest,
+  rpcSetFeatureFlag, rpcSetUserTest, isExtendPlanDays,
   type AdminStats, type AdminUser, type AuditEntry, type AdminRevenue,
   type FeatureFlag, type Plan,
 } from './admin';
@@ -107,11 +107,12 @@ export function useAdminData(user: User | null) {
     setSuspending(null);
   };
 
-  const handleExtendPlan = async (u: AdminUser) => {
+  const handleExtendPlan = async (u: AdminUser, days: number) => {
+    if (!isExtendPlanDays(days)) return;
     setExtending(u.id);
     clearError();
     try {
-      await rpcExtendPlan(u.id, 7);
+      await rpcExtendPlan(u.id, days);
       setUsers((prev) => prev?.map((x) => x.id === u.id ? { ...x, plan: 'pro' as Plan } : x) ?? prev);
     } catch (e: unknown) {
       setError(errMsg(e));
