@@ -49,3 +49,15 @@
 - **Офлайн-хронология:** [Timeline.tsx](../../src/pages/Timeline.tsx) поддерживает создание, редактирование, переупорядочивание (drag-and-drop) и удаление событий хронологии в офлайне с идемпотентностью `23505`, оверлеем `fetchTimelineEventsWithOfflineOverlay` в [queries.ts](../../src/lib/queries.ts) и защитой от FK `23503` (при удалении главы в офлайне [useOutlineMutations.ts](../../src/lib/useOutlineMutations.ts) обнуляет `chapter_id` в кэше и `outbox`, а [offlineSync.ts](../../src/lib/offlineSync.ts) повторяет запись с `chapter_id: null`).
 - **Журнал и обзор конфликтов:** при разрешении конфликта версии главы (в [useChapterAutosave.ts](../../src/lib/useChapterAutosave.ts) и [offlineSync.ts](../../src/lib/offlineSync.ts)) запись фиксируется в `meta['offline-conflicts']` (`recordOfflineConflict`). В [OfflineBookCard.tsx](../../src/components/OfflineBookCard.tsx) на дашборде отображается список затронутых глав со ссылкой прямо в редактор и кнопками «Понятно» / «Отметить все решёнными».
 - **Локальный экстренный бэкап:** при наличии несинхронизированных правок (`pendingCount > 0`) в [OfflineBookCard.tsx](../../src/components/OfflineBookCard.tsx) доступна кнопка «Скачать бэкап», сохраняющая текущую очередь `outbox` книги в `.json`-файл (`buildOfflineBackupSnapshot`).
+
+## Единое правило записи сущностей (`offlineMutations`)
+
+Правило «записать в сеть сейчас или поставить в outbox» живёт в одном месте — [offlineMutations.ts](../../src/lib/offlineMutations.ts); отличия сущностей (форма кэша, ключи, очередь, репозиторий) — конфигурация в [offlineAdapters.ts](../../src/lib/offlineAdapters.ts). Хуки (`useTimelineMutations`, `useNoteMutations`, `useCharacterMutations`, `useOutlineMutations`, `useMapMutations`) только выражают намерение: `create / update / remove / reorder / batch`.
+
+- **Офлайн-решение:** `navigator` офлайн ИЛИ офлайн-сессия (`useIsOfflineSession`) ИЛИ сущность ещё лежит в outbox (create на сервер не ушёл).
+- **Сбой сети:** если запрос упал и сеть недоступна, правка уходит в очередь без ошибки. Настоящая ошибка (RLS, валидация, `DbError`) при живой сети пробрасывается; очередь её не прячет. Для этого create всегда отправляется с клиентским `id` (повтор идемпотентен по `23505`).
+- **Откат:** `onError: 'keep'` (набранное остаётся, повторит debounce) или `'invalidate'` (перечитать список); удаление при ошибке возвращает строку в кэш.
+- **Ответ сервера** вливается через `mergeConfirmed` без «эха»; кэш списка глав ответ не принимает (`updated_at` главы принадлежит автосохранению).
+- **Порядок:** `reorder` ставит в очередь позиционные правки только изменившихся строк (`*_update` с `position`; заметки — `note_update { position }`, воспроизводится через `reorderNotes`). Старые записи outbox совместимы.
+- **Карта** (локации, связи, штампы) в outbox не поддерживается: адаптеры без очереди, сбой сети остаётся ошибкой, общие только оптимистичный кэш и merge.
+- Контрактные тесты: `offlineMutations.contract.test.ts` гоняет одни и те же случаи по всем адаптерам. Решение: [ADR-0002](../adr/0002-offline-entity-mutations.md).

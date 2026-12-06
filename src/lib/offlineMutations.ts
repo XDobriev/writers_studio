@@ -1,0 +1,346 @@
+// Мутации сущностей книги в одном месте: «записать в сеть сейчас или поставить в outbox».
+//
+// Правило живёт здесь, а не в каждом хуке:
+//  1. Офлайн-решение: сеть недоступна (navigator) ИЛИ офлайн-сессия ИЛИ сущность ещё
+//     ждёт отправки в outbox (create/update на сервер ещё не ушёл).
+//  2. Оптимистичный патч кэша React Query (простой список или infinite-страницы).
+//  3. Очередь или вызов репозитория. Репозиторий — тонкий CRUD (ADR-0001), здесь он
+//     только подставляется в `remote`.
+//  4. Подтверждённая строка сервера вливается без «эха» (mergeConfirmed): поля, которые
+//     пользователь допечатал за время запроса, не откатываются.
+//  5. Сбой СЕТИ (после ошибки сеть недоступна) — правка уходит в очередь и ошибкой не
+//     считается. Настоящая ошибка (RLS, валидация, DbError) пробрасывается вызывающему
+//     — очередь её не прячет.
+//
+// Отличия сущностей (форма кэша, ключи, оффлайн-очередь, политика отката) — это
+// конфигурация `EntityAdapter`, а не копии логики. Адаптеры — в offlineAdapters.ts.
+// Отправку очереди выполняет offlineSync.
+
+import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
+import { mergeConfirmed, mergeConfirmedInList } from './cacheMerge';
+import { isNavigatorOffline } from './useOnlineStatus';
+import type { OfflineEntity, OfflineEntityName } from './offlineEntities';
+
+// ─── Кэш: форма списка ──────────────────────────────────────────────────────
+
+/** Операции над списком сущностей в кэше React Query; форма списка скрыта за интерфейсом. */
+export interface ListCache<Row extends { id: string }> {
+  find(qc: QueryClient, key: QueryKey, id: string): Row | undefined;
+  update(qc: QueryClient, key: QueryKey, id: string, patch: Partial<Row>): void;
+  /** Влить ответ сервера без «эха» (см. cacheMerge). */
+  confirm(qc: QueryClient, key: QueryKey, server: Row, sent: Partial<Row>): void;
+  add(qc: QueryClient, key: QueryKey, row: Row, placement: 'append' | 'prepend'): void;
+  remove(qc: QueryClient, key: QueryKey, id: string): void;
+  /** Заменить весь список (порядок после drag-and-drop). */
+  replace(qc: QueryClient, key: QueryKey, rows: Row[]): void;
+}
+
+/** Обычный список `Row[]`. */
+export function plainList<Row extends { id: string }>(): ListCache<Row> {
+  return {
+    find: (qc, key, id) => qc.getQueryData<Row[]>(key)?.find((r) => r.id === id),
+    update: (qc, key, id, patch) => {
+      qc.setQueryData<Row[]>(key, (prev) => (prev ? prev.map((r) => (r.id === id ? { ...r, ...patch } : r)) : prev));
+    },
+    confirm: (qc, key, server, sent) => {
+      qc.setQueryData<Row[]>(key, (prev) => mergeConfirmedInList(prev, server, sent));
+    },
+    add: (qc, key, row, placement) => {
+      qc.setQueryData<Row[]>(key, (prev) => (placement === 'prepend' ? [row, ...(prev ?? [])] : [...(prev ?? []), row]));
+    },
+    remove: (qc, key, id) => {
+      qc.setQueryData<Row[]>(key, (prev) => (prev ? prev.filter((r) => r.id !== id) : prev));
+    },
+    replace: (qc, key, rows) => {
+      qc.setQueryData<Row[]>(key, rows);
+    },
+  };
+}
+
+/** `useInfiniteQuery` со страницами `Row[]` (персонажи). */
+export function infinitePages<Row extends { id: string }>(): ListCache<Row> {
+  type Data = InfiniteData<Row[]>;
+  const mapPages = (prev: Data | undefined, fn: (page: Row[]) => Row[]): Data | undefined =>
+    (prev ? { ...prev, pages: prev.pages.map(fn) } : prev);
+  return {
+    find: (qc, key, id) => qc.getQueryData<Data>(key)?.pages.flat().find((r) => r.id === id),
+    update: (qc, key, id, patch) => {
+      qc.setQueryData<Data>(key, (prev) => mapPages(prev, (page) => page.map((r) => (r.id === id ? { ...r, ...patch } : r))));
+    },
+    confirm: (qc, key, server, sent) => {
+      qc.setQueryData<Data>(key, (prev) => mapPages(prev, (page) =>
+        page.map((r) => (r.id === server.id ? mergeConfirmed(r, server, sent) : r))));
+    },
+    add: (qc, key, row) => {
+      qc.setQueryData<Data>(key, (prev) => {
+        if (!prev) return { pages: [[row]], pageParams: [0] };
+        const pages = [...prev.pages];
+        pages[pages.length - 1] = [...pages[pages.length - 1], row];
+        return { ...prev, pages };
+      });
+    },
+    remove: (qc, key, id) => {
+      qc.setQueryData<Data>(key, (prev) => mapPages(prev, (page) => page.filter((r) => r.id !== id)));
+    },
+    replace: () => {
+      // Порядок персонажей вручную не меняется: страницы остаются серверными.
+    },
+  };
+}
+
+// ─── Офлайн-очередь сущности ────────────────────────────────────────────────
+
+/** Узкий вид `OfflineEntity` для мутаций; `null` в адаптере — сущность только онлайн (карта). */
+export interface OfflineQueue<Row extends { id: string }, Payload, Patch> {
+  isQueued(id: string): Promise<boolean>;
+  queueCreate(bookId: string, payload: Payload): Promise<void>;
+  /** `prev` — строка до правки (для `baseUpdatedAt` глав). */
+  queueUpdate(bookId: string, id: string, patch: Patch, prev: Row | undefined): Promise<void>;
+  queueDelete(bookId: string, id: string): Promise<void>;
+  toRow(payload: Payload, ctx: { bookId: string; userId: string; createdAt: string }): Row;
+}
+
+type CreateArg<E extends OfflineEntityName, Row extends { id: string }> = Parameters<OfflineEntity<E, Row>['queueCreate']>[1];
+type UpdateArg<E extends OfflineEntityName, Row extends { id: string }> = Parameters<OfflineEntity<E, Row>['queueUpdate']>[2];
+
+/** Строит очередь мутаций поверх `OfflineEntity`; `toFields` — когда запись обновления не `{ patch }`. */
+export function queueFor<E extends OfflineEntityName, Row extends { id: string }, Patch extends object>(
+  entity: OfflineEntity<E, Row>,
+  toFields?: (patch: Patch, prev: Row | undefined) => UpdateArg<E, Row>,
+): OfflineQueue<Row, CreateArg<E, Row>, Patch> {
+  return {
+    isQueued: (id) => entity.isQueued(id),
+    queueCreate: (bookId, payload) => entity.queueCreate(bookId, payload),
+    queueUpdate: (bookId, id, patch, prev) =>
+      entity.queueUpdate(bookId, id, toFields ? toFields(patch, prev) : ({ patch } as unknown as UpdateArg<E, Row>)),
+    queueDelete: (bookId, id) => entity.queueDelete(bookId, id),
+    toRow: (payload, ctx) => entity.toRow(payload, ctx),
+  };
+}
+
+// ─── Адаптер сущности ───────────────────────────────────────────────────────
+
+export interface EntityAdapter<Row extends { id: string }, Patch extends object, Payload> {
+  key(bookId: string): QueryKey;
+  cache: ListCache<Row>;
+  /** Куда ставить новую строку в кэше. */
+  placement: 'append' | 'prepend';
+  /** `null` — онлайн-сущность: без очереди, сбой сети остаётся ошибкой. */
+  queue: OfflineQueue<Row, Payload, Patch> | null;
+  remote: {
+    create?(bookId: string, userId: string, payload: Payload): Promise<Row>;
+    update?(id: string, patch: Patch): Promise<Row>;
+    remove?(id: string): Promise<void>;
+    reorder?(updates: { id: string; position: number }[]): Promise<void>;
+  };
+  /**
+   * Что делать с кэшем при настоящей ошибке записи (не сбой сети):
+   * `keep` — оставить набранное (вызывающий debounce повторит запись),
+   * `invalidate` — перечитать список с сервера.
+   */
+  onError: 'keep' | 'invalidate';
+}
+
+export interface MutationEnv {
+  queryClient: QueryClient;
+  bookId: string;
+  /** Офлайн-сессия: истёкший JWT без сети (`useAuth().isOfflineSession`). */
+  isOfflineSession?: boolean;
+}
+
+/** Сеть недоступна прямо сейчас. Единственное определение «сбоя сети» для запасного пути в очередь. */
+export function isOfflineNow(env: Pick<MutationEnv, 'isOfflineSession'>): boolean {
+  return isNavigatorOffline() || Boolean(env.isOfflineSession);
+}
+
+/** Писать в очередь: сеть недоступна или одна из сущностей ещё не ушла на сервер. */
+async function shouldQueue(
+  env: Pick<MutationEnv, 'isOfflineSession'>,
+  queue: Pick<OfflineQueue<{ id: string }, never, never>, 'isQueued'> | null,
+  ids: readonly string[],
+): Promise<boolean> {
+  if (!queue) return false;
+  if (isOfflineNow(env)) return true;
+  return (await Promise.all(ids.map((id) => queue.isQueued(id)))).some(Boolean);
+}
+
+// ─── Мутации ────────────────────────────────────────────────────────────────
+
+interface CreateInput<Row, Payload> {
+  userId: string;
+  /** Полный payload с клиентским `id`: тот же уходит на сервер и в очередь (идемпотентный повтор по 23505). */
+  payload: Payload;
+  /** Постраничный список: кэш не трогаем (в очереди покажет оверлей, онлайн — перечитаем). */
+  paginated?: boolean;
+  /** Своя запись строки в кэш (главы: ещё и сброс кэша списка). */
+  addToCache?: (row: Row) => void | Promise<void>;
+  /** Перед постановкой create в очередь (главы: локальный текст в IndexedDB). */
+  beforeQueue?: (row: Row) => void | Promise<void>;
+}
+
+interface UpdateOptions {
+  /** `false`, если кэш уже обновлён вызывающим (персонажи патчатся на каждый ввод). */
+  optimistic?: boolean;
+}
+
+interface BatchOptions<Row, Patch> {
+  /** Новый порядок/состав списка целиком (reorder); иначе патчи применяются по одному. */
+  nextRows?: Row[];
+  /** Пакетная отправка вместо `remote.reorder` (например, `renumberChapters`). */
+  send?: (changes: { id: string; patch: Patch }[]) => Promise<void>;
+}
+
+export interface EntityMutations<Row extends { id: string }, Patch extends object, Payload> {
+  create(env: MutationEnv, input: CreateInput<Row, Payload>): Promise<{ row: Row; offline: boolean }>;
+  update(env: MutationEnv, id: string, patch: Patch, options?: UpdateOptions): Promise<{ row?: Row; offline: boolean }>;
+  /** Оптимистичное удаление; при настоящей ошибке строка возвращается в кэш, ошибка пробрасывается. */
+  remove(env: MutationEnv, id: string, options?: { paginated?: boolean }): Promise<{ offline: boolean }>;
+  /** Набор патчей одной операцией (переименование/смена типа глав, позиции). */
+  batch(env: MutationEnv, changes: { id: string; patch: Patch }[], options?: BatchOptions<Row, Patch>): Promise<{ offline: boolean }>;
+  /** Новый порядок: в очередь/на сервер уходят только строки, у которых изменилась `position`. */
+  reorder(env: MutationEnv, nextRows: Row[], prevRows: Row[]): Promise<{ offline: boolean }>;
+  /** Патч кэша без записи (на каждый ввод, пока запись откладывается debounce). */
+  patchCache(env: MutationEnv, id: string, patch: Patch): void;
+}
+
+export function createEntityMutations<Row extends { id: string }, Patch extends object, Payload>(
+  adapter: EntityAdapter<Row, Patch, Payload>,
+): EntityMutations<Row, Patch, Payload> {
+  const { cache, queue, remote } = adapter;
+  const need = <T>(fn: T | undefined, name: string): T => {
+    if (!fn) throw new Error(`Сущность не поддерживает ${name}`);
+    return fn;
+  };
+  const failed = (env: MutationEnv) => {
+    if (adapter.onError === 'invalidate') {
+      void env.queryClient.invalidateQueries({ queryKey: adapter.key(env.bookId) });
+    }
+  };
+
+  const mutations: EntityMutations<Row, Patch, Payload> = {
+    async create(env, { userId, payload, paginated, addToCache, beforeQueue }) {
+      const { queryClient: qc, bookId } = env;
+      const add = (row: Row) => (addToCache ? addToCache(row) : cache.add(qc, adapter.key(bookId), row, adapter.placement));
+
+      const queueLocally = async () => {
+        const row = queue!.toRow(payload, { bookId, userId, createdAt: new Date().toISOString() });
+        if (!paginated) await add(row);
+        await beforeQueue?.(row);
+        await queue!.queueCreate(bookId, payload);
+        return { row, offline: true };
+      };
+
+      if (queue && isOfflineNow(env)) return queueLocally();
+      let row: Row;
+      try {
+        row = await need(remote.create, 'create')(bookId, userId, payload);
+      } catch (e) {
+        if (queue && isOfflineNow(env)) return queueLocally();
+        throw e;
+      }
+      if (paginated) void qc.invalidateQueries({ queryKey: adapter.key(bookId) });
+      else await add(row);
+      return { row, offline: false };
+    },
+
+    async update(env, id, patch, options) {
+      const { queryClient: qc, bookId } = env;
+      const key = adapter.key(bookId);
+      const prev = cache.find(qc, key, id);
+      if (options?.optimistic !== false) cache.update(qc, key, id, patch as Partial<Row>);
+
+      if (queue && await shouldQueue(env, queue, [id])) {
+        await queue.queueUpdate(bookId, id, patch, prev);
+        return { offline: true };
+      }
+      let row: Row;
+      try {
+        row = await need(remote.update, 'update')(id, patch);
+      } catch (e) {
+        if (queue && isOfflineNow(env)) {
+          await queue.queueUpdate(bookId, id, patch, prev);
+          return { offline: true };
+        }
+        failed(env);
+        throw e;
+      }
+      cache.confirm(qc, key, row, patch as Partial<Row>);
+      return { row, offline: false };
+    },
+
+    async remove(env, id, options) {
+      const { queryClient: qc, bookId } = env;
+      const key = adapter.key(bookId);
+      const snapshot = qc.getQueryData(key);
+      if (!options?.paginated) cache.remove(qc, key, id);
+
+      if (queue && await shouldQueue(env, queue, [id])) {
+        await queue.queueDelete(bookId, id);
+        return { offline: true };
+      }
+      try {
+        await need(remote.remove, 'remove')(id);
+      } catch (e) {
+        if (queue && isOfflineNow(env)) {
+          await queue.queueDelete(bookId, id);
+          return { offline: true };
+        }
+        if (!options?.paginated) qc.setQueryData(key, snapshot);
+        throw e;
+      }
+      if (options?.paginated) void qc.invalidateQueries({ queryKey: key });
+      return { offline: false };
+    },
+
+    async batch(env, changes, options) {
+      const { queryClient: qc, bookId } = env;
+      if (changes.length === 0) return { offline: false };
+      const key = adapter.key(bookId);
+      const prevById = new Map(changes.map((c) => [c.id, cache.find(qc, key, c.id)]));
+      if (options?.nextRows) cache.replace(qc, key, options.nextRows);
+      else for (const c of changes) cache.update(qc, key, c.id, c.patch as Partial<Row>);
+
+      const enqueue = async () => {
+        for (const c of changes) await queue!.queueUpdate(bookId, c.id, c.patch, prevById.get(c.id));
+      };
+      if (queue && await shouldQueue(env, queue, changes.map((c) => c.id))) {
+        await enqueue();
+        return { offline: true };
+      }
+      try {
+        if (options?.send) await options.send(changes);
+        else {
+          await need(remote.reorder, 'reorder')(
+            changes.map((c) => ({ id: c.id, position: (c.patch as { position: number }).position })),
+          );
+        }
+      } catch (e) {
+        if (queue && isOfflineNow(env)) {
+          await enqueue();
+          return { offline: true };
+        }
+        void qc.invalidateQueries({ queryKey: key });
+        throw e;
+      }
+      return { offline: false };
+    },
+
+    async reorder(env, nextRows, prevRows) {
+      const prevPos = new Map(prevRows.map((r) => [r.id, (r as unknown as { position: number }).position]));
+      const changes = nextRows
+        .filter((r) => prevPos.get(r.id) !== (r as unknown as { position: number }).position)
+        .map((r) => ({ id: r.id, patch: { position: (r as unknown as { position: number }).position } as unknown as Patch }));
+      // Кэш получает новый порядок даже когда позиции не изменились (массив переставлен).
+      if (changes.length === 0) {
+        adapter.cache.replace(env.queryClient, adapter.key(env.bookId), nextRows);
+        return { offline: false };
+      }
+      return mutations.batch(env, changes, { nextRows });
+    },
+
+    patchCache(env, id, patch) {
+      cache.update(env.queryClient, adapter.key(env.bookId), id, patch as Partial<Row>);
+    },
+  };
+  return mutations;
+}

@@ -64,11 +64,16 @@ interface NoteCreatePayload {
   chapter_id: string | null;
 }
 
+/**
+ * Правка заметки. Записи из старых версий приложения несут вид и текст целиком;
+ * `position` (перестановка) может идти отдельно, без текста.
+ */
 interface NoteUpdatePatch {
-  kind: NoteKind;
-  text: string;
-  custom_label: string | null;
-  custom_color: string | null;
+  kind?: NoteKind;
+  text?: string;
+  custom_label?: string | null;
+  custom_color?: string | null;
+  position?: number;
 }
 
 interface CharacterCreatePayload {
@@ -548,10 +553,11 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
       ...existing,
       payload: {
         ...existing.payload,
-        kind: next.patch.kind,
-        text: next.patch.text,
-        custom_label: next.patch.custom_label,
-        custom_color: next.patch.custom_color,
+        ...(next.patch.kind !== undefined && { kind: next.patch.kind }),
+        ...(next.patch.text !== undefined && { text: next.patch.text }),
+        ...(next.patch.custom_label !== undefined && { custom_label: next.patch.custom_label }),
+        ...(next.patch.custom_color !== undefined && { custom_color: next.patch.custom_color }),
+        ...(next.patch.position !== undefined && { position: next.patch.position }),
       },
     };
   }
