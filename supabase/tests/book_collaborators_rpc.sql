@@ -59,7 +59,8 @@ begin
 
   -- владелец видит статистику своей книги
   perform pg_temp.act(o);
-  if (select count(*) from public.writing_snapshots where book_id = book) <> 1 then
+  -- снимок книги при создании идёт по дате Москвы, прогресс — по current_date: ищем именно строку прогресса
+  if (select count(*) from public.writing_snapshots where book_id = book and written_words = 150) <> 1 then
     raise exception 'owner does not see snapshots';
   end if;
   r := public.record_writing_progress(book, current_date, 'chapter', ch, 10);
