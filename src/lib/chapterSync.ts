@@ -7,9 +7,11 @@
 // - конфликт: серверный текст сохраняется именованной версией и попадает в журнал
 //   конфликтов, затем записывается наш текст без условия;
 // - правило «цель исчезла»: ошибка «нет строки / нет родителя» при живой сессии
-//   значит, что применять правку некуда (без сессии RLS тоже даёт 0 строк — это не удаление).
+//   значит, что применять правку некуда (без сессии RLS тоже даёт 0 строк — это не удаление);
+// - то же правило блокировки для keepalive-отправки при закрытии вкладки.
 
 import { supabase } from './supabase';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
 import {
   countWords,
   createChapter,
@@ -51,6 +53,11 @@ export type ChapterSendResult =
   /** Сервер не вернул строку без признаков конфликта — повторить позже. */
   | { status: 'unsaved' };
 
+/** Блокировка по updated_at нужна только правке текста: метаданные пишутся без условия. */
+export function isGuardedPatch(patch: ChapterPatch): boolean {
+  return patch.content !== undefined;
+}
+
 export interface SendChapterPatchOptions {
   id: string;
   bookId: string;
@@ -81,7 +88,7 @@ export async function sendChapterPatch({
     return { status: 'saved', meta, conflict: false };
   }
 
-  const guarded = patch.content !== undefined;
+  const guarded = isGuardedPatch(patch);
   const meta = await updateChapterMeta(id, patch, guarded ? baseUpdatedAt : undefined);
   if (isCancelled()) return { status: 'cancelled' };
   if (meta) return { status: 'saved', meta, conflict: false };
@@ -134,4 +141,97 @@ export async function sendDraftPatch({
     return createDraftScene(bookId, userId, { ...queuedCreate, ...patch, id });
   }
   return updateDraftScene(id, patch);
+}
+
+// ── keepalive при закрытии вкладки ──────────────────────────────────────────
+// Обычный запрос при уходе со страницы обрывается, keepalive — нет. Правила те же, что у
+// sendChapterPatch (блокировка по updated_at), но одним PATCH без разбора конфликта:
+// при расхождении сервер вернёт 0 строк, а текст остаётся в локальном черновике.
+
+/** Суммарный лимит тел keepalive-запросов в браузере — 64 КиБ. */
+export const KEEPALIVE_BUDGET = 60_000;
+
+export interface KeepaliveRequest {
+  url: string;
+  init: RequestInit;
+}
+
+function keepalivePatch(url: string, body: string, token: string): KeepaliveRequest {
+  return {
+    url: `${SUPABASE_URL}${url}`,
+    init: {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${token}`,
+        Prefer: 'return=minimal',
+      },
+      body,
+      keepalive: true,
+    },
+  };
+}
+
+export function buildChapterPatchRequest(
+  id: string,
+  patch: ChapterPatch,
+  baseUpdatedAt: string | null,
+  token: string,
+): KeepaliveRequest {
+  const base = isGuardedPatch(patch) ? baseUpdatedAt : null;
+  const filter = base ? `&updated_at=eq.${encodeURIComponent(base)}` : '';
+  return keepalivePatch(`/rest/v1/chapters?id=eq.${id}${filter}`, JSON.stringify(patch), token);
+}
+
+export function buildDraftPatchRequest(id: string, patch: DraftScenePatch, token: string): KeepaliveRequest {
+  return keepalivePatch(`/rest/v1/draft_scenes?id=eq.${id}`, JSON.stringify(patch), token);
+}
+
+export interface KeepaliveChapter {
+  id: string;
+  patch: ChapterPatch;
+  /** updated_at, от которого начата правка (учитывается только для правки текста). */
+  baseUpdatedAt: string | null;
+  /** Глава ещё ждёт chapter_create: PATCH не найдёт строку, создаст её очередь. */
+  queuedCreate?: boolean;
+}
+
+/**
+ * Отправляет несохранённые патчи keepalive-запросами в пределах `budget` (байты тел × 2).
+ * Слишком большое тело пропускается без списания бюджета. Возвращает число отправленных.
+ */
+export function sendKeepalivePatches({
+  token,
+  chapters,
+  drafts,
+  budget = KEEPALIVE_BUDGET,
+}: {
+  token: string;
+  chapters: KeepaliveChapter[];
+  drafts: { id: string; patch: DraftScenePatch }[];
+  budget?: number;
+}): number {
+  let left = budget;
+  let sent = 0;
+  const fire = (req: KeepaliveRequest) => {
+    sent += 1;
+    void fetch(req.url, req.init).catch(() => {});
+  };
+  for (const { id, patch, baseUpdatedAt, queuedCreate } of chapters) {
+    if (queuedCreate) continue;
+    const req = buildChapterPatchRequest(id, patch, baseUpdatedAt, token);
+    const size = String(req.init.body).length * 2;
+    if (size > left) continue;
+    left -= size;
+    fire(req);
+  }
+  for (const { id, patch } of drafts) {
+    const req = buildDraftPatchRequest(id, patch, token);
+    const size = String(req.init.body).length * 2;
+    if (size > left) continue;
+    left -= size;
+    fire(req);
+  }
+  return sent;
 }
