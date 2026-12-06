@@ -5,7 +5,7 @@ import { emailLayout } from './emailLayout.ts';
 import { isDeliverableEmail } from './email.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const SITE_URL = 'https://avtorstudio.com';
+const SITE_URL = 'https://avtorstudio.com';
 
 export type InviteRole = 'editor' | 'viewer';
 
