@@ -1,0 +1,4 @@
+# Запускается вручную владельцем с Bearer = CRON_SECRET; секрет сверяется внутри функции.
+# Деплой: --no-verify-jwt.
+[functions.founder-letter]
+verify_jwt = false

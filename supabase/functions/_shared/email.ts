@@ -29,6 +29,9 @@ export async function sendEmail(msg: {
   html: string;
   plaintext: string;
   headers?: Record<string, string>;
+  /** Отправитель конкретного письма (личные письма); иначе EMAIL_FROM или DEFAULT_FROM. */
+  from?: string;
+  replyTo?: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   if (!apiKey) return { ok: false, error: 'RESEND_API_KEY is not set' };
@@ -38,7 +41,8 @@ export async function sendEmail(msg: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        from: Deno.env.get('EMAIL_FROM') || DEFAULT_FROM,
+        from: msg.from || Deno.env.get('EMAIL_FROM') || DEFAULT_FROM,
+        ...(msg.replyTo && { reply_to: msg.replyTo }),
         to: [msg.to],
         subject: msg.subject,
         html: msg.html,
