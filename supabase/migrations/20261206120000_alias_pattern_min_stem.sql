@@ -18,10 +18,10 @@ BEGIN
     CONTINUE WHEN a IS NULL OR char_length(a) < 2;
     IF char_length(a) >= 5 THEN
       v_stem := left(a, greatest(char_length(a) - 2, 4));
-      v_stem := regexp_replace(v_stem, '([.+*?^${}()|[\]\])', '\\1', 'g');
+      v_stem := regexp_replace(v_stem, '([.+*?^${}()|[\]\\])', '\\\1', 'g');
       v_parts := v_parts || (v_stem || '[а-яa-z]{0,4}');
     ELSE
-      v_parts := v_parts || regexp_replace(a, '([.+*?^${}()|[\]\])', '\\1', 'g');
+      v_parts := v_parts || regexp_replace(a, '([.+*?^${}()|[\]\\])', '\\\1', 'g');
     END IF;
   END LOOP;
 
