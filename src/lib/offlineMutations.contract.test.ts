@@ -78,6 +78,8 @@ function setOnline(online: boolean): void {
 }
 const goesOffline = () => setOnline(false);
 const networkError = () => new TypeError('Failed to fetch');
+/** Так supabase-js + repository отдают оборванный fetch: DbError с пустым code, navigator.onLine остаётся true. */
+const fetchFailedOnline = () => Object.assign(new Error('[t] TypeError: Failed to fetch'), { code: '' });
 const serverError = () => Object.assign(new Error('new row violates row-level security policy'), { code: '42501' });
 
 interface EntityCase {
@@ -268,6 +270,17 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
       expect((await outbox('a'))?.kind).toBe(c.offline.kinds.update);
     });
 
+    it('fetch оборвался, а navigator.onLine === true: правка уходит в outbox, а не теряется', async () => {
+      if (!c.offline) return;
+      seed(c);
+      c.net.update.mockRejectedValue(fetchFailedOnline());
+      const res = await c.mutations.update(env(), 'a', patch(c.values[0]));
+      expect(res.offline).toBe(true);
+      expect(navigator.onLine).toBe(true);
+      expect(find(c, 'a')[c.field]).toBe(c.values[0]);
+      expect((await outbox('a'))?.kind).toBe(c.offline.kinds.update);
+    });
+
     it('настоящая ошибка (RLS) при живой сети пробрасывается и в очередь не прячется', async () => {
       seed(c);
       c.net.update.mockRejectedValue(serverError());
@@ -319,6 +332,16 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
       expect((await outbox('n1'))?.kind).toBe(c.offline.kinds.create);
     });
 
+    it('fetch оборвался при живом navigator: создание уходит в outbox с тем же id', async () => {
+      if (!c.offline) return;
+      seed(c);
+      c.net.create.mockRejectedValue(fetchFailedOnline());
+      const { row, offline } = await c.mutations.create(env(), { userId: USER, payload: c.payload('n1') });
+      expect(offline).toBe(true);
+      expect(row.id).toBe('n1');
+      expect((await outbox('n1'))?.kind).toBe(c.offline.kinds.create);
+    });
+
     it('настоящая ошибка при создании пробрасывается, кэш не меняется', async () => {
       seed(c);
       c.net.create.mockRejectedValue(serverError());
@@ -363,6 +386,15 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
       if (!c.offline) return;
       seed(c);
       c.net.remove!.mockImplementation(async () => { goesOffline(); throw networkError(); });
+      const res = await c.mutations.remove(env(), 'a');
+      expect(res.offline).toBe(true);
+      expect((await outbox('a'))?.kind).toBe(c.offline.kinds.delete);
+    });
+
+    (removable ? it : it.skip)('fetch оборвался при живом navigator: tombstone в outbox', async () => {
+      if (!c.offline) return;
+      seed(c);
+      c.net.remove!.mockRejectedValue(fetchFailedOnline());
       const res = await c.mutations.remove(env(), 'a');
       expect(res.offline).toBe(true);
       expect((await outbox('a'))?.kind).toBe(c.offline.kinds.delete);
@@ -421,6 +453,16 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
       const res = await c.mutations.reorder(env(), swapped(), prev());
       expect(res.offline).toBe(true);
       expect((await outbox('b'))?.kind).toBe(c.offline.kinds.update);
+    });
+
+    it('fetch оборвался при живом navigator: порядок уходит в outbox', async () => {
+      if (!c.offline) return;
+      seed(c);
+      c.net.reorder!.mockRejectedValue(fetchFailedOnline());
+      const res = await c.mutations.reorder(env(), swapped(), prev());
+      expect(res.offline).toBe(true);
+      expect((await outbox('b'))?.kind).toBe(c.offline.kinds.update);
+      expect((await outbox('a'))?.kind).toBe(c.offline.kinds.update);
     });
 
     it('настоящая ошибка: пробрасывается, список перечитывается', async () => {

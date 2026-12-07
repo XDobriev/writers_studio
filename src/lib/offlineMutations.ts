@@ -8,8 +8,8 @@
 //     только подставляется в `remote`.
 //  4. Подтверждённая строка сервера вливается без «эха» (mergeConfirmed): поля, которые
 //     пользователь допечатал за время запроса, не откатываются.
-//  5. Сбой СЕТИ (после ошибки сеть недоступна) — правка уходит в очередь и ошибкой не
-//     считается. Настоящая ошибка (RLS, валидация, DbError) пробрасывается вызывающему
+//  5. Сбой СЕТИ (браузер без сети или сам fetch упал при navigator.onLine === true) —
+//     правка уходит в очередь и ошибкой не считается. Настоящая ошибка (RLS, валидация, DbError) пробрасывается вызывающему
 //     — очередь её не прячет.
 //
 // Отличия сущностей (форма кэша, ключи, оффлайн-очередь, политика отката) — это
@@ -18,7 +18,7 @@
 
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
 import { mergeConfirmed, mergeConfirmedInList } from './cacheMerge';
-import { isNavigatorOffline } from './useOnlineStatus';
+import { isNavigatorOffline, isNetworkFailure } from './useOnlineStatus';
 import type { OfflineEntity, OfflineEntityName } from './offlineEntities';
 
 // ─── Кэш: форма списка ──────────────────────────────────────────────────────
@@ -153,6 +153,11 @@ export function isOfflineNow(env: Pick<MutationEnv, 'isOfflineSession'>): boolea
   return isNavigatorOffline() || Boolean(env.isOfflineSession);
 }
 
+/** Запрос упал из-за сети, а не из-за ответа сервера: правку можно отложить в очередь. */
+function failedForNetwork(env: Pick<MutationEnv, 'isOfflineSession'>, err: unknown): boolean {
+  return isOfflineNow(env) || isNetworkFailure(err);
+}
+
 /** Писать в очередь: сеть недоступна или одна из сущностей ещё не ушла на сервер. */
 async function shouldQueue(
   env: Pick<MutationEnv, 'isOfflineSession'>,
@@ -235,7 +240,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       try {
         row = await need(remote.create, 'create')(bookId, userId, payload);
       } catch (e) {
-        if (queue && isOfflineNow(env)) return queueLocally();
+        if (queue && failedForNetwork(env, e)) return queueLocally();
         throw e;
       }
       if (paginated) void qc.invalidateQueries({ queryKey: adapter.key(bookId) });
@@ -257,7 +262,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       try {
         row = await need(remote.update, 'update')(id, patch);
       } catch (e) {
-        if (queue && isOfflineNow(env)) {
+        if (queue && failedForNetwork(env, e)) {
           await queue.queueUpdate(bookId, id, patch, prev);
           return { offline: true };
         }
@@ -281,7 +286,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       try {
         await need(remote.remove, 'remove')(id);
       } catch (e) {
-        if (queue && isOfflineNow(env)) {
+        if (queue && failedForNetwork(env, e)) {
           await queue.queueDelete(bookId, id);
           return { offline: true };
         }
@@ -315,7 +320,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
           );
         }
       } catch (e) {
-        if (queue && isOfflineNow(env)) {
+        if (queue && failedForNetwork(env, e)) {
           await enqueue();
           return { offline: true };
         }
