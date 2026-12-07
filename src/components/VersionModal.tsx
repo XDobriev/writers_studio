@@ -323,6 +323,7 @@ export function VersionModal({
 
       <ConfirmDialog
         open={confirm}
+        confirmLabel="Восстановить"
         message={`Текущий текст главы будет заменён версией «${label}». Это действие нельзя отменить.`}
         onConfirm={() => { setConfirm(false); void handleRestore(); }}
         onCancel={() => setConfirm(false)}

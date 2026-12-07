@@ -7,6 +7,9 @@ import { createRoot, type Root } from 'react-dom/client';
 let ownerPlan: 'paid' | 'free' | 'unknown' | null = null;
 let ownPro = false;
 let hasNamed = true;
+let emergency: string[] = [];
+const version = (id: string, label: string) =>
+  ({ id, chapter_id: 'c1', user_id: 'me', word_count: 5, label, trigger: 'manual', created_at: '2026-12-01T10:00:00Z' });
 
 vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ ownerPlan }) }));
 vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ isPro: ownPro }) }));
@@ -14,7 +17,10 @@ vi.mock('../lib/useVersionMutations', () => ({ useVersionMutations: () => ({ cre
 vi.mock('../lib/queries', () => ({
   useChapterVersions: () => ({
     isLoading: false,
-    data: !hasNamed ? [] : [{ id: 'v1', chapter_id: 'c1', user_id: 'me', word_count: 5, label: 'Из другого окна', trigger: 'manual', created_at: '2026-12-01T10:00:00Z' }],
+    data: [
+      ...(hasNamed ? [version('v1', 'Моя редакция')] : []),
+      ...emergency.map((label, i) => version(`e${i}`, label)),
+    ],
   }),
 }));
 vi.mock('./VersionModal', () => ({ VersionModal: () => null }));
@@ -34,13 +40,13 @@ function mount(isPro: boolean) {
   return el.textContent ?? '';
 }
 
-beforeEach(() => { ownerPlan = null; ownPro = false; hasNamed = true; });
+beforeEach(() => { ownerPlan = null; ownPro = false; hasNamed = true; emergency = []; });
 afterEach(() => act(() => root?.unmount()));
 
 describe('VersionsPanel: тариф книги', () => {
   it('своя бесплатная книга: именованные скрыты, предлагается Pro', () => {
     const text = mount(false);
-    expect(text).not.toContain('Из другого окна');
+    expect(text).not.toContain('Моя редакция');
     expect(text).toContain('Именованные версии и 30 дней истории — Pro');
     expect(el.querySelector('.chip')).not.toBeNull();
   });
@@ -77,7 +83,7 @@ describe('VersionsPanel: тариф книги', () => {
     ownerPlan = 'free';
     ownPro = true;
     const text = mount(false);
-    expect(text).toContain('Из другого окна');
+    expect(text).toContain('Моя редакция');
     expect(text).not.toContain('+ Сохранить текущую версию');
     expect(el.querySelector('[aria-label="Удалить версию"]')).not.toBeNull();
   });
@@ -85,8 +91,33 @@ describe('VersionsPanel: тариф книги', () => {
   it('платная книга: именованные видны и создаются, предложения Pro нет', () => {
     ownerPlan = 'paid';
     const text = mount(true);
-    expect(text).toContain('Из другого окна');
+    expect(text).toContain('Моя редакция');
     expect(text).toContain('+ Сохранить текущую версию');
     expect(text).not.toContain('последние 10 копий');
+  });
+});
+
+// L-13: уведомление отсылает за спасённым текстом в «Версии» — он должен там быть на любом тарифе.
+describe('VersionsPanel: аварийные копии', () => {
+  const COPIES = ['Из другого окна · 10:15', 'Несохранённый черновик · 10:20'];
+  beforeEach(() => { emergency = COPIES; });
+
+  it.each([[null], ['free'], ['unknown']] as const)('бесплатная книга (%s): открываются, но не удаляются', (plan) => {
+    ownerPlan = plan;
+    const text = mount(false);
+    expect(text).toContain('Аварийные копии');
+    for (const label of COPIES) {
+      expect(el.querySelector(`[aria-label="Открыть версию: ${label}"]`)).not.toBeNull();
+    }
+    expect(text).not.toContain('Моя редакция');
+    expect(el.querySelector('[aria-label="Удалить версию"]')).toBeNull();
+  });
+
+  it('платная книга: лежат вместе с именованными, отдельного раздела нет', () => {
+    ownerPlan = 'paid';
+    const text = mount(true);
+    expect(text).toContain(COPIES[0]);
+    expect(text).toContain('Моя редакция');
+    expect(text).not.toContain('Аварийные копии');
   });
 });
