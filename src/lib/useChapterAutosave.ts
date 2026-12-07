@@ -39,10 +39,15 @@ import { isNavigatorOffline } from './useOnlineStatus';
 // - один запрос в полёте: ответы не приходят «не по порядку» и не откатывают новый текст;
 // - ответ сервера не пишется в кэш контента — источник правды для текста редактор;
 //   в метаданные не мержатся поля, которые ещё ждут отправки (заголовок не «прыгает»);
-// - оптимистичная блокировка по updated_at: если главу правили в другом окне/устройстве,
-//   серверная версия сначала уходит в историю версий, потом пишется наша — ничего не теряется.
-//   updated_at двигают и правки метаданных (статус, нумерация — useOutlineMutations): если на
-//   сервере тот же текст, что мы загрузили или записали, это не конфликт (chapterSync);
+// - оптимистичная блокировка по updated_at: если главу или свободную сцену правили в другом
+//   окне/устройстве, чужой текст сначала сохраняется (версия главы / копия сцены), потом
+//   пишется наш — ничего не теряется. updated_at двигают и правки метаданных (статус,
+//   нумерация — useOutlineMutations): если на сервере тот же текст, что мы загрузили или
+//   записали, это не конфликт (chapterSync);
+// - точка отсчёта блокировки — то, чем засеян редактор (trackShownChapter / trackShownDraft),
+//   а не то, что лежит в кэше к моменту первой правки: кэш перечитывается под открытым
+//   редактором, и свежий updated_at пропустил бы перезапись чужого текста;
+// - правка без текста (название, статус) пишется без условия, поэтому точку отсчёта не двигает;
 // - локальный черновик (chapterDrafts) до подтверждения сервером;
 // - ошибки — повтор с нарастающей паузой и сразу при возвращении сети.
 //
@@ -51,6 +56,13 @@ import { isNavigatorOffline } from './useOnlineStatus';
 // кэш React Query, локальный черновик, outbox, прогресс письма, подписки на события.
 
 const DRAFT_THROTTLE_MS = 800;
+
+// Редактор получил текст без его updated_at: такая база заведомо не совпадёт с сервером,
+// и первое сохранение сравнит тексты вместо того, чтобы довериться чужой отметке времени.
+const UNKNOWN_BASE = '1970-01-01T00:00:00Z';
+
+type ShownText = { content: string; updatedAt?: string | null };
+type ContentCache = { id: string; content: string; updatedAt?: string | null };
 
 const timeLabel = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
@@ -140,6 +152,10 @@ export function useChapterAutosave({
   const mountedRef = useRef(true);
 
   const draftProgressRef = useRef(new Map<string, ProgressDocument>());
+  // Точка отсчёта свободной сцены: updated_at и текст, от которых начата правка.
+  const draftBaseRef = useRef(new Map<string, { updatedAt: string | null; content: string | null }>());
+  // Текст последней отправки без подтверждения (главы и сцены): он мог дойти до сервера.
+  const sentContentRef = useRef(new Map<string, string>());
 
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -224,6 +240,8 @@ export function useChapterAutosave({
       bookId: b,
       patch,
       baseUpdatedAt: base,
+      baseContent: knownContentRef.current.get(id) ?? null,
+      sentContent: sentContentRef.current.get(id) ?? null,
       queuedAt: Date.now(),
     });
   }, [baseOf, chapterQueue]);
@@ -307,6 +325,9 @@ export function useChapterAutosave({
     else queuedCreateRef.current.delete(id);
     // Создание уйдёт на сервер: при отмене в полёте очередь поставит удаление после ответа.
     if (queuedCreate && b) flight.createBookId = b;
+    const sentContent = sentContentRef.current.get(id)
+      ?? (queued?.kind === 'chapter_update' ? queued.sentContent ?? null : null);
+    if (patch.content !== undefined) sentContentRef.current.set(id, patch.content);
 
     const result = await sendChapterPatch({
       id,
@@ -316,6 +337,7 @@ export function useChapterAutosave({
       baseUpdatedAt: baseOf(id),
       queuedCreate,
       knownServerContent: knownContentRef.current.get(id) ?? null,
+      sentContent,
       chapterTitle: () => metaOf(id)?.title ?? 'Глава',
       isCancelled: () => flight.cancelled,
     });
@@ -335,8 +357,17 @@ export function useChapterAutosave({
     if (flight.cancelled || result.status !== 'saved') return false;
     queuedCreateRef.current.delete(id);
     const { meta } = result;
-    baseRef.current.set(id, meta.updated_at);
-    if (patch.content !== undefined) knownContentRef.current.set(id, patch.content);
+    // Правка без текста пишется без условия: чужой текст мог лечь раньше неё, поэтому
+    // точку отсчёта двигают только запись текста и создание главы.
+    const writtenContent = patch.content ?? queuedCreate?.content;
+    if (writtenContent !== undefined) {
+      baseRef.current.set(id, meta.updated_at);
+      knownContentRef.current.set(id, writtenContent);
+      sentContentRef.current.delete(id);
+      queryClient.setQueryData<ContentCache>(QUERY_KEYS.chapterContent(id), (prev) =>
+        prev ? { ...prev, updatedAt: meta.updated_at } : prev,
+      );
+    }
     mergeMetaFromServer(meta);
     const resolvedBookId = meta.book_id || b;
     if (patch.content !== undefined || patch.words !== undefined) {
@@ -376,7 +407,8 @@ export function useChapterAutosave({
         entityId: id,
         bookId: resolvedBookId,
         patch: pendingForChapter,
-        baseUpdatedAt: meta.updated_at,
+        baseUpdatedAt: baseOf(id),
+        baseContent: knownContentRef.current.get(id) ?? null,
         queuedAt: Date.now(),
       });
     }
@@ -410,9 +442,10 @@ export function useChapterAutosave({
       }
     }
     if (patch.content !== undefined) {
-      queryClient.setQueryData<{ id: string; content: string }>(
+      const content = patch.content;
+      queryClient.setQueryData<ContentCache>(
         QUERY_KEYS.chapterContent(id),
-        { id, content: patch.content },
+        (prev) => ({ ...prev, id, content }),
       );
     }
     if (!baseRef.current.has(id)) {
@@ -433,6 +466,18 @@ export function useChapterAutosave({
   const scheduleContent = useCallback((id: string, html: string) => {
     schedule(id, { content: html, words: countWords(html) });
   }, [schedule]);
+
+  // Редактор получил текст главы. Пока есть неотправленные правки, на экране наш же текст,
+  // и точка отсчёта остаётся прежней.
+  const trackShownChapter = useCallback((id: string, shown: ShownText) => {
+    if (chapterQueue.pending.has(id) || chapterQueue.liveInFlight()?.id === id
+      || hasOutboxItemSync(offlineChapters.key(id))) return;
+    baseRef.current.set(id, shown.updatedAt ?? UNKNOWN_BASE);
+    knownContentRef.current.set(id, shown.content);
+    sentContentRef.current.delete(id);
+    const doc = chapterProgressRef.current.get(id);
+    if (doc) doc.words = countWords(shown.content);
+  }, [chapterQueue]);
 
   // Перед восстановлением версии или удалением главы: выбросить незаписанный патч
   // и дождаться запроса в полёте — иначе он долетит после restore/delete.
@@ -470,6 +515,7 @@ export function useChapterAutosave({
     clearDraft(id);
     baseRef.current.delete(id);
     knownContentRef.current.delete(id);
+    sentContentRef.current.delete(id);
     chapterProgressRef.current.delete(id);
     queuedCreateRef.current.delete(id);
   }, [baseOf, chapterQueue]);
@@ -489,6 +535,7 @@ export function useChapterAutosave({
     clearDraft(id);
     baseRef.current.delete(id);
     knownContentRef.current.delete(id);
+    sentContentRef.current.delete(id);
     chapterProgressRef.current.delete(id);
     queuedCreateRef.current.delete(id);
     if (opts?.clearOutbox !== false) {
@@ -503,6 +550,7 @@ export function useChapterAutosave({
     baseRef.current.set(id, updatedAt);
     // Текст изменён мимо очереди: прежнее знание о серверном тексте устарело.
     knownContentRef.current.delete(id);
+    sentContentRef.current.delete(id);
     const b = ctxRef.current.bookId;
     if (b && words !== undefined) chapterProgressRef.current.set(id, progressDocument(b, 'chapter', id, words));
     else chapterProgressRef.current.delete(id);
@@ -516,14 +564,42 @@ export function useChapterAutosave({
     const ctxBookId = ctxRef.current.bookId;
     const uId = ctxRef.current.userId;
     const queued = await getOutboxItem(offlineDrafts.key(id));
-    const updated = await sendDraftPatch({
+    const queuedCreate = queued?.kind === 'draft_create' ? queued.payload : null;
+    const base = draftBaseRef.current.get(id);
+    const sentContent = sentContentRef.current.get(id)
+      ?? (queued?.kind === 'draft_update' ? queued.sentContent ?? null : null);
+    if (patch.content !== undefined) sentContentRef.current.set(id, patch.content);
+    const result = await sendDraftPatch({
       id,
       bookId: ctxBookId ?? '',
       userId: uId,
       patch,
-      queuedCreate: queued?.kind === 'draft_create' ? queued.payload : null,
+      baseUpdatedAt: base?.updatedAt ?? null,
+      knownServerContent: base?.content ?? null,
+      sentContent,
+      queuedCreate,
     });
+    if (result.status === 'gone') {
+      void removeOutboxItem(offlineDrafts.key(id));
+      draftBaseRef.current.delete(id);
+      sentContentRef.current.delete(id);
+      return false;
+    }
+    // Ошибка возвращает патч в очередь: повтор заново разберёт конфликт.
+    if (result.status !== 'saved') throw new Error('Сцена изменилась во время сохранения');
+    const { scene: updated, copy } = result;
+    const writtenContent = patch.content ?? queuedCreate?.content;
+    if (writtenContent !== undefined) {
+      draftBaseRef.current.set(id, { updatedAt: updated.updated_at, content: writtenContent });
+      sentContentRef.current.delete(id);
+    }
     const b = updated.book_id || ctxBookId;
+    if (b && copy) {
+      queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) =>
+        prev && !prev.some((d) => d.id === copy.id) ? [...prev, copy] : prev,
+      );
+      setNotice(`Эту сцену меняли в другом окне или на другом устройстве. Их текст сохранён отдельной сценой «${copy.title}», здесь — ваш текст.`);
+    }
     if (b) {
       const waiting = draftQueue.pending.get(id) ?? {};
       const safe: Partial<DraftScene> = { ...updated };
@@ -547,7 +623,8 @@ export function useChapterAutosave({
         entityId: id,
         bookId: b ?? '',
         patch: newer,
-        baseUpdatedAt: null,
+        baseUpdatedAt: draftBaseRef.current.get(id)?.updatedAt ?? null,
+        baseContent: draftBaseRef.current.get(id)?.content ?? null,
         queuedAt: Date.now(),
       });
     }
@@ -561,11 +638,28 @@ export function useChapterAutosave({
 
   handlersRef.current = { sendChapter: sendOne, sendDraft: sendDraftOne, persistDraft };
 
+  const trackShownDraft = useCallback((id: string, shown: ShownText) => {
+    if (draftQueue.pending.has(id) || draftQueue.liveInFlight()?.id === id
+      || hasOutboxItemSync(offlineDrafts.key(id))) return;
+    draftBaseRef.current.set(id, { updatedAt: shown.updatedAt ?? null, content: shown.content });
+    sentContentRef.current.delete(id);
+    const doc = draftProgressRef.current.get(id);
+    if (doc) doc.words = countWords(shown.content);
+  }, [draftQueue]);
+
   const scheduleDraft = useCallback((id: string, patch: DraftScenePatch) => {
     const b = ctxRef.current.bookId;
+    // До перезаписи кэша: если редактор не сообщил, что показывает, отсчёт — от кэша.
+    const existing = b
+      ? queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b))?.find((d) => d.id === id)
+      : undefined;
+    if (existing && !draftBaseRef.current.has(id)) {
+      draftBaseRef.current.set(id, { updatedAt: existing.updated_at, content: existing.content });
+    }
+    const base = draftBaseRef.current.get(id);
     if (b && (patch.content !== undefined || patch.words !== undefined) && !draftProgressRef.current.has(id)) {
-      const existing = queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b))?.find((d) => d.id === id);
-      const currentWords = typeof existing?.content === 'string' ? countWords(existing.content) : existing?.words;
+      const shown = base?.content ?? existing?.content;
+      const currentWords = typeof shown === 'string' ? countWords(shown) : existing?.words;
       draftProgressRef.current.set(id, progressDocument(b, 'draft', id, currentWords));
     }
     if (b) {
@@ -580,7 +674,9 @@ export function useChapterAutosave({
       entityId: id,
       bookId: b ?? '',
       patch,
-      baseUpdatedAt: null,
+      baseUpdatedAt: base?.updatedAt ?? null,
+      baseContent: base?.content ?? null,
+      sentContent: sentContentRef.current.get(id) ?? null,
       queuedAt: Date.now(),
     });
     draftQueue.arm();
@@ -592,6 +688,8 @@ export function useChapterAutosave({
       draftQueue.drop(id);
       if (shouldClear) void removeOutboxItem(offlineDrafts.key(id));
       draftProgressRef.current.delete(id);
+      draftBaseRef.current.delete(id);
+      sentContentRef.current.delete(id);
       draftQueue.settle();
       return;
     }
@@ -602,6 +700,7 @@ export function useChapterAutosave({
     }
     draftQueue.dropAll();
     draftProgressRef.current.clear();
+    draftBaseRef.current.clear();
     draftQueue.settle();
   }, [draftQueue]);
 
@@ -671,8 +770,12 @@ export function useChapterAutosave({
         } else if (item.kind === 'chapter_update') {
           if (chapterQueue.inFlight?.id === item.entityId) continue;
           hasChapters = true;
-          if (item.baseUpdatedAt && !baseRef.current.has(item.entityId)) {
+          // Неотправленная правка из очереди старше того, что уже показал редактор:
+          // отсчёт берётся из неё.
+          if (item.baseUpdatedAt && !pendingChapters.has(item.entityId)) {
             baseRef.current.set(item.entityId, item.baseUpdatedAt);
+            if (item.baseContent != null) knownContentRef.current.set(item.entityId, item.baseContent);
+            else knownContentRef.current.delete(item.entityId);
           }
           const existing = pendingChapters.get(item.entityId);
           const merged = { ...item.patch, ...(existing ?? {}) };
@@ -685,9 +788,9 @@ export function useChapterAutosave({
             );
           }
           if (content !== undefined) {
-            queryClient.setQueryData<{ id: string; content: string }>(
+            queryClient.setQueryData<ContentCache>(
               QUERY_KEYS.chapterContent(item.entityId),
-              { id: item.entityId, content },
+              { id: item.entityId, content, updatedAt: item.baseUpdatedAt },
             );
           }
         } else if (item.kind === 'chapter_delete') {
@@ -729,6 +832,12 @@ export function useChapterAutosave({
           if (draftQueue.inFlight?.id === item.entityId) continue;
           hasDrafts = true;
           const existing = pendingDrafts.get(item.entityId);
+          if (!existing) {
+            draftBaseRef.current.set(item.entityId, {
+              updatedAt: item.baseUpdatedAt,
+              content: item.baseContent ?? null,
+            });
+          }
           const merged = { ...item.patch, ...(existing ?? {}) };
           pendingDrafts.set(item.entityId, merged);
           queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) =>
@@ -831,7 +940,11 @@ export function useChapterAutosave({
             baseUpdatedAt: baseOf(id),
             queuedCreate: queuedCreateRef.current.has(id),
           })),
-          drafts: draftItems,
+          drafts: draftItems.map(({ id, patch }) => ({
+            id,
+            patch,
+            baseUpdatedAt: draftBaseRef.current.get(id)?.updatedAt ?? null,
+          })),
         });
       }
       // Нативный диалог «Покинуть сайт?»: текст ещё не подтверждён сервером.
@@ -921,7 +1034,9 @@ export function useChapterAutosave({
     notice,
     clearNotice: useCallback(() => setNotice(null), []),
     setNotice,
+    trackShownChapter,
     // Черновики сцен
+    trackShownDraft,
     scheduleDraft,
     flushDraft,
     cancelDraft,
@@ -937,7 +1052,7 @@ export type ChapterAutosave = ReturnType<typeof useChapterAutosave>;
 // Решение принимается один раз на открытие главы (до посева), побочные эффекты — после.
 export function useRecoveredChapterContent(
   chapterId: string | null | undefined,
-  serverData: { id: string; content: string } | undefined,
+  serverData: ContentCache | undefined,
   serverUpdatedAt: string | null | undefined,
   autosave: Pick<ChapterAutosave, 'schedule' | 'setNotice'>,
   ctx: { userId: string | undefined; isPro: boolean },
@@ -950,11 +1065,12 @@ export function useRecoveredChapterContent(
     // Если глава уже стоит в персистентной очереди outbox, синхронизацией и конфликтами
     // управляет единый путь useChapterAutosave — не дублируем decideDraft / createVersion.
     const inOutbox = hasOutboxItemSync(offlineChapters.key(chapterId));
+    // Сверяемся с версией самого текста: список глав может отставать от него.
     decisionRef.current = {
       id: chapterId,
       decision: inOutbox
         ? { kind: 'none' }
-        : decideDraft(readDraft(chapterId), serverData.content, serverUpdatedAt ?? null),
+        : decideDraft(readDraft(chapterId), serverData.content, serverData.updatedAt ?? serverUpdatedAt ?? null),
     };
   }
   const decision = loaded && decisionRef.current?.id === chapterId ? decisionRef.current.decision : null;

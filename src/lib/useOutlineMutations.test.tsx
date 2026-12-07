@@ -35,6 +35,8 @@ vi.mock('./draftScenes', () => ({
   deleteDraftScene: (...args: unknown[]) => deleteDraftSceneMock(...args),
   convertDraftSceneToChapter: (...args: unknown[]) => convertDraftSceneToChapterMock(...args),
   insertDraftSceneIntoChapter: (...args: unknown[]) => insertDraftSceneIntoChapterMock(...args),
+  // Перечитывание сцены с сервера перед переносом проверяется в draftSceneConflict.
+  readSceneForMove: (scene: unknown) => Promise.resolve(scene),
 }));
 
 import { useOutlineMutations } from './useOutlineMutations';
@@ -370,7 +372,7 @@ describe('useOutlineMutations chapter types & numbering', () => {
     expect(res).toEqual({ chapter: convertedChapter, nextChapters });
     expect(queryClient.getQueryData(QUERY_KEYS.chapters('book-1'))).toEqual(nextChapters);
     expect(queryClient.getQueryData(QUERY_KEYS.draftScenes('book-1'))).toEqual([]);
-    expect(queryClient.getQueryData(QUERY_KEYS.chapterContent('c-2'))).toEqual({
+    expect(queryClient.getQueryData(QUERY_KEYS.chapterContent('c-2'))).toMatchObject({
       id: 'c-2',
       content: '<p>Текст</p>',
     });
@@ -429,6 +431,7 @@ describe('useOutlineMutations chapter types & numbering', () => {
     expect(queryClient.getQueryData(QUERY_KEYS.chapterContent('c-1'))).toEqual({
       id: 'c-1',
       content: '<p>Старый текст</p><p>Текст</p>',
+      updatedAt: updatedChapter.updated_at,
     });
     expect(queryClient.getQueryState(QUERY_KEYS.book('book-1'))?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(QUERY_KEYS.writingSnapshots('book-1'))?.isInvalidated).toBe(true);

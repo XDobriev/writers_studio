@@ -3,12 +3,13 @@
 //
 // Скрыто здесь:
 // - создание вместо обновления, если сущность ещё ждёт chapter_create / draft_create;
-// - оптимистичная блокировка по updated_at для текста главы;
-// - конфликт: серверный текст сохраняется именованной версией и попадает в журнал
-//   конфликтов, затем записывается наш текст без условия. Исключение: на сервере ровно тот
-//   текст, который мы сами загрузили или записали (`knownServerContent`) — значит, updated_at
-//   подвинули правкой метаданных (статус, нумерация, название из другого окна), текста никто
-//   не менял: конфликта нет, версия не создаётся, пишем с условием на свежий updated_at;
+// - оптимистичная блокировка по updated_at для текста главы и свободной сцены;
+// - конфликт: серверный текст сначала сохраняется (глава — именованной версией, сцена —
+//   отдельной сценой-копией) и попадает в журнал конфликтов, затем записывается наш.
+//   Исключение: на сервере наш же текст — тот, что мы загрузили или записали
+//   (`knownServerContent`), либо тот, что отправляли, не дождавшись ответа (`sentContent`).
+//   Тогда updated_at подвинули правкой метаданных (статус, нумерация, название) или нашей же
+//   отправкой: конфликта нет, копия не создаётся, пишем с условием на свежий updated_at;
 // - правило «цель исчезла»: ошибка «нет строки / нет родителя» при живой сессии
 //   значит, что применять правку некуда (без сессии RLS тоже даёт 0 строк — это не удаление);
 // - то же правило блокировки для keepalive-отправки при закрытии вкладки.
@@ -23,7 +24,15 @@ import {
   type ChapterMeta,
   type ChapterPatch,
 } from './chapters';
-import { createDraftScene, updateDraftScene, type DraftScene, type DraftScenePatch } from './draftScenes';
+import {
+  createDraftScene,
+  getDraftScene,
+  preserveForeignScene,
+  updateDraftScene,
+  updateDraftSceneIfUnchanged,
+  type DraftScene,
+  type DraftScenePatch,
+} from './draftScenes';
 import { createVersion } from './versions';
 import { recordOfflineConflict, type OutboxItem } from './offlineStore';
 
@@ -44,6 +53,11 @@ export function errorCode(err: unknown): string | undefined {
 /** Ошибка с кодом `code` при действующей сессии: цель правки исчезла на сервере. */
 export async function isGoneOnServer(err: unknown, code: '23503' | 'PGRST116'): Promise<boolean> {
   return errorCode(err) === code && await hasActiveSession();
+}
+
+/** Текст на сервере — тот, что мы уже видели или сами отправляли. */
+function isOwnText(server: string, known: string | null, sent: string | null): boolean {
+  return (known !== null && server === known) || (sent !== null && server === sent);
 }
 
 export type ChapterSendResult =
@@ -76,6 +90,8 @@ export interface SendChapterPatchOptions {
    * правкой метаданных. Не задан — любой промах по updated_at считается конфликтом.
    */
   knownServerContent?: string | null;
+  /** Текст прошлой отправки без ответа: он мог дойти, и тогда на сервере наш же текст. */
+  sentContent?: string | null;
   /** Заголовок главы для журнала конфликтов (вызывается только при конфликте). */
   chapterTitle: () => string;
   isCancelled?: () => boolean;
@@ -89,6 +105,7 @@ export async function sendChapterPatch({
   baseUpdatedAt,
   queuedCreate,
   knownServerContent = null,
+  sentContent = null,
   chapterTitle,
   isCancelled = () => false,
 }: SendChapterPatchOptions): Promise<ChapterSendResult> {
@@ -112,9 +129,9 @@ export async function sendChapterPatch({
   if (isCancelled()) return { status: 'cancelled' };
   if (!server) return { status: 'gone' };
 
-  // Текст на сервере тот же, что мы знали: сдвинулись только метаданные. Пишем с условием на
-  // новый updated_at — если за это время успели записать чужой текст, 0 строк и повтор разберёт.
-  if (knownServerContent !== null && server.content === knownServerContent) {
+  // На сервере наш же текст: сдвинулся только updated_at. Пишем с условием на новый — если за
+  // это время успели записать чужой текст, 0 строк и повтор разберёт.
+  if (isOwnText(server.content, knownServerContent, sentContent)) {
     const rebased = await updateChapterMeta(id, patch, server.updated_at);
     return rebased ? { status: 'saved', meta: rebased, conflict: false } : { status: 'unsaved' };
   }
@@ -137,11 +154,23 @@ export async function sendChapterPatch({
   return forced ? { status: 'saved', meta: forced, conflict: true } : { status: 'unsaved' };
 }
 
+export type DraftSendResult =
+  /** Записано. `copy` — сцену меняли в другом месте, их текст сохранён этой копией. */
+  | { status: 'saved'; scene: DraftScene; copy: DraftScene | null }
+  /** Сцены на сервере больше нет (для правки без текста — ошибка PGRST116). */
+  | { status: 'gone' }
+  /** Сцену успели изменить, пока разбирали конфликт — повторить. */
+  | { status: 'unsaved' };
+
 export interface SendDraftPatchOptions {
   id: string;
   bookId: string;
   userId: string | undefined;
   patch: DraftScenePatch;
+  /** updated_at, от которого начата правка; null — неизвестен, решает сравнение текстов. */
+  baseUpdatedAt?: string | null;
+  knownServerContent?: string | null;
+  sentContent?: string | null;
   /** Payload ещё не отправленного draft_create: тогда сцена создаётся с патчем поверх. */
   queuedCreate?: DraftCreatePayload | null;
 }
@@ -151,13 +180,37 @@ export async function sendDraftPatch({
   bookId,
   userId,
   patch,
+  baseUpdatedAt = null,
+  knownServerContent = null,
+  sentContent = null,
   queuedCreate,
-}: SendDraftPatchOptions): Promise<DraftScene> {
+}: SendDraftPatchOptions): Promise<DraftSendResult> {
+  const saved = (scene: DraftScene, copy: DraftScene | null = null): DraftSendResult =>
+    ({ status: 'saved', scene, copy });
+
   if (queuedCreate) {
     if (!bookId || !userId) throw new Error('Auth user not ready');
-    return createDraftScene(bookId, userId, { ...queuedCreate, ...patch, id });
+    return saved(await createDraftScene(bookId, userId, { ...queuedCreate, ...patch, id }));
   }
-  return updateDraftScene(id, patch);
+  // Как и у глав, блокировка нужна только тексту.
+  if (patch.content === undefined) return saved(await updateDraftScene(id, patch));
+
+  if (baseUpdatedAt) {
+    const scene = await updateDraftSceneIfUnchanged(id, patch, baseUpdatedAt);
+    if (scene) return saved(scene);
+  }
+  if (!(await hasActiveSession())) throw new Error('Auth session not ready');
+  const server = await getDraftScene(id);
+  if (!server) return { status: 'gone' };
+
+  let copy: DraftScene | null = null;
+  if (server.content && server.content !== patch.content
+    && !isOwnText(server.content, knownServerContent, sentContent)) {
+    if (!userId) throw new Error('Auth user not ready');
+    copy = await preserveForeignScene(server, userId);
+  }
+  const scene = await updateDraftSceneIfUnchanged(id, patch, server.updated_at);
+  return scene ? saved(scene, copy) : { status: 'unsaved' };
 }
 
 // ── keepalive при закрытии вкладки ──────────────────────────────────────────
@@ -201,8 +254,15 @@ export function buildChapterPatchRequest(
   return keepalivePatch(`/rest/v1/chapters?id=eq.${id}${filter}`, JSON.stringify(patch), token);
 }
 
-export function buildDraftPatchRequest(id: string, patch: DraftScenePatch, token: string): KeepaliveRequest {
-  return keepalivePatch(`/rest/v1/draft_scenes?id=eq.${id}`, JSON.stringify(patch), token);
+export function buildDraftPatchRequest(
+  id: string,
+  patch: DraftScenePatch,
+  baseUpdatedAt: string | null,
+  token: string,
+): KeepaliveRequest {
+  const base = patch.content !== undefined ? baseUpdatedAt : null;
+  const filter = base ? `&updated_at=eq.${encodeURIComponent(base)}` : '';
+  return keepalivePatch(`/rest/v1/draft_scenes?id=eq.${id}${filter}`, JSON.stringify(patch), token);
 }
 
 export interface KeepaliveChapter {
@@ -226,7 +286,7 @@ export function sendKeepalivePatches({
 }: {
   token: string;
   chapters: KeepaliveChapter[];
-  drafts: { id: string; patch: DraftScenePatch }[];
+  drafts: { id: string; patch: DraftScenePatch; baseUpdatedAt?: string | null }[];
   budget?: number;
 }): number {
   let left = budget;
@@ -243,8 +303,8 @@ export function sendKeepalivePatches({
     left -= size;
     fire(req);
   }
-  for (const { id, patch } of drafts) {
-    const req = buildDraftPatchRequest(id, patch, token);
+  for (const { id, patch, baseUpdatedAt = null } of drafts) {
+    const req = buildDraftPatchRequest(id, patch, baseUpdatedAt, token);
     const size = String(req.init.body).length * 2;
     if (size > left) continue;
     left -= size;

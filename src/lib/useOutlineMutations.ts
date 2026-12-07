@@ -14,6 +14,7 @@ import {
 import {
   convertDraftSceneToChapter,
   insertDraftSceneIntoChapter,
+  readSceneForMove,
   type DraftScene,
   type DraftConvertPlacement,
   type DraftInsertPosition,
@@ -250,15 +251,16 @@ export function useOutlineMutations({
     if (!bookId || !chapters) return null;
     const scene = draftScenes?.find((d) => d.id === sceneId);
     if (!scene) return null;
-    onCancelDraftSave?.(sceneId);
     try {
-      const { chapter, nextChapters } = await convertDraftSceneToChapter(scene, chapters, placement);
+      const fresh = await readSceneForMove(scene);
+      onCancelDraftSave?.(sceneId);
+      const { chapter, nextChapters } = await convertDraftSceneToChapter(fresh, chapters, placement);
       // Загрузка списка, начатая до конвертации, затёрла бы новую главу.
       await queryClient.cancelQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
       queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), nextChapters);
-      queryClient.setQueryData<{ id: string; content: string }>(
+      queryClient.setQueryData<{ id: string; content: string; updatedAt?: string }>(
         QUERY_KEYS.chapterContent(chapter.id),
-        { id: chapter.id, content: chapter.content },
+        { id: chapter.id, content: chapter.content, updatedAt: chapter.updated_at },
       );
       queryClient.setQueryData<DraftScene[]>(
         QUERY_KEYS.draftScenes(bookId),
@@ -284,16 +286,17 @@ export function useOutlineMutations({
     if (!bookId) return null;
     const scene = draftScenes?.find((d) => d.id === sceneId);
     if (!scene) return null;
-    onCancelDraftSave?.(sceneId);
     try {
-      const updated = await insertDraftSceneIntoChapter(scene, targetChapterId, position);
+      const fresh = await readSceneForMove(scene);
+      onCancelDraftSave?.(sceneId);
+      const updated = await insertDraftSceneIntoChapter(fresh, targetChapterId, position);
       queryClient.setQueryData<DraftScene[]>(
         QUERY_KEYS.draftScenes(bookId),
         (prev) => (prev ? prev.filter((d) => d.id !== sceneId) : prev),
       );
-      queryClient.setQueryData<{ id: string; content: string }>(
+      queryClient.setQueryData<{ id: string; content: string; updatedAt?: string }>(
         QUERY_KEYS.chapterContent(targetChapterId),
-        { id: targetChapterId, content: updated.content },
+        { id: targetChapterId, content: updated.content, updatedAt: updated.updated_at },
       );
       queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) =>
         prev

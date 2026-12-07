@@ -101,6 +101,8 @@ export default function Editor() {
         activeChapter={activeChapter}
         activeContent={workspace.content}
         activeContentReady={workspace.contentReady}
+        onContentSeed={workspace.contentSeeded}
+        onDraftSeed={workspace.draftSeeded}
         chapterActions={workspace.chapterActions}
         onContentChange={workspace.changeContent}
         onTitleChange={workspace.changeTitle}

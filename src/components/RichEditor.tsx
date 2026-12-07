@@ -102,6 +102,8 @@ interface RichEditorProps {
    * По умолчанию true (для сёрфейсов, где контент приходит вместе с монтированием).
    */
   contentReady?: boolean;
+  /** Редактор получил готовый `value` (один раз на инстанс): то, что теперь видит автор. */
+  onSeed?: () => void;
   /** Тон заглушки, пока `contentReady === false`: `paper` — на светлом листе главы. */
   loadingTone?: 'surface' | 'paper';
   /** Персонажи книги для умной подсветки */
@@ -124,6 +126,7 @@ export function RichEditor({
   userDictionary,
   onAddWord,
   contentReady = true,
+  onSeed,
   loadingTone = 'surface',
   characters,
   highlightCharacters = true,
@@ -231,6 +234,8 @@ export function RichEditor({
   // Сбрасывается при пересоздании редактора (смена главы через contentKey).
   const seededRef = useRef(false);
   useEffect(() => { seededRef.current = false; }, [editor]);
+  const onSeedRef = useRef(onSeed);
+  onSeedRef.current = onSeed;
 
   // Гонка загрузки: редактор может смонтироваться пустым ДО того, как придёт
   // сохранённый контент главы (deep-link / keyboard-nav / медленная сеть).
@@ -250,6 +255,7 @@ export function RichEditor({
       const decos = findCharacterDecorations(editor.state.doc, charsRef.current);
       editor.view.dispatch(editor.state.tr.setMeta(CHARACTER_HIGHLIGHT_KEY, decos));
     }
+    onSeedRef.current?.();
   }, [editor, value, contentReady, highlightCharacters]);
 
   // При асинхронной загрузке или обновлении списка персонажей — синхронно обновляем

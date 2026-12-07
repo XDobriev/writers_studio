@@ -3,7 +3,7 @@ import { useQuery, useInfiniteQuery, type QueryClient } from '@tanstack/react-qu
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
 import type { Book } from './supabase';
-import { listChaptersMeta, getChapterContentOfflineAware, type ChapterMeta } from './chapters';
+import { listChaptersMeta, getChapterContentOfflineAware, type ChapterMeta, type ChapterText } from './chapters';
 import { hasAnyCharacter, listCharactersPage, searchCharactersServer, type Character } from './characters';
 import type { CharacterRole } from './characters';
 import { listRelationships, type CharacterRelationship } from './relationships';
@@ -119,7 +119,7 @@ export function useChapters(bookId: string | undefined) {
 }
 
 export function useChapterContent(chapterId: string | undefined, bookId?: string) {
-  return useQuery<{ id: string; content: string }>({
+  return useQuery<ChapterText>({
     ...makeQuery(
       chapterId ? QUERY_KEYS.chapterContent(chapterId) : ['chapter-content', null],
       () => getChapterContentOfflineAware(chapterId!, bookId),

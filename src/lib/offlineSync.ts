@@ -153,6 +153,8 @@ const REPLAY: ReplayTable = {
       userId,
       patch: item.patch,
       baseUpdatedAt: item.baseUpdatedAt,
+      knownServerContent: item.baseContent ?? null,
+      sentContent: item.sentContent ?? null,
       chapterTitle: () =>
         queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
           ?.find((c) => c.id === item.entityId)?.title
@@ -191,13 +193,25 @@ const REPLAY: ReplayTable = {
     );
     return 'sent';
   },
-  async draft_update(item) {
+  async draft_update(item, { userId }) {
+    let outcome: ReplayOutcome = 'sent';
     await sendOrDrop(
-      () => sendDraftPatch({ id: item.entityId, bookId: item.bookId, userId: undefined, patch: item.patch }),
+      async () => {
+        const result = await sendDraftPatch({
+          id: item.entityId,
+          bookId: item.bookId,
+          userId,
+          patch: item.patch,
+          baseUpdatedAt: item.baseUpdatedAt,
+          knownServerContent: item.baseContent ?? null,
+          sentContent: item.sentContent ?? null,
+        });
+        if (result.status === 'unsaved') outcome = 'skip';
+      },
       'PGRST116',
       null,
     );
-    return 'sent';
+    return outcome;
   },
   async draft_delete(item) {
     await deleteDraftScene(item.entityId);

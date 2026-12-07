@@ -107,6 +107,8 @@ interface TimelineCreatePayload {
 export interface OfflineConflictRecord {
   id: string;
   bookId: string;
+  /** Не задан — глава. Для сцены `chapterId` и `chapterTitle` — это сама сцена. */
+  kind?: 'draft';
   chapterId: string;
   chapterTitle: string;
   versionLabel: string;
@@ -139,6 +141,10 @@ export type OutboxItem = (
       bookId: string;
       patch: ChapterPatch;
       baseUpdatedAt: string | null;
+      /** Текст, от которого начата правка. */
+      baseContent?: string | null;
+      /** Текст последней отправки: она могла дойти, даже если ответа мы не увидели. */
+      sentContent?: string | null;
       queuedAt: number;
     }
   | {
@@ -162,7 +168,10 @@ export type OutboxItem = (
       entityId: string;
       bookId: string;
       patch: DraftScenePatch;
-      baseUpdatedAt: null;
+      /** null — запись старой версии приложения или только что созданная сцена. */
+      baseUpdatedAt: string | null;
+      baseContent?: string | null;
+      sentContent?: string | null;
       queuedAt: number;
     }
   | {
@@ -509,6 +518,19 @@ function withNextRev(existing: OutboxItem | undefined, next: OutboxItem): Outbox
   return { ...next, rev };
 }
 
+type TextBase = { baseUpdatedAt: string | null; baseContent?: string | null; sentContent?: string | null };
+
+// Сохраняем исходную серверную точку отсчёта для оптимистичной блокировки: updated_at и текст
+// берутся парой от первой правки.
+function mergeTextBase(existing: TextBase, next: TextBase): TextBase {
+  const first = existing.baseUpdatedAt ? existing : next;
+  return {
+    baseUpdatedAt: first.baseUpdatedAt,
+    baseContent: first.baseContent,
+    sentContent: next.sentContent ?? existing.sentContent,
+  };
+}
+
 function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem): OutboxItem {
   if (!existing) return next;
 
@@ -610,8 +632,7 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
     return {
       ...next,
       patch: { ...existing.patch, ...next.patch },
-      // Сохраняем исходную серверную точку отсчёта для оптимистичной блокировки.
-      baseUpdatedAt: existing.baseUpdatedAt ?? next.baseUpdatedAt,
+      ...mergeTextBase(existing, next),
       queuedAt: existing.queuedAt,
     };
   }
@@ -619,6 +640,7 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
     return {
       ...next,
       patch: { ...existing.patch, ...next.patch },
+      ...mergeTextBase(existing, next),
       queuedAt: existing.queuedAt,
     };
   }
@@ -846,7 +868,12 @@ export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
     if ((existing.rev ?? 0) === sentRev) return { delete: true };
     if (isDeleteKind(existing.kind)) return { put: existing };
     if (isCreateKind(sentItem.kind) && isCreateKind(existing.kind)) {
-      return { put: convertCreateToUpdate(existing) };
+      const next = convertCreateToUpdate(existing);
+      // Отправленный при создании текст уже наш: следующая правка не должна счесть его чужим.
+      if (next.kind === 'draft_update' && sentItem.kind === 'draft_create') {
+        next.sentContent = sentItem.payload.content;
+      }
+      return { put: next };
     }
     return { put: existing };
   });

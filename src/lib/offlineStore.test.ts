@@ -727,6 +727,7 @@ describe('getChapterContentOfflineAware', () => {
     expect(await getChapterContentOfflineAware('ch-fb', 'book-1')).toEqual({
       id: 'ch-fb',
       content: '<p>Из draft</p>',
+      updatedAt: 'v1',
     });
 
     // 3. Появился кэш IndexedDB → перекрывает старый draft
@@ -740,6 +741,7 @@ describe('getChapterContentOfflineAware', () => {
     expect(await getChapterContentOfflineAware('ch-fb', 'book-1')).toEqual({
       id: 'ch-fb',
       content: '<p>Из IndexedDB</p>',
+      updatedAt: 'v1',
     });
 
     // 4. Появилась свежая правка в outbox → наивысший приоритет
@@ -755,6 +757,7 @@ describe('getChapterContentOfflineAware', () => {
     expect(await getChapterContentOfflineAware('ch-fb', 'book-1')).toEqual({
       id: 'ch-fb',
       content: '<p>Из outbox</p>',
+      updatedAt: 'v1',
     });
 
     // 5. Даже в онлайне, пока глава в outbox, отдаём локальный текст без отката на сервер
@@ -762,6 +765,7 @@ describe('getChapterContentOfflineAware', () => {
     expect(await getChapterContentOfflineAware('ch-fb', 'book-1')).toEqual({
       id: 'ch-fb',
       content: '<p>Из outbox</p>',
+      updatedAt: 'v1',
     });
   });
 });

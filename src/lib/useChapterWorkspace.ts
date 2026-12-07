@@ -196,6 +196,11 @@ export function useChapterWorkspace({
     scheduleDraft(activeDraft.id, { title });
   }, [activeDraft, bookId, scheduleDraft]);
 
+  const { trackShownDraft } = autosave;
+  const draftSeeded = useCallback((scene: DraftScene) => {
+    trackShownDraft(scene.id, { content: scene.content, updatedAt: scene.updated_at });
+  }, [trackShownDraft]);
+
   // Текст только активной главы: до загрузки (ready) редактор не засеивается, локальный
   // черновик, не дошедший до сервера, подмешивается в useChapterSession.
   const session = useChapterSession(autosave, {
@@ -280,6 +285,8 @@ export function useChapterWorkspace({
     activeDraft,
     content: session.content,
     contentReady: session.ready,
+    contentSeeded: session.onSeed,
+    draftSeeded,
     saveState: activeDraft ? autosave.draftSaveState : autosave.saveState,
     savedAt: activeDraft ? autosave.draftSavedAt : autosave.savedAt,
     saveNow,

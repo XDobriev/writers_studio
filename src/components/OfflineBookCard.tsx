@@ -10,6 +10,7 @@ import {
   useBookOfflineStats,
   useOfflineConflicts,
   useOfflinePendingCount,
+  type OfflineConflictRecord,
 } from '../lib/offlineStore';
 import { preloadBookChaptersOffline } from '../lib/offlinePreload';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
@@ -20,6 +21,20 @@ function formatBytes(bytes: number): string {
   const kb = bytes / 1024;
   if (kb < 1024) return `${Math.max(1, Math.round(kb))} КБ`;
   return `${(kb / 1024).toFixed(1)} МБ`;
+}
+
+// Копия главы лежит в её версиях, копия свободной сцены — отдельной сценой в черновиках.
+function conflictsHeading(conflicts: OfflineConflictRecord[]): string {
+  const scenes = conflicts.filter((c) => c.kind === 'draft').length;
+  const where = scenes === 0
+    ? '«Версиях»'
+    : scenes === conflicts.length ? '«Черновиках»' : '«Версиях» и «Черновиках»';
+  if (conflicts.length > 1) {
+    return `Конфликты после офлайна (${conflicts.length}): другие варианты сохранены в ${where}`;
+  }
+  return scenes
+    ? `Конфликт после офлайна: другой текст сохранён в ${where}`
+    : `Конфликт после офлайна: другая версия сохранена в ${where}`;
 }
 
 export function OfflineBookCard({
@@ -206,11 +221,7 @@ export function OfflineBookCard({
                 aria-hidden="true"
                 style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--warn)', flexShrink: 0 }}
               />
-              <span>
-                {conflicts.length === 1
-                  ? 'Конфликт после офлайна: другая версия сохранена в «Версиях»'
-                  : `Конфликты после офлайна (${conflicts.length}): другие версии сохранены в «Версиях»`}
-              </span>
+              <span>{conflictsHeading(conflicts)}</span>
             </div>
             {conflicts.length > 1 && (
               <button
@@ -248,17 +259,17 @@ export function OfflineBookCard({
                     {c.chapterTitle}
                   </div>
                   <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', marginTop: 2 }}>
-                    В главе ваш текст · копия: {c.versionLabel}
+                    {c.kind === 'draft' ? 'В сцене' : 'В главе'} ваш текст · копия: {c.versionLabel}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                   <Link
-                    to={`/books/${bookId}/editor?chapter=${c.chapterId}`}
+                    to={`/books/${bookId}/editor?${c.kind === 'draft' ? 'draft' : 'chapter'}=${c.chapterId}`}
                     className="btn btn--ghost"
                     style={{ textDecoration: 'none', fontSize: 'var(--fs-sm)', padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
-                    aria-label={`Открыть главу «${c.chapterTitle}»`}
+                    aria-label={`Открыть ${c.kind === 'draft' ? 'сцену' : 'главу'} «${c.chapterTitle}»`}
                   >
-                    Открыть главу
+                    {c.kind === 'draft' ? 'Открыть сцену' : 'Открыть главу'}
                   </Link>
                   <button
                     type="button"
