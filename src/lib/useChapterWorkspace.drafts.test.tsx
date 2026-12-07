@@ -13,11 +13,12 @@ import type { DraftScene } from './draftScenes';
 vi.mock('./supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
 vi.mock('./auth', () => ({ useIsOfflineSession: () => false }));
 
+const spies = vi.hoisted(() => ({ cancelDraft: vi.fn(), setError: vi.fn() }));
 vi.mock('./useChapterAutosave', () => ({
   useChapterAutosave: () => ({
     flush: () => Promise.resolve(),
     flushDraft: () => Promise.resolve(),
-    cancelDraft: () => {},
+    cancelDraft: spies.cancelDraft,
     cancelChapter: () => {},
     rebase: () => {},
   }),
@@ -35,6 +36,8 @@ vi.mock('./draftScenes', async (importOriginal) => ({
 
 import { useChapterWorkspace } from './useChapterWorkspace';
 import { QUERY_KEYS } from './queries';
+import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
+import { offlineDrafts } from './offlineEntities';
 
 const ch = (id: string, position: number): ChapterMeta => ({
   id, book_id: 'b1', user_id: 'u1', title: id, position, synopsis: '', words: 1, status: 'draft',
@@ -68,7 +71,7 @@ function Probe() {
   });
   ws = useChapterWorkspace({
     bookId: 'b1', userId: 'u1', isPro: true, isOfflineSession: false,
-    chapters: chapters.data, draftScenes: drafts.data ?? [], draftsLoaded: drafts.isSuccess, setError: () => {},
+    chapters: chapters.data, draftScenes: drafts.data ?? [], draftsLoaded: drafts.isSuccess, setError: spies.setError,
   });
   return createElement('div', null, ...[0, 1, 2, 3].map((i) => createElement(SlowPart, { key: `${search}-${i}` })));
 }
@@ -76,21 +79,28 @@ function Probe() {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
 const params = () => new URLSearchParams(search);
 
-async function openScene() {
+async function openScene(history = ['/books/b1/editor?draft=d1']) {
   qc.setQueryData(QUERY_KEYS.chapters('b1'), BOOK);
   qc.setQueryData(QUERY_KEYS.draftScenes('b1'), [SCENE]);
   root.render(createElement(QueryClientProvider, { client: qc },
-    createElement(MemoryRouter, { initialEntries: ['/books/b1/editor?draft=d1'] }, createElement(Probe))));
+    createElement(MemoryRouter, { initialEntries: history, initialIndex: history.length - 1 }, createElement(Probe))));
   await settle();
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  await clearOfflineStore();
   localStorage.clear();
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   root = createRoot(document.createElement('div'));
 });
-afterEach(() => { root.unmount(); qc.clear(); });
+afterEach(() => { root.unmount(); qc.clear(); vi.restoreAllMocks(); });
+
+const insertOk = () => network.insert.mockResolvedValue({ id: 'c3', content: '<p>s</p>', words: 1, updated_at: 'y' });
+const MOVES = [
+  ['вставка', () => ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end')],
+  ['превращение', () => ws.draftActions.onConvertDraftToChapter('d1', { mode: 'end' })],
+] as const;
 
 describe('перенос свободной сцены в книгу', () => {
   it.each(['c1', 'c2', 'c3'])('вставка в главу %s открывает именно её', async (target) => {
@@ -128,14 +138,51 @@ describe('перенос свободной сцены в книгу', () => {
     expect(params().get('draft')).toBeNull();
   });
 
-  it('«Назад» к уже перенесённой сцене открывает первую главу, а не пустой экран', async () => {
-    network.insert.mockResolvedValue({ id: 'c2', content: '<p>s</p>', words: 1, updated_at: 'y' });
+  it.each(MOVES)('без сети %s не начинается: очередь сцены цела, сообщение сразу', async (_name, move) => {
     await openScene();
-    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c2', 'end');
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await move();
+    expect(spies.setError).toHaveBeenCalledWith('Нет соединения с сервером. Проверьте интернет и повторите.');
+    expect(spies.cancelDraft).not.toHaveBeenCalled();
+    expect(network.insert).not.toHaveBeenCalled();
+    expect(network.convert).not.toHaveBeenCalled();
+    await settle();
+    expect(params().get('draft')).toBe('d1');
+  });
+
+  it.each(MOVES)('правка сцены не дошла до сервера — %s не начинается', async (_name, move) => {
+    await openScene();
+    await upsertOutboxItem({
+      id: offlineDrafts.key('d1'), kind: 'draft_update', entityId: 'd1', bookId: 'b1',
+      patch: { content: '<p>новое</p>' }, baseUpdatedAt: null, queuedAt: 1,
+    });
+    await move();
+    expect(spies.setError).toHaveBeenCalledWith('Сцена ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
+    expect(spies.cancelDraft).not.toHaveBeenCalled();
+    expect(network.insert).not.toHaveBeenCalled();
+    expect(network.convert).not.toHaveBeenCalled();
+    expect(offlineDrafts.isQueuedSync('d1')).toBe(true);
+  });
+
+  it('«Назад» после переноса возвращает туда, где был автор до сцены', async () => {
+    insertOk();
+    await openScene(['/books/b1/editor?chapter=c2', '/books/b1/editor?draft=d1']);
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
     await settle();
     navigate(-1);
     await settle();
-    expect(params().get('chapter')).toBe('c1');
+    expect(params().get('chapter')).toBe('c2');
+    expect(params().get('draft')).toBeNull();
+  });
+
+  it('старая запись истории с перенесённой сценой открывает главу с её текстом', async () => {
+    insertOk();
+    await openScene(['/books/b1/editor?draft=d1', '/books/b1/editor?chapter=c2', '/books/b1/editor?draft=d1']);
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    navigate(-2);
+    await settle();
+    expect(params().get('chapter')).toBe('c3');
     expect(params().get('draft')).toBeNull();
   });
 });
