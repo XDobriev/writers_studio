@@ -25,7 +25,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const {
     plan, planExpiresAt, planInterval, annualRenewalAt, annualRenewalAmount,
     annualRenewalLoading, annualRenewalError, handleAnnualRenewal, isTrial, trialEndsAt, grandfathered, hasRecurring, cancelAtPeriodEnd, renewalFailed, renewalPending, planLoaded,
-    lastProPayment, refundLoading, refundError, refundNotice, refundDone,
+    lastProPayment, refundInProgress, refundLoading, refundError, refundNotice, refundDone,
     refundPayment, openRefundConfirm, closeRefundConfirm, handleRefund,
     cancelLoading, cancelError, cancelConfirmOpen, setCancelConfirmOpen,
     handleCancel, handleResume,
@@ -248,6 +248,11 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                           Запросить возврат · ещё {refundableDays} {plural(refundableDays, 'день', 'дня', 'дней')}
                         </button>
                       </div>
+                    )}
+                    {refundInProgress && !refundDone && !refundNotice && (
+                      <p role="status" style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 8, margin: '2px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--ink-3)', textAlign: 'center' }}>
+                        Возврат обрабатывается. Деньги вернутся тем же способом, которым вы платили.
+                      </p>
                     )}
                     {refundNotice && <p role="status" style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>{refundNotice}</p>}
                     {refundError && (
