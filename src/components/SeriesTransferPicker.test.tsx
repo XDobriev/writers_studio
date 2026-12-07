@@ -21,7 +21,7 @@ const MOCK_BOOK: Book = {
   words: 10000,
   cover: null,
   daily_goal: 0,
-  imported_words: 0,
+  imported_words: 0, is_sample: false,
   map_bg_url: null,
   map_template: null,
   series_id: null,
