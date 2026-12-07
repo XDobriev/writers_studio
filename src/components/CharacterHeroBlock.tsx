@@ -8,8 +8,8 @@ import {
   type CharacterPatch,
   type CharacterRole,
 } from '../lib/characters';
-import { findNameVariantsInText } from '../lib/crossrefs';
 import { Icon } from './Icon';
+import { NameSuggestionList } from './NameSuggestionList';
 
 const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -25,8 +25,9 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   const [quote, setQuote] = useState(character.quote);
   const [aliases, setAliases] = useState<string[]>(character.aliases ?? []);
   const [aliasInput, setAliasInput] = useState('');
-  const [suggestions, setSuggestions] = useState<string[] | null>(null);
-  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  // Счётчик нажатий «найти в тексте» для текущего персонажа.
+  const [search, setSearch] = useState({ id: character.id, count: 0 });
+  const searchSignal = search.id === character.id ? search.count : 0;
   const [editingQuote, setEditingQuote] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarDeleting, setAvatarDeleting] = useState(false);
@@ -46,7 +47,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
 
   useEffect(() => { setName(character.name); }, [character.id, character.name]);
   useEffect(() => { setQuote(character.quote); }, [character.id, character.quote]);
-  useEffect(() => { setAliases(character.aliases ?? []); setAliasInput(''); setSuggestions(null); }, [character.id, character.aliases]);
+  useEffect(() => { setAliases(character.aliases ?? []); setAliasInput(''); }, [character.id, character.aliases]);
   useEffect(() => () => {
     if (aliasTimerRef.current) {
       clearTimeout(aliasTimerRef.current);
@@ -61,24 +62,10 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
     }
   }, [editingQuote]);
 
-  const loadSuggestions = async () => {
-    if (!name || name.length < 2) return;
-    setSuggestionsLoading(true);
-    try {
-      const found = await findNameVariantsInText(name, bookId, aliases);
-      setSuggestions(found);
-    } catch {
-      setSuggestions([]);
-    } finally {
-      setSuggestionsLoading(false);
-    }
-  };
-
   const onNameChange = (e: ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value;
     setName(v);
     onChange({ name: v });
-    setSuggestions(null);
   };
   const onQuoteChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     const v = e.target.value;
@@ -95,6 +82,14 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
     setAliases(next);
     onChange({ aliases: next });
     setAliasInput('');
+  };
+
+  const addAliases = (values: string[]) => {
+    const added = values.filter((v) => !aliases.includes(v));
+    if (added.length === 0) return;
+    const next = [...aliases, ...added];
+    setAliases(next);
+    onChange({ aliases: next });
   };
 
   const removeAlias = (alias: string) => {
@@ -264,11 +259,11 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             )}
             <button
               type="button"
-              onClick={() => { void loadSuggestions(); }}
-              disabled={suggestionsLoading || name.length < 2}
+              onClick={() => setSearch({ id: character.id, count: searchSignal + 1 })}
+              disabled={name.length < 2}
               style={{ marginLeft: 'auto', font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--accent)', background: 'transparent', border: 'none', cursor: name.length < 2 ? 'default' : 'pointer', opacity: name.length < 2 ? 0.4 : 1, padding: 0, flexShrink: 0 }}
             >
-              {suggestionsLoading ? 'поиск…' : 'найти в тексте'}
+              найти в тексте
             </button>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
@@ -298,30 +293,14 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
               style={{ flex: '1 1 120px', minWidth: 80, background: 'transparent', border: 'none', outline: 'none', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink)', padding: '2px 0' }}
             />
           </div>
-          {suggestions !== null && (
-            <div style={{ marginTop: 8, borderTop: '1px solid var(--border-soft)', paddingTop: 8 }}>
-              {suggestions.length === 0 ? (
-                <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)' }}>Вариантов не найдено</span>
-              ) : (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
-                  <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', marginRight: 2 }}>В тексте:</span>
-                  {suggestions.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => {
-                        addAlias(s);
-                        setSuggestions((prev) => prev ? prev.filter((x) => x !== s) : null);
-                      }}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '2px 9px', background: 'color-mix(in oklch, var(--accent) 10%, transparent)', border: '1px solid color-mix(in oklch, var(--accent) 30%, transparent)', borderRadius: 'var(--r-full)', font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--accent)', cursor: 'pointer' }}
-                    >
-                      + {s}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          <NameSuggestionList
+            key={character.id}
+            // Из пропса, а не из локального состояния: то на кадр отстаёт при смене карточки.
+            character={character}
+            bookId={bookId}
+            searchSignal={searchSignal}
+            onAdd={addAliases}
+          />
         </div>
 
         {editingQuote ? (

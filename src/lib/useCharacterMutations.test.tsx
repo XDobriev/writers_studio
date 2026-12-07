@@ -7,6 +7,7 @@ import { useCharacterMutations } from './useCharacterMutations';
 import type { Character } from './characters';
 import { clearOfflineStore, getOutboxItem } from './offlineStore';
 import { offlineCharacters } from './offlineEntities';
+import { syncCharacterAcrossAllChapters } from './crossrefs';
 const { deleteCharacter, createRelationship, createCharacter, updateCharacter } = vi.hoisted(() => ({
   deleteCharacter: vi.fn().mockResolvedValue(undefined),
   createRelationship: vi.fn().mockResolvedValue({ id: 'r' }),
@@ -24,6 +25,8 @@ vi.mock('./queries', () => ({
     matchableCharacters: (id: string) => ['characters-match', id],
     chapterPovMap: (id: string) => ['chapter-pov-map', id],
     chapterMembersAll: () => ['chapter-members'],
+    chapterCharactersAll: () => ['chapter-characters'],
+    hasAnyCharacter: (id: string) => ['has-any-character', id],
   },
 }));
 vi.mock('./useRelationshipHistory', () => ({ relationshipEventsKey: (id: string) => ['relationship-events', id] }));
@@ -106,4 +109,36 @@ it('в офлайне создаёт, редактирует и удаляет �
   act(() => root.unmount());
   client.clear();
   await clearOfflineStore();
+});
+
+it('пересчёт упоминаний получает имя до правки, а при удалении — имя удалённого', async () => {
+  const sync = vi.mocked(syncCharacterAcrossAllChapters).mockResolvedValue(undefined);
+  sync.mockClear();
+  const client = new QueryClient();
+  const before = { id: 'c', name: 'Мира Соколова', aliases: [] } as unknown as Character;
+  let current = [before];
+  updateCharacter.mockImplementation(async (id: string, patch: object) => ({ ...before, id, ...patch }));
+  let api!: ReturnType<typeof useCharacterMutations>;
+  function Harness() {
+    api = useCharacterMutations({ bookId: 'book', userId: 'user', characters: current, cancelSave: vi.fn(), onError: vi.fn(), onCreated: vi.fn(), onDeleted: vi.fn() });
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  const render = () => act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Harness))));
+  render();
+
+  // Два нажатия клавиши подряд: кэш уже показывает новое имя, прежнее надо помнить.
+  act(() => api.patchLocal('c', { name: 'Дарь' }));
+  current = [{ ...before, name: 'Дарь' }];
+  render();
+  act(() => api.patchLocal('c', { name: 'Дарья' }));
+  await act(async () => { await api.onUpdate('c', { name: 'Дарья' }); });
+  expect(sync).toHaveBeenLastCalledWith('book', 'c', { name: 'Мира Соколова', aliases: [] });
+
+  current = [{ ...before, name: 'Дарья' }];
+  render();
+  await act(async () => api.onDeleteConfirmed('c'));
+  expect(sync).toHaveBeenLastCalledWith('book', 'c', { name: 'Дарья', aliases: [] });
+
+  act(() => root.unmount()); client.clear();
 });

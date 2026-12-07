@@ -1,64 +1,114 @@
-import { vi, describe, it, expect } from 'vitest';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
-vi.mock('./supabase', () => ({
-  supabase: { from: vi.fn(), rpc: vi.fn() },
+const db = vi.hoisted(() => ({
+  characters: [] as { id: string; user_id: string; name: string; aliases: string[] }[],
+  upserted: [] as { character_id: string }[],
+  rpc: vi.fn().mockResolvedValue({ error: null }),
 }));
 
-import { extractCharacterMentions } from './crossrefs';
+vi.mock('./supabase', () => {
+  const chain = {
+    update: () => chain,
+    delete: () => chain,
+    eq: () => chain,
+    in: () => chain,
+    then: (resolve: (v: { error: null }) => void) => resolve({ error: null }),
+  };
+  return {
+    supabase: {
+      rpc: db.rpc,
+      from: (table: string) => table === 'characters'
+        ? { select: () => ({ eq: () => Promise.resolve({ data: db.characters, error: null }) }) }
+        : {
+          ...chain,
+          upsert: (rows: { character_id: string }[]) => {
+            db.upserted.push(...rows);
+            return Promise.resolve({ error: null });
+          },
+        },
+    },
+  };
+});
 
-describe('extractCharacterMentions — кириллица', () => {
-  it('находит имя в простом тексте', () => {
-    expect(extractCharacterMentions('Алиса пошла домой', ['Алиса'])).toBe(true);
+import { syncBacklinks, syncCharacterAcrossAllChapters } from './crossrefs';
+
+const row = (id: string, name: string, aliases: string[] = []) => ({ id, user_id: 'u', name, aliases });
+
+beforeEach(() => {
+  db.characters = [];
+  db.upserted = [];
+  db.rpc.mockClear();
+});
+
+const linked = async (html: string) => {
+  db.upserted = [];
+  await syncBacklinks('ch', 'book', html, db.characters);
+  return db.upserted.map((r) => r.character_id);
+};
+
+describe('syncBacklinks', () => {
+  it('срезает HTML перед поиском и находит по части имени', async () => {
+    db.characters = [row('mira', 'Мира Ветрова')];
+    expect(await linked('<p><strong>Мира</strong> пришла домой.</p>')).toEqual(['mira']);
+    expect(await linked('<p>Конец <em>мира</em>.</p>')).toEqual([]);
   });
 
-  it('совпадает без учёта регистра', () => {
-    expect(extractCharacterMentions('алиса пошла домой', ['Алиса'])).toBe(true);
-    expect(extractCharacterMentions('АЛИСА', ['алиса'])).toBe(true);
+  it('не связывает тёзок по одному имени', async () => {
+    db.characters = [row('vet', 'Мира Ветрова'), row('sok', 'Мира Соколова')];
+    expect(await linked('<p>Мира вошла.</p>')).toEqual([]);
+    expect(await linked('<p>Соколова вошла.</p>')).toEqual(['sok']);
   });
 
-  it('не совпадает с частичным вхождением (Алисандра ≠ Алиса)', () => {
-    expect(extractCharacterMentions('Алисандра ждала', ['Алиса'])).toBe(false);
+  it('латиница: не цепляет часть слова', async () => {
+    db.characters = [row('j', 'John')];
+    expect(await linked('<p>Привет, John!</p>')).toEqual(['j']);
+    expect(await linked('<p>Johnson came</p>')).toEqual([]);
   });
 
-  it('совпадает с именем в начале вхождения без суффикса', () => {
-    expect(extractCharacterMentions('Алиса!', ['Алиса'])).toBe(true);
+  it('пустое имя и пустые прозвища не находятся', async () => {
+    db.characters = [row('e', '', ['', '   '])];
+    expect(await linked('<p>Алиса</p>')).toEqual([]);
+  });
+});
+
+describe('syncCharacterAcrossAllChapters', () => {
+  const calls = () => db.rpc.mock.calls.map(([fn, args]) => [fn, args.p_character_id, args.p_pattern]);
+
+  it('отправляет в БД шаблон с частями имени', async () => {
+    db.characters = [row('mira', 'Мира Ветрова')];
+    await syncCharacterAcrossAllChapters('book', 'mira', { name: '', aliases: [] });
+
+    expect(calls()).toHaveLength(1);
+    const [fn, id, pattern] = calls()[0];
+    expect([fn, id]).toEqual(['sync_character_chapters_by_pattern', 'mira']);
+    expect(new RegExp(pattern as string, 'u').test('Ветровой')).toBe(true);
   });
 
-  it('срезает HTML перед поиском', () => {
-    expect(
-      extractCharacterMentions('<p><strong>Алиса</strong> пришла домой.</p>', ['Алиса']),
-    ).toBe(true);
+  it('новый тёзка пересчитывает и прежнего', async () => {
+    db.characters = [row('vet', 'Мира Ветрова'), row('sok', 'Мира Соколова'), row('anna', 'Анна')];
+    await syncCharacterAcrossAllChapters('book', 'sok', { name: '', aliases: [] });
+
+    expect(calls().map(([, id]) => id).sort()).toEqual(['sok', 'vet']);
   });
 
-  it('возвращает false если имя отсутствует', () => {
-    expect(extractCharacterMentions('Боря пошёл в магазин', ['Алиса'])).toBe(false);
+  it('переименование тёзки возвращает имя оставшемуся', async () => {
+    db.characters = [row('vet', 'Мира Ветрова'), row('sok', 'Дарья Соколова')];
+    await syncCharacterAcrossAllChapters('book', 'sok', { name: 'Мира Соколова', aliases: [] });
+
+    expect(calls().map(([, id]) => id).sort()).toEqual(['sok', 'vet']);
   });
 
-  it('возвращает true при совпадении любого alias', () => {
-    expect(extractCharacterMentions('Аля вернулась', ['Алиса', 'Аля'])).toBe(true);
+  it('удаление тёзки пересчитывает только оставшегося', async () => {
+    db.characters = [row('vet', 'Мира Ветрова')];
+    await syncCharacterAcrossAllChapters('book', 'sok', { name: 'Мира Соколова', aliases: [] });
+
+    expect(calls().map(([, id]) => id)).toEqual(['vet']);
   });
 
-  it('пропускает пустые aliases', () => {
-    expect(extractCharacterMentions('Алиса', ['', '   '])).toBe(false);
-  });
+  it('имя стёрто — уходит пустой шаблон, чтобы снять связи', async () => {
+    db.characters = [row('a', '')];
+    await syncCharacterAcrossAllChapters('book', 'a', { name: 'Анна', aliases: [] });
 
-  it('возвращает false на пустом контенте', () => {
-    expect(extractCharacterMentions('', ['Алиса'])).toBe(false);
-  });
-
-  it('возвращает false на пустом списке aliases', () => {
-    expect(extractCharacterMentions('Алиса дома', [])).toBe(false);
-  });
-
-  it('совпадает с латиницей в mixed-тексте', () => {
-    expect(extractCharacterMentions('Привет, John!', ['John'])).toBe(true);
-  });
-
-  it('не совпадает со строкой внутри слова (латиница)', () => {
-    expect(extractCharacterMentions('Johnson came', ['John'])).toBe(false);
-  });
-
-  it('совпадает в середине предложения через запятую', () => {
-    expect(extractCharacterMentions('пришёл Борис, сел', ['Борис'])).toBe(true);
+    expect(calls()).toEqual([['sync_character_chapters_by_pattern', 'a', '']]);
   });
 });

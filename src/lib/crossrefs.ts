@@ -1,20 +1,7 @@
 import { supabase } from './supabase';
 import type { Character } from './characters';
 import { htmlToText } from './htmlUtils';
-import { makeAliasPattern } from './characterMatching';
-
-// Проверка по уже подготовленному plain-тексту (без повторного htmlToText).
-function textMentionsAny(text: string, aliases: string[]): boolean {
-  for (const alias of aliases) {
-    const pattern = makeAliasPattern(alias);
-    if (pattern && pattern.test(text)) return true;
-  }
-  return false;
-}
-
-export function extractCharacterMentions(content: string, aliases: string[]): boolean {
-  return textMentionsAny(htmlToText(content), aliases);
-}
+import { buildCharacterMatchers, findMentionedCharacters } from './characterMatching';
 
 export interface ChapterCharacterRow {
   id: string;
@@ -53,57 +40,42 @@ export async function listChapterCharacters(characterId: string): Promise<Chapte
   return rows.sort((a, b) => (a.chapters?.position ?? 0) - (b.chapters?.position ?? 0));
 }
 
+/**
+ * Пересчитывает по всей книге связи персонажа, изменившегося с `previous` (удалённый — тоже),
+ * и тех, у кого из-за этой правки изменился шаблон поиска (тёзки и однофамильцы).
+ */
 export async function syncCharacterAcrossAllChapters(
-  character: Character,
   bookId: string,
+  characterId: string,
+  previous: Pick<Character, 'name' | 'aliases'>,
 ): Promise<void> {
-  const aliases = [character.name, ...(character.aliases ?? [])].filter(Boolean);
-  if (aliases.length === 0) return;
+  const characters = await listMatchableCharacters(bookId);
+  const before = buildCharacterMatchers([
+    ...characters.filter((c) => c.id !== characterId),
+    { id: characterId, name: previous.name, aliases: previous.aliases },
+  ]);
+  const after = buildCharacterMatchers(characters);
 
-  const { error } = await supabase.rpc('sync_character_chapters', {
-    p_character_id: character.id,
-    p_book_id: bookId,
-    p_aliases: aliases,
-  });
-  if (error) throw error;
+  for (const { id } of characters) {
+    const body = after.get(id)?.body ?? null;
+    if (id !== characterId && body === (before.get(id)?.body ?? null)) continue;
+    const { error } = await supabase.rpc('sync_character_chapters_by_pattern', {
+      p_character_id: id,
+      p_book_id: bookId,
+      p_pattern: body ?? '',
+    });
+    if (error) throw error;
+  }
 }
 
-export async function findNameVariantsInText(
-  name: string,
-  bookId: string,
-  existingAliases: string[],
-): Promise<string[]> {
-  if (name.length < 2) return [];
-
+/** Plain-тексты всех глав книги — для подбора форм имени. */
+export async function loadChapterTexts(bookId: string): Promise<string[]> {
   const { data, error } = await supabase
     .from('chapters')
     .select('content')
     .eq('book_id', bookId);
-  if (error || !data) return [];
-
-  const prefixLen = Math.max(3, Math.floor(name.length * 0.6));
-  const prefix = name.slice(0, prefixLen).toLowerCase();
-  const nameLower = name.toLowerCase();
-  const aliasesLower = new Set(existingAliases.map((a) => a.toLowerCase()));
-
-  const firstSeen = new Map<string, string>();
-  const freq = new Map<string, number>();
-
-  for (const chapter of data) {
-    const text = htmlToText(chapter.content ?? '');
-    const words = text.match(/[\p{L}]{3,}/gu) ?? [];
-    for (const word of words) {
-      const wl = word.toLowerCase();
-      if (!firstSeen.has(wl)) firstSeen.set(wl, word);
-      freq.set(wl, (freq.get(wl) ?? 0) + 1);
-    }
-  }
-
-  return Array.from(freq.entries())
-    .filter(([wl]) => wl !== nameLower && !aliasesLower.has(wl) && wl.startsWith(prefix))
-    .sort((a, b) => b[1] - a[1])
-    .map(([wl]) => firstSeen.get(wl)!)
-    .slice(0, 8);
+  if (error) throw error;
+  return (data ?? []).map((chapter) => htmlToText(chapter.content ?? ''));
 }
 
 export type MatchableCharacter = Pick<Character, 'id' | 'user_id' | 'name' | 'aliases'>;
@@ -131,9 +103,9 @@ export async function syncBacklinks(
   // htmlToText один раз на всю главу, а не на каждого персонажа.
   const text = htmlToText(content);
 
+  const mentioned = new Set(findMentionedCharacters(text, characters));
   for (const character of characters) {
-    const aliases = [character.name, ...(character.aliases ?? [])].filter(Boolean);
-    if (textMentionsAny(text, aliases)) {
+    if (mentioned.has(character.id)) {
       foundRows.push({
         book_id: bookId,
         user_id: character.user_id,
