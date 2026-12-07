@@ -12,7 +12,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { bearer, corsHeaders, json } from '../_shared/http.ts';
 import { sendEmail } from '../_shared/email.ts';
-import { inviteEmail, inviteLink, parseInviteRequest } from '../_shared/collaboratorInvite.ts';
+import { inviteEmail, inviteLink, inviteRpcArgs, parseInviteRequest } from '../_shared/collaboratorInvite.ts';
 
 Deno.serve(async (req) => {
   const cors = corsHeaders(req);
@@ -43,11 +43,7 @@ Deno.serve(async (req) => {
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
 
-  const { data: inviteToken, error: rpcError } = await db.rpc('create_book_invitation', {
-    p_book: parsed.bookId,
-    p_email: parsed.email ?? undefined,
-    p_role: parsed.role,
-  });
+  const { data: inviteToken, error: rpcError } = await db.rpc('create_book_invitation', inviteRpcArgs(parsed));
   if (rpcError || typeof inviteToken !== 'string') {
     const msg = rpcError?.message ?? '';
     if (msg.includes('rate_limit')) return json(429, { error: 'rate_limit' }, cors);

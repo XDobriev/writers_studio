@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { inviteEmail, inviteLink, parseInviteRequest } from './collaboratorInvite.ts';
+import { inviteEmail, inviteLink, inviteRpcArgs, parseInviteRequest } from './collaboratorInvite.ts';
+
+describe('inviteRpcArgs', () => {
+  it('всегда содержит p_email, даже без адреса (иначе PostgREST не находит функцию)', () => {
+    const args = inviteRpcArgs({ bookId: 'b', email: null, role: 'editor' });
+    expect(Object.keys(args).sort()).toEqual(['p_book', 'p_email', 'p_role']);
+    expect(args.p_email).toBeNull();
+  });
+
+  it('передаёт адрес как есть', () => {
+    expect(inviteRpcArgs({ bookId: 'b', email: 'a@b.ru', role: 'viewer' })).toEqual({
+      p_book: 'b', p_email: 'a@b.ru', p_role: 'viewer',
+    });
+  });
+});
 
 const ID = '123e4567-e89b-12d3-a456-426614174000';
 const body = (o: Record<string, unknown>) => JSON.stringify(o);

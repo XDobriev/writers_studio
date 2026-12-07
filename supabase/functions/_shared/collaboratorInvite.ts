@@ -35,6 +35,14 @@ export function parseInviteRequest(raw: string): InviteRequest {
   return { ok: true, bookId, email: normalized, role };
 }
 
+/**
+ * Аргументы RPC create_book_invitation. Ключ p_email нужен всегда, даже при null: без него
+ * PostgREST ищет функцию из двух параметров и отвечает PGRST202 (у функции три, без значений по умолчанию).
+ */
+export function inviteRpcArgs(req: { bookId: string; email: string | null; role: InviteRole }) {
+  return { p_book: req.bookId, p_email: req.email, p_role: req.role };
+}
+
 export function inviteLink(token: string): string {
   return `${SITE_URL}/invite/${token}`;
 }
