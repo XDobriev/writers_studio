@@ -70,3 +70,14 @@ it('при ошибке загрузки счётчика оферта по-пр
   expect(slotsText()).toBeNull();
   expect(host.textContent).toContain('Lifetime');
 });
+
+it('не обещает, что рукописи никуда не передаются: ссылается на Политику', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(null);
+  await renderOffer();
+  const clause = Array.from(host.querySelectorAll('p')).find((p) => p.textContent?.includes('не претендует на права на рукописи'));
+  expect(clause?.textContent?.replace(/\s+/g, ' ')).toContain(
+    'не передаёт их третьим лицам, кроме случаев, нужных для работы сервиса и описанных в Политике обработки персональных данных.',
+  );
+  expect(clause?.querySelector('a[href="/privacy"]')).not.toBeNull();
+  expect(host.textContent).toContain('Редакция от 7 декабря 2026 г.');
+});
