@@ -38,7 +38,7 @@ vi.mock('../lib/queries', async (importOriginal) => ({
 
 const profile: Profile = {
   user_id: 'reader', plan: 'pro', plan_expires_at: '2040-02-03T18:00:00Z',
-  plan_interval: 'monthly', grandfathered: false, recurring_inv_id: '123', cancel_at_period_end: false,
+  plan_interval: 'monthly', grandfathered: true, recurring_inv_id: '123', cancel_at_period_end: false,
   annual_renewal_at: null, annual_renewal_amount: null, renewal_pending: false, billing_attempts: 0,
   onboarded_at: null, user_dictionary: [], display_name: null, avatar_url: null,
   checklist_dismissed_at: null, first_export_at: null, trial_started_at: null, trial_ends_at: null, trial_used: false,
@@ -108,4 +108,37 @@ it('turns a refund_payment_changed caused by a pending refund into the pending s
   expect(refundButton()).toBeUndefined();
   expect(container.ownerDocument.body.textContent).toContain('Возврат обрабатывается');
   expect(container.ownerDocument.body.textContent).not.toContain('платёж изменился');
+});
+
+const hasButton = (label: string) => [...container.querySelectorAll('button')].some(node => node.textContent === label);
+
+it('hides renewal actions and the next charge date while a refund is pending', async () => {
+  await render();
+  expect(hasButton('Отменить подписку')).toBe(true);
+  expect(container.textContent).toContain('Следующее списание');
+
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  rows.pending = { id: 'new', confirmed_at: daysAgo(1) };
+  await render();
+  for (const label of ['Отменить подписку', 'Перейти на годовой Pro', 'Перейти на Lifetime']) {
+    expect(hasButton(label)).toBe(false);
+  }
+  expect(container.textContent).not.toContain('Следующее списание');
+  expect(container.textContent).toContain('Идёт возврат · автосписаний не будет');
+  expect(container.textContent).not.toContain('Ранняя цена');
+});
+
+it('shows the same pending status right after a refund request is accepted', async () => {
+  rows.refundable = { id: 'new', confirmed_at: daysAgo(1) };
+  invoke.mockResolvedValue({ data: { success: true, status: 'processing' }, error: null });
+  await render();
+  await act(async () => refundButton()!.click());
+  const confirm = [...document.querySelectorAll('button')].find(node => node.textContent?.trim() === 'Подтвердить возврат');
+  await act(async () => confirm!.click());
+
+  const status = [...container.querySelectorAll('[role="status"]')].map(node => node.textContent);
+  expect(status).toContain('Возврат обрабатывается. Деньги вернутся тем же способом, которым вы платили.');
+  expect(container.textContent).not.toContain('Заявка принята');
+  expect(hasButton('Отменить подписку')).toBe(false);
 });
