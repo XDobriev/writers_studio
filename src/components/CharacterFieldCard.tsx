@@ -6,9 +6,10 @@ interface CharacterFieldCardProps {
   onChange: (v: string) => void;
   warn?: boolean;
   hint?: string;
+  readOnly?: boolean;
 }
 
-export function CharacterFieldCard({ label, value, onChange, warn, hint }: CharacterFieldCardProps) {
+export function CharacterFieldCard({ label, value, onChange, warn, hint, readOnly }: CharacterFieldCardProps) {
   const [local, setLocal] = useState(value);
   const initialRef = useRef(value);
 
@@ -25,12 +26,13 @@ export function CharacterFieldCard({ label, value, onChange, warn, hint }: Chara
         {warn && <span className="char-field-card__dot" />}
         <span className="char-field-card__label">{label}</span>
       </div>
-      {hint && !local && (
+      {hint && !local && !readOnly && (
         <div className="char-field-card__hint">{hint}</div>
       )}
       <textarea
         className="char-field-card__text"
         value={local}
+        readOnly={readOnly}
         onChange={(e) => { setLocal(e.target.value); onChange(e.target.value); }}
         rows={5}
         placeholder="—"
