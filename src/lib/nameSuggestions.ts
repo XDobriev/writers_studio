@@ -45,7 +45,8 @@ function snippetAt(text: string, index: number, length: number): string {
   // Не режем слова по краям.
   if (from > lineStart) from = Math.min(text.indexOf(' ', from) + 1 || index, index);
   if (to < lineEnd) to = Math.max(text.lastIndexOf(' ', to), index + length);
-  return `${from > lineStart ? '…' : ''}${text.slice(from, to).trim()}${to < lineEnd ? '…' : ''}`;
+  const body = text.slice(from, to).trim();
+  return `${from > lineStart ? '…' : ''}${to < lineEnd ? `${body.replace(/[.,;:]+$/, '')}…` : body}`;
 }
 
 export function suggestNameForms(
