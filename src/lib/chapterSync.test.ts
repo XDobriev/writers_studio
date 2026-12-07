@@ -102,4 +102,41 @@ describe('sendChapterPatch', () => {
     await expect(send({ patch: { title: 'Новое' } })).resolves.toEqual({ status: 'unsaved' });
     expect(updateChapterMeta).toHaveBeenCalledWith('c1', { title: 'Новое' }, undefined);
   });
+  describe('knownServerContent: сдвиг updated_at правкой метаданных', () => {
+    it('тот же текст на сервере: без версии и журнала, запись с условием на свежий updated_at', async () => {
+      updateChapterMeta.mockResolvedValueOnce(null).mockResolvedValueOnce(meta('t3'));
+      getChapterState.mockResolvedValue({ content: '<p>Было</p>', updated_at: 't2' });
+
+      await expect(send({ knownServerContent: '<p>Было</p>' }))
+        .resolves.toEqual({ status: 'saved', meta: meta('t3'), conflict: false });
+      expect(createVersion).not.toHaveBeenCalled();
+      expect(await listOfflineConflicts('b1')).toHaveLength(0);
+      expect(updateChapterMeta).toHaveBeenLastCalledWith('c1', { content: '<p>Мой текст</p>', words: 2 }, 't2');
+    });
+
+    it('чужой текст на сервере: прежний путь конфликта', async () => {
+      updateChapterMeta.mockResolvedValueOnce(null).mockResolvedValueOnce(meta('t3'));
+      getChapterState.mockResolvedValue({ content: '<p>Чужой</p>', updated_at: 't2' });
+
+      await expect(send({ knownServerContent: '<p>Было</p>' }))
+        .resolves.toEqual({ status: 'saved', meta: meta('t3'), conflict: true });
+      expect(createVersion).toHaveBeenCalledTimes(1);
+      expect(updateChapterMeta).toHaveBeenLastCalledWith('c1', { content: '<p>Мой текст</p>', words: 2 });
+    });
+
+    it('чужой текст успел записаться между чтением и записью: повтор позже, ничего не затёрто', async () => {
+      updateChapterMeta.mockResolvedValue(null);
+      getChapterState.mockResolvedValue({ content: '<p>Было</p>', updated_at: 't2' });
+
+      await expect(send({ knownServerContent: '<p>Было</p>' })).resolves.toEqual({ status: 'unsaved' });
+      expect(updateChapterMeta).toHaveBeenCalledTimes(2);
+      expect(createVersion).not.toHaveBeenCalled();
+    });
+
+    it('пустой текст тоже считается знанием о сервере', async () => {
+      updateChapterMeta.mockResolvedValueOnce(null).mockResolvedValueOnce(meta('t3'));
+      getChapterState.mockResolvedValue({ content: '', updated_at: 't2' });
+      await expect(send({ knownServerContent: '' })).resolves.toMatchObject({ status: 'saved', conflict: false });
+    });
+  });
 });

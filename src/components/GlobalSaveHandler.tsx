@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toastVariants } from '../lib/motion';
+import { isSaveShortcut } from '../lib/saveStatus';
 
 export interface GlobalSaveHandlerProps {
   timeoutMs?: number;
@@ -22,11 +23,7 @@ export function GlobalSaveHandler({ timeoutMs = 2000 }: GlobalSaveHandlerProps =
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      const isMac = typeof navigator !== 'undefined' && (/mac/i.test(navigator.platform) || /mac/i.test(navigator.userAgent));
-      const mod = isMac ? e.metaKey : e.ctrlKey;
-      const isKeyS = e.code === 'KeyS' || e.key?.toLowerCase() === 's' || e.key?.toLowerCase() === 'ы';
-
-      if (!mod || !isKeyS || e.shiftKey || e.altKey) return;
+      if (!isSaveShortcut(e)) return;
 
       // Всегда предотвращаем открытие системного окна «Сохранить страницу как HTML»
       e.preventDefault();

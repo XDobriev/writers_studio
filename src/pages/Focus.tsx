@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { RichEditor } from '../components/RichEditor';
-import { type SaveState } from '../lib/chapters';
+import { saveStatusLabel, useSaveShortcut } from '../lib/saveStatus';
 import { computeChapterRanks } from '../lib/chapterNumbering';
 import { plural } from '../lib/i18n';
 import { useBook, useChapters } from '../lib/queries';
@@ -66,17 +66,10 @@ export default function Focus() {
     const onExitKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) void exit();
     };
-    const onSaveKey = (e: KeyboardEvent) => {
-      const mod = /mac/i.test(navigator.platform) ? e.metaKey : e.ctrlKey;
-      if (mod && e.code === 'KeyS') { e.preventDefault(); void flush(); }
-    };
     window.addEventListener('keydown', onExitKey);
-    document.addEventListener('keydown', onSaveKey);
-    return () => {
-      window.removeEventListener('keydown', onExitKey);
-      document.removeEventListener('keydown', onSaveKey);
-    };
-  }, [exit, flush]);
+    return () => window.removeEventListener('keydown', onExitKey);
+  }, [exit]);
+  useSaveShortcut(() => { void flush(); });
 
   if (!bookId) return <Navigate to="/books" replace />;
 
@@ -110,13 +103,7 @@ export default function Focus() {
   const activeRank = chapterRanks.get(activeChapter.id);
 
   const idx = chapters.findIndex((c) => c.id === activeChapter.id);
-  const saveLabel: Record<SaveState, { text: string; color: string }> = {
-    idle:    { text: '',                   color: 'var(--ink-4)'    },
-    saving:  { text: '● сохранение',      color: 'var(--accent-2)' },
-    saved:   { text: '● сохранено',       color: 'var(--ok)'       },
-    offline: { text: '● офлайн · на диске', color: 'var(--warn)'    },
-    error:   { text: '● ошибка',          color: 'var(--danger)'   },
-  };
+  const saveLabel = saveStatusLabel('focus', saveState);
 
   const focusEditorStyle =
     'outline:none;font-family:var(--font-serif);color:oklch(0.92 0.014 85);font-size:18px;line-height:1.85;letter-spacing:0.005em;caret-color:oklch(0.76 0.25 68);';
@@ -127,10 +114,10 @@ export default function Focus() {
         <span className="focus-pill__where"><span className="focus-pill__book">{book.title} · </span>{activeRank && activeRank.type !== 'regular' ? activeChapter.title : `${activeRank?.displayNumber ?? String(idx + 1).padStart(2, '0')} · ${activeChapter.title}`}</span>
         <span className="focus-pill__sep" />
         <span>{activeChapter.words.toLocaleString('ru-RU')} сл</span>
-        {saveLabel[saveState].text && (
+        {saveLabel.text && (
           <>
             <span className="focus-pill__sep" />
-            <span style={{ color: saveLabel[saveState].color }}>{saveLabel[saveState].text}</span>
+            <span style={{ color: saveLabel.color }}>{saveLabel.text}</span>
           </>
         )}
       </div>

@@ -1,0 +1,244 @@
+// @vitest-environment jsdom
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ChapterMeta } from './chapters';
+import type { DraftScene } from './draftScenes';
+
+vi.mock('./supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
+
+const autosave = {
+  flush: vi.fn(() => Promise.resolve()),
+  flushDraft: vi.fn(() => Promise.resolve()),
+  scheduleDraft: vi.fn(),
+  cancelDraft: vi.fn(),
+  cancelChapter: vi.fn(),
+  rebase: vi.fn(),
+  schedule: vi.fn(),
+  discard: vi.fn(() => Promise.resolve()),
+  saveState: 'saved',
+  savedAt: new Date(1),
+  draftSaveState: 'saving',
+  draftSavedAt: new Date(2),
+};
+vi.mock('./useChapterAutosave', () => ({ useChapterAutosave: () => autosave }));
+
+const sessionOpts: { onBeforeSwitch?: () => void; chapterId?: string | null } = {};
+const onEdit = vi.fn();
+vi.mock('./useChapterSession', () => ({
+  useChapterSession: (_a: unknown, opts: typeof sessionOpts) => {
+    Object.assign(sessionOpts, opts);
+    return { content: '<p>t</p>', ready: true, onEdit, skipSwitchSnapshot: () => () => {} };
+  },
+}));
+
+const structure = {
+  createChapter: vi.fn(),
+  createDraft: vi.fn(),
+  deleteDraft: vi.fn(() => Promise.resolve(true)),
+  deleteChapter: vi.fn(),
+  convertDraftToChapter: vi.fn(),
+  insertDraftToChapter: vi.fn(),
+  patchChapter: vi.fn(() => Promise.resolve()),
+  changeChapterType: vi.fn(() => Promise.resolve()),
+};
+const outlineOpts: { onRebaseChapter?: unknown; onCancelChapterSave?: unknown; onCancelDraftSave?: unknown } = {};
+vi.mock('./useOutlineMutations', () => ({
+  useOutlineMutations: (opts: typeof outlineOpts) => { Object.assign(outlineOpts, opts); return structure; },
+}));
+
+import { useChapterWorkspace } from './useChapterWorkspace';
+import { QUERY_KEYS } from './queries';
+
+const ch = (id: string, position: number): ChapterMeta => ({
+  id, book_id: 'b1', user_id: 'u1', title: id, position, synopsis: '', words: 1, status: 'draft',
+  created_at: 'x', updated_at: 'x',
+});
+const draft = (id: string) => ({ id, book_id: 'b1' }) as DraftScene;
+
+let root: Root;
+let ws: ReturnType<typeof useChapterWorkspace>;
+let search = '';
+let qc: QueryClient;
+
+function Probe({ chapters, drafts, draftsLoaded }: { chapters: ChapterMeta[]; drafts: DraftScene[]; draftsLoaded: boolean }) {
+  search = useLocation().search;
+  ws = useChapterWorkspace({
+    bookId: 'b1', userId: 'u1', isPro: true, isOfflineSession: false,
+    chapters, draftScenes: drafts, draftsLoaded, setError: vi.fn(),
+  });
+  return null;
+}
+
+function mount(url: string, chapters = [ch('c1', 0), ch('c2', 1)], drafts: DraftScene[] = [], draftsLoaded = true) {
+  qc.setQueryData(QUERY_KEYS.chapters('b1'), chapters);
+  act(() => {
+    root.render(createElement(QueryClientProvider, { client: qc },
+      createElement(MemoryRouter, { initialEntries: [url] }, createElement(Probe, { chapters, drafts, draftsLoaded }))));
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  root = createRoot(document.createElement('div'));
+});
+afterEach(() => { act(() => root.unmount()); });
+
+describe('useChapterWorkspace', () => {
+  it('без chapter в URL открывает первую главу и запоминает её', () => {
+    mount('/books/b1/editor');
+    expect(new URLSearchParams(search).get('chapter')).toBe('c1');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c1');
+  });
+
+  it('несуществующая глава заменяется первой', () => {
+    mount('/books/b1/editor?chapter=nope');
+    expect(new URLSearchParams(search).get('chapter')).toBe('c1');
+    expect(ws.activeChapter?.id).toBe('c1');
+  });
+
+  it('выбор главы: сбрасывает сцены, убирает draft из URL, пишет lastChapter', () => {
+    mount('/books/b1/editor?chapter=c1');
+    act(() => ws.chapterActions.onSelectChapter('c2'));
+    expect(autosave.flushDraft).toHaveBeenCalled();
+    expect(new URLSearchParams(search).get('chapter')).toBe('c2');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c2');
+  });
+
+  it('выбор сцены: сбрасывает обе очереди, меняет chapter на draft', () => {
+    mount('/books/b1/editor?chapter=c1', undefined, [draft('d1')]);
+    act(() => ws.draftActions.onSelectDraft('d1'));
+    expect(autosave.flush).toHaveBeenCalled();
+    expect(autosave.flushDraft).toHaveBeenCalled();
+    const p = new URLSearchParams(search);
+    expect(p.get('draft')).toBe('d1');
+    expect(p.get('chapter')).toBeNull();
+    expect(ws.activeDraft?.id).toBe('d1');
+    expect(ws.activeChapter).toBeNull();
+  });
+
+  it('сцена пропала: открывается первая глава', () => {
+    mount('/books/b1/editor?draft=gone', undefined, []);
+    const p = new URLSearchParams(search);
+    expect(p.get('draft')).toBeNull();
+    expect(p.get('chapter')).toBe('c1');
+  });
+
+  it('пока сцены не загружены, draft из URL не сбрасывается', () => {
+    mount('/books/b1/editor?draft=d1', undefined, [], false);
+    expect(new URLSearchParams(search).get('draft')).toBe('d1');
+  });
+
+  it('создание главы открывает её после сброса сцен', async () => {
+    structure.createChapter.mockResolvedValue({ id: 'c9' });
+    // Новая глава к этому моменту уже в кэше списка (её кладёт createChapter).
+    mount('/books/b1/editor?chapter=c1', [ch('c1', 0), ch('c9', 1)]);
+    await act(async () => { await ws.chapterActions.onCreateChapter(); });
+    expect(structure.createChapter).toHaveBeenCalledWith(false);
+    expect(new URLSearchParams(search).get('chapter')).toBe('c9');
+  });
+
+  it('создание сцены сбрасывает обе очереди и открывает сцену', async () => {
+    structure.createDraft.mockResolvedValue({ id: 'd9' });
+    mount('/books/b1/editor?chapter=c1', undefined, [draft('d9')]);
+    await act(async () => { await ws.draftActions.onCreateDraft(); });
+    expect(autosave.flush).toHaveBeenCalled();
+    expect(new URLSearchParams(search).get('draft')).toBe('d9');
+    expect(new URLSearchParams(search).get('chapter')).toBeNull();
+  });
+
+  it('удаление открытой сцены: следующая сцена, а если их нет — первая глава', async () => {
+    mount('/books/b1/editor?draft=d1', undefined, [draft('d1'), draft('d2')]);
+    await act(async () => { await ws.draftActions.onDeleteDraft('d1'); });
+    expect(new URLSearchParams(search).get('draft')).toBe('d2');
+    act(() => root.unmount());
+    root = createRoot(document.createElement('div'));
+    mount('/books/b1/editor?draft=d1', undefined, [draft('d1')]);
+    await act(async () => { await ws.draftActions.onDeleteDraft('d1'); });
+    const p = new URLSearchParams(search);
+    expect(p.get('draft')).toBeNull();
+    expect(p.get('chapter')).toBe('c1');
+  });
+
+  it('вставка сцены в главу открывает целевую главу', async () => {
+    structure.insertDraftToChapter.mockResolvedValue({ id: 'c2' });
+    mount('/books/b1/editor?draft=d1', undefined, [draft('d1')]);
+    await act(async () => { await ws.draftActions.onInsertDraftIntoChapter('d1', 'c2', 'end'); });
+    expect(autosave.flush).toHaveBeenCalled();
+    const p = new URLSearchParams(search);
+    expect(p.get('chapter')).toBe('c2');
+    expect(p.get('draft')).toBeNull();
+  });
+
+  it('удаление открытой главы переключает URL и lastChapter на оставшуюся; ошибка ничего не трогает', async () => {
+    mount('/books/b1/editor?chapter=c1');
+    structure.deleteChapter.mockResolvedValueOnce(false);
+    await act(async () => { await ws.chapterActions.onDeleteChapter('c1'); });
+    expect(new URLSearchParams(search).get('chapter')).toBe('c1');
+
+    structure.deleteChapter.mockImplementationOnce(async (id: string) => {
+      qc.setQueryData(QUERY_KEYS.chapters('b1'), [ch('c2', 1)]);
+      return id === 'c1';
+    });
+    await act(async () => { await ws.chapterActions.onDeleteChapter('c1'); });
+    expect(new URLSearchParams(search).get('chapter')).toBe('c2');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c2');
+  });
+
+  it('структурные мутации подключены к автосохранению', () => {
+    mount('/books/b1/editor?chapter=c1');
+    expect(outlineOpts.onRebaseChapter).toBe(autosave.rebase);
+    expect(outlineOpts.onCancelChapterSave).toBe(autosave.cancelChapter);
+    expect(outlineOpts.onCancelDraftSave).toBe(autosave.cancelDraft);
+    act(() => { void ws.chapterActions.onStatusChange('c1', 'done'); });
+    expect(structure.patchChapter).toHaveBeenCalledWith('c1', { status: 'done' });
+    act(() => { void ws.chapterActions.onTypeChange('c1', 'regular'); });
+    expect(structure.changeChapterType).toHaveBeenCalledWith('c1', 'regular');
+  });
+
+  it('смена главы сбрасывает очередь глав через сессию', () => {
+    mount('/books/b1/editor?chapter=c1');
+    sessionOpts.onBeforeSwitch?.();
+    expect(autosave.flush).toHaveBeenCalled();
+  });
+
+  it('ручное сохранение и статус зависят от того, что открыто', () => {
+    mount('/books/b1/editor?chapter=c1');
+    expect(ws.saveState).toBe('saved');
+    act(() => ws.saveNow());
+    expect(autosave.flush).toHaveBeenCalledTimes(1);
+    expect(autosave.flushDraft).not.toHaveBeenCalled();
+
+    act(() => root.unmount());
+    root = createRoot(document.createElement('div'));
+    vi.clearAllMocks();
+    mount('/books/b1/editor?draft=d1', undefined, [draft('d1')]);
+    expect(ws.saveState).toBe('saving');
+    act(() => ws.saveNow());
+    expect(autosave.flushDraft).toHaveBeenCalledTimes(1);
+    expect(autosave.flush).not.toHaveBeenCalled();
+  });
+
+  it('правка названия и текста доходит до автосохранения только при открытой главе', () => {
+    mount('/books/b1/editor?chapter=c1');
+    ws.changeTitle('Новое');
+    expect(autosave.schedule).toHaveBeenCalledWith('c1', { title: 'Новое' });
+    ws.changeContent('<p>x</p>');
+    expect(onEdit).toHaveBeenCalledWith('<p>x</p>');
+    act(() => root.unmount());
+    root = createRoot(document.createElement('div'));
+    vi.clearAllMocks();
+    mount('/books/b1/editor?draft=d1', undefined, [draft('d1')]);
+    ws.changeTitle('Нет');
+    ws.changeContent('<p>y</p>');
+    expect(autosave.schedule).not.toHaveBeenCalled();
+    expect(onEdit).not.toHaveBeenCalled();
+    ws.changeDraftTitle('Сцена');
+    expect(autosave.scheduleDraft).toHaveBeenCalledWith('d1', { title: 'Сцена' });
+  });
+});

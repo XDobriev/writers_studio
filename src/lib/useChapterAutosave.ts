@@ -40,7 +40,9 @@ import { isNavigatorOffline } from './useOnlineStatus';
 // - ответ сервера не пишется в кэш контента — источник правды для текста редактор;
 //   в метаданные не мержатся поля, которые ещё ждут отправки (заголовок не «прыгает»);
 // - оптимистичная блокировка по updated_at: если главу правили в другом окне/устройстве,
-//   серверная версия сначала уходит в историю версий, потом пишется наша — ничего не теряется;
+//   серверная версия сначала уходит в историю версий, потом пишется наша — ничего не теряется.
+//   updated_at двигают и правки метаданных (статус, нумерация — useOutlineMutations): если на
+//   сервере тот же текст, что мы загрузили или записали, это не конфликт (chapterSync);
 // - локальный черновик (chapterDrafts) до подтверждения сервером;
 // - ошибки — повтор с нарастающей паузой и сразу при возвращении сети.
 //
@@ -126,6 +128,10 @@ export function useChapterAutosave({
   }, [bookId]);
 
   const baseRef = useRef(new Map<string, string>());
+  // Текст главы, который, по нашим сведениям, сейчас на сервере: загруженный при первой правке
+  // или записанный последним. По нему chapterSync отличает чужой текст от сдвига updated_at
+  // правкой метаданных.
+  const knownContentRef = useRef(new Map<string, string>());
   const chapterProgressRef = useRef(new Map<string, ProgressDocument>());
   const draftTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   // Главы, чьё создание ещё не ушло на сервер: keepalive-PATCH им не нужен (строки нет).
@@ -309,6 +315,7 @@ export function useChapterAutosave({
       patch,
       baseUpdatedAt: baseOf(id),
       queuedCreate,
+      knownServerContent: knownContentRef.current.get(id) ?? null,
       chapterTitle: () => metaOf(id)?.title ?? 'Глава',
       isCancelled: () => flight.cancelled,
     });
@@ -329,6 +336,7 @@ export function useChapterAutosave({
     queuedCreateRef.current.delete(id);
     const { meta } = result;
     baseRef.current.set(id, meta.updated_at);
+    if (patch.content !== undefined) knownContentRef.current.set(id, patch.content);
     mergeMetaFromServer(meta);
     const resolvedBookId = meta.book_id || b;
     if (patch.content !== undefined || patch.words !== undefined) {
@@ -387,6 +395,11 @@ export function useChapterAutosave({
       const cachedContent = queryClient.getQueryData<{ id: string; content: string }>(QUERY_KEYS.chapterContent(id));
       const currentWords = cachedContent ? countWords(cachedContent.content) : metaOf(id)?.words;
       chapterProgressRef.current.set(id, progressDocument(b, 'chapter', id, currentWords));
+    }
+    // До перезаписи кэша текста: пока мы ничего не записывали, в нём лежит то, что отдал сервер.
+    if (!knownContentRef.current.has(id)) {
+      const loaded = queryClient.getQueryData<{ id: string; content: string }>(QUERY_KEYS.chapterContent(id));
+      if (loaded) knownContentRef.current.set(id, loaded.content);
     }
     if (b) {
       const { content: _c, ...metaPatch } = patch;
@@ -456,6 +469,7 @@ export function useChapterAutosave({
     chapterQueue.settle();
     clearDraft(id);
     baseRef.current.delete(id);
+    knownContentRef.current.delete(id);
     chapterProgressRef.current.delete(id);
     queuedCreateRef.current.delete(id);
   }, [baseOf, chapterQueue]);
@@ -474,6 +488,7 @@ export function useChapterAutosave({
     }
     clearDraft(id);
     baseRef.current.delete(id);
+    knownContentRef.current.delete(id);
     chapterProgressRef.current.delete(id);
     queuedCreateRef.current.delete(id);
     if (opts?.clearOutbox !== false) {
@@ -486,6 +501,8 @@ export function useChapterAutosave({
   // новая точка отсчёта для блокировки и для дельты слов.
   const rebase = useCallback((id: string, updatedAt: string, words?: number) => {
     baseRef.current.set(id, updatedAt);
+    // Текст изменён мимо очереди: прежнее знание о серверном тексте устарело.
+    knownContentRef.current.delete(id);
     const b = ctxRef.current.bookId;
     if (b && words !== undefined) chapterProgressRef.current.set(id, progressDocument(b, 'chapter', id, words));
     else chapterProgressRef.current.delete(id);
