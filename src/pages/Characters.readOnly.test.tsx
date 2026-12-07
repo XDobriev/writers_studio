@@ -24,10 +24,10 @@ vi.mock('../lib/queries', () => ({
   useCharacters: () => ({ data: characters, error: null, fetchNextPage: vi.fn(), hasNextPage: false, isFetching: false, isFetchNextPageError: false, refetch: vi.fn() }),
   useRelationships: () => ({ data: [], error: null }),
   useCharacterSearch: () => ({ data: undefined }),
-  useProfile: () => ({ data: null }),
   useMyCollaborations: () => ({ data: collaborations }),
   useChapterCharacters: () => ({ data: [], isLoading: false }),
 }));
+vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ limits: { maxCharacters: 100 }, ownerPlan: undefined }) }));
 vi.mock('../lib/useCharacterMutations', () => ({
   useCharacterMutations: () => ({ onCreate, onUpdate: vi.fn(), onDeleteConfirmed: vi.fn(), patchLocal: vi.fn() }),
 }));
