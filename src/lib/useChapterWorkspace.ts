@@ -1,0 +1,307 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { countWords, getChapterContentOfflineAware, type ChapterMeta, type ChapterStatus } from './chapters';
+import type { DraftConvertPlacement, DraftInsertPosition, DraftScene } from './draftScenes';
+import type { ChapterType } from './chapterNumbering';
+import { lastChapterStorageKey } from './chapterMutations';
+import { QUERY_KEYS } from './queries';
+import { useOutlineMutations } from './useOutlineMutations';
+import { useChapterAutosave } from './useChapterAutosave';
+import { useChapterSession } from './useChapterSession';
+
+// Рабочее место главы для Editor: что открыто (глава или свободная сцена), переходы между ними,
+// структурные правки (статус, тип, создание, удаление, вставка сцены) и сохранение.
+//
+// Скрывает:
+// - выбор через параметры URL `chapter` / `draft` и запись `lastChapter_<bookId>` в localStorage;
+// - сброс незаписанного текста перед сменой главы/сцены (flush очереди глав и сцен);
+// - структурные мутации (useOutlineMutations), подключённые к автосохранению: отмена записи
+//   удаляемой главы, новая точка отсчёта после записи мимо очереди;
+// - сессию письма главы (useChapterSession) и ручное сохранение;
+// - префетч последней главы при холодном старте.
+// Экран только отображает результат. Focus и Split выбирают главу иначе (одна из URL / две
+// панели, без сцен и структуры) и делят с Editor лишь сессию письма и `saveStatus.ts`.
+
+type Param = 'chapter' | 'draft';
+/** `string` — установить, `null` — убрать, не указано — не трогать. */
+type ParamChanges = Partial<Record<Param, string | null>>;
+
+function withParams(search: URLSearchParams, changes: ParamChanges): URLSearchParams {
+  const next = new URLSearchParams(search);
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === undefined) continue;
+    if (value === null) next.delete(name);
+    else next.set(name, value);
+  }
+  return next;
+}
+
+export interface UseChapterWorkspaceOptions {
+  bookId: string | undefined;
+  userId: string | undefined;
+  isPro: boolean;
+  isOfflineSession: boolean;
+  chapters: ChapterMeta[] | undefined;
+  draftScenes: DraftScene[];
+  draftsLoaded: boolean;
+  setError: (message: string) => void;
+  /** Снимок версии создан (например, показать тост). */
+  onVersionCreated?: () => void;
+}
+
+export function useChapterWorkspace({
+  bookId,
+  userId,
+  isPro,
+  isOfflineSession,
+  chapters,
+  draftScenes,
+  draftsLoaded,
+  setError,
+  onVersionCreated,
+}: UseChapterWorkspaceOptions) {
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useSearchParams();
+
+  // Холодный старт без chapter в URL: текст последней главы грузится параллельно со списком,
+  // иначе получилась бы цепочка список → редирект → текст. Один раз при монтировании.
+  useEffect(() => {
+    if (!bookId || search.get('chapter')) return;
+    const storedId = localStorage.getItem(lastChapterStorageKey(bookId));
+    if (!storedId) return;
+    void queryClient.prefetchQuery({
+      queryKey: QUERY_KEYS.chapterContent(storedId),
+      queryFn: () => getChapterContentOfflineAware(storedId, bookId),
+      staleTime: 30_000,
+      networkMode: 'offlineFirst',
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const activeDraftId = search.get('draft');
+  const activeId = activeDraftId ? null : search.get('chapter');
+  const activeIdRef = useRef<string | null>(activeId);
+  activeIdRef.current = activeId;
+  const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
+
+  const autosave = useChapterAutosave({ bookId, userId, isPro, isOfflineSession });
+  const { flush, flushDraft, scheduleDraft, cancelDraft } = autosave;
+
+  // Нет открытой главы или сцена пропала — открыть первую главу.
+  useEffect(() => {
+    if (activeDraftId) {
+      if (draftsLoaded && !draftScenes.some((d) => d.id === activeDraftId)) {
+        const first = chapters && chapters.length > 0 ? chapters[0].id : undefined;
+        setSearch(withParams(search, { draft: null, chapter: first }), { replace: true });
+      }
+      return;
+    }
+    if (!chapters || chapters.length === 0) return;
+    if (deletingChapterId && activeId === deletingChapterId) return;
+    const exists = activeId && chapters.some((c) => c.id === activeId);
+    if (!exists) {
+      const firstId = chapters[0].id;
+      if (bookId) localStorage.setItem(lastChapterStorageKey(bookId), firstId);
+      setSearch(withParams(search, { chapter: firstId }), { replace: true });
+    }
+  }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId]);
+
+  const activeChapter = useMemo(
+    () => (chapters && activeId ? chapters.find((c) => c.id === activeId) ?? null : null),
+    [chapters, activeId],
+  );
+  const activeDraft = useMemo(
+    () => (activeDraftId ? draftScenes.find((d) => d.id === activeDraftId) ?? null : null),
+    [draftScenes, activeDraftId],
+  );
+
+  // Уход с главы сбрасывает её очередь в useChapterSession (onBeforeSwitch), поэтому здесь —
+  // только сцены; при уходе со сцены сбрасываются обе очереди.
+  const selectChapter = useCallback((id: string) => {
+    void flushDraft();
+    if (bookId) localStorage.setItem(lastChapterStorageKey(bookId), id);
+    setSearch(withParams(search, { draft: null, chapter: id }), { replace: false });
+  }, [search, setSearch, bookId, flushDraft]);
+
+  const selectDraft = useCallback((id: string) => {
+    void flush();
+    void flushDraft();
+    setSearch(withParams(search, { chapter: null, draft: id }), { replace: false });
+  }, [search, setSearch, flush, flushDraft]);
+
+  const structure = useOutlineMutations({
+    bookId,
+    userId,
+    chapters,
+    draftScenes,
+    setError,
+    onCancelChapterSave: autosave.cancelChapter,
+    onCancelDraftSave: cancelDraft,
+    onRebaseChapter: autosave.rebase,
+  });
+
+  const createChapter = useCallback(async () => {
+    if (!bookId || !userId) return;
+    await flushDraft();
+    const created = await structure.createChapter(false);
+    if (created) setSearch(withParams(search, { draft: null, chapter: created.id }), { replace: false });
+  }, [bookId, userId, flushDraft, structure, search, setSearch]);
+
+  const createDraft = useCallback(async () => {
+    if (!bookId || !userId) return;
+    await flush();
+    await flushDraft();
+    const created = await structure.createDraft();
+    if (created) setSearch(withParams(search, { chapter: null, draft: created.id }), { replace: false });
+  }, [bookId, userId, flush, flushDraft, structure, search, setSearch]);
+
+  const deleteDraft = useCallback(async (id: string) => {
+    if (!bookId) return;
+    const remaining = draftScenes.filter((d) => d.id !== id);
+    await structure.deleteDraft(id);
+    if (activeDraftId === id) {
+      const firstChapter = chapters && chapters.length > 0 ? chapters[0].id : undefined;
+      setSearch(withParams(search, {
+        draft: remaining.length > 0 ? remaining[0].id : null,
+        chapter: remaining.length > 0 ? undefined : firstChapter,
+      }), { replace: false });
+    }
+  }, [bookId, draftScenes, structure, activeDraftId, chapters, search, setSearch]);
+
+  const convertDraftToChapter = useCallback(async (sceneId: string, placement: DraftConvertPlacement) => {
+    await flushDraft();
+    const res = await structure.convertDraftToChapter(sceneId, placement);
+    if (res) setSearch(withParams(search, { draft: null, chapter: res.chapter.id }), { replace: false });
+  }, [structure, search, setSearch, flushDraft]);
+
+  const insertDraftIntoChapter = useCallback(async (
+    sceneId: string,
+    targetChapterId: string,
+    position: DraftInsertPosition,
+  ) => {
+    await flush();
+    await flushDraft();
+    const updated = await structure.insertDraftToChapter(sceneId, targetChapterId, position);
+    if (updated) setSearch(withParams(search, { draft: null, chapter: targetChapterId }), { replace: false });
+  }, [flush, flushDraft, structure, search, setSearch]);
+
+  const changeDraftContent = useCallback((html: string) => {
+    if (!activeDraft || !bookId) return;
+    scheduleDraft(activeDraft.id, { content: html, words: countWords(html) });
+  }, [activeDraft, bookId, scheduleDraft]);
+
+  const changeDraftTitle = useCallback((title: string) => {
+    if (!activeDraft || !bookId) return;
+    scheduleDraft(activeDraft.id, { title });
+  }, [activeDraft, bookId, scheduleDraft]);
+
+  // Текст только активной главы: до загрузки (ready) редактор не засеивается, локальный
+  // черновик, не дошедший до сервера, подмешивается в useChapterSession.
+  const session = useChapterSession(autosave, {
+    chapterId: activeId,
+    bookId,
+    updatedAt: chapters?.find((c) => c.id === activeId)?.updated_at,
+    userId,
+    isPro,
+    onVersionCreated,
+    onBeforeSwitch: () => { void flush(); },
+  });
+  const { onEdit, skipSwitchSnapshot } = session;
+
+  const changeContent = useCallback((html: string) => {
+    if (!activeChapter) return;
+    onEdit(html);
+  }, [activeChapter, onEdit]);
+
+  const changeTitle = useCallback((title: string) => {
+    if (!activeChapter) return;
+    autosave.schedule(activeChapter.id, { title });
+  }, [activeChapter, autosave]);
+
+  const beforeRestore = useCallback(async () => {
+    if (activeId) await autosave.discard(activeId);
+  }, [activeId, autosave]);
+
+  const changeStatus = useCallback(async (id: string, status: ChapterStatus) => {
+    await structure.patchChapter(id, { status });
+  }, [structure]);
+
+  const changeType = useCallback(async (id: string, type: ChapterType) => {
+    await structure.changeChapterType(id, type);
+  }, [structure]);
+
+  const prefetchChapter = useCallback((id: string) => {
+    void queryClient.prefetchQuery({
+      queryKey: QUERY_KEYS.chapterContent(id),
+      queryFn: () => getChapterContentOfflineAware(id, bookId),
+      staleTime: 30_000,
+      networkMode: 'offlineFirst',
+    });
+  }, [queryClient, bookId]);
+
+  const deleteChapter = useCallback(async (id: string) => {
+    setDeletingChapterId(id);
+    const restoreSnapshot = id === activeIdRef.current ? skipSwitchSnapshot(id) : () => {};
+    try {
+      const ok = await structure.deleteChapter(id);
+      if (!ok) {
+        if (activeIdRef.current === id) restoreSnapshot();
+        return;
+      }
+      const latestChapters = (bookId
+        ? queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))
+        : undefined) ?? [];
+      const remaining = latestChapters.filter((c) => c.id !== id);
+      if (activeIdRef.current === id) {
+        if (bookId) {
+          if (remaining.length > 0) localStorage.setItem(lastChapterStorageKey(bookId), remaining[0].id);
+          else localStorage.removeItem(lastChapterStorageKey(bookId));
+        }
+        setSearch((prev) => {
+          if (prev.get('chapter') !== id) return prev;
+          return withParams(prev, { chapter: remaining.length > 0 ? remaining[0].id : null });
+        }, { replace: true });
+      }
+    } finally {
+      setDeletingChapterId((cur) => (cur === id ? null : cur));
+    }
+  }, [structure, bookId, queryClient, setSearch, skipSwitchSnapshot]);
+
+  /** Ctrl+S, «Повторить», событие `online`: сбросить очередь открытой главы или сцены. */
+  const saveNow = useCallback(() => {
+    if (activeDraft) void flushDraft();
+    else void flush();
+  }, [activeDraft, flushDraft, flush]);
+
+  return {
+    autosave,
+    activeChapter,
+    activeDraft,
+    content: session.content,
+    contentReady: session.ready,
+    saveState: activeDraft ? autosave.draftSaveState : autosave.saveState,
+    savedAt: activeDraft ? autosave.draftSavedAt : autosave.savedAt,
+    saveNow,
+    changeContent,
+    changeTitle,
+    changeDraftContent,
+    changeDraftTitle,
+    beforeRestore,
+    chapterActions: {
+      onSelectChapter: selectChapter,
+      onCreateChapter: createChapter,
+      onStatusChange: changeStatus,
+      onTypeChange: changeType,
+      onDeleteChapter: deleteChapter,
+      onChapterHover: prefetchChapter,
+    },
+    draftActions: {
+      onSelectDraft: selectDraft,
+      onCreateDraft: createDraft,
+      onDeleteDraft: deleteDraft,
+      onConvertDraftToChapter: convertDraftToChapter,
+      onInsertDraftIntoChapter: insertDraftIntoChapter,
+    },
+  };
+}

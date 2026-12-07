@@ -1,57 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useSearchParams, Navigate, Link } from 'react-router-dom';
+import { useCallback, useRef, useState } from 'react';
+import { useParams, Navigate, Link } from 'react-router-dom';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
-import { useQueryClient } from '@tanstack/react-query';
 import { EditorHybrid } from '../components/EditorHybrid';
 import { useAuth } from '../lib/auth';
 import { useBookMutations } from '../lib/useBookMutations';
-import {
-  countWords,
-  getChapterContentOfflineAware,
-  type ChapterMeta,
-  type ChapterStatus,
-} from '../lib/chapters';
 import { useOfflineBookPreload } from '../lib/offlinePreload';
-import { lastChapterStorageKey } from '../lib/chapterMutations';
-import {
-  type DraftConvertPlacement,
-  type DraftInsertPosition,
-} from '../lib/draftScenes';
-import { type ChapterType } from '../lib/chapterNumbering';
-import { QUERY_KEYS, useBook, useChapters, useDraftScenes } from '../lib/queries';
-import { useOutlineMutations } from '../lib/useOutlineMutations';
+import { useBook, useChapters, useDraftScenes } from '../lib/queries';
 import { useUserDisplay } from '../lib/useUserDisplay';
-import { useChapterAutosave } from '../lib/useChapterAutosave';
-import { useChapterSession } from '../lib/useChapterSession';
+import { useChapterWorkspace } from '../lib/useChapterWorkspace';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { clearImportNotice, readImportNotice } from '../lib/importNotice';
 
-const LAST_CHAPTER_KEY = lastChapterStorageKey;
-
 export default function Editor() {
   const { id: bookId } = useParams<{ id: string }>();
-  const [search, setSearch] = useSearchParams();
   const { user, isOfflineSession } = useAuth();
 
-  const queryClient = useQueryClient();
   const bookMutations = useBookMutations();
-
-  // Prefetch контента последней главы при холодном старте (нет chapter в URL).
-  // Запускается один раз при монтировании, до того как chapters meta вернётся,
-  // чтобы устранить waterfall: chapters → redirect → content.
-  useEffect(() => {
-    if (!bookId || search.get('chapter')) return;
-    const storedId = localStorage.getItem(LAST_CHAPTER_KEY(bookId));
-    if (!storedId) return;
-    void queryClient.prefetchQuery({
-      queryKey: QUERY_KEYS.chapterContent(storedId),
-      queryFn: () => getChapterContentOfflineAware(storedId, bookId),
-      staleTime: 30_000,
-      networkMode: 'offlineFirst',
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
@@ -65,166 +30,7 @@ export default function Editor() {
   // Ошибки действий показываются внутри редактора, чтобы можно было продолжать работу.
   const error = (bookError ?? chaptersError)?.message;
 
-  const activeDraftId = search.get('draft');
-  const activeId = activeDraftId ? null : search.get('chapter');
-  const activeIdRef = useRef<string | null>(activeId);
-  activeIdRef.current = activeId;
-  const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
-
   const { isPro } = useUserDisplay();
-  const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
-  const {
-    flush,
-    saveState,
-    savedAt,
-    scheduleDraft: scheduleDraftSave,
-    flushDraft: flushDraftSave,
-    cancelDraft: cancelDraftSave,
-    draftSaveState,
-    draftSavedAt,
-  } = autosave;
-
-
-  useEffect(() => {
-    if (activeDraftId) {
-      if (draftsLoaded && !draftScenes.some((d) => d.id === activeDraftId)) {
-        const next = new URLSearchParams(search);
-        next.delete('draft');
-        if (chapters && chapters.length > 0) next.set('chapter', chapters[0].id);
-        setSearch(next, { replace: true });
-      }
-      return;
-    }
-    if (!chapters || chapters.length === 0) return;
-    if (deletingChapterId && activeId === deletingChapterId) return;
-    const exists = activeId && chapters.some((c) => c.id === activeId);
-    if (!exists) {
-      const firstId = chapters[0].id;
-      if (bookId) localStorage.setItem(LAST_CHAPTER_KEY(bookId), firstId);
-      const next = new URLSearchParams(search);
-      next.set('chapter', firstId);
-      setSearch(next, { replace: true });
-    }
-  }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId]);
-
-  const activeChapter = useMemo(
-    () => (chapters && activeId ? chapters.find((c) => c.id === activeId) ?? null : null),
-    [chapters, activeId],
-  );
-
-  const activeDraft = useMemo(
-    () => (activeDraftId ? draftScenes.find((d) => d.id === activeDraftId) ?? null : null),
-    [draftScenes, activeDraftId],
-  );
-
-  const selectChapter = useCallback((id: string) => {
-    void flushDraftSave();
-    if (bookId) localStorage.setItem(LAST_CHAPTER_KEY(bookId), id);
-    const next = new URLSearchParams(search);
-    next.delete('draft');
-    next.set('chapter', id);
-    setSearch(next, { replace: false });
-  }, [search, setSearch, bookId, flushDraftSave]);
-
-  const selectDraft = useCallback((id: string) => {
-    void flush();
-    void flushDraftSave();
-    const next = new URLSearchParams(search);
-    next.delete('chapter');
-    next.set('draft', id);
-    setSearch(next, { replace: false });
-  }, [search, setSearch, flush, flushDraftSave]);
-
-  const bookStructure = useOutlineMutations({
-    bookId,
-    userId: user?.id,
-    chapters,
-    draftScenes,
-    setError,
-    onCancelChapterSave: autosave.cancelChapter,
-    onCancelDraftSave: cancelDraftSave,
-    onRebaseChapter: autosave.rebase,
-  });
-
-  const onCreateChapter = useCallback(async () => {
-    if (!bookId || !user) return;
-    await flushDraftSave();
-    const created = await bookStructure.createChapter(false);
-    if (created) {
-      const next = new URLSearchParams(search);
-      next.delete('draft');
-      next.set('chapter', created.id);
-      setSearch(next, { replace: false });
-    }
-  }, [bookId, user, flushDraftSave, bookStructure, search, setSearch]);
-
-  const onCreateDraft = useCallback(async () => {
-    if (!bookId || !user) return;
-    await flush();
-    await flushDraftSave();
-    const created = await bookStructure.createDraft();
-    if (created) {
-      const next = new URLSearchParams(search);
-      next.delete('chapter');
-      next.set('draft', created.id);
-      setSearch(next, { replace: false });
-    }
-  }, [bookId, user, flush, flushDraftSave, bookStructure, search, setSearch]);
-
-  const onDeleteDraft = useCallback(async (id: string) => {
-    if (!bookId) return;
-    const remaining = draftScenes.filter((d) => d.id !== id);
-    await bookStructure.deleteDraft(id);
-    if (activeDraftId === id) {
-      const next = new URLSearchParams(search);
-      next.delete('draft');
-      if (remaining.length > 0) {
-        next.set('draft', remaining[0].id);
-      } else if (chapters && chapters.length > 0) {
-        next.set('chapter', chapters[0].id);
-      }
-      setSearch(next, { replace: false });
-    }
-  }, [bookId, draftScenes, bookStructure, activeDraftId, chapters, search, setSearch]);
-
-  const onConvertDraftToChapter = useCallback(async (sceneId: string, placement: DraftConvertPlacement) => {
-    await flushDraftSave();
-    const res = await bookStructure.convertDraftToChapter(sceneId, placement);
-    if (res) {
-      const next = new URLSearchParams(search);
-      next.delete('draft');
-      next.set('chapter', res.chapter.id);
-      setSearch(next, { replace: false });
-    }
-  }, [bookStructure, search, setSearch, flushDraftSave]);
-
-  const onInsertDraftIntoChapter = useCallback(async (
-    sceneId: string,
-    targetChapterId: string,
-    position: DraftInsertPosition,
-  ) => {
-    await flush();
-    await flushDraftSave();
-    const updated = await bookStructure.insertDraftToChapter(sceneId, targetChapterId, position);
-    if (updated) {
-      const next = new URLSearchParams(search);
-      next.delete('draft');
-      next.set('chapter', targetChapterId);
-      setSearch(next, { replace: false });
-    }
-  }, [flush, flushDraftSave, bookStructure, search, setSearch]);
-
-  const onDraftContentChange = useCallback((html: string) => {
-    if (!activeDraft || !bookId) return;
-    const words = countWords(html);
-    scheduleDraftSave(activeDraft.id, { content: html, words });
-  }, [activeDraft, bookId, scheduleDraftSave]);
-
-  const onDraftTitleChange = useCallback((title: string) => {
-    if (!activeDraft || !bookId) return;
-    scheduleDraftSave(activeDraft.id, { title });
-  }, [activeDraft, bookId, scheduleDraftSave]);
-
   const [versionToast, setVersionToast] = useState(false);
   const versionToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -236,45 +42,18 @@ export default function Editor() {
     }, 2500);
   }, []);
 
-  // Контент только активной главы — загружается отдельно, не вместе с метаданными.
-  // До загрузки (ready) редактор не засеивается — защита от записи ввода в ещё
-  // не загруженную главу. Локальный черновик, не дошедший до сервера, подмешивается здесь.
-  const {
-    content: activeContent,
-    ready: activeContentReady,
-    onEdit,
-    skipSwitchSnapshot,
-  } = useChapterSession(autosave, {
-    chapterId: activeId,
+  const workspace = useChapterWorkspace({
     bookId,
-    updatedAt: chapters?.find((c) => c.id === activeId)?.updated_at,
     userId: user?.id,
     isPro,
+    isOfflineSession,
+    chapters,
+    draftScenes,
+    draftsLoaded,
+    setError,
     onVersionCreated: handleVersionCreated,
-    onBeforeSwitch: () => { void flush(); },
   });
-
-  const onContentChange = useCallback((html: string) => {
-    if (!activeChapter) return;
-    onEdit(html);
-  }, [activeChapter, onEdit]);
-
-  const onTitleChange = useCallback((title: string) => {
-    if (!activeChapter) return;
-    autosave.schedule(activeChapter.id, { title });
-  }, [activeChapter, autosave]);
-
-  const onBeforeRestore = useCallback(async () => {
-    if (activeId) await autosave.discard(activeId);
-  }, [activeId, autosave]);
-
-  const onStatusChange = useCallback(async (id: string, status: ChapterStatus) => {
-    await bookStructure.patchChapter(id, { status });
-  }, [bookStructure]);
-
-  const onTypeChange = useCallback(async (id: string, type: ChapterType) => {
-    await bookStructure.changeChapterType(id, type);
-  }, [bookStructure]);
+  const { autosave, activeChapter, activeDraft } = workspace;
 
   const onGoalChange = useCallback(async (goal: number) => {
     if (!bookId) return;
@@ -289,51 +68,6 @@ export default function Editor() {
       setError(e instanceof Error ? e.message : 'Не удалось сохранить цель');
     }
   }, [bookId, book, user, bookMutations, setError]);
-
-  const onChapterHover = useCallback((id: string) => {
-    void queryClient.prefetchQuery({
-      queryKey: QUERY_KEYS.chapterContent(id),
-      queryFn: () => getChapterContentOfflineAware(id, bookId),
-      staleTime: 30_000,
-      networkMode: 'offlineFirst',
-    });
-  }, [queryClient, bookId]);
-
-  const onDeleteChapter = useCallback(async (id: string) => {
-    setDeletingChapterId(id);
-    const restoreSnapshot = id === activeIdRef.current ? skipSwitchSnapshot(id) : () => {};
-    try {
-      const ok = await bookStructure.deleteChapter(id);
-      if (!ok) {
-        if (activeIdRef.current === id) restoreSnapshot();
-        return;
-      }
-      const latestChapters = (bookId
-        ? queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))
-        : undefined) ?? [];
-      const remaining = latestChapters.filter((c) => c.id !== id);
-      if (activeIdRef.current === id) {
-        if (bookId) {
-          if (remaining.length > 0) localStorage.setItem(LAST_CHAPTER_KEY(bookId), remaining[0].id);
-          else localStorage.removeItem(LAST_CHAPTER_KEY(bookId));
-        }
-        setSearch((prev) => {
-          if (prev.get('chapter') !== id) return prev;
-          const next = new URLSearchParams(prev);
-          if (remaining.length > 0) next.set('chapter', remaining[0].id);
-          else next.delete('chapter');
-          return next;
-        }, { replace: true });
-      }
-    } finally {
-      setDeletingChapterId((cur) => (cur === id ? null : cur));
-    }
-  }, [bookStructure, bookId, queryClient, setSearch, skipSwitchSnapshot]);
-
-  const handleManualSave = useCallback(() => {
-    if (activeDraft) void flushDraftSave();
-    else void flush();
-  }, [activeDraft, flushDraftSave, flush]);
 
   if (!bookId) return <Navigate to="/books" replace />;
 
@@ -358,9 +92,6 @@ export default function Editor() {
     );
   }
 
-  const effectiveSaveState = activeDraft ? draftSaveState : saveState;
-  const effectiveSavedAt = activeDraft ? draftSavedAt : savedAt;
-
   return (
     <div style={{ height: '100dvh', overflow: 'hidden', position: 'relative' }}>
       <EditorHybrid
@@ -368,31 +99,25 @@ export default function Editor() {
         book={book}
         chapters={chapters}
         activeChapter={activeChapter}
-        activeContent={activeContent}
-        activeContentReady={activeContentReady}
-        chapterActions={{ onSelectChapter: selectChapter, onCreateChapter, onStatusChange, onTypeChange, onDeleteChapter, onChapterHover }}
-        onContentChange={onContentChange}
-        onTitleChange={onTitleChange}
+        activeContent={workspace.content}
+        activeContentReady={workspace.contentReady}
+        chapterActions={workspace.chapterActions}
+        onContentChange={workspace.changeContent}
+        onTitleChange={workspace.changeTitle}
         draftScenes={draftScenes}
         activeDraft={activeDraft}
-        draftActions={{
-          onSelectDraft: selectDraft,
-          onCreateDraft,
-          onDeleteDraft,
-          onConvertDraftToChapter,
-          onInsertDraftIntoChapter,
-        }}
-        onDraftContentChange={onDraftContentChange}
-        onDraftTitleChange={onDraftTitleChange}
+        draftActions={workspace.draftActions}
+        onDraftContentChange={workspace.changeDraftContent}
+        onDraftTitleChange={workspace.changeDraftTitle}
         onGoalChange={onGoalChange}
-        onSave={handleManualSave}
-        onBeforeRestore={onBeforeRestore}
+        onSave={workspace.saveNow}
+        onBeforeRestore={workspace.beforeRestore}
         onRebase={autosave.rebase}
-        saveState={effectiveSaveState}
-        savedAt={effectiveSavedAt}
+        saveState={workspace.saveState}
+        savedAt={workspace.savedAt}
         notices={(
           <>
-            {effectiveSaveState === 'error' && <UnsavedBanner onRetry={handleManualSave} />}
+            {workspace.saveState === 'error' && <UnsavedBanner onRetry={workspace.saveNow} />}
             {mutationError && <ErrorBanner message={mutationError} onDismiss={clearError} style={{ borderRadius: 0, flexShrink: 0 }} />}
             {bookId && importNotice && (
               <SaveNotice message={importNotice} onDismiss={() => { clearImportNotice(bookId); setDismissedImportNotice(bookId); }} />
