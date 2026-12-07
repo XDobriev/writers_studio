@@ -1962,6 +1962,23 @@ select.input {
   .alias-remove-btn { padding: 8px; }
 }
 
+/* ── предложения в «другие имена» ── */
+.name-forms { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-soft); }
+.name-forms__note { margin: 0 0 6px; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-3); }
+.name-forms__list { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.name-forms__row {
+  display: grid; grid-template-columns: auto minmax(64px, auto) 3ch 1fr; align-items: baseline; column-gap: 10px;
+  padding: 4px 0; cursor: pointer; font: 400 var(--fs-sm) var(--font-ui); color: var(--ink);
+}
+.name-forms__row .as-checkbox { align-self: center; }
+.name-forms__count { color: var(--ink-4); text-align: right; font-variant-numeric: tabular-nums; }
+.name-forms__snippet { min-width: 0; font-family: var(--font-serif); font-style: italic; color: var(--ink-3); overflow-wrap: anywhere; }
+.name-forms__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+@media (max-width: 640px) {
+  .name-forms__row { grid-template-columns: auto auto 1fr; row-gap: 2px; padding: 8px 0; }
+  .name-forms__snippet { grid-column: 2 / -1; }
+}
+
 /* ── input/btn size variants ── */
 .input--sm { height: 32px; }
 .input--compact { height: 38px; }

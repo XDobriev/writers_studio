@@ -189,14 +189,21 @@ describe('CharacterHighlight: findCharacterDecorations', () => {
     expect(attrs['data-char-id']).toBe(anna.id);
   });
 
-  it('нечувствителен к регистру (АННА / анна)', () => {
-    const doc = createDoc('АННА закричала, а потом анна замолчала.');
-    const decos = findCharacterDecorations(doc, [anna]);
-    const found = decos.find();
+  it('находит АННА, но не слово со строчной: имя в карточке с заглавной', () => {
+    const doc = createDoc('АННА закричала, а потом анна замолчала. Анна вышла.');
+    const found = findCharacterDecorations(doc, [anna]).find();
 
     expect(found).toHaveLength(2);
     expect(getAttrs(found[0]).class).toBe('char-mention-first');
     expect(getAttrs(found[1]).class).toBe('char-mention-subsequent');
+  });
+
+  it('имя из двух слов подсвечивается целиком, а по частям — отдельно', () => {
+    const mira: Character = { ...anna, id: 'char-mira', name: 'Мира Ветрова', aliases: [] };
+    const doc = createDoc('Миры Ветровой не было. Потом Мира пришла, и Ветрова села.');
+    const found = findCharacterDecorations(doc, [mira]).find();
+
+    expect(found.map((d) => doc.textBetween(d.from, d.to))).toEqual(['Миры Ветровой', 'Мира', 'Ветрова']);
   });
 
   it('не добавляет декорации, если плагин отключён (getEnabled: () => false)', () => {

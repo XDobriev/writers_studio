@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Character } from './characters';
-import { matchesAlias } from './characterMatching';
+import { findCharacterAt } from './characterMatching';
 
 function findCharacterAtPoint(
   x: number,
@@ -47,23 +47,12 @@ function findCharacterAtPoint(
 
   const isLetter = (i: number) => i >= 0 && i < fullText.length && /\p{L}/u.test(fullText[i]);
 
-  // Extract the word under cursor (handle end-of-word position)
+  // Курсор сразу за последней буквой слова тоже считается наведением на слово
   const checkAt = isLetter(cursorOffset) ? cursorOffset : cursorOffset - 1;
   if (!isLetter(checkAt)) return null;
 
-  let wordStart = checkAt;
-  while (wordStart > 0 && isLetter(wordStart - 1)) wordStart--;
-  let wordEnd = checkAt + 1;
-  while (wordEnd < fullText.length && isLetter(wordEnd)) wordEnd++;
-
-  const word = fullText.slice(wordStart, wordEnd);
-
-  for (const char of characters) {
-    const aliases = [char.name, ...(char.aliases ?? [])].filter(Boolean);
-    aliases.sort((a, b) => b.length - a.length);
-    if (aliases.some((alias) => matchesAlias(word, alias))) return char;
-  }
-  return null;
+  const id = findCharacterAt(fullText, checkAt, characters);
+  return characters.find((c) => c.id === id) ?? null;
 }
 
 export interface HoverState {
