@@ -524,8 +524,8 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 .tl-filter__dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
 .tl-event-desc { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 /* Компактная карточка хронологии на телефоне (TimelineEventSummary): только чтение, тап открывает панель. */
-/* Закрытие панели и удаление события на телефоне: область нажатия не меньше 44 px. */
-@media (max-width: 767px) {
+/* Закрытие панели и удаление события на телефоне и сенсорном экране: область нажатия не меньше 44 px. */
+@media (max-width: 767px), (pointer: coarse) {
   .tl-touch-target {
     min-width: 44px; min-height: 44px;
     display: inline-flex; align-items: center; justify-content: center;
