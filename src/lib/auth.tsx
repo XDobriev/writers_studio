@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { stopAmbientSound } from './ambientSound';
-import { clearOfflineStore, ensureOfflineStoreOwner } from './offlineStore';
+import { clearOfflineStore, ensureOfflineStoreOwner, listOutboxItems } from './offlineStore';
+import { hasDrafts } from './chapterDrafts';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
 import { isNavigatorOffline } from './useOnlineStatus';
 import { invokeSocialAuth } from './socialAuth';
@@ -107,6 +109,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [initializing, setInitializing] = useState(!offlineFallback);
   const [isOfflineSession, setIsOfflineSession] = useState(offlineFallback);
   const [sessionExpired, setSessionExpired] = useState(false);
+  // Не null, пока спрашиваем про выход с неотправленным текстом.
+  const [answerExit, setAnswerExit] = useState<((leave: boolean) => void) | null>(null);
 
   // Последняя известная сессия с user — опора для работы в офлайне при истёкшем JWT.
   const staleSessionRef = useRef<Session | null>(staleSession);
@@ -282,6 +286,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = async () => {
+    // Выход стирает локальные черновики и очередь (общее устройство): неотправленное пропадёт навсегда.
+    if (hasDrafts() || (await listOutboxItems()).length > 0) {
+      const leave = await new Promise<boolean>((resolve) => setAnswerExit(() => resolve));
+      setAnswerExit(null);
+      if (!leave) return;
+    }
     deliberateSignOut.current = true;
     staleSessionRef.current = null;
     setIsOfflineSession(false);
@@ -332,6 +342,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      <ConfirmDialog
+        open={answerExit !== null}
+        message="На этом устройстве есть изменения, которые ещё не сохранены на сервере. Если выйти сейчас, они удалятся."
+        confirmLabel="Выйти и удалить"
+        onConfirm={() => answerExit?.(true)}
+        onCancel={() => answerExit?.(false)}
+      />
     </AuthContext.Provider>
   );
 }
