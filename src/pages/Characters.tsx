@@ -52,7 +52,7 @@ export default function Characters() {
   const isOnline = useOnlineStatus();
   const navigate = useNavigate();
 
-  const { limits, isShared } = useBookEntitlements(bookId);
+  const { limits, ownerPlan } = useBookEntitlements(bookId);
   const [showUpgrade, setShowUpgrade] = useState(false);
 
   const { data: book } = useBook(bookId);
@@ -510,7 +510,7 @@ export default function Characters() {
       <UpgradePrompt
         open={showUpgrade}
         feature="characters"
-        sharedBook={isShared}
+        ownerPlan={ownerPlan}
         onClose={() => setShowUpgrade(false)}
         onTrialActivated={() => { void onCreateRef.current(); }}
       />

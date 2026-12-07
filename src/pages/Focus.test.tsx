@@ -19,7 +19,7 @@ vi.mock('../lib/supabase', () => ({
 }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ plan: 'pro', isPro: true }) }));
-vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ isPro: true, isShared: false }) }));
+vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ isPro: true, ownerPlan: null }) }));
 vi.mock('../components/RichEditor', () => ({
   RichEditor: () => <div data-testid="mock-rich-editor" />,
 }));

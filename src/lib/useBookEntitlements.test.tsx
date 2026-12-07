@@ -49,7 +49,7 @@ describe('useBookEntitlements', () => {
   it('своя книга: свой тариф, тариф владельца не запрашивается', async () => {
     seed('me', 'free');
     const r = await read('b1');
-    expect(r).toMatchObject({ isPro: false, isShared: false });
+    expect(r).toMatchObject({ isPro: false, ownerPlan: null });
     expect(r.limits.maxCharacters).toBe(3);
     expect(rpc).not.toHaveBeenCalled();
   });
@@ -59,7 +59,7 @@ describe('useBookEntitlements', () => {
     rpc.mockResolvedValue({ data: true, error: null });
     const r = await read('b1');
     expect(rpc).toHaveBeenCalledWith('book_owner_is_paid', { p_book: 'b1' });
-    expect(r).toMatchObject({ isPro: true, isShared: true });
+    expect(r).toMatchObject({ isPro: true, ownerPlan: 'paid' });
     expect(r.limits.maxCharacters).toBe(Infinity);
     expect(r.limits.maxTimelineEvents).toBe(Infinity);
   });
@@ -68,7 +68,7 @@ describe('useBookEntitlements', () => {
     seed('owner', 'lifetime');
     rpc.mockResolvedValue({ data: false, error: null });
     const r = await read('b1');
-    expect(r).toMatchObject({ isPro: false, isShared: true });
+    expect(r).toMatchObject({ isPro: false, ownerPlan: 'free' });
     expect(r.limits.maxCharacters).toBe(3);
     expect(r.limits.maxTimelineEvents).toBe(10);
   });
@@ -77,13 +77,20 @@ describe('useBookEntitlements', () => {
     seed('owner', 'lifetime');
     rpc.mockResolvedValue({ data: null, error: { message: 'нет сети' } });
     const r = await read('b1');
-    expect(r).toMatchObject({ isPro: true, isShared: true });
+    expect(r).toMatchObject({ isPro: true, ownerPlan: 'unknown' });
+  });
+
+  it('ответа ещё нет: тариф владельца неизвестен, а не бесплатный', async () => {
+    seed('owner', 'free');
+    rpc.mockReturnValue(new Promise(() => {}));
+    const r = await read('b1');
+    expect(r).toMatchObject({ isPro: false, ownerPlan: 'unknown' });
   });
 
   it('без книги (демо): свой тариф', async () => {
     client.setQueryData(QUERY_KEYS.profile('me'), { user_id: 'me', plan: 'lifetime', plan_expires_at: null });
     const r = await read(undefined);
-    expect(r).toMatchObject({ isPro: true, isShared: false });
+    expect(r).toMatchObject({ isPro: true, ownerPlan: null });
     expect(rpc).not.toHaveBeenCalled();
   });
 });

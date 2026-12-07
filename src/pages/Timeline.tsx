@@ -35,7 +35,7 @@ type View = 'list' | 'lane';
 export default function Timeline() {
   const { id: bookId } = useParams<{ id: string }>();
   const { user, isOfflineSession } = useAuth();
-  const { limits, isShared } = useBookEntitlements(bookId);
+  const { limits, ownerPlan } = useBookEntitlements(bookId);
   const [showUpgrade, setShowUpgrade] = useState(false);
 
   const { data: book } = useBook(bookId);
@@ -361,7 +361,7 @@ export default function Timeline() {
       <UpgradePrompt
         open={showUpgrade}
         feature="timeline"
-        sharedBook={isShared}
+        ownerPlan={ownerPlan}
         onClose={() => setShowUpgrade(false)}
         onTrialActivated={() => { void handleCreateCore(); }}
       />
