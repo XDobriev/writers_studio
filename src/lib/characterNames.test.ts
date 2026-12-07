@@ -90,6 +90,26 @@ describe('короткие имена и добавленные формы', () 
   });
 });
 
+describe('буквы вне русского и латинского алфавита', () => {
+  it.each(['Гүлнәр', 'Андрій', 'André'])('«%s» находит само себя', (name) => {
+    expect(mentioned(ch('x', name), `Вошёл ${name}.`)).toBe(true);
+  });
+});
+
+describe('номера в именах', () => {
+  it('римская цифра не часть имени', () => {
+    const petr = ch('p', 'Пётр III');
+    expect(mentioned(petr, 'Глава III')).toBe(false);
+    expect(mentioned(petr, 'Указ Петра III')).toBe(true);
+  });
+
+  it('порядковое слово не часть имени, а с именем находится и со строчной', () => {
+    const petr = ch('p', 'Пётр Первый');
+    expect(mentioned(petr, 'Первый снег')).toBe(false);
+    expect(mentioned(petr, 'При Петре первом')).toBe(true);
+  });
+});
+
 describe('тёзки', () => {
   const vetrova = ch('vet', 'Мира Ветрова');
   const sokolova = ch('sok', 'Мира Соколова');

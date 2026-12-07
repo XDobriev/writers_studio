@@ -84,6 +84,13 @@ describe('syncCharacterAcrossAllChapters', () => {
     expect(new RegExp(pattern as string, 'u').test('Ветровой')).toBe(true);
   });
 
+  it('сам правленый персонаж пересчитывается, даже если шаблон не изменился', async () => {
+    db.characters = [row('anna', 'Анна'), row('mira', 'Мира')];
+    await syncCharacterAcrossAllChapters('book', 'anna', { name: 'Анна', aliases: [] });
+
+    expect(calls().map(([, id]) => id)).toEqual(['anna']);
+  });
+
   it('новый тёзка пересчитывает и прежнего', async () => {
     db.characters = [row('vet', 'Мира Ветрова'), row('sok', 'Мира Соколова'), row('anna', 'Анна')];
     await syncCharacterAcrossAllChapters('book', 'sok', { name: '', aliases: [] });

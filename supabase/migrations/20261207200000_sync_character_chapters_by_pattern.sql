@@ -28,7 +28,7 @@ BEGIN
     FROM chapters
     WHERE book_id = p_book_id
       AND translate(regexp_replace(regexp_replace(content, '<[^>]*>', ' ', 'g'), '&[a-z0-9#]+;', ' ', 'g'), chr(160), ' ')
-        ~ ('(^|[^а-яА-ЯёЁa-zA-Z0-9_])(' || p_pattern || ')($|[^а-яА-ЯёЁa-zA-Z0-9_])');
+        ~ ('(^|[^[:alnum:]а-яА-ЯёЁ_])(' || p_pattern || ')($|[^[:alnum:]а-яА-ЯёЁ_])');
   END IF;
 
   INSERT INTO chapter_characters (book_id, user_id, chapter_id, character_id, auto_detected)

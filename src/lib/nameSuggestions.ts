@@ -61,7 +61,6 @@ export function suggestNameForms(
   const matchers = buildCharacterMatchers(characters);
   const shared = new Set(matchers.get(characterId)!.sharedWords.map(normalizeName));
   const words = baseWords(character);
-  const known = new Set((character.aliases ?? []).map((a) => normalizeName(a.trim())));
 
   const candidates = new Map<string, boolean>();
   const offer = (form: string, selected: boolean) => {
@@ -83,10 +82,10 @@ export function suggestNameForms(
   const patterns = [...matchers.values()].flatMap((m) => (m.body ? [characterRegExp(m.body, 'gu')] : []));
   const found = new Map<string, NameSuggestion>();
   for (const text of texts) {
+    // Уже добавленные «другие имена» тоже скрыты: они входят в шаблон персонажа.
     for (const match of hideMentions(text, patterns).matchAll(CAPITALIZED_WORD)) {
       const word = match[0];
       const normalized = normalizeName(word);
-      if (known.has(normalized)) continue;
       const selected = candidates.get(normalized);
       if (selected === undefined && !prefixes.some((p) => normalized.startsWith(p))) continue;
       const entry = found.get(normalized);

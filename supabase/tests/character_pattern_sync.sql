@@ -36,6 +36,7 @@ begin
     (book, o, '-со строчной', '<p>Конец мира.</p>'),
     (book, o, '-чужое слово', '<p>Подуло Ветром.</p>'),
     (book, o, '-внутри слова', '<p>Эмира Ветровая.</p>'),
+    (book, o, '-рядом с нерусской буквой', '<p>ӘМира, Ветроваі.</p>'),
     (book, o, '-пусто', '<p>Тишина.</p>');
   select id into manual_ch from public.chapters where book_id = book and title = '-пусто';
   perform public.change_chapter_character_links(array[manual_ch], mira, 'manual', true);

@@ -48,6 +48,10 @@ interface Alternative {
   weight: number;
 }
 
+// «Пётр III», «Пётр Первый»: номер отдельно никого не называет и пишется в тексте по-разному.
+const NUMBER_WORD = /^([ivxlc]+|перв(ый|ая)|втор(ой|ая)|трет(ий|ья)|четверт(ый|ая)|пят(ый|ая)|шест(ой|ая)|седьм(ой|ая)|восьм(ой|ая))$/;
+
+const isNumber = (word: string) => NUMBER_WORD.test(normalizeName(word));
 const tokenize = (s: string): string[] => Array.from(s.matchAll(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu), (m) => m[0]);
 const isTitle = (word: string) => TITLE_WORDS.has(normalizeName(word));
 const needsCapital = (word: string) => word[0] !== word[0].toLowerCase() && !isTitle(word);
@@ -73,6 +77,12 @@ export function characterRegExp(body: string, flags = 'u'): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])`, flags);
 }
 
+// Буквы имени вне русского и латинского алфавита («Андрій», «Гүлнәр») тоже могут быть в окончании.
+function tailClass(word: string): string {
+  const extra = [...word].filter((c) => /\p{L}/u.test(c) && !/[а-яёa-z]/i.test(c));
+  return `[${LETTERS}${[...new Set(extra.flatMap((c) => [c.toLowerCase(), c.toUpperCase()]))].join('')}]`;
+}
+
 function exact(word: string, capital = needsCapital(word)): Alternative {
   const text = normalizeName(word);
   return { pattern: textPattern(text, capital), weight: text.length };
@@ -82,7 +92,7 @@ function singleWord(word: string, onlyExact: boolean): Alternative | null {
   if (word.length < 2) return null;
   if (onlyExact || word.length < LONG_WORD) return exact(word);
   const stem = normalizeName(word).slice(0, Math.max(word.length - 2, MIN_STEM));
-  return { pattern: `${textPattern(stem, needsCapital(word))}[${LETTERS}]{0,4}`, weight: word.length };
+  return { pattern: `${textPattern(stem, needsCapital(word))}${tailClass(word)}{0,4}`, weight: word.length };
 }
 
 /** Имя из нескольких слов целиком, каждое слово в любом падеже. */
@@ -94,7 +104,8 @@ function phrase(term: string, words: string[]): Alternative {
     if (i > 0) pattern += rest.slice(0, at).includes('.') ? '\\.?\\s*' : '[\\s«»"()]+';
     rest = rest.slice(at + word.length);
     const forms = nameWordForms(word, { surname: i > 0 }).sort((a, b) => b.length - a.length);
-    pattern += `(?:${forms.map((f) => textPattern(f, needsCapital(word))).join('|')})`;
+    const capital = needsCapital(word) && !isNumber(word);
+    pattern += `(?:${forms.map((f) => textPattern(f, capital)).join('|')})`;
   });
   return { pattern, weight: words.join(' ').length };
 }
@@ -130,7 +141,7 @@ function cardWords({ name, aliases }: Pick<MatchSource, 'name' | 'aliases'>) {
 export function baseWords(character: Pick<MatchSource, 'name' | 'aliases'>): string[] {
   const { nameWords, singleAliases, bases } = cardWords(character);
   return [
-    ...nameWords.filter((w) => w.length >= (nameWords.length > 1 ? 3 : 2)),
+    ...nameWords.filter((w) => (nameWords.length > 1 ? w.length >= 3 && !isNumber(w) : w.length >= 2)),
     ...singleAliases.filter((w) => w.length >= 2 && !isAddedForm(w, bases)),
   ].filter(needsCapital);
 }
@@ -153,7 +164,7 @@ function termsOf({ id, name, aliases }: MatchSource): Terms {
   for (const { term, words } of others) add(term, words, words.length === 1 && isAddedForm(words[0], bases));
 
   const parts = nameWords.length < 2 ? [] : nameWords.flatMap((word, i) => {
-    if (word.length < 3 || !needsCapital(word)) return [];
+    if (word.length < 3 || !needsCapital(word) || isNumber(word)) return [];
     const forms = word.length < LONG_WORD ? [normalizeName(word)] : nameWordForms(word, { surname: i > 0 });
     return [{ word, forms }];
   });

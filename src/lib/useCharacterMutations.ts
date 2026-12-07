@@ -153,7 +153,8 @@ export function useCharacterMutations({
       invalidateDerived(env.bookId);
     }
     if (patch.name !== undefined || patch.aliases !== undefined) {
-      previousNamesRef.current.delete(id);
+      // Сохранённое становится «прежним»: пока шёл запрос, в поле могли набрать дальше.
+      previousNamesRef.current.set(id, { name: row.name, aliases: row.aliases ?? [] });
       resyncMentions(env.bookId, id, previous);
     }
     return { character: row, offline: false };

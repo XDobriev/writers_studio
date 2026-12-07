@@ -142,3 +142,38 @@ it('пересчёт упоминаний получает имя до прав�
 
   act(() => root.unmount()); client.clear();
 });
+
+it('ввод во время сохранения не подменяет прежнее имя ещё не сохранённым', async () => {
+  const sync = vi.mocked(syncCharacterAcrossAllChapters).mockResolvedValue(undefined);
+  sync.mockClear();
+  const client = new QueryClient();
+  const draft = { id: 'c', name: '', aliases: [] } as unknown as Character;
+  let current = [draft];
+  let api!: ReturnType<typeof useCharacterMutations>;
+  function Harness() {
+    api = useCharacterMutations({ bookId: 'book', userId: 'user', characters: current, cancelSave: vi.fn(), onError: vi.fn(), onCreated: vi.fn(), onDeleted: vi.fn() });
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  const render = () => act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Harness))));
+  const type = (name: string) => {
+    act(() => api.patchLocal('c', { name }));
+    current = [{ ...draft, name }];
+    render();
+  };
+  let finishFirst!: () => void;
+  updateCharacter.mockImplementationOnce((id: string, patch: object) =>
+    new Promise((resolve) => { finishFirst = () => resolve({ ...draft, id, ...patch }); }));
+  updateCharacter.mockImplementation(async (id: string, patch: object) => ({ ...draft, id, ...patch }));
+  render();
+
+  type('Мир');
+  let first!: Promise<unknown>;
+  await act(async () => { first = api.onUpdate('c', { name: 'Мир' }); });
+  type('Мира Соколова'); // набрано, пока «Мир» ещё сохраняется
+  await act(async () => { finishFirst(); await first; });
+  await act(async () => { await api.onUpdate('c', { name: 'Мира Соколова' }); });
+
+  expect(sync).toHaveBeenLastCalledWith('book', 'c', { name: 'Мир', aliases: [] });
+  act(() => root.unmount()); client.clear();
+});
