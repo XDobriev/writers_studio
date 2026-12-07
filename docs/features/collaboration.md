@@ -19,7 +19,8 @@
 - `book_collaborators (book_id, user_id, role, invited_by, created_at)` — клиент только читает (политика `collaborators select`: свои строки и строки своих книг). Запись только через RPC.
 - `book_invitations` — прямого доступа нет. Токен ≥ 128 бит, в БД только `sha256`, срок 7 дней.
 - RPC: `create_book_invitation`, `accept_book_invitation`, `list_book_collaborators`, `remove_book_collaborator`, `revoke_book_invitation`. Закрыты для `anon`.
-- Миграции: `20261206190000_book_collaborators.sql`, `20261206200000_collaborators_rpc.sql`. SQL-тесты: `supabase/tests/book_collaborators.sql`, `book_collaborators_rpc.sql`.
+- Связи глав и персонажей (POV, ручная связь, автоопределение упоминаний): `change_chapter_character_links` и `sync_character_chapters` проверяют роль в книге (`can_edit_book`), а не автора строки; новая строка получает `user_id` вызывающего, как требует политика insert.
+- Миграции: `20261206190000_book_collaborators.sql`, `20261206200000_collaborators_rpc.sql`, `20261207150000_collaborators_character_links.sql`. SQL-тесты: `supabase/tests/book_collaborators.sql`, `book_collaborators_rpc.sql`, `book_collaborators_links.sql`.
 
 ## Приглашение
 
