@@ -1,4 +1,4 @@
--- Проверка 20261206210000_collaborators_character_links.sql (после book_collaborators*.sql).
+-- Проверка 20261207150000_collaborators_character_links.sql (после book_collaborators*.sql).
 -- Запускать в изолированном окружении.
 begin;
 
