@@ -109,27 +109,30 @@ export const SAMPLE_BOOK_AUTHOR = 'Анна Корвин';
 export const SAMPLE_BOOK_TAG = 'Демо-книга';
 
 /**
- * Проверяет, является ли книга демо-проектом ("Город, которого нет"),
- * не расходующим бесплатный лимит книг.
+ * Точки демо-локаций на карте, в долях холста. Держатся в средней полосе: на телефоне
+ * карта открывается серединой (см. начальное вписывание в WorldMap).
+ * Те же значения — в миграции 20261207181000 для уже заведённых демо-книг.
+ */
+const SAMPLE_LOCATION_POINTS: readonly (readonly [number, number])[] = [
+  [0.44, 0.2], [0.57, 0.34], [0.43, 0.48], [0.56, 0.62], [0.44, 0.76],
+];
+
+/**
+ * Демо-роман («Город, которого нет»), не расходующий бесплатный лимит книг.
+ * Только признак из БД: по нему же считает триггер лимита, иначе интерфейс
+ * пообещает слот, в котором сервер откажет.
  */
 export function isSampleBook(book: Book | null | undefined): boolean {
-  if (!book) return false;
-  if (book.genres?.includes(SAMPLE_BOOK_TAG)) return true;
-  if (book.title === SAMPLE_BOOK_TITLE && book.author === SAMPLE_BOOK_AUTHOR) return true;
-  try {
-    return localStorage.getItem(`sample_book_${book.id}`) === 'true';
-  } catch {
-    return false;
-  }
+  return book?.is_sample === true;
 }
 
 /**
  * Клонирует роман «Город, которого нет» в аккаунт автора без расхода
- * бесплатного лимита (is_sample).
+ * бесплатного лимита (books.is_sample).
  * При сбое любого шага созданная книга гарантированно откатывается.
  */
 export async function cloneSampleBook(userId: string): Promise<Book> {
-  // 1. Создание книги со специальным тегом
+  // 1. Создание книги с признаком демо и тегом жанра
   const book = await createBook({
     user_id: userId,
     title: SAMPLE_BOOK_TITLE,
@@ -139,6 +142,7 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
     goal: 90000,
     words: NOVEL.chapters.reduce((sum, c) => sum + c.words, 0),
     cover: COVERS[1] ?? COVERS[0],
+    is_sample: true,
   });
 
   try {
@@ -202,8 +206,8 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
       type: loc.type,
       description: loc.note,
       position: i,
-      x: 140 + (i % 3) * 200,
-      y: 120 + Math.floor(i / 3) * 160,
+      x: SAMPLE_LOCATION_POINTS[i % SAMPLE_LOCATION_POINTS.length][0],
+      y: SAMPLE_LOCATION_POINTS[i % SAMPLE_LOCATION_POINTS.length][1],
     }));
     const { error: locErr } = await supabase.from('locations').insert(locationsToCreate);
     if (locErr) throw locErr;
@@ -220,13 +224,6 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
     }));
     const { error: timeErr } = await supabase.from('timeline_events').insert(timelineToCreate);
     if (timeErr) throw timeErr;
-
-    // 6. Запоминаем ID демо-книги в localStorage для мгновенной проверки
-    try {
-      localStorage.setItem(`sample_book_${book.id}`, 'true');
-    } catch {
-      // игнорируем ошибку при ограничениях браузера
-    }
 
     return book;
   } catch (err) {

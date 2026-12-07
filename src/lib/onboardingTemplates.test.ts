@@ -11,10 +11,15 @@ import {
 } from './onboardingTemplates';
 import type { Book } from './supabase';
 
+const { inserted } = vi.hoisted(() => ({ inserted: {} as Record<string, unknown> }));
+
 vi.mock('./supabase', () => ({
   supabase: {
-    from: vi.fn(() => ({
-      insert: vi.fn(() => Promise.resolve({ data: null, error: null })),
+    from: vi.fn((table: string) => ({
+      insert: vi.fn((rows: unknown) => {
+        inserted[table] = rows;
+        return Promise.resolve({ data: null, error: null });
+      }),
     })),
   },
 }));
@@ -144,24 +149,12 @@ describe('isSampleBook', () => {
     expect(isSampleBook(undefined)).toBe(false);
   });
 
-  it('возвращает true если в genres есть метка Демо-книга', () => {
-    const book = { genres: ['Фэнтези', SAMPLE_BOOK_TAG], title: 'Любая' } as unknown as Book;
-    expect(isSampleBook(book)).toBe(true);
+  it('верит только признаку is_sample из БД — по нему же считается лимит', () => {
+    expect(isSampleBook({ is_sample: true } as unknown as Book)).toBe(true);
   });
 
-  it('возвращает true для названия романа Город, которого нет и Анны Корвин', () => {
-    const book = { title: SAMPLE_BOOK_TITLE, author: SAMPLE_BOOK_AUTHOR, genres: [] } as unknown as Book;
-    expect(isSampleBook(book)).toBe(true);
-  });
-
-  it('возвращает true если в localStorage сохранён флаг sample_book_', () => {
-    const book = { id: 'sample-123', title: 'Черновик', author: 'Иван', genres: [] } as unknown as Book;
-    localStorage.setItem('sample_book_sample-123', 'true');
-    expect(isSampleBook(book)).toBe(true);
-  });
-
-  it('возвращает false для обычной книги автора', () => {
-    const book = { id: 'book-456', title: 'Мой роман', author: 'Я', genres: ['Детектив'] } as unknown as Book;
+  it('жанр, название и автор сами по себе демо не делают', () => {
+    const book = { is_sample: false, title: SAMPLE_BOOK_TITLE, author: SAMPLE_BOOK_AUTHOR, genres: [SAMPLE_BOOK_TAG] } as unknown as Book;
     expect(isSampleBook(book)).toBe(false);
   });
 });
@@ -187,6 +180,7 @@ describe('cloneSampleBook', () => {
         title: SAMPLE_BOOK_TITLE,
         author: SAMPLE_BOOK_AUTHOR,
         genres: expect.arrayContaining([SAMPLE_BOOK_TAG]),
+        is_sample: true,
       }),
     );
     expect(createChaptersBulk).toHaveBeenCalled();
@@ -194,7 +188,23 @@ describe('cloneSampleBook', () => {
     expect(supabase.from).toHaveBeenCalledWith('characters');
     expect(supabase.from).toHaveBeenCalledWith('locations');
     expect(supabase.from).toHaveBeenCalledWith('timeline_events');
-    expect(localStorage.getItem('sample_book_mock-book-id')).toBe('true');
+  });
+
+  it('локации демо-книги видны сразу и на телефоне: доли в средней полосе карты', async () => {
+    vi.mocked(createBook).mockResolvedValueOnce({ id: 'mock-book-id' } as any);
+
+    await cloneSampleBook('user-1');
+
+    const locations = inserted.locations as { x: number; y: number }[];
+    expect(locations.length).toBeGreaterThan(0);
+    for (const { x, y } of locations) {
+      // Портретный экран открывает карту серединой по высоте: на 390 px видно примерно x 0.36–0.64.
+      expect(x).toBeGreaterThanOrEqual(0.4);
+      expect(x).toBeLessThanOrEqual(0.6);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(1);
+    }
+    expect(new Set(locations.map((l) => `${l.x}:${l.y}`)).size).toBe(locations.length);
   });
 
   it('откатывает созданную книгу при сбое добавления глав или персонажей', async () => {

@@ -122,9 +122,11 @@ export default function Home() {
     setEditBook(null);
   };
 
+  // Демо-роман слот не занимает — так же считает триггер лимита в БД.
+  const bookSlotsFull = () => (books ?? []).filter((b) => !isSampleBook(b)).length >= limits.maxBooks;
+
   const handleNewBookClick = () => {
-    const nonSampleBooks = (books ?? []).filter((b) => !isSampleBook(b));
-    if (nonSampleBooks.length >= limits.maxBooks) {
+    if (bookSlotsFull()) {
       setUpgradeFeature('books');
       setShowUpgrade(true);
       return;
@@ -159,7 +161,7 @@ export default function Home() {
 
   // Импорт создаёт новую книгу — тот же лимит Free, что и «Новая книга».
   const handleImportClick = () => {
-    if ((books?.length ?? 0) >= limits.maxBooks) {
+    if (bookSlotsFull()) {
       setUpgradeFeature('books');
       setShowUpgrade(true);
     } else {
@@ -175,8 +177,7 @@ export default function Home() {
 
   // Создать продолжение серии: открывает развилку с предзаполненной серией
   const handleCreateSequel = (source: Book) => {
-    const nonSampleBooks = (books ?? []).filter((b) => !isSampleBook(b));
-    if (nonSampleBooks.length >= limits.maxBooks) {
+    if (bookSlotsFull()) {
       setUpgradeFeature('books');
       setShowUpgrade(true);
       return;

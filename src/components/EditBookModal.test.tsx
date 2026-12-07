@@ -22,7 +22,7 @@ const MOCK_BOOK: Book = {
   words: 15000,
   cover: '#7c1d1d',
   daily_goal: 0,
-  imported_words: 0,
+  imported_words: 0, is_sample: false,
   map_bg_url: null,
   map_template: null,
   series_id: null,

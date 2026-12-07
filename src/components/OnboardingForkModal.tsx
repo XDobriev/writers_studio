@@ -15,6 +15,7 @@ import {
   createBookFromLiteraryForm,
   type LiteraryFormId,
 } from '../lib/onboardingTemplates';
+import { isPlanLimitError } from '../lib/profiles';
 import type { Book } from '../lib/supabase';
 
 export interface OnboardingForkModalProps {
@@ -156,7 +157,8 @@ export function OnboardingForkModal({
       (onSuccess as (id: string) => void)(book.id);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось создать книгу');
+      if (isPlanLimitError(e)) setError('На бесплатном тарифе одна своя книга. Чтобы вести несколько, перейдите на Pro.');
+      else setError(e instanceof Error ? e.message : 'Не удалось создать книгу');
     } finally {
       setLoading(false);
       setLoadingAction(null);
@@ -175,7 +177,8 @@ export function OnboardingForkModal({
       (onSuccess as (id: string) => void)(book.id);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось клонировать демо-книгу');
+      if (isPlanLimitError(e)) setError('Демо-книга у вас уже есть — она в «Моих книгах».');
+      else setError(e instanceof Error ? e.message : 'Не удалось клонировать демо-книгу');
     } finally {
       setLoading(false);
       setLoadingAction(null);

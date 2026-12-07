@@ -153,6 +153,7 @@ export type Database = {
           goal: number
           id: string
           imported_words: number
+          is_sample: boolean
           map_bg_url: string | null
           map_template: string | null
           series_id: string | null
@@ -173,6 +174,7 @@ export type Database = {
           goal?: number
           id?: string
           imported_words?: number
+          is_sample?: boolean
           map_bg_url?: string | null
           map_template?: string | null
           series_id?: string | null
@@ -193,6 +195,7 @@ export type Database = {
           goal?: number
           id?: string
           imported_words?: number
+          is_sample?: boolean
           map_bg_url?: string | null
           map_template?: string | null
           series_id?: string | null
