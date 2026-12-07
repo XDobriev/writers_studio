@@ -716,6 +716,7 @@ export function useChapterAutosave({
     const shouldClear = opts?.clearOutbox !== false;
     if (id !== undefined) {
       draftQueue.drop(id);
+      forgetKeptScene(id);
       if (shouldClear) void removeOutboxItem(offlineDrafts.key(id));
       draftProgressRef.current.delete(id);
       draftBaseRef.current.delete(id);

@@ -583,6 +583,13 @@ describe('свободная сцена: уход со страницы с не�
     act(() => autosave.cancelDraft('s1'));
     expect(kept()).toBeNull();
   });
+
+  // Удаление без сети оставляет outbox до tombstone, но копия не должна воскресить сцену.
+  it('сцену удалили без сети: запись тоже убирается', () => {
+    leave();
+    act(() => autosave.cancelDraft('s1', { clearOutbox: false }));
+    expect(kept()).toBeNull();
+  });
 });
 
 describe('свободная сцена: открытие с неотправленной правкой', () => {
