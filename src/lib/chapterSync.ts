@@ -101,28 +101,31 @@ export interface SendChapterPatchOptions {
   isCancelled?: () => boolean;
 }
 
-const chapterSends = new Map<string, Promise<unknown>>();
+const chapterSends = new Map<string, Promise<ChapterSendResult>>();
 
 /**
  * Одна и та же глава отправляется строго по очереди. Иначе фоновый синк и только что открытый
  * редактор шлют одну правку из outbox разом, и чужой текст сохраняется версией дважды.
  * Свободным сценам это не нужно: id их копии выводится из чужого текста.
  */
-function oneAtATime<T>(id: string, run: () => Promise<T>): Promise<T> {
+export function sendChapterPatch(options: SendChapterPatchOptions): Promise<ChapterSendResult> {
+  const { id } = options;
   const previous = chapterSends.get(id);
-  const next = previous ? previous.then(run, run) : run();
+  const write = async (before?: ChapterSendResult): Promise<ChapterSendResult> => {
+    if (options.isCancelled?.()) return { status: 'cancelled' };
+    const result = await writeChapterPatch(options);
+    // Версию мог сохранить тот, кого ждали (фоновый синк): сообщить о ней должен и редактор.
+    return result.status === 'saved' && before?.status === 'saved' && before.conflict
+      ? { ...result, conflict: true }
+      : result;
+  };
+  const next = previous ? previous.then(write, () => write()) : write();
   chapterSends.set(id, next);
   const forget = () => {
     if (chapterSends.get(id) === next) chapterSends.delete(id);
   };
   void next.then(forget, forget);
   return next;
-}
-
-export function sendChapterPatch(options: SendChapterPatchOptions): Promise<ChapterSendResult> {
-  return oneAtATime(options.id, async () => (
-    options.isCancelled?.() ? { status: 'cancelled' } : writeChapterPatch(options)
-  ));
 }
 
 async function writeChapterPatch({
@@ -164,7 +167,8 @@ async function writeChapterPatch({
     return rebased ? { status: 'saved', meta: rebased, conflict: false } : { status: 'unsaved' };
   }
 
-  if (userId && server.content && server.content !== patch.content) {
+  const foreign = Boolean(userId && server.content && server.content !== patch.content);
+  if (userId && foreign) {
     const versionLabel = `Из другого окна · ${timeLabel(new Date())}`;
     await createVersion(id, userId, server.content, countWords(server.content), 'manual', versionLabel);
     if (isCancelled()) return { status: 'cancelled' };
@@ -179,7 +183,7 @@ async function writeChapterPatch({
     }
   }
   const forced = await updateChapterMeta(id, patch);
-  return forced ? { status: 'saved', meta: forced, conflict: true } : { status: 'unsaved' };
+  return forced ? { status: 'saved', meta: forced, conflict: foreign } : { status: 'unsaved' };
 }
 
 export type DraftSendResult =
