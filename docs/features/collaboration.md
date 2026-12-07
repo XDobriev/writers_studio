@@ -24,7 +24,7 @@
 - `book_invitations` — прямого доступа нет. Токен ≥ 128 бит, в БД только `sha256`, срок 7 дней.
 - RPC: `create_book_invitation`, `accept_book_invitation`, `list_book_collaborators`, `remove_book_collaborator`, `revoke_book_invitation`. Закрыты для `anon`.
 - Связи глав и персонажей (POV, ручная связь, автоопределение упоминаний): `change_chapter_character_links` и `sync_character_chapters` проверяют роль в книге (`can_edit_book`), а не автора строки; новая строка получает `user_id` вызывающего, как требует политика insert.
-- Миграции: `20261206190000_book_collaborators.sql`, `20261206200000_collaborators_rpc.sql`, `20261207150000_collaborators_character_links.sql`, `20261208000000_invitation_send_log.sql` (актуальная `create_book_invitation`). SQL-тесты: `supabase/tests/book_collaborators.sql`, `book_collaborators_rpc.sql`, `book_collaborators_links.sql`, `book_invitations_rate_limit.sql`.
+- Миграции: `20261206190000_book_collaborators.sql`, `20261206200000_collaborators_rpc.sql`, `20261207150000_collaborators_character_links.sql`, `20261208000000_invitation_send_log.sql` (актуальная `create_book_invitation`), `20261208001000_keep_row_book.sql` (редактор не может перенести строку в другую книгу). SQL-тесты: `supabase/tests/book_collaborators.sql`, `book_collaborators_rpc.sql`, `book_collaborators_links.sql`, `book_invitations_rate_limit.sql`, `book_rows_stay_in_book.sql`.
 
 ## Приглашение
 
