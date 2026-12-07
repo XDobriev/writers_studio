@@ -56,3 +56,16 @@ test('timeline на телефоне: пустое событие уходит �
 
   await expect(page.locator('button.tl-summary')).toHaveCount(cardsBefore, { timeout: 10_000 });
 });
+
+test('timeline на телефоне: закрытие панели и удаление не меньше 44 px', async ({ page }) => {
+  const bookHref = await loginAndGetBookHref(page);
+  await page.goto(bookHref + '/timeline');
+
+  await page.locator('button.tl-summary').first().click({ timeout: 20_000 });
+  const panel = page.getByRole('dialog', { name: 'Детали события' });
+  for (const name of ['Закрыть панель', 'Удалить событие']) {
+    const box = await panel.getByRole('button', { name }).boundingBox();
+    expect(box?.width, `${name}: ширина`).toBeGreaterThanOrEqual(44);
+    expect(box?.height, `${name}: высота`).toBeGreaterThanOrEqual(44);
+  }
+});
