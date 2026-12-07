@@ -2,10 +2,15 @@ import { useState, useEffect } from 'react';
 import { Icon } from './Icon';
 import { applyTheme, getStoredTheme, type Theme } from '../lib/theme';
 import { EDITOR_FONTS, getStoredEditorFont, applyEditorFont, EDITOR_FONT_EVENT, type EditorFontId } from '../lib/editorFont';
+import { isSpellcheckEnabled, setSpellcheckEnabled, onSpellcheckChange } from '../lib/spellcheckSetting';
+import { SpellerCredit } from './SpellerCredit';
 
 export function SettingsInterfaceTab() {
   const [theme, setTheme] = useState<Theme>(getStoredTheme);
   const [activeFont, setActiveFont] = useState<EditorFontId>(getStoredEditorFont);
+  const [spellcheck, setSpellcheck] = useState(isSpellcheckEnabled);
+
+  useEffect(() => onSpellcheckChange(() => setSpellcheck(isSpellcheckEnabled())), []);
 
   useEffect(() => {
     const handler = (e: Event) => setActiveFont((e as CustomEvent<EditorFontId>).detail);
@@ -48,6 +53,24 @@ export function SettingsInterfaceTab() {
             <Icon name="sun" size={13} /> Светлая
           </button>
         </div>
+      </div>
+
+      <div style={{ height: 1, background: 'var(--border-soft)' }} />
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={spellcheck}
+            onChange={(e) => setSpellcheckEnabled(e.target.checked)}
+            style={{ marginTop: 3, accentColor: 'var(--accent)' }}
+          />
+          <span>
+            <span style={{ display: 'block', fontWeight: 500, marginBottom: 2 }}>Проверка орфографии</span>
+            <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--ink-4)' }}>Текст главы отправляется в Яндекс</span>
+          </span>
+        </label>
+        <SpellerCredit />
       </div>
 
       <div style={{ height: 1, background: 'var(--border-soft)' }} />

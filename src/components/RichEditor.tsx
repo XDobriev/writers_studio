@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { Icon } from './Icon';
+import { SpellerCredit } from './SpellerCredit';
 import { Skeleton } from './Skeleton';
 import StarterKit from '@tiptap/starter-kit';
 import { Extension, textInputRule } from '@tiptap/core';
@@ -305,8 +306,20 @@ export function RichEditor({
   }, [editor]);
 
   const [spellPopup, setSpellPopup] = useState<{
-    x: number; y: number; suggestions: string[]; from: number; to: number; word: string;
+    x: number; y: number; wordTop: number; suggestions: string[]; from: number; to: number; word: string;
   } | null>(null);
+  const spellPopupRef = useRef<HTMLDivElement>(null);
+
+  // Окошко не должно выходить за край экрана: на телефоне подпись Спеллера шире слова.
+  useLayoutEffect(() => {
+    const popup = spellPopupRef.current;
+    if (!spellPopup || !popup) return;
+    const { width, height } = popup.getBoundingClientRect();
+    const maxLeft = window.innerWidth - width - 8;
+    popup.style.left = `${Math.max(8, Math.min(spellPopup.x, maxLeft))}px`;
+    const fitsBelow = spellPopup.y + height <= window.innerHeight - 8;
+    popup.style.top = `${fitsBelow ? spellPopup.y : Math.max(8, spellPopup.wordTop - height - 6)}px`;
+  }, [spellPopup]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -326,7 +339,7 @@ export function RichEditor({
       const found = decoState.find(coords.pos, coords.pos + 1);
       if (!found.length) return;
       const rect = span.getBoundingClientRect();
-      setSpellPopup({ x: rect.left, y: rect.bottom + 6, suggestions, from: found[0].from, to: found[0].to, word });
+      setSpellPopup({ x: rect.left, y: rect.bottom + 6, wordTop: rect.top, suggestions, from: found[0].from, to: found[0].to, word });
     };
     dom.addEventListener('click', handleClick);
     return () => dom.removeEventListener('click', handleClick);
@@ -459,6 +472,7 @@ export function RichEditor({
       <EditorContent editor={editor} className={className} style={contentReady ? style : { ...style, display: 'none' }} />
       {spellPopup && createPortal(
         <div
+          ref={spellPopupRef}
           className="spell-popup ym-hide-content"
           style={{ left: spellPopup.x, top: spellPopup.y }}
         >
@@ -482,6 +496,8 @@ export function RichEditor({
               </button>
             </>
           )}
+          <div className="spell-popup__sep" />
+          <SpellerCredit className="spell-popup__item" />
         </div>,
         document.body
       )}

@@ -966,6 +966,9 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   gap: 2px;
   box-shadow: var(--shadow-pop);
   min-width: 120px;
+  /* без max-content окошко у правого края сжимается, и подпись Спеллера ломается */
+  width: max-content;
+  max-width: calc(100vw - 16px);
 }
 
 .spell-popup__item {
