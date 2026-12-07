@@ -24,7 +24,8 @@ begin
     return null;
   end if;
 
-  -- strict: без владельца не удаляем ничего (иначе is_paid(null) = false срезал бы до 10).
+  -- strict: если владелец не найден, вставка снимка падает с ошибкой, а не чистит главу по
+  -- бесплатному правилу (is_paid(null) = false). При действующих FK такого не бывает.
   select b.user_id into strict v_owner
     from public.chapters c
     join public.books b on b.id = c.book_id
