@@ -28,10 +28,10 @@ export async function getVersionContent(id: string): Promise<string> {
   return (data as { content: string }).content;
 }
 
-// Дедуп и ретеншн — на сервере (20261022000500_chapter_versions_retention.sql):
+// Дедуп и ретеншн — на сервере (миграции 20261022000500 и 20261207210000):
 // автоснимок, совпадающий по content_hash с последним, не вставляется; чистка
-// идёт по плану из profiles (Pro/Lifetime — 30 дней, Free — 10 последних).
-// Клиент не скачивает прошлый снимок и не решает, кто Pro.
+// идёт по тарифу владельца книги (Pro/Lifetime — 30 дней, Free — 10 последних),
+// кто бы ни сохранял снимок. Клиент не скачивает прошлый снимок и не решает, кто Pro.
 export async function createVersion(
   chapterId: string,
   userId: string,

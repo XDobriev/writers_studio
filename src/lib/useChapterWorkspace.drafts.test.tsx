@@ -13,11 +13,19 @@ import type { DraftScene } from './draftScenes';
 vi.mock('./supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
 vi.mock('./auth', () => ({ useIsOfflineSession: () => false }));
 
-const spies = vi.hoisted(() => ({ cancelDraft: vi.fn(), setError: vi.fn() }));
+const spies = vi.hoisted(() => ({
+  cancelDraft: vi.fn(),
+  setError: vi.fn(),
+  scheduleDraft: vi.fn(),
+  flushDraft: vi.fn(() => Promise.resolve()),
+  hasUnsaved: vi.fn(() => false),
+}));
 vi.mock('./useChapterAutosave', () => ({
   useChapterAutosave: () => ({
     flush: () => Promise.resolve(),
-    flushDraft: () => Promise.resolve(),
+    flushDraft: spies.flushDraft,
+    scheduleDraft: spies.scheduleDraft,
+    hasUnsaved: spies.hasUnsaved,
     cancelDraft: spies.cancelDraft,
     cancelChapter: () => {},
     rebase: () => {},
@@ -37,7 +45,7 @@ vi.mock('./draftScenes', async (importOriginal) => ({
 
 import { useChapterWorkspace } from './useChapterWorkspace';
 import { QUERY_KEYS } from './queries';
-import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
+import { clearOfflineStore, removeOutboxItem, upsertOutboxItem } from './offlineStore';
 import { offlineDrafts } from './offlineEntities';
 
 const ch = (id: string, position: number): ChapterMeta => ({
@@ -51,6 +59,7 @@ let root: Root;
 let ws: ReturnType<typeof useChapterWorkspace>;
 let search = '';
 let navigate: NavigateFunction;
+let offlineSession = false;
 let qc: QueryClient;
 
 /** Кусок экрана, который рендерится дольше кванта планировщика React (5 мс), как редактор. */
@@ -71,7 +80,7 @@ function Probe() {
     queryKey: QUERY_KEYS.draftScenes('b1'), queryFn: () => [SCENE], staleTime: Infinity,
   });
   ws = useChapterWorkspace({
-    bookId: 'b1', userId: 'u1', isPro: true, isOfflineSession: false,
+    bookId: 'b1', userId: 'u1', isPro: true, isOfflineSession: offlineSession,
     chapters: chapters.data, draftScenes: drafts.data ?? [], draftsLoaded: drafts.isSuccess, setError: spies.setError,
   });
   return createElement('div', null, ...[0, 1, 2, 3].map((i) => createElement(SlowPart, { key: `${search}-${i}` })));
@@ -89,7 +98,10 @@ async function openScene(history = ['/books/b1/editor?draft=d1']) {
 }
 
 beforeEach(async () => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  offlineSession = false;
+  spies.flushDraft.mockImplementation(() => Promise.resolve());
+  spies.hasUnsaved.mockImplementation(() => false);
   await clearOfflineStore();
   localStorage.clear();
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -185,5 +197,117 @@ describe('перенос свободной сцены в книгу', () => {
     await settle();
     expect(params().get('chapter')).toBe('c3');
     expect(params().get('draft')).toBeNull();
+  });
+
+  it('перенос не открытой сцены (меню сайдбара): «Назад» возвращает туда, где был автор', async () => {
+    insertOk();
+    await openScene(['/books/b1/editor?chapter=c1', '/books/b1/editor?chapter=c2']);
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    expect(params().get('chapter')).toBe('c3');
+    navigate(-1);
+    await settle();
+    expect(params().get('chapter')).toBe('c2');
+  });
+
+  const queueEmptyScene = () => upsertOutboxItem({
+    id: offlineDrafts.key('d1'), kind: 'draft_create', entityId: 'd1', bookId: 'b1',
+    payload: { id: 'd1', title: 'Сцена 1', content: '', words: 0, position: 0 }, queuedAt: 1,
+  });
+
+  it('сцена, созданная при сбое сети, досылается перед переносом', async () => {
+    insertOk();
+    await openScene();
+    await queueEmptyScene();
+    // Первый flushDraft ничего не шлёт (правок нет), после scheduleDraft — отправляет создание.
+    spies.flushDraft.mockImplementation(async () => {
+      if (spies.scheduleDraft.mock.calls.length > 0) await removeOutboxItem(offlineDrafts.key('d1'));
+    });
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    expect(spies.scheduleDraft).toHaveBeenCalledWith('d1', { title: 'Сцена 1' });
+    expect(network.insert).toHaveBeenCalledTimes(1);
+    expect(params().get('chapter')).toBe('c3');
+  });
+
+  it('создание так и не дошло — перенос не начинается', async () => {
+    await openScene();
+    await queueEmptyScene();
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    expect(spies.setError).toHaveBeenCalledWith('Сцена ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
+    expect(network.insert).not.toHaveBeenCalled();
+  });
+
+  it('текст главы не дошёл до сервера — вставка не начинается, иначе он затёр бы сцену', async () => {
+    await openScene();
+    spies.hasUnsaved.mockImplementation(() => true);
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    expect(spies.setError).toHaveBeenCalledWith('Глава ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
+    expect(network.insert).not.toHaveBeenCalled();
+    expect(spies.cancelDraft).not.toHaveBeenCalled();
+  });
+
+  it('повторный запуск, пока перенос идёт, ничего не дублирует', async () => {
+    let finish: (value: unknown) => void = () => {};
+    network.insert.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await openScene();
+    const first = ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await ws.draftActions.onConvertDraftToChapter('d1', { mode: 'end' });
+    finish({ id: 'c3', content: '<p>s</p>', words: 1, updated_at: 'y' });
+    await first;
+    await settle();
+    expect(network.insert).toHaveBeenCalledTimes(1);
+    expect(network.convert).not.toHaveBeenCalled();
+    expect(params().get('chapter')).toBe('c3');
+  });
+
+  it('другую сцену во время переноса не берут и объясняют почему', async () => {
+    let finish: (value: unknown) => void = () => {};
+    network.insert.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await openScene();
+    const first = ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    await ws.draftActions.onInsertDraftIntoChapter('d2', 'c3', 'end');
+    expect(spies.setError).toHaveBeenCalledWith('Предыдущий перенос ещё идёт. Подождите немного и повторите.');
+    finish({ id: 'c3', content: '<p>s</p>', words: 1, updated_at: 'y' });
+    await first;
+    expect(network.insert).toHaveBeenCalledTimes(1);
+  });
+
+  it('офлайн-сессия (токен истёк без сети) — перенос не начинается', async () => {
+    offlineSession = true;
+    await openScene();
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    expect(spies.setError).toHaveBeenCalledWith('Нет соединения с сервером. Проверьте интернет и повторите.');
+    expect(network.insert).not.toHaveBeenCalled();
+  });
+
+  it('после неудачи перенос можно повторить', async () => {
+    network.insert.mockRejectedValueOnce(new Error('Failed to fetch'));
+    network.insert.mockResolvedValueOnce({ id: 'c3', content: '<p>s</p>', words: 1, updated_at: 'y' });
+    await openScene();
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    expect(params().get('chapter')).toBe('c3');
+  });
+
+  it('список сцен перечитали до конца переноса — главу 1 не открывают по пути', async () => {
+    let finish: (value: unknown) => void = () => {};
+    network.insert.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await openScene();
+    const moving = ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    // Сцену на сервере уже удалили, а перенос ещё не вернулся.
+    qc.setQueryData(QUERY_KEYS.draftScenes('b1'), []);
+    await settle();
+    expect(params().get('draft')).toBe('d1');
+    finish({ id: 'c3', content: '<p>s</p>', words: 1, updated_at: 'y' });
+    await moving;
+    await settle();
+    expect(params().get('chapter')).toBe('c3');
   });
 });

@@ -32,6 +32,8 @@ vi.mock('../lib/auth', async (orig) => ({
   useAuth: () => ({ user: { id: 'user-1' } }),
 }));
 
+vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ isPro: true, ownerPlan: null }) }));
+
 vi.mock('../lib/useUserDisplay', () => ({
   useUserDisplay: () => ({
     displayName: 'Автор',

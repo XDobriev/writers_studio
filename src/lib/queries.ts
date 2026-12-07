@@ -14,7 +14,7 @@ import { listConnections, type LocationConnection } from './connections';
 import { listStamps, type MapStamp } from './mapStamps';
 import { listVersions, type ChapterVersionMeta } from './versions';
 import { toLocalISODate } from './dates';
-import { listCollaborators, listMyCollaborations, type CollaboratorEntry, type InviteRole } from './collaborators';
+import { getBookOwnerIsPaid, listCollaborators, listMyCollaborations, type CollaboratorEntry, type InviteRole } from './collaborators';
 import { listChapterCharacters, listChapterMembers, type ChapterCharacterRow, type ChapterMemberRow } from './crossrefs';
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
@@ -51,6 +51,7 @@ export const QUERY_KEYS = {
   seriesList: (userId: string) => ['series', userId] as const,
   myCollaborations: (userId: string) => ['my-collaborations', userId] as const,
   bookCollaborators: (bookId: string) => ['book-collaborators', bookId] as const,
+  bookOwnerPaid: (bookId: string) => ['book-owner-paid', bookId] as const,
   seriesAll: () => ['series'] as const,
   bookContentCounts: (bookId: string) => ['book-content-counts', bookId] as const,
   draftScenes: (bookId: string) => ['draft-scenes', bookId] as const,
@@ -77,6 +78,7 @@ const BOOK_SCOPED_ROOTS: ReadonlySet<unknown> = new Set([
   QUERY_KEYS.bookContentCounts(''),
   QUERY_KEYS.draftScenes(''),
   QUERY_KEYS.bookCollaborators(''),
+  QUERY_KEYS.bookOwnerPaid(''),
   QUERY_KEYS.characterSearch('', '', ''),
 ].map((key) => key[0]));
 
@@ -107,6 +109,14 @@ export function useBook(id: string | undefined) {
     id ? QUERY_KEYS.book(id) : ['book', null],
     () => getBook(id!),
     5 * 60_000,
+  ));
+}
+
+export function useBookOwnerIsPaid(bookId: string | undefined) {
+  return useQuery<boolean | null>(makeQuery(
+    bookId ? QUERY_KEYS.bookOwnerPaid(bookId) : ['book-owner-paid', null],
+    () => getBookOwnerIsPaid(bookId!),
+    60_000,
   ));
 }
 

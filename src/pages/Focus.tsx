@@ -6,7 +6,7 @@ import { computeChapterRanks } from '../lib/chapterNumbering';
 import { plural } from '../lib/i18n';
 import { useBook, useChapters } from '../lib/queries';
 import { useAuth } from '../lib/auth';
-import { useUserDisplay } from '../lib/useUserDisplay';
+import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterAutosave } from '../lib/useChapterAutosave';
 import { useChapterSession } from '../lib/useChapterSession';
 import { AmbientSoundControl } from '../components/AmbientSoundControl';
@@ -17,7 +17,7 @@ export default function Focus() {
   const [search] = useSearchParams();
   const navigate = useNavigate();
   const { user, isOfflineSession } = useAuth();
-  const { isPro } = useUserDisplay();
+  const { isPro } = useBookEntitlements(bookId);
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);

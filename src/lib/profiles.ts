@@ -76,7 +76,12 @@ export function effectivePlan(profile: PlanFields | null | undefined, now: Date 
 
 /** Лимиты Free зеркалят серверные триггеры 20261022000400_free_plan_limits.sql. */
 export function getPlanLimits(profile: PlanFields | null | undefined, now: Date = new Date()): PlanLimits {
-  if (!isPaidPlan(profile, now)) {
+  return planLimits(isPaidPlan(profile, now));
+}
+
+/** Те же лимиты, когда известен только факт оплаты (тариф владельца чужой книги). */
+export function planLimits(isPaid: boolean): PlanLimits {
+  if (!isPaid) {
     return { maxBooks: 1, maxCharacters: 3, maxTimelineEvents: 10, canExportRich: false };
   }
   return { maxBooks: Infinity, maxCharacters: Infinity, maxTimelineEvents: Infinity, canExportRich: true };

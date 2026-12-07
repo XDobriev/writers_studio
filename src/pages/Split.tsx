@@ -8,7 +8,7 @@ import { type ChapterMeta } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
 import { useBook, useChapters } from '../lib/queries';
 import { useAuth } from '../lib/auth';
-import { useUserDisplay } from '../lib/useUserDisplay';
+import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterAutosave, type ChapterAutosave } from '../lib/useChapterAutosave';
 import { useChapterSession } from '../lib/useChapterSession';
 import { saveStatusLabel, useSaveShortcut } from '../lib/saveStatus';
@@ -21,7 +21,7 @@ export default function Split() {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const { user, isOfflineSession } = useAuth();
-  const { isPro } = useUserDisplay();
+  const { isPro } = useBookEntitlements(bookId);
 
   useEffect(() => {
     if (isMobile && bookId) navigate(`/books/${bookId}/editor`, { replace: true });
