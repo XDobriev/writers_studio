@@ -125,7 +125,7 @@ export function TimelineEventCard({
             onClick={onDelete}
             title="Удалить событие"
             aria-label="Удалить событие"
-            className="btn-danger-hover"
+            className="btn-danger-hover tl-touch-target"
             style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', font: '400 var(--fs-lg) var(--font-ui)', lineHeight: 1, borderRadius: 'var(--r-1)' }}
           >
             ×

@@ -95,7 +95,7 @@ export function EventDetailPanel({
           <button
             type="button"
             onClick={onClose}
-            className="icon-close-btn"
+            className="icon-close-btn tl-touch-target"
             title="Закрыть"
             aria-label="Закрыть панель"
             style={{ color: 'var(--ink-4)', padding: '4px 8px', fontSize: 'var(--fs-title)', lineHeight: 1 }}
