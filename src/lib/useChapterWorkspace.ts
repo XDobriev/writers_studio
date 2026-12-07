@@ -7,6 +7,8 @@ import type { ChapterType } from './chapterNumbering';
 import { lastChapterStorageKey } from './chapterMutations';
 import { QUERY_KEYS } from './queries';
 import { useOutlineMutations } from './useOutlineMutations';
+import { offlineDrafts } from './offlineEntities';
+import { isNavigatorOffline } from './useOnlineStatus';
 import { useChapterAutosave } from './useChapterAutosave';
 import { useChapterSession } from './useChapterSession';
 
@@ -16,6 +18,7 @@ import { useChapterSession } from './useChapterSession';
 // Скрывает:
 // - выбор через параметры URL `chapter` / `draft` и запись `lastChapter_<bookId>` в localStorage;
 // - сброс незаписанного текста перед сменой главы/сцены (flush очереди глав и сцен);
+// - перенос сцены в книгу: только когда её текст уже на сервере, затем переход в нужную главу;
 // - структурные мутации (useOutlineMutations), подключённые к автосохранению: отмена записи
 //   удаляемой главы, новая точка отсчёта после записи мимо очереди;
 // - сессию письма главы (useChapterSession) и ручное сохранение;
@@ -84,6 +87,13 @@ export function useChapterWorkspace({
   const activeIdRef = useRef<string | null>(activeId);
   activeIdRef.current = activeId;
   const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
+  // Сцена, которую сейчас переносят в книгу. Из кэша она пропадает раньше, чем роутер применит
+  // новый URL (кэш — срочное обновление, URL — переход React): без отметки «сцена пропала»
+  // открыла бы первую главу поверх выбранной. Ref, а не state: снятие отметки через state
+  // тоже обогнало бы URL.
+  const movingDraftRef = useRef<string | null>(null);
+  // Куда ушли перенесённые сцены: старая запись истории откроет главу с их текстом.
+  const movedToRef = useRef(new Map<string, string>());
 
   const autosave = useChapterAutosave({ bookId, userId, isPro, isOfflineSession });
   const { flush, flushDraft, scheduleDraft, cancelDraft } = autosave;
@@ -91,12 +101,14 @@ export function useChapterWorkspace({
   // Нет открытой главы или сцена пропала — открыть первую главу.
   useEffect(() => {
     if (activeDraftId) {
+      if (activeDraftId === movingDraftRef.current) return;
       if (draftsLoaded && !draftScenes.some((d) => d.id === activeDraftId)) {
-        const first = chapters && chapters.length > 0 ? chapters[0].id : undefined;
-        setSearch(withParams(search, { draft: null, chapter: first }), { replace: true });
+        const fallback = movedToRef.current.get(activeDraftId) ?? chapters?.[0]?.id;
+        setSearch(withParams(search, { draft: null, chapter: fallback }), { replace: true });
       }
       return;
     }
+    movingDraftRef.current = null;
     if (!chapters || chapters.length === 0) return;
     if (deletingChapterId && activeId === deletingChapterId) return;
     const exists = activeId && chapters.some((c) => c.id === activeId);
@@ -169,22 +181,53 @@ export function useChapterWorkspace({
     }
   }, [bookId, draftScenes, structure, activeDraftId, chapters, search, setSearch]);
 
+  // Перенос удаляет сцену и выбрасывает её очередь отправки. Начинать его можно только с сетью
+  // и когда текст сцены уже на сервере, иначе неудача оставила бы правки лишь на экране.
+  const hasConnection = useCallback(() => {
+    if (!isNavigatorOffline() && !isOfflineSession) return true;
+    setError('Нет соединения с сервером. Проверьте интернет и повторите.');
+    return false;
+  }, [isOfflineSession, setError]);
+
+  /** Переносит сцену в книгу и открывает главу, где оказался текст; `null` — перенос не удался. */
+  const moveDraft = useCallback(async (sceneId: string, move: () => Promise<string | null>) => {
+    if (offlineDrafts.isQueuedSync(sceneId)) {
+      setError('Сцена ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
+      return;
+    }
+    movingDraftRef.current = sceneId;
+    const chapterId = await move();
+    if (!chapterId) {
+      movingDraftRef.current = null;
+      return;
+    }
+    movedToRef.current.set(sceneId, chapterId);
+    // Заменяем запись истории: сцены больше нет, «Назад» не должен вести в неё.
+    setSearch(withParams(search, { draft: null, chapter: chapterId }), { replace: true });
+  }, [search, setSearch, setError]);
+
   const convertDraftToChapter = useCallback(async (sceneId: string, placement: DraftConvertPlacement) => {
+    if (!hasConnection()) return;
     await flushDraft();
-    const res = await structure.convertDraftToChapter(sceneId, placement);
-    if (res) setSearch(withParams(search, { draft: null, chapter: res.chapter.id }), { replace: false });
-  }, [structure, search, setSearch, flushDraft]);
+    await moveDraft(sceneId, async () => {
+      const res = await structure.convertDraftToChapter(sceneId, placement);
+      return res ? res.chapter.id : null;
+    });
+  }, [hasConnection, flushDraft, moveDraft, structure]);
 
   const insertDraftIntoChapter = useCallback(async (
     sceneId: string,
     targetChapterId: string,
     position: DraftInsertPosition,
   ) => {
+    if (!hasConnection()) return;
     await flush();
     await flushDraft();
-    const updated = await structure.insertDraftToChapter(sceneId, targetChapterId, position);
-    if (updated) setSearch(withParams(search, { draft: null, chapter: targetChapterId }), { replace: false });
-  }, [flush, flushDraft, structure, search, setSearch]);
+    await moveDraft(sceneId, async () => {
+      const updated = await structure.insertDraftToChapter(sceneId, targetChapterId, position);
+      return updated ? targetChapterId : null;
+    });
+  }, [hasConnection, flush, flushDraft, moveDraft, structure]);
 
   const changeDraftContent = useCallback((html: string) => {
     if (!activeDraft || !bookId) return;
