@@ -1,7 +1,7 @@
 // Выбор «проверять орфографию» — в этом браузере. Пока проверка выключена,
 // текст рукописи не уходит в Яндекс.Спеллер (расширение LanguageTool).
 const STORAGE_KEY = 'as-spellcheck';
-export const SPELLCHECK_EVENT = 'as-spellcheck';
+const SPELLCHECK_EVENT = 'as-spellcheck';
 
 // Запасной вариант на случай, когда localStorage не принимает запись:
 // выключение всё равно должно действовать до перезагрузки вкладки.
