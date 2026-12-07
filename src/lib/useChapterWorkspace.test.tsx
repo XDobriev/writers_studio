@@ -17,6 +17,7 @@ const autosave = {
   cancelDraft: vi.fn(),
   cancelChapter: vi.fn(),
   rebase: vi.fn(),
+  hasUnsaved: vi.fn(() => false),
   schedule: vi.fn(),
   discard: vi.fn(() => Promise.resolve()),
   saveState: 'saved',
