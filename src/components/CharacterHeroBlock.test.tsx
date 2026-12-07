@@ -6,7 +6,8 @@ import { CharacterHeroBlock } from './CharacterHeroBlock';
 import type { Character } from '../lib/characters';
 
 vi.mock('../lib/crossrefs', () => ({
-  findNameVariantsInText: vi.fn().mockResolvedValue([]),
+  listMatchableCharacters: vi.fn().mockResolvedValue([]),
+  loadChapterTexts: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('../lib/supabase', () => ({
   supabase: {},

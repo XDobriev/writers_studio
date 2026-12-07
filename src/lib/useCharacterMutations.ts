@@ -49,6 +49,22 @@ export function useCharacterMutations({
     [queryClient],
   );
 
+  // Имя и прозвища до правки: кэш обновляется на каждый ввод, а пересчёту тёзок нужно прежнее.
+  const previousNamesRef = useRef(new Map<string, Pick<Character, 'name' | 'aliases'>>());
+  const namesOf = useCallback((id: string): Pick<Character, 'name' | 'aliases'> => {
+    const found = characters?.find((c) => c.id === id);
+    return previousNamesRef.current.get(id) ?? { name: found?.name ?? '', aliases: found?.aliases ?? [] };
+  }, [characters]);
+
+  const resyncMentions = useCallback((b: string, id: string, previous: Pick<Character, 'name' | 'aliases'>) => {
+    void syncCharacterAcrossAllChapters(b, id, previous)
+      .then(() => Promise.all([
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() }),
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterMembersAll() }),
+      ]))
+      .catch((e: unknown) => onError(e instanceof Error ? `Упоминания в главах не обновились: ${e.message}` : 'Упоминания в главах не обновились'));
+  }, [queryClient, onError]);
+
   const onCreate = useCallback(async () => {
     if (!env || !userId || creatingRef.current) return;
     creatingRef.current = true;
@@ -108,37 +124,41 @@ export function useCharacterMutations({
       if (!offline) {
         void queryClient.invalidateQueries({ queryKey: relationshipEventsKey(env.bookId) });
         invalidateDerived(env.bookId);
+        const previous = namesOf(characterId);
+        // Пустой черновик ни с кем не делил имя — пересчитывать нечего.
+        if (previous.name || previous.aliases.length > 0) resyncMentions(env.bookId, characterId, previous);
       }
+      previousNamesRef.current.delete(characterId);
       onDeleted(remaining, characterId);
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Неизвестная ошибка');
     }
-  }, [characters, env, queryClient, cancelSave, onDeleted, onError, invalidateDerived, hasNextPage]);
+  }, [characters, env, queryClient, cancelSave, onDeleted, onError, invalidateDerived, hasNextPage, namesOf, resyncMentions]);
 
   /** Оптимистичный патч кэша на каждый ввод; запись уйдёт позже через `onUpdate` (debounce). */
   const patchLocal = useCallback((id: string, patch: CharacterPatch) => {
-    if (env) charactersMutations.patchCache(env, id, patch);
-  }, [env]);
+    if (!env) return;
+    if (patch.name !== undefined || patch.aliases !== undefined) previousNamesRef.current.set(id, namesOf(id));
+    charactersMutations.patchCache(env, id, patch);
+  }, [env, namesOf]);
 
   // Настоящая ошибка не откатывает набранное: кэш остаётся оптимистичным, а вызывающий
   // useDebouncedSave вернёт патч в очередь и повторит запись. Сбой сети — в outbox.
   const onUpdate = useCallback(async (id: string, patch: CharacterPatch): Promise<{ character?: Character; offline: boolean }> => {
     if (!env) return { offline: false };
+    const previous = namesOf(id);
     const { row, offline } = await charactersMutations.update(env, id, patch, { optimistic: false });
     if (offline || !row) return { offline: true };
     if (patch.name !== undefined || patch.aliases !== undefined || patch.role !== undefined) {
       invalidateDerived(env.bookId);
     }
     if (patch.name !== undefined || patch.aliases !== undefined) {
-      void syncCharacterAcrossAllChapters(row, env.bookId)
-        .then(() => Promise.all([
-          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() }),
-          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterMembersAll() }),
-        ]))
-        .catch((e: unknown) => onError(e instanceof Error ? `Упоминания в главах не обновились: ${e.message}` : 'Упоминания в главах не обновились'));
+      // Сохранённое становится «прежним»: пока шёл запрос, в поле могли набрать дальше.
+      previousNamesRef.current.set(id, { name: row.name, aliases: row.aliases ?? [] });
+      resyncMentions(env.bookId, id, previous);
     }
     return { character: row, offline: false };
-  }, [env, queryClient, invalidateDerived, onError]);
+  }, [env, invalidateDerived, namesOf, resyncMentions]);
 
   return { onCreate, onUpdate, onDeleteConfirmed, patchLocal };
 }

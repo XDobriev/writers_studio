@@ -1625,6 +1625,10 @@ export type Database = {
         Args: { p_aliases: string[]; p_book_id: string; p_character_id: string }
         Returns: undefined
       }
+      sync_character_chapters_by_pattern: {
+        Args: { p_book_id: string; p_character_id: string; p_pattern: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

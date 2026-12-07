@@ -3,7 +3,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { DecorationSet, Decoration } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Character } from '../lib/characters';
-import { makeAliasPattern } from '../lib/characterMatching';
+import { buildCharacterMatchers, characterRegExp } from '../lib/characterMatching';
 import { getCharacterColor } from '../lib/pov';
 
 export const CHARACTER_HIGHLIGHT_KEY = new PluginKey<DecorationSet>('characterHighlight');
@@ -16,9 +16,7 @@ export interface CharacterHighlightOptions {
 
 interface Matcher {
   character: Character;
-  alias: string;
   regex: RegExp;
-  aliasLength: number;
 }
 
 interface CandidateMatch {
@@ -45,34 +43,12 @@ export function findCharacterMatches(doc: PmNode, characters: Character[]): DocM
     return [];
   }
 
-  // 1. Подготавливаем регулярные выражения для всех псевдонимов всех персонажей
+  // 1. По одному регулярному выражению на персонажа (правила — в characterMatching.ts)
+  const bodies = buildCharacterMatchers(characters);
   const matchers: Matcher[] = [];
   for (const char of characters) {
-    if (!char.id) continue;
-    const aliases = [char.name, ...(char.aliases ?? [])].filter(Boolean);
-    const seenAliases = new Set<string>();
-
-    for (const rawAlias of aliases) {
-      const trimmed = rawAlias.trim();
-      const lower = trimmed.toLowerCase();
-      if (!trimmed || seenAliases.has(lower)) continue;
-      seenAliases.add(lower);
-
-      const pattern = makeAliasPattern(trimmed);
-      if (!pattern) continue;
-
-      try {
-        const regex = new RegExp(pattern.source, 'giu');
-        matchers.push({
-          character: char,
-          alias: trimmed,
-          regex,
-          aliasLength: trimmed.length,
-        });
-      } catch {
-        // Пропускаем некорректный regex
-      }
-    }
+    const body = bodies.get(char.id)?.body;
+    if (char.id && body) matchers.push({ character: char, regex: characterRegExp(body, 'gu') });
   }
 
   if (matchers.length === 0) {
