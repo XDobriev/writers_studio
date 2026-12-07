@@ -15,7 +15,7 @@ import { errorCode, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './c
 import { clearDraft } from './chapterDrafts';
 import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
 import type { OfflineEntityName } from './offlineEntities';
-import { deleteDraftScene } from './draftScenes';
+import { deleteDraftScene, type DraftScene } from './draftScenes';
 import { createNote, deleteNote, reorderNotes, updateNote } from './notes';
 import { createCharacter, deleteCharacter, updateCharacter } from './characters';
 import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent } from './timeline';
@@ -193,7 +193,7 @@ const REPLAY: ReplayTable = {
     );
     return 'sent';
   },
-  async draft_update(item, { userId }) {
+  async draft_update(item, { userId, queryClient }) {
     let outcome: ReplayOutcome = 'sent';
     await sendOrDrop(
       async () => {
@@ -205,6 +205,8 @@ const REPLAY: ReplayTable = {
           baseUpdatedAt: item.baseUpdatedAt,
           knownServerContent: item.baseContent ?? null,
           sentContent: item.sentContent ?? null,
+          title: queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(item.bookId))
+            ?.find((d) => d.id === item.entityId)?.title,
         });
         if (result.status === 'unsaved') outcome = 'skip';
       },
@@ -213,8 +215,8 @@ const REPLAY: ReplayTable = {
     );
     return outcome;
   },
-  async draft_delete(item) {
-    await deleteDraftScene(item.entityId);
+  async draft_delete(item, { userId }) {
+    await deleteDraftScene(item.entityId, item.seen && userId ? { seen: item.seen, userId } : undefined);
     return 'sent';
   },
 

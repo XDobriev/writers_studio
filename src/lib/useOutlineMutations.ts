@@ -50,6 +50,9 @@ export interface UseOutlineMutationsOptions {
   onCancelChapterSave?: (id: string, opts?: { clearOutbox?: boolean }) => void;
   onCancelDraftSave?: (id: string, opts?: { clearOutbox?: boolean }) => void;
   onRebaseChapter?: (chapterId: string, updatedAt: string, words?: number) => void;
+  /** Что редактор видел в сцене; без этого сверка перед удалением идёт со списком. */
+  draftSeenTexts?: (id: string) => string[];
+  onDraftNotice?: (message: string) => void;
 }
 
 export function useOutlineMutations({
@@ -62,6 +65,8 @@ export function useOutlineMutations({
   onCancelChapterSave,
   onCancelDraftSave,
   onRebaseChapter,
+  draftSeenTexts,
+  onDraftNotice,
 }: UseOutlineMutationsOptions) {
   const queryClient = useQueryClient();
   const isOfflineSession = useIsOfflineSession();
@@ -232,17 +237,31 @@ export function useOutlineMutations({
   const deleteDraft = useCallback(async (id: string): Promise<boolean> => {
     if (!env || !bookId) return false;
     const useOfflinePath = isOfflineNow(env) || offlineDrafts.isQueuedSync(id);
+    // До отмены сохранения: она забывает, что показывал редактор.
+    const seen = draftSeenTexts?.(id) ?? [];
+    const cached = queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId))?.find((d) => d.id === id);
+    if (seen.length === 0 && typeof cached?.content === 'string') seen.push(cached.content);
+    const guard = userId ? {
+      seen,
+      userId,
+      onKept: (copy: DraftScene) => {
+        queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) =>
+          prev && !prev.some((d) => d.id === copy.id) ? [...prev, copy] : prev,
+        );
+        onDraftNotice?.(`Эту сцену дописали в другом окне или на другом устройстве. Перед удалением тот текст сохранён отдельной сценой «${copy.title}».`);
+      },
+    } : undefined;
     // При офлайн-удалении не очищаем outbox до queueOfflineDelete, чтобы draft_create + draft_delete аннулировались.
     onCancelDraftSave?.(id, { clearOutbox: !useOfflinePath });
     try {
-      await draftsMutations.remove(env, id);
+      await draftsMutations.remove(env, id, { guard });
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось удалить черновик');
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return false;
     }
-  }, [env, bookId, onCancelDraftSave, queryClient, setError]);
+  }, [env, bookId, userId, draftSeenTexts, onDraftNotice, onCancelDraftSave, queryClient, setError]);
 
   const convertDraftToChapter = useCallback(async (
     sceneId: string,

@@ -41,9 +41,21 @@ describe('OfflineBookCard: конфликт свободной сцены', () =
     await render();
 
     expect(hrefs()).toContain('/books/b1/editor?draft=s1');
-    expect(container.textContent).toContain('сохранён в «Черновиках»');
+    expect(container.textContent).toContain('копия сохранена в «Черновиках»');
     expect(container.textContent).toContain('В сцене ваш текст');
     expect(container.textContent).not.toContain('«Версиях»');
+  });
+
+  it.each([
+    ['here', 'Вы удалили сцену, а её дописали в другом окне'],
+    ['elsewhere', 'Сцену удалили в другом окне · ваш текст'],
+  ] as const)('удалённая сцена (%s) объяснена и ведёт в копию', async (deleted, text) => {
+    await recordOfflineConflict({ ...record, kind: 'draft', deleted, chapterId: 'copy-1', versionLabel: 'У костра (копия)' });
+
+    await render();
+
+    expect(container.textContent).toContain(text);
+    expect(hrefs()).toContain('/books/b1/editor?draft=copy-1');
   });
 
   it('конфликт главы по-прежнему ведёт в главу и в «Версии»', async () => {

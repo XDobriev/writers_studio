@@ -313,7 +313,8 @@ describe('useOutlineMutations chapter types & numbering', () => {
     });
 
     expect(ok).toBe(true);
-    expect(deleteDraftSceneMock).toHaveBeenCalledWith('d-1');
+    // Вместе с удалением уходит проверка: что видел удаляющий.
+    expect(deleteDraftSceneMock).toHaveBeenCalledWith('d-1', expect.objectContaining({ seen: [] }));
     expect(queryClient.getQueryData(QUERY_KEYS.draftScenes('book-1'))).toEqual([
       { id: 'd-2', title: 'Сцена 2' },
     ]);

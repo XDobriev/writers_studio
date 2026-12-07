@@ -6,6 +6,7 @@
 // и не находит строку по устаревшему updated_at.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createHash } from 'node:crypto';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -51,7 +52,7 @@ function query(table: 'draft_scenes' | 'chapters', op: 'update' | 'select' | 'in
     const found = [...store.values()].filter((r) => filters.every(([c, v]) => r[c] === v));
     if (op === 'delete') {
       for (const r of found) store.delete(r.id as string);
-      return Promise.resolve({ data: null, error: null });
+      return Promise.resolve({ data: found.map((r) => ({ ...r })) as unknown as Row, error: null });
     }
     if (found.length === 0) {
       return Promise.resolve({ data: null, error: single ? { code: 'PGRST116', message: 'no rows' } : null });
@@ -62,9 +63,12 @@ function query(table: 'draft_scenes' | 'chapters', op: 'update' | 'select' | 'in
   const q = {
     eq(col: string, val: unknown) { filters.push([col, val]); return q; },
     select() { return q; },
+    order() { return q; },
     maybeSingle: () => run(false),
     single: () => run(true),
-    then: (resolve: (v: unknown) => unknown) => run(false).then(resolve),
+    then: (resolve: (v: unknown) => unknown) => (op === 'select'
+      ? Promise.resolve({ data: [...store.values()].filter((r) => filters.every(([c, v]) => r[c] === v)).map((r) => ({ ...r })), error: null })
+      : run(false)).then(resolve),
   };
   return q;
 }
@@ -117,6 +121,8 @@ function Harness() {
     draftScenes: qc.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes('b1')),
     setError,
     onCancelDraftSave: autosave.cancelDraft,
+    draftSeenTexts: autosave.seenDraftTexts,
+    onDraftNotice: autosave.setNotice,
   });
   return null;
 }
@@ -163,6 +169,9 @@ function queueEdit(extra: { baseUpdatedAt: string | null; baseContent?: string; 
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  // Настоящий digest отвечает из другого потока, и фейковые таймеры его не дожидаются.
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation((_algorithm, data) =>
+    Promise.resolve(new Uint8Array(createHash('sha256').update(data as Uint8Array).digest()).buffer));
   localStorage.clear();
   await clearOfflineStore();
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
@@ -388,5 +397,142 @@ describe('свободная сцена: перенос в рукопись из
     expect(rows().has('s1')).toBe(true);
     expect(await listOutboxItems('b1')).toHaveLength(1);
     expect(setError).toHaveBeenCalledWith(expect.stringMatching(/ещё не сохранена/));
+  });
+});
+
+describe('свободная сцена: двое пишут по очереди', () => {
+  it('копия растёт вместе с чужим текстом, а не плодится', async () => {
+    loadScenes();
+    mount();
+    showScene();
+    foreignWrite('s1', { content: PHONE });
+    await type(MINE);
+    const longer = '<p>Начало, дописано с телефона и ещё строка</p>';
+    foreignWrite('s1', { content: longer });
+
+    await type('<p>Начало, ноутбук и ещё раз</p>');
+
+    expect(copies().map((r) => r.content)).toEqual([longer]);
+  });
+
+  it('чужой текст переписан, а не дописан: прежняя копия остаётся', async () => {
+    loadScenes();
+    mount();
+    showScene();
+    foreignWrite('s1', { content: PHONE });
+    await type(MINE);
+    foreignWrite('s1', { content: '<p>Совсем другое начало</p>' });
+
+    await type('<p>Начало, ноутбук и ещё раз</p>');
+
+    expect(copies().map((r) => r.content).sort()).toEqual([PHONE, '<p>Совсем другое начало</p>'].sort());
+  });
+});
+
+describe('свободная сцена: очередь старой версии приложения', () => {
+  it('наш текст содержит серверный целиком: терять нечего, копии нет', async () => {
+    await queueEdit({ baseUpdatedAt: null });
+
+    await replayQueue();
+
+    expect(original().content).toBe(MINE);
+    expect(copies()).toHaveLength(0);
+  });
+});
+
+describe('свободная сцена: удаление из устаревшей вкладки', () => {
+  const remove = () => act(async () => { await mutations.deleteDraft('s1'); });
+
+  it('дописанный в другом месте текст остаётся копией', async () => {
+    loadScenes();
+    mount();
+    showScene();
+    foreignWrite('s1', { content: PHONE });
+    loadScenes(); // список обновился, в редакторе всё ещё старый текст
+
+    await remove();
+
+    expect(rows().has('s1')).toBe(false);
+    expect(contents()).toEqual([PHONE]);
+    expect(autosave.notice).toMatch(/дописали/);
+    const [record] = await listOfflineConflicts('b1');
+    expect(record).toMatchObject({ kind: 'draft', deleted: 'here', chapterId: copies()[0].id });
+  });
+
+  it('никто не менял: удаляется без копии', async () => {
+    loadScenes();
+    mount();
+    showScene();
+
+    await remove();
+
+    expect(contents()).toEqual([]);
+  });
+
+  it('свой же только что набранный текст копией не становится', async () => {
+    loadScenes();
+    mount();
+    showScene();
+    await type(MINE);
+
+    await remove();
+
+    expect(contents()).toEqual([]);
+  });
+
+  it('удаление без сети: проверка проходит при отправке очереди', async () => {
+    loadScenes();
+    mount();
+    showScene();
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await remove();
+    foreignWrite('s1', { content: PHONE });
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+
+    await replayQueue();
+
+    expect(rows().has('s1')).toBe(false);
+    expect(contents()).toEqual([PHONE]);
+  });
+});
+
+describe('свободная сцена: набранное в удалённой сцене', () => {
+  it('сохраняется новой сценой, а дальнейший набор идёт в неё же', async () => {
+    loadScenes();
+    mount();
+    showScene();
+    rows().delete('s1');
+
+    await type(MINE);
+
+    expect(contents()).toEqual([MINE]);
+    expect(copies()[0].title).toBe('Сцена у костра (удалена в другом окне)');
+    expect(autosave.notice).toMatch(/удалили/);
+    expect(await listOfflineConflicts('b1')).toMatchObject([{ kind: 'draft', deleted: 'elsewhere' }]);
+    expect(qc.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes('b1'))!.map((d) => d.content)).toContain(MINE);
+
+    await type('<p>Совсем переписал</p>');
+
+    expect(contents()).toEqual(['<p>Совсем переписал</p>']);
+    expect(await listOutboxItems('b1')).toHaveLength(0);
+  });
+
+  it('то же при фоновой отправке очереди', async () => {
+    await queueEdit({ baseUpdatedAt: original().updated_at as string, baseContent: LAPTOP });
+    rows().delete('s1');
+
+    await replayQueue();
+
+    expect(contents()).toEqual([MINE]);
+    expect(await listOutboxItems('b1')).toHaveLength(0);
+  });
+
+  it('ничего нового набрано не было: удалённая сцена не возвращается', async () => {
+    await queueEdit({ baseUpdatedAt: original().updated_at as string, baseContent: MINE });
+    rows().delete('s1');
+
+    await replayQueue();
+
+    expect(contents()).toEqual([]);
   });
 });

@@ -22,6 +22,7 @@ import {
 } from './offlineStore';
 import { offlineDrafts } from './offlineEntities';
 import { supabase } from './supabase';
+import { containsWhole } from './textContainment';
 
 export type DraftScene = Tables<'draft_scenes'>;
 export type DraftScenePatch = Partial<Pick<DraftScene, 'title' | 'content' | 'words' | 'position'>>;
@@ -115,10 +116,10 @@ export async function getDraftScene(id: string): Promise<DraftScene | null> {
   return data;
 }
 
-// Id копии выводится из сцены и её версии: повтор после сбоя (или вторая вкладка)
+// Id копии выводится из того, что копируется: повтор после сбоя (или вторая вкладка)
 // не плодит одинаковые копии.
-async function copyIdFor(source: DraftScene): Promise<string> {
-  const bytes = new TextEncoder().encode(`${source.id}:${source.updated_at}`);
+async function derivedId(seed: string): Promise<string> {
+  const bytes = new TextEncoder().encode(seed);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
   hash[6] = (hash[6] & 0x0f) | 0x50;
   hash[8] = (hash[8] & 0x3f) | 0x80;
@@ -126,19 +127,17 @@ async function copyIdFor(source: DraftScene): Promise<string> {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/**
- * Перед перезаписью чужого текста сохраняет его отдельной свободной сценой (видна на любом
- * тарифе) и заносит в журнал конфликтов книги. Ошибка пробрасывается: без копии писать нельзя.
- */
-export async function preserveForeignScene(source: DraftScene, userId: string): Promise<DraftScene> {
-  const id = await copyIdFor(source);
-  const name = source.title || 'Без названия';
-  const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  let copy: DraftScene;
+/** Сцена, чей текст спасают: сама строка сервера или то, что осталось от удалённой. */
+type SceneSource = Pick<DraftScene, 'id' | 'book_id' | 'title' | 'content' | 'position'>;
+
+const sceneName = (source: SceneSource) => source.title || 'Без названия';
+const copyPrefix = (source: SceneSource, mark: string) => `${sceneName(source).slice(0, 150)} (${mark}`;
+
+async function createCopy(id: string, source: SceneSource, title: string, userId: string): Promise<DraftScene> {
   try {
-    copy = await repo.create(source.book_id, userId, {
+    return await repo.create(source.book_id, userId, {
       id,
-      title: `${name.slice(0, 150)} (копия из другого окна, ${time})`,
+      title,
       content: source.content,
       words: countWords(source.content),
       position: source.position,
@@ -146,13 +145,73 @@ export async function preserveForeignScene(source: DraftScene, userId: string): 
   } catch (err) {
     const existing = (err as { code?: string })?.code === '23505' ? await getDraftScene(id) : null;
     if (!existing) throw err;
-    copy = existing;
+    return existing;
   }
+}
+
+// Пока двое пишут по очереди, чужой текст растёт: дополняем прежнюю копию. Только когда новый
+// текст содержит её целиком — иначе замена что-то потеряла бы.
+async function growCopy(source: SceneSource, prefix: string): Promise<DraftScene | null> {
+  const scenes = await listDraftScenes(source.book_id);
+  const older = scenes.find((s) => s.id !== source.id && s.title.startsWith(prefix)
+    && s.content && containsWhole(source.content, s.content));
+  if (!older) return null;
+  if (older.content === source.content) return older;
+  return updateDraftSceneIfUnchanged(older.id, { content: source.content }, older.updated_at);
+}
+
+const FOREIGN_MARK = 'копия из другого окна';
+const GONE_MARK = 'удалена в другом окне';
+
+async function keepForeignText(source: DraftScene, userId: string): Promise<DraftScene> {
+  const prefix = copyPrefix(source, FOREIGN_MARK);
+  const grown = await growCopy(source, prefix);
+  if (grown) return grown;
+  const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return createCopy(await derivedId(`${source.id}:${source.updated_at}`), source, `${prefix}, ${time})`, userId);
+}
+
+/**
+ * Перед перезаписью чужого текста сохраняет его отдельной свободной сценой (видна на любом
+ * тарифе) и заносит в журнал конфликтов книги. Ошибка пробрасывается: без копии писать нельзя.
+ */
+export async function preserveForeignScene(source: DraftScene, userId: string): Promise<DraftScene> {
+  const copy = await keepForeignText(source, userId);
   await recordOfflineConflict({
     bookId: source.book_id,
     kind: 'draft',
     chapterId: source.id,
-    chapterTitle: name,
+    chapterTitle: sceneName(source),
+    versionLabel: copy.title,
+    createdAt: Date.now(),
+  });
+  return copy;
+}
+
+/**
+ * Сцену удалили в другом месте, а здесь в ней набрали текст: он сохраняется новой сценой.
+ * null — спасать некуда (удалена вся книга).
+ */
+export async function rescueDeletedScene(source: SceneSource, userId: string): Promise<DraftScene | null> {
+  const title = `${copyPrefix(source, GONE_MARK)})`;
+  let copy: DraftScene;
+  try {
+    const grown = await growCopy(source, title);
+    copy = grown ?? await createCopy(await derivedId(`gone:${source.id}`), source, title, userId);
+    // Id занят прежним спасённым текстом, который в новом не содержится: кладём рядом.
+    if (copy.content !== source.content) {
+      copy = await createCopy(await derivedId(`gone:${source.id}:${source.content}`), source, title, userId);
+    }
+  } catch (err) {
+    if ((err as { code?: string })?.code === '23503') return null;
+    throw err;
+  }
+  await recordOfflineConflict({
+    bookId: source.book_id,
+    kind: 'draft',
+    deleted: 'elsewhere',
+    chapterId: copy.id,
+    chapterTitle: sceneName(source),
     versionLabel: copy.title,
     createdAt: Date.now(),
   });
@@ -173,8 +232,48 @@ export async function readSceneForMove(scene: DraftScene): Promise<DraftScene> {
   return fresh;
 }
 
-export async function deleteDraftScene(id: string): Promise<void> {
-  await repo.delete(id);
+/** Что удаляющий видел на экране: текст сервера, не входящий сюда, удалять без копии нельзя. */
+export interface DeleteGuard {
+  seen: string[];
+  userId: string;
+  /** Невиденный текст сохранён этой копией. */
+  onKept?: (copy: DraftScene) => void;
+}
+
+// Копия и удаление не одно действие: удаляем только ту версию, что проверили.
+async function deleteAfterKeeping(id: string, { seen, userId, onKept }: DeleteGuard): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const server = await getDraftScene(id);
+    if (!server) return;
+    if (server.content && !seen.some((text) => containsWhole(text, server.content))) {
+      const copy = await keepForeignText(server, userId);
+      await recordOfflineConflict({
+        bookId: server.book_id,
+        kind: 'draft',
+        deleted: 'here',
+        chapterId: copy.id,
+        chapterTitle: sceneName(server),
+        versionLabel: copy.title,
+        createdAt: Date.now(),
+      });
+      onKept?.(copy);
+    }
+    const { data, error } = await supabase
+      .from('draft_scenes')
+      .delete()
+      .eq('id', id)
+      .eq('updated_at', server.updated_at)
+      .select('id');
+    if (error) throw error;
+    if (data.length > 0) return;
+  }
+  throw new Error('Сцену меняют прямо сейчас. Повторите удаление чуть позже.');
+}
+
+/** `guard` не задан — удалять как есть (перенос сцены в книгу уже прочитал свежий текст). */
+export async function deleteDraftScene(id: string, guard?: DeleteGuard): Promise<void> {
+  if (guard) await deleteAfterKeeping(id, guard);
+  else await repo.delete(id);
   void removeOutboxItem(offlineDrafts.key(id));
   void dismissOfflineConflictByChapter(id);
 }

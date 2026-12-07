@@ -29,12 +29,15 @@ function conflictsHeading(conflicts: OfflineConflictRecord[]): string {
   const where = scenes === 0
     ? '«Версиях»'
     : scenes === conflicts.length ? '«Черновиках»' : '«Версиях» и «Черновиках»';
-  if (conflicts.length > 1) {
-    return `Конфликты после офлайна (${conflicts.length}): другие варианты сохранены в ${where}`;
-  }
-  return scenes
-    ? `Конфликт после офлайна: другой текст сохранён в ${where}`
-    : `Конфликт после офлайна: другая версия сохранена в ${where}`;
+  return conflicts.length > 1
+    ? `Конфликты правок (${conflicts.length}): копии сохранены в ${where}`
+    : `Конфликт правок: копия сохранена в ${where}`;
+}
+
+function conflictSummary(c: OfflineConflictRecord): string {
+  if (c.deleted === 'here') return `Вы удалили сцену, а её дописали в другом окне · тот текст: ${c.versionLabel}`;
+  if (c.deleted === 'elsewhere') return `Сцену удалили в другом окне · ваш текст: ${c.versionLabel}`;
+  return `${c.kind === 'draft' ? 'В сцене' : 'В главе'} ваш текст · копия: ${c.versionLabel}`;
 }
 
 export function OfflineBookCard({
@@ -259,7 +262,7 @@ export function OfflineBookCard({
                     {c.chapterTitle}
                   </div>
                   <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', marginTop: 2 }}>
-                    {c.kind === 'draft' ? 'В сцене' : 'В главе'} ваш текст · копия: {c.versionLabel}
+                    {conflictSummary(c)}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>

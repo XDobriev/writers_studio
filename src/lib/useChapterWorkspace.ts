@@ -151,6 +151,8 @@ export function useChapterWorkspace({
     onCancelChapterSave: autosave.cancelChapter,
     onCancelDraftSave: cancelDraft,
     onRebaseChapter: autosave.rebase,
+    draftSeenTexts: autosave.seenDraftTexts,
+    onDraftNotice: autosave.setNotice,
   });
 
   const createChapter = useCallback(async () => {

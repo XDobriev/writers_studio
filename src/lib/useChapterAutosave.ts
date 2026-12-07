@@ -48,6 +48,8 @@ import { isNavigatorOffline } from './useOnlineStatus';
 //   а не то, что лежит в кэше к моменту первой правки: кэш перечитывается под открытым
 //   редактором, и свежий updated_at пропустил бы перезапись чужого текста;
 // - правка без текста (название, статус) пишется без условия, поэтому точку отсчёта не двигает;
+// - сцену удалили в другом месте: набранный здесь текст уходит новой сценой, и следующие
+//   правки из того же редактора пишутся в неё (rescuedRef);
 // - локальный черновик (chapterDrafts) до подтверждения сервером;
 // - ошибки — повтор с нарастающей паузой и сразу при возвращении сети.
 //
@@ -156,6 +158,8 @@ export function useChapterAutosave({
   const draftBaseRef = useRef(new Map<string, { updatedAt: string | null; content: string | null }>());
   // Текст последней отправки без подтверждения (главы и сцены): он мог дойти до сервера.
   const sentContentRef = useRef(new Map<string, string>());
+  // Удалённая сцена → сцена, в которую спасён набранный текст.
+  const rescuedRef = useRef(new Map<string, string>());
 
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -569,8 +573,12 @@ export function useChapterAutosave({
     const sentContent = sentContentRef.current.get(id)
       ?? (queued?.kind === 'draft_update' ? queued.sentContent ?? null : null);
     if (patch.content !== undefined) sentContentRef.current.set(id, patch.content);
+    const target = rescuedRef.current.get(id) ?? id;
     const result = await sendDraftPatch({
-      id,
+      id: target,
+      title: ctxBookId
+        ? queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(ctxBookId))?.find((d) => d.id === target)?.title
+        : undefined,
       bookId: ctxBookId ?? '',
       userId: uId,
       patch,
@@ -579,15 +587,20 @@ export function useChapterAutosave({
       sentContent,
       queuedCreate,
     });
-    if (result.status === 'gone') {
+    if (result.status === 'gone' && !result.rescued) {
       void removeOutboxItem(offlineDrafts.key(id));
       draftBaseRef.current.delete(id);
       sentContentRef.current.delete(id);
       return false;
     }
     // Ошибка возвращает патч в очередь: повтор заново разберёт конфликт.
-    if (result.status !== 'saved') throw new Error('Сцена изменилась во время сохранения');
-    const { scene: updated, copy } = result;
+    if (result.status === 'unsaved') throw new Error('Сцена изменилась во время сохранения');
+    const updated = result.status === 'saved' ? result.scene : result.rescued!;
+    const copy = result.status === 'saved' ? result.copy : null;
+    if (result.status === 'gone') {
+      rescuedRef.current.set(id, updated.id);
+      setNotice(`Эту сцену удалили в другом окне или на другом устройстве. Ваш текст сохранён отдельной сценой «${updated.title}» — продолжайте в ней.`);
+    }
     const writtenContent = patch.content ?? queuedCreate?.content;
     if (writtenContent !== undefined) {
       draftBaseRef.current.set(id, { updatedAt: updated.updated_at, content: writtenContent });
@@ -595,9 +608,12 @@ export function useChapterAutosave({
     }
     const b = updated.book_id || ctxBookId;
     if (b && copy) {
-      queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) =>
-        prev && !prev.some((d) => d.id === copy.id) ? [...prev, copy] : prev,
-      );
+      queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) => {
+        if (!prev) return prev;
+        return prev.some((d) => d.id === copy.id)
+          ? prev.map((d) => (d.id === copy.id ? copy : d))
+          : [...prev, copy];
+      });
       setNotice(`Эту сцену меняли в другом окне или на другом устройстве. Их текст сохранён отдельной сценой «${copy.title}», здесь — ваш текст.`);
     }
     if (b) {
@@ -608,8 +624,9 @@ export function useChapterAutosave({
       }
       queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) => {
         if (!prev) return [updated];
-        return prev.some((d) => d.id === id)
-          ? prev.map((d) => (d.id === id ? { ...d, ...safe } : d))
+        // updated.id отличается от id, когда пишем в спасённую сцену.
+        return prev.some((d) => d.id === updated.id)
+          ? prev.map((d) => (d.id === updated.id ? { ...d, ...safe } : d))
           : [...prev, updated];
       });
     }
@@ -631,7 +648,7 @@ export function useChapterAutosave({
     if (patch.content !== undefined || patch.words !== undefined) {
       const newWords = updated.words ?? patch.words ?? (patch.content !== undefined ? countWords(patch.content) : 0);
       const doc = draftProgressRef.current.get(id);
-      if (doc) await recordSavedProgress(doc, patch, newWords);
+      if (doc && updated.id === id) await recordSavedProgress(doc, patch, newWords);
     }
     return true;
   }, [queryClient, recordSavedProgress, draftQueue]);
@@ -646,6 +663,12 @@ export function useChapterAutosave({
     const doc = draftProgressRef.current.get(id);
     if (doc) doc.words = countWords(shown.content);
   }, [draftQueue]);
+
+  // Что этот редактор видел или писал в сцену: для проверки перед удалением.
+  const seenDraftTexts = useCallback((id: string) => [
+    draftBaseRef.current.get(id)?.content,
+    sentContentRef.current.get(id),
+  ].filter((text): text is string => typeof text === 'string'), []);
 
   const scheduleDraft = useCallback((id: string, patch: DraftScenePatch) => {
     const b = ctxRef.current.bookId;
@@ -690,6 +713,7 @@ export function useChapterAutosave({
       draftProgressRef.current.delete(id);
       draftBaseRef.current.delete(id);
       sentContentRef.current.delete(id);
+      rescuedRef.current.delete(id);
       draftQueue.settle();
       return;
     }
@@ -701,6 +725,7 @@ export function useChapterAutosave({
     draftQueue.dropAll();
     draftProgressRef.current.clear();
     draftBaseRef.current.clear();
+    rescuedRef.current.clear();
     draftQueue.settle();
   }, [draftQueue]);
 
@@ -941,7 +966,7 @@ export function useChapterAutosave({
             queuedCreate: queuedCreateRef.current.has(id),
           })),
           drafts: draftItems.map(({ id, patch }) => ({
-            id,
+            id: rescuedRef.current.get(id) ?? id,
             patch,
             baseUpdatedAt: draftBaseRef.current.get(id)?.updatedAt ?? null,
           })),
@@ -1037,6 +1062,7 @@ export function useChapterAutosave({
     trackShownChapter,
     // Черновики сцен
     trackShownDraft,
+    seenDraftTexts,
     scheduleDraft,
     flushDraft,
     cancelDraft,

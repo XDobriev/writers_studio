@@ -10,6 +10,8 @@
 //   (`knownServerContent`), либо тот, что отправляли, не дождавшись ответа (`sentContent`).
 //   Тогда updated_at подвинули правкой метаданных (статус, нумерация, название) или нашей же
 //   отправкой: конфликта нет, копия не создаётся, пишем с условием на свежий updated_at;
+// - свободную сцену удалили в другом месте, а здесь в ней набрали текст: он сохраняется новой
+//   сценой (rescueDeletedScene), а не пропадает;
 // - правило «цель исчезла»: ошибка «нет строки / нет родителя» при живой сессии
 //   значит, что применять правку некуда (без сессии RLS тоже даёт 0 строк — это не удаление);
 // - то же правило блокировки для keepalive-отправки при закрытии вкладки.
@@ -28,12 +30,14 @@ import {
   createDraftScene,
   getDraftScene,
   preserveForeignScene,
+  rescueDeletedScene,
   updateDraftScene,
   updateDraftSceneIfUnchanged,
   type DraftScene,
   type DraftScenePatch,
 } from './draftScenes';
 import { createVersion } from './versions';
+import { containsWhole } from './textContainment';
 import { recordOfflineConflict, type OutboxItem } from './offlineStore';
 
 type ChapterCreatePayload = Extract<OutboxItem, { kind: 'chapter_create' }>['payload'];
@@ -157,8 +161,11 @@ export async function sendChapterPatch({
 export type DraftSendResult =
   /** Записано. `copy` — сцену меняли в другом месте, их текст сохранён этой копией. */
   | { status: 'saved'; scene: DraftScene; copy: DraftScene | null }
-  /** Сцены на сервере больше нет (для правки без текста — ошибка PGRST116). */
-  | { status: 'gone' }
+  /**
+   * Сцены на сервере больше нет (для правки без текста — ошибка PGRST116). `rescued` — сцена,
+   * в которую сохранён набранный здесь текст; null — нового в нём не было или спасать некуда.
+   */
+  | { status: 'gone'; rescued: DraftScene | null }
   /** Сцену успели изменить, пока разбирали конфликт — повторить. */
   | { status: 'unsaved' };
 
@@ -173,6 +180,8 @@ export interface SendDraftPatchOptions {
   sentContent?: string | null;
   /** Payload ещё не отправленного draft_create: тогда сцена создаётся с патчем поверх. */
   queuedCreate?: DraftCreatePayload | null;
+  /** Название на случай, если сцены на сервере уже нет. */
+  title?: string;
 }
 
 export async function sendDraftPatch({
@@ -184,6 +193,7 @@ export async function sendDraftPatch({
   knownServerContent = null,
   sentContent = null,
   queuedCreate,
+  title,
 }: SendDraftPatchOptions): Promise<DraftSendResult> {
   const saved = (scene: DraftScene, copy: DraftScene | null = null): DraftSendResult =>
     ({ status: 'saved', scene, copy });
@@ -201,10 +211,25 @@ export async function sendDraftPatch({
   }
   if (!(await hasActiveSession())) throw new Error('Auth session not ready');
   const server = await getDraftScene(id);
-  if (!server) return { status: 'gone' };
+  if (!server) {
+    const typed = patch.content;
+    // Пусто или ровно то, что уже было на сервере: возвращать удалённое незачем.
+    if (typed === knownServerContent || !typed.replace(/<[^>]*>/g, '').trim()) {
+      return { status: 'gone', rescued: null };
+    }
+    if (!userId) throw new Error('Auth user not ready');
+    const rescued = await rescueDeletedScene(
+      { id, book_id: bookId, title: patch.title ?? title ?? '', content: typed, position: patch.position ?? 0 },
+      userId,
+    );
+    return { status: 'gone', rescued };
+  }
 
   let copy: DraftScene | null = null;
-  if (server.content && server.content !== patch.content
+  // Без точки отсчёта (очередь старой версии) судить не по чему, но если в нашем тексте есть
+  // весь серверный, перезапись ничего не теряет.
+  const nothingToLose = knownServerContent === null && containsWhole(patch.content, server.content);
+  if (server.content && !nothingToLose && server.content !== patch.content
     && !isOwnText(server.content, knownServerContent, sentContent)) {
     if (!userId) throw new Error('Auth user not ready');
     copy = await preserveForeignScene(server, userId);
