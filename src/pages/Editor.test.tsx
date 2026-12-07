@@ -142,7 +142,7 @@ const LAST_CHAPTER_KEY = `lastChapter_${BOOK_ID}`;
 const dummyBook: Book = {
   id: BOOK_ID,
   user_id: 'user-1',
-  imported_words: 0,
+  imported_words: 0, is_sample: false,
   title: 'Тихий город',
   author: 'Автор',
   genre: 'Роман',

@@ -52,7 +52,7 @@ const baseBook = (goal: number): Book => ({
   goal,
   daily_goal: 1000,
   words: 999, // намеренно устаревший кэш book.words — UI должен брать живую сумму глав
-  imported_words: 0,
+  imported_words: 0, is_sample: false,
   share_token: null,
   map_bg_url: null,
   map_template: null,

@@ -17,6 +17,8 @@ export interface BookCreateInput {
   cover?: string;
   author?: string | null;
   target_words?: number | null;
+  /** Демо-роман: не занимает бесплатный слот. Ставится только при создании, дальше БД не даёт менять. */
+  is_sample?: boolean;
 }
 
 export async function getBook(id: string): Promise<Book> {
@@ -48,6 +50,7 @@ export async function createBook(input: BookCreateInput): Promise<Book> {
     words: input.words ?? 0,
     cover: input.cover ?? '',
     author: input.author ?? null,
+    ...(input.is_sample ? { is_sample: true } : {}),
   };
   const { data, error } = await supabase.from('books').insert(payload).select().single();
   if (error) throw error;

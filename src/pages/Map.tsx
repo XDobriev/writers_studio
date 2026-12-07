@@ -264,8 +264,9 @@ export default function MapScreen() {
               onDeleteStamp={(id) => { void onDeleteStamp(id); }}
             />
 
+            {/* Слой пропускает клики к холсту: тот сам переводит точку клика в доли 0–1. */}
             {!book.map_bg_url && locations.length === 0 && (
-              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'auto', zIndex: 5 }} onClick={() => { void onCreate(800, 450); }}>
+              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 5 }}>
                 <div
                   style={{
                     pointerEvents: 'auto',
@@ -279,7 +280,6 @@ export default function MapScreen() {
                     backdropFilter: 'blur(14px)',
                     boxShadow: 'var(--shadow-modal)',
                   }}
-                  onClick={e => e.stopPropagation()}
                 >
                   <div style={{ fontSize: 'var(--fs-display-sm)', marginBottom: 12, lineHeight: 1 }}>🗺</div>
                   <div style={{ font: '500 var(--fs-lg) var(--font-serif)', color: 'var(--ink)', marginBottom: 8 }}>

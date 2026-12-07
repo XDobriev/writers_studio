@@ -76,7 +76,8 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRo
             <div style={{
               position: 'absolute',
               top: 12,
-              right: 12,
+              // слева: правый угол занят кнопкой меню
+              left: 12,
               zIndex: 2,
               font: '500 var(--fs-label) var(--font-mono)',
               letterSpacing: '0.08em',

@@ -360,7 +360,7 @@ describe('BookCard — отображение имени автора из пр�
     genre: 'Проза',
     genres: ['Проза'],
     words: 12000,
-    imported_words: 0,
+    imported_words: 0, is_sample: false,
     goal: 40000,
     daily_goal: 500,
     cover: null,

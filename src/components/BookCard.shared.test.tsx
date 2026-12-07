@@ -15,13 +15,13 @@ const BOOK = {
 let root: Root;
 let host: HTMLDivElement;
 
-function mount(sharedRole?: 'editor' | 'viewer') {
+function mount(sharedRole?: 'editor' | 'viewer', book: Book = BOOK) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   act(() => {
     root.render(createElement(MemoryRouter, null,
-      createElement(BookCard, { book: BOOK, onEdit: vi.fn(), onCreateSequel: vi.fn(), sharedRole })));
+      createElement(BookCard, { book, onEdit: vi.fn(), onCreateSequel: vi.fn(), sharedRole })));
   });
 }
 
@@ -41,5 +41,15 @@ describe('BookCard: чужая книга', () => {
   it('читатель подписан отдельно', () => {
     mount('viewer');
     expect(host.textContent).toContain('Читатель');
+  });
+});
+
+describe('BookCard: демо-книга', () => {
+  it('плашка «Пример романа» стоит слева и не закрывает кнопку меню справа', () => {
+    mount(undefined, { ...BOOK, is_sample: true } as Book);
+    const badge = [...host.querySelectorAll('div')].find((el) => el.textContent === 'Пример романа')!;
+    expect(badge.style.left).not.toBe('');
+    expect(badge.style.right).toBe('');
+    expect(host.querySelector('.book-card__menu')).not.toBeNull();
   });
 });

@@ -26,7 +26,7 @@ const MOCK_BOOK: Book = {
   words: 0,
   cover: null,
   daily_goal: 0,
-  imported_words: 0,
+  imported_words: 0, is_sample: false,
   map_bg_url: null,
   map_template: null,
   series_id: null,
@@ -307,5 +307,31 @@ describe('OnboardingForkModal', () => {
     });
     const labels = panel?.querySelectorAll('.label');
     expect(labels && labels.length).toBeGreaterThan(0);
+  });
+  it('при лимите тарифа называет причину, а не «Не удалось создать книгу»', async () => {
+    vi.spyOn(onboardingLib, 'createBookFromLiteraryForm').mockRejectedValue({ code: 'P0001', message: 'plan_limit' });
+    mount();
+    act(() => { (document.querySelectorAll('.fork-card')[1] as HTMLElement).click(); });
+    const input = document.querySelector('#fork-book-title') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Мой роман');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const submit = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Создать книгу'))!;
+
+    await act(async () => { submit.click(); });
+
+    const text = document.querySelector('[role="dialog"]')?.textContent;
+    expect(text).toContain('На бесплатном тарифе одна своя книга');
+    expect(text).not.toContain('Не удалось создать книгу');
+  });
+
+  it('повторное открытие демо на Free объясняет, что демо уже есть', async () => {
+    vi.spyOn(onboardingLib, 'cloneSampleBook').mockRejectedValue({ code: 'P0001', message: 'plan_limit' });
+    mount();
+
+    await act(async () => { (document.querySelectorAll('.fork-card')[2] as HTMLElement).click(); });
+
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Демо-книга у вас уже есть');
   });
 });
