@@ -23,7 +23,8 @@ import {
   type Character,
   type CharacterPatch,
 } from '../lib/characters';
-import { useBook, useCharacters, useRelationships, useCharacterSearch } from '../lib/queries';
+import { useBook, useCharacters, useRelationships, useCharacterSearch, useMyCollaborations } from '../lib/queries';
+import { roleInBook } from '../lib/collaborators';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
 import { useCharacterNavigation } from '../lib/useCharacterNavigation';
@@ -56,6 +57,9 @@ export default function Characters() {
   const [showUpgrade, setShowUpgrade] = useState(false);
 
   const { data: book } = useBook(bookId);
+  const { data: collaborations } = useMyCollaborations(user?.id);
+  // Только явная роль читателя: пока роль неизвестна, управление остаётся (запись всё равно проверяет база).
+  const readOnly = roleInBook(book, user?.id, collaborations) === 'viewer';
   const { data: characters, error: charsQueryError, fetchNextPage, hasNextPage, isFetching: isFetchingCharacters, isFetchNextPageError, refetch: refetchCharacters } = useCharacters(bookId);
   const { data: relationships, error: relsQueryError } = useRelationships(bookId);
   const { error: mutationError, setError, clearError } = useErrorState();
@@ -203,12 +207,13 @@ export default function Characters() {
   onCreateRef.current = onCreate;
 
   const handleCreate = useCallback(() => {
+    if (readOnly) return;
     if ((characters?.length ?? 0) >= limits.maxCharacters) {
       setShowUpgrade(true);
     } else {
       void onCreateRef.current();
     }
-  }, [characters?.length, limits.maxCharacters]);
+  }, [readOnly, characters?.length, limits.maxCharacters]);
 
   useCreateOnMount(handleCreate);
 
@@ -284,7 +289,8 @@ export default function Characters() {
               </div>
 
               <div className={showGrid ? 'collection-toolbar__action' : 'workspace-toolbar__actions'}>
-                {showGrid && (
+                {readOnly && <span className="chip">Только чтение</span>}
+                {showGrid && !readOnly && (
                   <button onClick={handleCreate} className="tb-btn" title="Новый персонаж" aria-label="Новый персонаж">
                     <Icon name="plus" size={14} />
                   </button>
@@ -379,7 +385,7 @@ export default function Characters() {
           {!showGrid && active ? (
             <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: isMobile ? '20px 16px' : '32px 48px' }}>
               <div style={{ width: '100%', maxWidth: 1160, margin: '0 auto', minWidth: 0 }}>
-              <CharacterHeroBlock character={active} bookId={bookId!} onChange={(patch) => scheduleSave(active.id, patch)} onError={setError} isMobile={isMobile} isOfflineSession={isOfflineSession} />
+              <CharacterHeroBlock character={active} bookId={bookId!} onChange={(patch) => scheduleSave(active.id, patch)} onError={setError} isMobile={isMobile} isOfflineSession={isOfflineSession} readOnly={readOnly} />
 
               {/* Вкладки */}
               <div className="char-tabs" role="tablist" onKeyDown={onTablistKeyDown} aria-label="Вкладки персонажа">
@@ -401,24 +407,28 @@ export default function Characters() {
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 20, marginBottom: 24 }}>
                     <CharacterFieldCard
+                      readOnly={readOnly}
                       label="Внешность"
                       hint="Внешний вид, манера держаться, первое впечатление"
                       value={active.appearance}
                       onChange={(v) => scheduleSave(active.id, { appearance: v })}
                     />
                     <CharacterFieldCard
+                      readOnly={readOnly}
                       label="Характер"
                       hint="Черты личности, привычки, реакции на стресс"
                       value={active.personality}
                       onChange={(v) => scheduleSave(active.id, { personality: v })}
                     />
                     <CharacterFieldCard
+                      readOnly={readOnly}
                       label="Внутренний мир"
                       hint="Что думает и чувствует внутри — страхи, желания, скрытое"
                       value={active.interior_life}
                       onChange={(v) => scheduleSave(active.id, { interior_life: v })}
                     />
                     <CharacterFieldCard
+                      readOnly={readOnly}
                       label="Внешнее поведение"
                       hint="Как выглядит в глазах других — слова, поступки, маска"
                       value={active.exterior_life}
@@ -426,6 +436,7 @@ export default function Characters() {
                     />
                     <div style={{ gridColumn: '1 / -1' }}>
                       <CharacterFieldCard
+                        readOnly={readOnly}
                         label="Разрыв"
                         hint="Где внутреннее расходится с внешним — источник конфликта"
                         value={active.gap}
@@ -433,12 +444,14 @@ export default function Characters() {
                       />
                     </div>
                     <CharacterFieldCard
+                      readOnly={readOnly}
                       label="Предыстория"
                       hint="События прошлого, сформировавшие персонажа"
                       value={active.backstory}
                       onChange={(v) => scheduleSave(active.id, { backstory: v })}
                     />
                     <CharacterFieldCard
+                      readOnly={readOnly}
                       label="Авторские заметки"
                       value={active.notes}
                       onChange={(v) => scheduleSave(active.id, { notes: v })}
@@ -473,6 +486,7 @@ export default function Characters() {
                     characters={characters}
                     userId={user?.id}
                     isOfflineSession={isOfflineSession}
+                    readOnly={readOnly}
                     onSelectCharacter={selectCharacter}
                     onNavigateChapter={(id) => navigate(`/books/${bookId}/editor?chapter=${id}`)}
                   />
@@ -480,7 +494,7 @@ export default function Characters() {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16, paddingBottom: 32 }}>
-                <button onClick={() => active && setCharToDelete(active)} className="btn btn--danger-ghost">Удалить персонажа</button>
+                {!readOnly && <button onClick={() => active && setCharToDelete(active)} className="btn btn--danger-ghost">Удалить персонажа</button>}
               </div>
               </div>
             </div>
@@ -489,8 +503,8 @@ export default function Characters() {
               characters={filtered}
               emptyAll={characters.length === 0}
               onSelect={selectCharacter}
-              onCreate={handleCreate}
-              onDelete={setCharToDelete}
+              onCreate={readOnly ? undefined : handleCreate}
+              onDelete={readOnly ? undefined : setCharToDelete}
               onClearFilter={() => { setQuery(''); setRoleFilter('all'); }}
               hasMore={!!hasNextPage}
               onLoadMore={() => void fetchNextPage()}
@@ -560,8 +574,9 @@ function CharacterGrid({
   characters: Character[];
   emptyAll: boolean;
   onSelect: (id: string) => void;
-  onCreate: () => void;
-  onDelete: (c: Character) => void;
+  /** Без onCreate и onDelete картотека только для чтения. */
+  onCreate?: () => void;
+  onDelete?: (c: Character) => void;
   onClearFilter?: () => void;
   hasMore?: boolean;
   onLoadMore?: () => void;
@@ -595,7 +610,7 @@ function CharacterGrid({
   // characters[] + один слот для AddCard
   const allItems: (Character | null)[] = emptyAll || characters.length === 0
     ? []
-    : [...characters, null];
+    : onCreate ? [...characters, null] : characters;
 
   const columnCount = containerWidth > 0
     ? Math.max(1, Math.floor((containerWidth + CHAR_GRID_GAP) / (CHAR_CARD_MIN_WIDTH + CHAR_GRID_GAP)))
@@ -615,9 +630,9 @@ function CharacterGrid({
       <SectionEmptyState
         icon="char"
         title="Картотека пуста"
-        description="Добавляйте персонажей, описывайте их внешность, характер и связи между ними"
+        description={onCreate ? 'Добавляйте персонажей, описывайте их внешность, характер и связи между ними' : 'В этой книге пока нет персонажей'}
       >
-        <button onClick={onCreate} className="btn btn--primary"><Icon name="plus" size={13} /> Создать персонажа</button>
+        {onCreate && <button onClick={onCreate} className="btn btn--primary"><Icon name="plus" size={13} /> Создать персонажа</button>}
       </SectionEmptyState>
     );
   }
@@ -658,7 +673,7 @@ function CharacterGrid({
             >
               {rowItems.map((item) =>
                 item === null
-                  ? <AddCard key="add" onCreate={onCreate} />
+                  ? <AddCard key="add" onCreate={onCreate!} />
                   : <CharacterCard key={item.id} character={item} onSelect={onSelect} onDelete={onDelete} />
               )}
             </div>
@@ -675,7 +690,7 @@ function CharacterGrid({
   );
 }
 
-function CharacterCard({ character: c, onSelect, onDelete }: { character: Character; onSelect: (id: string) => void; onDelete: (c: Character) => void }) {
+function CharacterCard({ character: c, onSelect, onDelete }: { character: Character; onSelect: (id: string) => void; onDelete?: (c: Character) => void }) {
   return (
     <div className="char-card-wrap">
       <button
@@ -705,14 +720,16 @@ function CharacterCard({ character: c, onSelect, onDelete }: { character: Charac
           </div>
         </div>
       </button>
-      <button
-        className="char-card__del"
-        onClick={(e) => { e.stopPropagation(); onDelete(c); }}
-        title="Удалить персонажа"
-        aria-label="Удалить персонажа"
-      >
-        ×
-      </button>
+      {onDelete && (
+        <button
+          className="char-card__del"
+          onClick={(e) => { e.stopPropagation(); onDelete(c); }}
+          title="Удалить персонажа"
+          aria-label="Удалить персонажа"
+        >
+          ×
+        </button>
+      )}
     </div>
   );
 }
