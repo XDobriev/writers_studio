@@ -361,4 +361,19 @@ describe('Dashboard — действия с главами в сайдбаре',
     });
     expect(container!.querySelector('[role="dialog"][aria-label="Навигация"]')).toBeNull();
   });
+
+  it('когда доступ к книге отозван (книга есть в кэше, сервер отвечает NOT_FOUND), показывает «Книга не найдена», а не старую шапку', async () => {
+    getBookMock.mockRejectedValue(Object.assign(new Error('Книга не найдена'), { code: 'NOT_FOUND', status: 404 }));
+    mountDashboard();
+    expect(container!.textContent).toContain('Тихий город');
+
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(BOOK_ID) });
+    });
+
+    expect(container!.textContent).toContain('404');
+    expect(container!.textContent).toContain('Книга не найдена');
+    expect(container!.textContent).not.toContain('Ошибка загрузки');
+    expect(container!.textContent).not.toContain('Тихий город');
+  });
 });

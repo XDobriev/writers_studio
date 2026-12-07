@@ -57,7 +57,9 @@ export default function Dashboard() {
   const { data: snapshots, error: snapsError } = useWritingSnapshots(id);
   useOfflineBookPreload(id, chapters);
   const error = (bookError ?? chaptersError ?? charsError ?? snapsError)?.message ?? null;
-  const isBookNotFound = bookError instanceof DbError && bookError.code === 'PGRST116';
+  // getBook бросает NOT_FOUND, когда строки нет (удалена или у соавтора отозван доступ); PGRST116 — прямая ошибка PostgREST
+  const bookErrorCode = (bookError as { code?: string } | null)?.code;
+  const isBookNotFound = bookErrorCode === 'NOT_FOUND' || (bookError instanceof DbError && bookError.code === 'PGRST116');
 
   const [editOpen, setEditOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
