@@ -11,6 +11,7 @@ import { useAuth } from '../lib/auth';
 import { useUserDisplay } from '../lib/useUserDisplay';
 import { useChapterAutosave, type ChapterAutosave } from '../lib/useChapterAutosave';
 import { useChapterSession } from '../lib/useChapterSession';
+import { saveStatusLabel, useSaveShortcut } from '../lib/saveStatus';
 
 type Side = 'left' | 'right';
 
@@ -65,14 +66,7 @@ export default function Split() {
     setSearch(next, { replace: false });
   }, [search, setSearch]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = /mac/i.test(navigator.platform) ? e.metaKey : e.ctrlKey;
-      if (mod && e.code === 'KeyS') { e.preventDefault(); void flush(); }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [flush]);
+  useSaveShortcut(() => { void flush(); });
 
   const chapterRanks = useMemo(() => computeChapterRanks(chapters ?? []), [chapters]);
 
@@ -118,11 +112,7 @@ export default function Split() {
     );
   }
 
-  const statusText = saveState === 'saving' ? 'сохранение…'
-    : saveState === 'offline' ? '● офлайн · сохранено на устройстве'
-    : saveState === 'error' ? 'не сохранено — повтор автоматически'
-    : saveState === 'saved' ? '● обе панели сохранены'
-    : 'автосохранение';
+  const statusText = saveStatusLabel('split', saveState).text;
 
   return (
     <div className="as as-app" style={{ height: '100dvh', overflow: 'hidden' }}>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { ChapterMeta, ChapterActions } from './chapters';
+import { isSaveShortcut } from './saveStatus';
 
 type Mode = 'studio' | 'left' | 'right' | 'page';
 
@@ -60,9 +61,8 @@ export function useKeyboardShortcuts({
 
       const isMac = typeof navigator !== 'undefined' && (/mac/i.test(navigator.platform) || /mac/i.test(navigator.userAgent));
       const mod = isMac ? e.metaKey : e.ctrlKey;
-      const isKeyS = e.code === 'KeyS' || e.key?.toLowerCase() === 's' || e.key?.toLowerCase() === 'ы';
 
-      if (mod && isKeyS && !e.shiftKey && !e.altKey) {
+      if (isSaveShortcut(e)) {
         e.preventDefault();
         onSaveRef.current?.();
       } else if (mod && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') && !e.shiftKey && !e.altKey) {

@@ -17,6 +17,7 @@ import { EditorToolbar, ModeSegment } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import type { Book } from '../lib/supabase';
 import { countChars, type ChapterMeta, type ChapterActions, type SaveState } from '../lib/chapters';
+import { saveStatusLabel } from '../lib/saveStatus';
 import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConvertDraftModal, InsertDraftModal } from './DraftModals';
@@ -383,19 +384,6 @@ export function DraftSceneSheet({
   );
 }
 
-
-function formatTime(d: Date): string {
-  return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-}
-
-function saveLabel(state: SaveState, savedAt: Date | null): string {
-  if (state === 'saving') return 'Сохранение…';
-  if (state === 'offline') return savedAt ? `Сохранено локально · ${formatTime(savedAt)}` : 'Офлайн · на устройстве';
-  if (state === 'error') return 'Изменения не отправлены';
-  if (state === 'saved' && savedAt) return `Сохранено · ${formatTime(savedAt)}`;
-  if (savedAt) return `Сохранено · ${formatTime(savedAt)}`;
-  return 'Готов к работе';
-}
 
 interface EditorHybridProps {
   defaultMode?: Mode;
@@ -780,7 +768,7 @@ export function EditorHybrid({
           <StatusBar
             words={activeDraft ? activeDraft.words : (activeChapter?.words ?? 0)}
             chars={countChars(activeDraft ? activeDraft.content : activeContent)}
-            statusLabel={saveLabel(saveState, savedAt)}
+            statusLabel={saveStatusLabel('studio', saveState, savedAt).text}
             saveState={saveState}
             todayWords={writingStats.todayWords}
             goalWords={book?.daily_goal ?? 1000}
