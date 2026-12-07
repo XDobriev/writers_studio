@@ -60,6 +60,19 @@ begin
   delete from public.books where id = book;
   insert into public.books (user_id, title) values (c, 'Новая') returning id into book;
   if pg_temp.invite(book, 'deleted@example.test', 1) <> 0 then raise exception 'deleting the book resets the daily limit'; end if;
+
+  -- через сутки лимит освобождается
+  execute 'reset role';
+  update private.invitation_sends set created_at = now() - interval '25 hours' where user_id = c;
+  perform pg_temp.act(c);
+  if pg_temp.invite(book, 'deleted@example.test', 1) <> 1 then raise exception 'limit is not released after a day'; end if;
+
+  -- клиенту журнал недоступен
+  begin
+    perform 1 from private.invitation_sends;
+    raise exception 'client can read the send log';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 
 rollback;
