@@ -3,13 +3,19 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { QUERY_KEYS, useNotes, useRegistrationOpen, useTimelineEvents } from './queries';
+import { QUERY_KEYS, useDraftScenes, useNotes, useRegistrationOpen, useTimelineEvents } from './queries';
+import { listDraftScenes, type DraftScene } from './draftScenes';
+import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
 import { fetchNotes, type Note } from './notes';
 import { getRegistrationOpen } from './profiles';
 import { listTimelineEvents, type TimelineEvent } from './timeline';
 
 vi.mock('./supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 vi.mock('./notes', () => ({ fetchNotes: vi.fn() }));
+vi.mock(import('./draftScenes'), async (importOriginal) => ({
+  ...await importOriginal(),
+  listDraftScenes: vi.fn(),
+}));
 vi.mock(import('./profiles'), async (importOriginal) => ({
   ...await importOriginal(),
   getRegistrationOpen: vi.fn(),
@@ -92,6 +98,34 @@ it('reload replaces a fresh persisted event with its confirmed server title', as
       await vi.runOnlyPendingTimersAsync();
     });
     expect(container.textContent).toBe(event.title);
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});
+
+it('a free scene loaded from the server keeps the text still waiting in the outbox', async () => {
+  await clearOfflineStore();
+  vi.mocked(listDraftScenes).mockResolvedValue([{ id: 's1', content: '<p>Sent</p>' } as DraftScene]);
+  await upsertOutboxItem({
+    id: 'draft:s1', kind: 'draft_update', entityId: 's1', bookId: 'book',
+    patch: { content: '<p>Sent and typed</p>' }, baseUpdatedAt: 'v1', queuedAt: 1,
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  function Probe() {
+    const { data } = useDraftScenes('book');
+    return <span>{data?.map((s) => s.content).join(',')}</span>;
+  }
+  try {
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
+    });
+    await act(async () => {
+      await vi.runOnlyPendingTimersAsync();
+    });
+    expect(container.textContent).toBe('<p>Sent and typed</p>');
   } finally {
     act(() => root.unmount());
     client.clear();

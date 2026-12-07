@@ -16,9 +16,11 @@ import { createVersion } from './versions';
 import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import type { DraftScene, DraftScenePatch } from './draftScenes';
 import {
+  forgetKeptScene,
   getOutboxItem,
   hasOutboxItemSync,
   isOfflineStoragePersistent,
+  keepSceneForNextLaunch,
   listOutboxItems,
   putCachedChapterContent,
   removeOutboxItem,
@@ -133,6 +135,9 @@ export function useChapterAutosave({
 
   const shouldHoldNetworkSync = () => isNavigatorOffline() || Boolean(ctxRef.current.isOfflineSession);
   const hydratingRef = useRef(false);
+  // Очередь с устройства уже наложена на кэш: до этого редактор свободной сцены не засеивается,
+  // иначе он покажет отставший текст и следующей правкой затрёт неотправленный.
+  const [outboxRestored, setOutboxRestored] = useState(false);
   const prevOfflineSessionRef = useRef(isOfflineSession);
 
   // Регистрируем книгу за активным редактором, чтобы глобальный фоновый синк не дублировал отправку.
@@ -690,6 +695,8 @@ export function useChapterAutosave({
         prev ? prev.map((d) => (d.id === id ? { ...d, ...patch } : d)) : prev,
       );
     }
+    // Синхронная копия с прошлого ухода со страницы старее того, что набирают сейчас.
+    if (patch.content !== undefined) forgetKeptScene(id);
     draftQueue.put(id, patch);
     void upsertOutboxItem({
       id: offlineDrafts.key(id),
@@ -730,6 +737,25 @@ export function useChapterAutosave({
   }, [draftQueue]);
 
   const hasUnsavedDraft = draftQueue.hasUnsaved;
+
+  // Уход со страницы: outbox мог не успеть за набором, пишем неотправленные сцены синхронно.
+  const keepUnsentDrafts = useCallback(() => {
+    for (const { id, patch } of draftQueue.outstanding()) {
+      if (patch.content === undefined) continue;
+      const base = draftBaseRef.current.get(id);
+      keepSceneForNextLaunch({
+        id: offlineDrafts.key(id),
+        kind: 'draft_update',
+        entityId: id,
+        bookId: ctxRef.current.bookId ?? '',
+        patch,
+        baseUpdatedAt: base?.updatedAt ?? null,
+        baseContent: base?.content ?? null,
+        sentContent: sentContentRef.current.get(id) ?? null,
+        queuedAt: Date.now(),
+      });
+    }
+  }, [draftQueue]);
 
   // Восстановление несинхронизированной очереди из IndexedDB (при открытии книги и возврате в сеть).
   // Дедуплицируется через hydratingRef и пропускает сущности, которые уже в полёте,
@@ -884,6 +910,7 @@ export function useChapterAutosave({
       }
     } finally {
       hydratingRef.current = false;
+      if (mountedRef.current) setOutboxRestored(true);
     }
   }, [queryClient, flush, flushDraft, chapterQueue, draftQueue]);
 
@@ -942,6 +969,7 @@ export function useChapterAutosave({
       for (const id of chapterQueue.pending.keys()) persistDraft(id);
       const flying = chapterQueue.liveInFlight();
       if (flying) persistDraft(flying.id);
+      keepUnsentDrafts();
       if (!shouldHoldNetworkSync()) {
         void flush();
         void flushDraft();
@@ -952,6 +980,7 @@ export function useChapterAutosave({
       const draftItems = draftQueue.outstanding();
       if (items.length === 0 && draftItems.length === 0) return;
       for (const { id } of items) persistDraft(id);
+      keepUnsentDrafts();
       // В офлайне (при исправной записи в IDB) всё уже сохранено на устройстве —
       // не пугаем пользователя системным диалогом «Покинуть сайт?».
       if (isNavigatorOffline() && isOfflineStoragePersistent()) return;
@@ -1029,7 +1058,7 @@ export function useChapterAutosave({
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [hydrateOutbox, flush, flushDraft, persistDraft, baseOf, queryClient, chapterQueue, draftQueue]);
+  }, [hydrateOutbox, flush, flushDraft, persistDraft, keepUnsentDrafts, baseOf, queryClient, chapterQueue, draftQueue]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -1061,6 +1090,7 @@ export function useChapterAutosave({
     setNotice,
     trackShownChapter,
     // Черновики сцен
+    outboxRestored,
     trackShownDraft,
     seenDraftTexts,
     scheduleDraft,

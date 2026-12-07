@@ -536,3 +536,65 @@ describe('свободная сцена: набранное в удалённо�
     expect(contents()).toEqual([]);
   });
 });
+
+describe('свободная сцена: уход со страницы с неотправленным текстом', () => {
+  const kept = () => {
+    const raw = localStorage.getItem('as-draft:scene:s1');
+    return raw ? (JSON.parse(raw) as { patch: { content: string } }).patch.content : null;
+  };
+  const leave = () => act(() => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })); });
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response())));
+    loadScenes();
+    mount();
+    showScene();
+    act(() => autosave.scheduleDraft('s1', { content: MINE }));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('полный текст записывается синхронно', () => {
+    leave();
+    expect(kept()).toBe(MINE);
+  });
+
+  it('то же, когда вкладку просто свернули', () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(kept()).toBe(MINE);
+    visibility.mockRestore();
+  });
+
+  it('сервер подтвердил текст: запись убирается', async () => {
+    leave();
+    await tick();
+    expect(original().content).toBe(MINE);
+    expect(kept()).toBeNull();
+  });
+
+  it('остались и печатают дальше: устаревшая запись убирается', () => {
+    leave();
+    act(() => autosave.scheduleDraft('s1', { content: '<p>Начало, ноутбук и ещё дальше</p>' }));
+    expect(kept()).toBeNull();
+  });
+
+  it('сцену удалили: запись убирается', () => {
+    leave();
+    act(() => autosave.cancelDraft('s1'));
+    expect(kept()).toBeNull();
+  });
+});
+
+describe('свободная сцена: открытие с неотправленной правкой', () => {
+  it('редактор не засеивается, пока очередь не поднята, а потом получает её текст', async () => {
+    await queueEdit({ baseUpdatedAt: original().updated_at as string, baseContent: LAPTOP });
+    loadScenes();
+    mount();
+    expect(autosave.outboxRestored).toBe(false);
+
+    await tick();
+
+    expect(autosave.outboxRestored).toBe(true);
+    expect(qc.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes('b1'))![0].content).toBe(MINE);
+  });
+});

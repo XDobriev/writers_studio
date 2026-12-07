@@ -103,6 +103,7 @@ export default function Editor() {
         activeContentReady={workspace.contentReady}
         onContentSeed={workspace.contentSeeded}
         onDraftSeed={workspace.draftSeeded}
+        activeDraftReady={autosave.outboxRestored}
         chapterActions={workspace.chapterActions}
         onContentChange={workspace.changeContent}
         onTitleChange={workspace.changeTitle}

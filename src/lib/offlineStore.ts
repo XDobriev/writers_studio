@@ -870,6 +870,7 @@ export function queueOfflineDelete(deleteItem: OutboxDeleteItem): Promise<void> 
  */
 export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
   const sentRev = sentItem.rev ?? 0;
+  if (sentItem.kind === 'draft_update') forgetKeptScene(sentItem.entityId);
   return mutateOutboxKey(sentItem.id, (existing) => {
     if (!existing) return { delete: true };
     if ((existing.rev ?? 0) === sentRev) return { delete: true };
@@ -947,6 +948,8 @@ export async function detachOutboxTimelineFromChapter(bookId: string, chapterId:
 
 export function removeOutboxItem(id: string): Promise<void> {
   const hadKey = knownOutboxKeys.delete(id);
+  // Правка сцены больше не нужна — не нужна и её синхронная копия.
+  if (id.startsWith('draft:')) forgetKeptScene(id.slice('draft:'.length));
 
   return enqueueByKey(id, async () => {
     await ownerBarrier;
@@ -1151,6 +1154,57 @@ async function clearStoresRaw(): Promise<void> {
   notifyConflictsChanged();
 }
 
+// ── Свободная сцена на случай закрытия вкладки ─────────────────────
+// IndexedDB пишется асинхронно и на быстром вводе отстаёт: после перезагрузки отставшая запись
+// откатывала сцену. Поэтому при уходе со страницы правка пишется ещё и синхронно (у глав для
+// этого chapterDrafts), а при следующем запуске переезжает в outbox. Префикс `as-draft:` —
+// чтобы выход из аккаунта стирал и её.
+const KEPT_SCENE_PREFIX = 'as-draft:scene:';
+
+type KeptScene = Extract<OutboxItem, { kind: 'draft_update' }>;
+
+export function keepSceneForNextLaunch(item: KeptScene): void {
+  try {
+    localStorage.setItem(KEPT_SCENE_PREFIX + item.entityId, JSON.stringify(item));
+  } catch { /* квота или приватный режим: остаются outbox и keepalive */ }
+}
+
+export function forgetKeptScene(sceneId: string): void {
+  try { localStorage.removeItem(KEPT_SCENE_PREFIX + sceneId); } catch { /* noop */ }
+}
+
+function listKeptScenes(): KeptScene[] {
+  const found: KeptScene[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(KEPT_SCENE_PREFIX)) continue;
+      const item = JSON.parse(localStorage.getItem(key) ?? 'null') as KeptScene | null;
+      if (item?.kind === 'draft_update' && typeof item.patch?.content === 'string') found.push(item);
+    }
+  } catch { /* повреждённая запись или нет доступа */ }
+  return found;
+}
+
+/** Только внутри цепочки ownerBarrier: обычная запись в outbox сама ждёт этот барьер. */
+async function restoreKeptScenesRaw(): Promise<void> {
+  const kept = listKeptScenes();
+  if (kept.length === 0) return;
+  const db = await openDb();
+  for (const item of kept) {
+    const merge = (existing: OutboxItem | undefined): OutboxDecision => ({ put: mergeOutboxItem(existing, item) });
+    let decision: OutboxDecision;
+    try {
+      decision = db ? await decideInIndexedDb(db, item.id, merge) : merge(memOutbox.get(item.id));
+    } catch {
+      continue; // запись остаётся до следующего запуска
+    }
+    applyDecisionToMemory(item.id, decision);
+    forgetKeptScene(item.entityId);
+  }
+  notifyOutboxChanged();
+}
+
 /**
  * Гарантирует, что на общем устройстве офлайн-кэш принадлежит текущему пользователю.
  * Все чтения/записи offlineStore ждут завершения проверки, чтобы не возникло гонки.
@@ -1164,6 +1218,7 @@ export function ensureOfflineStoreOwner(userId: string): Promise<void> {
     if (prev !== userId) {
       await setMetaRaw('ownerUserId', userId);
     }
+    await restoreKeptScenesRaw();
   });
   ownerBarrier = check;
   return check;

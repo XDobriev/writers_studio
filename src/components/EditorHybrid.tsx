@@ -323,6 +323,8 @@ interface DraftSceneSheetProps {
   chapters: ChapterMeta[];
   /** Редактор получил текст этой сцены. */
   onSeed?: (scene: DraftScene) => void;
+  /** false — текст сцены ещё может измениться (очередь с устройства не поднята). */
+  contentReady?: boolean;
   onContentChange: (html: string) => void;
   onTitleChange: (title: string) => void;
   onEditor: (editor: Editor | null) => void;
@@ -340,6 +342,7 @@ export function DraftSceneSheet({
   scene,
   chapters,
   onSeed,
+  contentReady = true,
   onContentChange,
   onTitleChange,
   onEditor,
@@ -375,7 +378,7 @@ export function DraftSceneSheet({
         titlePlaceholder="Название сцены или фрагмента"
         titleAriaLabel="Название черновика"
         content={scene.content}
-        contentReady={true}
+        contentReady={contentReady}
         contentPlaceholder="Набросайте сцену, диалог или мысль вне структуры глав…"
         contentKey={`draft-${scene.id}`}
         onSeed={() => onSeed?.(scene)}
@@ -406,6 +409,7 @@ interface EditorHybridProps {
   /** Редактор получил текст активной главы / свободной сцены. */
   onContentSeed?: () => void;
   onDraftSeed?: (scene: DraftScene) => void;
+  activeDraftReady?: boolean;
   onContentChange?: (html: string) => void;
   onTitleChange?: (title: string) => void;
   draftScenes?: DraftScene[];
@@ -437,6 +441,7 @@ export function EditorHybrid({
   chapterActions,
   onContentSeed,
   onDraftSeed,
+  activeDraftReady = true,
   onContentChange,
   onTitleChange,
   draftScenes,
@@ -709,6 +714,7 @@ export function EditorHybrid({
                 scene={activeDraft}
                 chapters={chapters ?? []}
                 onSeed={onDraftSeed}
+                contentReady={activeDraftReady}
                 onContentChange={(html) => onDraftContentChange?.(html)}
                 onTitleChange={(title) => onDraftTitleChange?.(title)}
                 onEditor={setEditor}

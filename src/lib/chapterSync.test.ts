@@ -68,6 +68,42 @@ describe('sendChapterPatch', () => {
     expect(createVersion).not.toHaveBeenCalled();
   });
 
+  // После перезагрузки одну правку из очереди берут и фоновый синк, и открывшийся редактор.
+  it('две отправки одной правки не сохраняют чужой текст дважды', async () => {
+    let server = '<p>Чужой текст</p>';
+    updateChapterMeta.mockImplementation(async (_id: string, patch: { content: string }, base?: string) => {
+      await Promise.resolve();
+      if (base) return null;
+      server = patch.content;
+      return meta('t2');
+    });
+    getChapterState.mockImplementation(async () => ({ content: server, updated_at: 't2' }));
+    createVersion.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 5)); });
+
+    const results = await Promise.all([send(), send()]);
+
+    expect(results.map((r) => r.status)).toEqual(['saved', 'saved']);
+    expect(createVersion).toHaveBeenCalledTimes(1);
+    expect(await listOfflineConflicts('b1')).toHaveLength(1);
+  });
+
+  it('отменённая, пока ждала очереди, отправка ничего не пишет', async () => {
+    let release = () => {};
+    updateChapterMeta.mockImplementationOnce(
+      () => new Promise((resolve) => { release = () => resolve(meta('t1')); }),
+    );
+    let cancelled = false;
+
+    const first = send();
+    const second = send({ isCancelled: () => cancelled });
+    cancelled = true;
+    release();
+
+    await expect(first).resolves.toMatchObject({ status: 'saved' });
+    await expect(second).resolves.toEqual({ status: 'cancelled' });
+    expect(updateChapterMeta).toHaveBeenCalledTimes(1);
+  });
+
   it('сообщает, что главы больше нет', async () => {
     updateChapterMeta.mockResolvedValue(null);
     getChapterState.mockResolvedValue(null);

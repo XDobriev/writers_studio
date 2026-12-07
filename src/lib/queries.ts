@@ -19,7 +19,7 @@ import { listChapterCharacters, listChapterMembers, type ChapterCharacterRow, ty
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
 import { listOutboxItems, useOutboxBookItems } from './offlineStore';
-import { offlineCharacters, offlineNotes, offlineTimeline } from './offlineEntities';
+import { offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
 
 const CHARACTERS_PAGE_SIZE = 50;
 
@@ -352,11 +352,18 @@ export function useBookContentCounts(bookId: string | undefined) {
   ));
 }
 
+// Неотправленная правка сцены новее серверной: редактор не должен засеяться старым текстом.
+// Очередь читается раньше сервера — иначе отправленная между чтениями правка пропала бы из обоих.
+async function fetchDraftScenesWithOfflineOverlay(bookId: string): Promise<DraftScene[]> {
+  const outbox = await listOutboxItems(bookId);
+  return offlineDrafts.overlay(bookId, await listDraftScenes(bookId), outbox);
+}
+
 /** Свободные сцены / черновики книги (F-13). */
 export function useDraftScenes(bookId: string | undefined) {
   return useQuery<DraftScene[]>(makeQuery(
     bookId ? QUERY_KEYS.draftScenes(bookId) : ['draft-scenes', null],
-    () => listDraftScenes(bookId!),
+    () => fetchDraftScenesWithOfflineOverlay(bookId!),
     60_000,
   ));
 }

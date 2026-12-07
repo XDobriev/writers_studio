@@ -101,7 +101,31 @@ export interface SendChapterPatchOptions {
   isCancelled?: () => boolean;
 }
 
-export async function sendChapterPatch({
+const chapterSends = new Map<string, Promise<unknown>>();
+
+/**
+ * Одна и та же глава отправляется строго по очереди. Иначе фоновый синк и только что открытый
+ * редактор шлют одну правку из outbox разом, и чужой текст сохраняется версией дважды.
+ * Свободным сценам это не нужно: id их копии выводится из чужого текста.
+ */
+function oneAtATime<T>(id: string, run: () => Promise<T>): Promise<T> {
+  const previous = chapterSends.get(id);
+  const next = previous ? previous.then(run, run) : run();
+  chapterSends.set(id, next);
+  const forget = () => {
+    if (chapterSends.get(id) === next) chapterSends.delete(id);
+  };
+  void next.then(forget, forget);
+  return next;
+}
+
+export function sendChapterPatch(options: SendChapterPatchOptions): Promise<ChapterSendResult> {
+  return oneAtATime(options.id, async () => (
+    options.isCancelled?.() ? { status: 'cancelled' } : writeChapterPatch(options)
+  ));
+}
+
+async function writeChapterPatch({
   id,
   bookId,
   userId,

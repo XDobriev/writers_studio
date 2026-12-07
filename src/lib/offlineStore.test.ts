@@ -21,6 +21,7 @@ import {
   getBookOfflineStats,
   getCachedChapterContent,
   getOutboxItem,
+  keepSceneForNextLaunch,
   listCachedChaptersForBook,
   listOfflineConflicts,
   listOutboxItems,
@@ -152,6 +153,55 @@ describe('offlineStore', () => {
     writeDraft('ch-draft-1', '<p>Черновик</p>', 'v1');
     await clearOfflineStore();
     expect(localStorage.getItem('as-draft:ch-draft-1')).toBeNull();
+  });
+
+  describe('сцена, не успевшая в IndexedDB к закрытию вкладки', () => {
+    const edit = (content: string, base: string) => ({
+      id: offlineDrafts.key('s1'),
+      kind: 'draft_update' as const,
+      entityId: 's1',
+      bookId: 'book-1',
+      patch: { content },
+      baseUpdatedAt: base,
+      baseContent: '<p>Начало.</p>',
+      queuedAt: 1,
+    });
+
+    it('при следующем запуске дописывается в очередь поверх отставшей записи', async () => {
+      await ensureOfflineStoreOwner('user-A');
+      await upsertOutboxItem(edit('<p>Начало. Набрано </p>', 'v1'));
+      keepSceneForNextLaunch(edit('<p>Начало. Набрано всё.</p>', 'v2'));
+
+      await ensureOfflineStoreOwner('user-A');
+
+      const [item] = await listOutboxItems('book-1');
+      expect(item).toMatchObject({
+        patch: { content: '<p>Начало. Набрано всё.</p>' },
+        // Точка отсчёта — самой ранней неотправленной правки.
+        baseUpdatedAt: 'v1',
+      });
+      expect(localStorage.getItem('as-draft:scene:s1')).toBeNull();
+    });
+
+    it('другому пользователю на этом устройстве не достаётся', async () => {
+      await ensureOfflineStoreOwner('user-A');
+      keepSceneForNextLaunch(edit('<p>Чужая сцена</p>', 'v1'));
+
+      await ensureOfflineStoreOwner('user-B');
+
+      expect(await listOutboxItems()).toHaveLength(0);
+      expect(localStorage.getItem('as-draft:scene:s1')).toBeNull();
+    });
+
+    it('удаление из очереди не воскрешается', async () => {
+      await ensureOfflineStoreOwner('user-A');
+      await queueOfflineDelete({ id: offlineDrafts.key('s1'), kind: 'draft_delete', entityId: 's1', bookId: 'book-1', queuedAt: 1 });
+      keepSceneForNextLaunch(edit('<p>Начало. Набрано всё.</p>', 'v1'));
+
+      await ensureOfflineStoreOwner('user-A');
+
+      expect((await listOutboxItems()).map((i) => i.kind)).toEqual(['draft_delete']);
+    });
   });
 
   it('схлопывает create + update в один create и аннулирует create + delete', async () => {
