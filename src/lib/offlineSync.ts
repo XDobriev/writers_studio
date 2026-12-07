@@ -9,7 +9,7 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from './auth';
-import { isNavigatorOffline, useOnlineStatus } from './useOnlineStatus';
+import { isNavigatorOffline, isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 import { createChapter, deleteChapter, type Chapter, type ChapterMeta } from './chapters';
 import { errorCode, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './chapterSync';
 import { clearDraft } from './chapterDrafts';
@@ -305,6 +305,10 @@ export async function replayOutboxItem(item: OutboxItem, ctx: ReplayContext): Pr
   return entityOf(item);
 }
 
+/** Пауза перед повтором, если запрос упал из-за сети, а события `online` не будет (navigator.onLine и так true). */
+export const NETWORK_RETRY_MIN_MS = 5_000;
+const NETWORK_RETRY_MAX_MS = 60_000;
+
 export function useGlobalOfflineSync(): void {
   const { session, isOfflineSession } = useAuth();
   const isOnline = useOnlineStatus();
@@ -320,6 +324,8 @@ export function useGlobalOfflineSync(): void {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let rerunPending = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryDelay = NETWORK_RETRY_MIN_MS;
 
     const scheduleRun = () => {
       if (cancelled) return;
@@ -335,6 +341,7 @@ export function useGlobalOfflineSync(): void {
       if (runningRef.current || cancelled) return;
       runningRef.current = true;
       rerunPending = false;
+      let networkFailed = false;
       try {
         const rawItems = await listOutboxItems();
         if (rawItems.length === 0) return;
@@ -362,8 +369,10 @@ export function useGlobalOfflineSync(): void {
               books.add(item.bookId);
               dirty.set(entity, books);
             }
-          } catch {
-            // Оставляем элемент в outbox — повторим при следующем online / изменении очереди.
+          } catch (err) {
+            // Оставляем элемент в outbox — повторим при следующем online / изменении очереди,
+            // а при сбое сети — ещё и по таймеру (см. ниже).
+            if (isNetworkFailure(err)) networkFailed = true;
           }
         }
 
@@ -375,6 +384,14 @@ export function useGlobalOfflineSync(): void {
         }
       } finally {
         runningRef.current = false;
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = null;
+        if (networkFailed && !cancelled) {
+          retryTimer = setTimeout(scheduleRun, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, NETWORK_RETRY_MAX_MS);
+        } else {
+          retryDelay = NETWORK_RETRY_MIN_MS;
+        }
         if (rerunPending && !cancelled) {
           rerunPending = false;
           scheduleRun();
@@ -387,6 +404,7 @@ export function useGlobalOfflineSync(): void {
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      if (retryTimer) clearTimeout(retryTimer);
       window.removeEventListener(OFFLINE_OUTBOX_EVENT, scheduleRun);
     };
   }, [isOnline, isOfflineSession, userId, accessToken, queryClient]);
