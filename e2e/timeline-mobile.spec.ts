@@ -3,6 +3,11 @@ import { test, expect, loginAndGetBookHref } from './fixtures';
 // Хронология на телефоне: компактный список только для чтения, правка — в панели (D-7).
 test.use({ viewport: { width: 390, height: 844 } });
 
+// Баннер согласия на узком экране перекрывает низ списка и ловит тапы.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('cookie_consent_v1', 'rejected'));
+});
+
 test('timeline на телефоне: новое событие открывается в панели, список компактный', async ({ page }) => {
   const bookHref = await loginAndGetBookHref(page);
   await page.goto(bookHref + '/timeline');
