@@ -39,6 +39,7 @@ function mount(props: {
   feature: string;
   onClose?: () => void;
   onTrialActivated?: () => void;
+  sharedBook?: boolean;
 }): HTMLElement {
   const el = document.createElement('div');
   document.body.appendChild(el);
@@ -50,6 +51,7 @@ function mount(props: {
         feature: props.feature,
         onClose: props.onClose ?? vi.fn(),
         onTrialActivated: props.onTrialActivated,
+        sharedBook: props.sharedBook,
       }),
     );
   });
@@ -84,6 +86,15 @@ afterEach(() => {
 });
 
 describe('UpgradePrompt', () => {
+  it('в чужой книге не предлагает купить Pro и не даёт включить триал', () => {
+    const el = mount({ open: true, feature: 'characters', sharedBook: true });
+    expect(el.textContent).toContain('Действует тариф владельца книги: на бесплатном плане — до 3 персонажей.');
+    expect(el.textContent).toContain('Понятно');
+    expect(el.textContent).not.toContain('Включить 7 дней Pro');
+    expect(el.textContent).not.toContain('Перейти на Pro');
+    expect(el.textContent).not.toContain('Купить Pro');
+  });
+
   it('не рендерит ничего, если open: false', () => {
     const el = mount({ open: false, feature: 'characters' });
     expect(el.querySelector('[role="dialog"]')).toBeNull();

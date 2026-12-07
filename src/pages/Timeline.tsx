@@ -15,7 +15,8 @@ import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { UpgradePrompt } from '../components/UpgradePrompt';
 import { useAuth } from '../lib/auth';
-import { getPlanLimits, isPlanLimitError } from '../lib/profiles';
+import { isPlanLimitError } from '../lib/profiles';
+import { useBookEntitlements } from '../lib/useBookEntitlements';
 import {
   isBlankTimelineEvent,
   type TimelineEventPatch,
@@ -25,7 +26,7 @@ import { useTimelineMutations } from '../lib/useTimelineMutations';
 import { TimelineEventCard } from '../components/TimelineEventCard';
 import { TimelineEventSummary } from '../components/TimelineEventSummary';
 import { TimelineFilters } from '../components/TimelineFilters';
-import { useBook, useChapters, useTimelineEvents, useProfile } from '../lib/queries';
+import { useBook, useChapters, useTimelineEvents } from '../lib/queries';
 import { TimelineLane } from '../components/TimelineLane';
 import { EventDetailPanel } from '../components/EventDetailPanel';
 
@@ -34,8 +35,7 @@ type View = 'list' | 'lane';
 export default function Timeline() {
   const { id: bookId } = useParams<{ id: string }>();
   const { user, isOfflineSession } = useAuth();
-  const { data: profile } = useProfile(user?.id);
-  const limits = getPlanLimits(profile);
+  const { limits, isShared } = useBookEntitlements(bookId);
   const [showUpgrade, setShowUpgrade] = useState(false);
 
   const { data: book } = useBook(bookId);
@@ -361,6 +361,7 @@ export default function Timeline() {
       <UpgradePrompt
         open={showUpgrade}
         feature="timeline"
+        sharedBook={isShared}
         onClose={() => setShowUpgrade(false)}
         onTrialActivated={() => { void handleCreateCore(); }}
       />

@@ -7,7 +7,7 @@ import { useAuth } from '../lib/auth';
 import { useBookMutations } from '../lib/useBookMutations';
 import { useOfflineBookPreload } from '../lib/offlinePreload';
 import { useBook, useChapters, useDraftScenes } from '../lib/queries';
-import { useUserDisplay } from '../lib/useUserDisplay';
+import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterWorkspace } from '../lib/useChapterWorkspace';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { clearImportNotice, readImportNotice } from '../lib/importNotice';
@@ -30,7 +30,7 @@ export default function Editor() {
   // Ошибки действий показываются внутри редактора, чтобы можно было продолжать работу.
   const error = (bookError ?? chaptersError)?.message;
 
-  const { isPro } = useUserDisplay();
+  const { isPro } = useBookEntitlements(bookId);
   const [versionToast, setVersionToast] = useState(false);
   const versionToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

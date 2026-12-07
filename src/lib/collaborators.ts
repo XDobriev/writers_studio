@@ -73,6 +73,13 @@ export async function acceptInvitation(token: string): Promise<string> {
   return data;
 }
 
+/** Платный ли тариф владельца книги; null — книга пользователю недоступна. Сам профиль соавтор не видит. */
+export async function getBookOwnerIsPaid(bookId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.rpc('book_owner_is_paid', { p_book: bookId });
+  if (error) throw error;
+  return data;
+}
+
 export async function listCollaborators(bookId: string): Promise<CollaboratorEntry[]> {
   const { data, error } = await supabase.rpc('list_book_collaborators', { p_book: bookId });
   if (error) throw error;

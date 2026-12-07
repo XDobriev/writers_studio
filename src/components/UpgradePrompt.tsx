@@ -30,6 +30,18 @@ const FEATURE_TEXT: Record<string, { title: string; body: string }> = {
   },
 };
 
+// Чужая книга: лимит задаёт тариф владельца, покупка Pro соавтором его не снимет.
+const SHARED_BOOK_TEXT: Record<string, { title: string; body: string }> = {
+  characters: {
+    title: 'Лимит персонажей',
+    body: 'Действует тариф владельца книги: на бесплатном плане — до 3 персонажей. Расширить лимит может только владелец.',
+  },
+  timeline: {
+    title: 'Лимит событий',
+    body: 'Действует тариф владельца книги: на бесплатном плане — до 10 событий хронологии. Расширить лимит может только владелец.',
+  },
+};
+
 const TRIAL_OFFERS: Record<string, { title: string; body: string }> = {
   characters: {
     title: '4-й персонаж — попробуйте Pro бесплатно',
@@ -50,11 +62,13 @@ export function UpgradePrompt({
   feature,
   onClose,
   onTrialActivated,
+  sharedBook = false,
 }: {
   open: boolean;
   feature: string;
   onClose: () => void;
   onTrialActivated?: () => void;
+  sharedBook?: boolean;
 }) {
   const proRef = useRef<HTMLButtonElement>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -65,12 +79,13 @@ export function UpgradePrompt({
   const { user } = useAuth();
   const { data: profile } = useProfile(user?.id);
 
-  const showTrialOffer = (feature === 'characters' || feature === 'timeline' || feature === 'books') && canStartTrial(profile);
+  const sharedText = sharedBook ? SHARED_BOOK_TEXT[feature] : undefined;
+  const showTrialOffer = !sharedText && (feature === 'characters' || feature === 'timeline' || feature === 'books') && canStartTrial(profile);
 
   const defaultMeta = FEATURE_TEXT[feature] ?? { title: 'Лимит Free-плана', body: 'Перейдите на Pro.' };
-  const { title, body } = showTrialOffer
+  const { title, body } = sharedText ?? (showTrialOffer
     ? (TRIAL_OFFERS[feature] ?? defaultMeta)
-    : defaultMeta;
+    : defaultMeta);
 
   const handleStartTrial = async () => {
     setTrialLoading(true);
@@ -130,7 +145,11 @@ export function UpgradePrompt({
         </div>
       )}
 
-      {showTrialOffer ? (
+      {sharedText ? (
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button ref={proRef} className="btn btn--primary" onClick={onClose}>Понятно</button>
+        </div>
+      ) : showTrialOffer ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button
             ref={proRef}

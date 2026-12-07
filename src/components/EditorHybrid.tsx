@@ -22,7 +22,7 @@ import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConvertDraftModal, InsertDraftModal } from './DraftModals';
 import { useWritingStats } from '../lib/useWritingStats';
-import { useUserDisplay } from '../lib/useUserDisplay';
+import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useAuth } from '../lib/auth';
 import { useProfile, QUERY_KEYS, useCharacters } from '../lib/queries';
 import { useCharacterHover } from '../lib/useCharacterHover';
@@ -493,7 +493,7 @@ export function EditorHybrid({
     return idx !== -1 && idx < chapters.length - 1 ? chapters[idx + 1] : null;
   })();
   const writingStats = useWritingStats(demo ? undefined : book?.id, book?.imported_words ?? 0);
-  const { isPro } = useUserDisplay();
+  const { isPro } = useBookEntitlements(demo ? undefined : book?.id);
 
   const { data: characters = [] } = useCharacters(book?.id);
   const [focusedChar, setFocusedChar] = useState<{ id: string; ts: number } | null>(null);
