@@ -23,6 +23,7 @@ import {
 } from '../lib/timeline';
 import { useTimelineMutations } from '../lib/useTimelineMutations';
 import { TimelineEventCard } from '../components/TimelineEventCard';
+import { TimelineEventSummary } from '../components/TimelineEventSummary';
 import { TimelineFilters } from '../components/TimelineFilters';
 import { useBook, useChapters, useTimelineEvents, useProfile } from '../lib/queries';
 import { TimelineLane } from '../components/TimelineLane';
@@ -75,6 +76,9 @@ export default function Timeline() {
   });
 
   const { markDraft } = useDiscardEmptyDraft({
+    // На телефоне новое событие правят в панели: закрыли её, ничего не введя, — черновик уходит.
+    // На десктопе карточка остаётся в списке, поэтому черновик живёт до следующего создания.
+    isViewing: (id) => !isMobile || activeEventId === id,
     isEmpty: (id) => {
       const ev = events?.find((e) => e.id === id);
       return !!ev && isBlankTimelineEvent(ev) && !typedSinceCreateRef.current;
@@ -101,6 +105,8 @@ export default function Timeline() {
       typedSinceCreateRef.current = false;
       markDraft(created.id);
       setJustCreatedId(created.id);
+      // Список на телефоне только для чтения: новое событие сразу открываем в панели.
+      if (isMobile) setActiveEventId(created.id);
     } catch (e) {
       if (isPlanLimitError(e)) {
         setShowUpgrade(true);
@@ -110,7 +116,7 @@ export default function Timeline() {
     } finally {
       creatingRef.current = false;
     }
-  }, [bookId, user, events, createEvent, setError, markDraft]);
+  }, [bookId, user, events, createEvent, setError, markDraft, isMobile]);
 
   const handleCreate = useCallback(() => {
     if ((events?.length ?? 0) >= limits.maxTimelineEvents) {
@@ -127,7 +133,10 @@ export default function Timeline() {
     [updateEvent],
   );
 
-  const handleCloseDetail = useCallback(() => setActiveEventId(null), []);
+  const handleCloseDetail = useCallback(() => {
+    setActiveEventId(null);
+    setJustCreatedId(null);
+  }, []);
 
   const handleDelete = useCallback((id: string) => {
     setConfirmDeleteId(id);
@@ -293,7 +302,7 @@ export default function Timeline() {
               onAdd={handleCreate}
             />
           ) : (
-            <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '32px 48px' }}>
+            <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: isMobile ? '16px 16px 24px' : '32px 48px' }}>
               <div style={{ position: 'relative', paddingLeft: 24 }}>
                 <div
                   style={{
@@ -305,17 +314,26 @@ export default function Timeline() {
                     background: 'var(--border-soft)',
                   }}
                 />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                  {filtered.map((ev) => (
-                    <TimelineEventCard
-                      key={ev.id}
-                      event={ev}
-                      chapters={chapters}
-                      onUpdate={(patch) => handleUpdate(ev.id, patch)}
-                      onDelete={() => handleDelete(ev.id)}
-                      focusOnMount={ev.id === justCreatedId}
-                    />
-                  ))}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 20 }}>
+                  {filtered.map((ev) =>
+                    isMobile ? (
+                      <TimelineEventSummary
+                        key={ev.id}
+                        event={ev}
+                        chapters={chapters}
+                        onOpen={() => setActiveEventId(ev.id)}
+                      />
+                    ) : (
+                      <TimelineEventCard
+                        key={ev.id}
+                        event={ev}
+                        chapters={chapters}
+                        onUpdate={(patch) => handleUpdate(ev.id, patch)}
+                        onDelete={() => handleDelete(ev.id)}
+                        focusOnMount={ev.id === justCreatedId}
+                      />
+                    ),
+                  )}
                 </div>
               </div>
             </div>
@@ -330,6 +348,7 @@ export default function Timeline() {
           onUpdate={(patch) => handleUpdate(activeEvent.id, patch)}
           onDelete={() => handleDelete(activeEvent.id)}
           onClose={handleCloseDetail}
+          autoFocusTitle={isMobile && activeEvent.id === justCreatedId}
         />
       )}
 

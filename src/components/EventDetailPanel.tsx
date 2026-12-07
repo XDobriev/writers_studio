@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { trapTab, useModalFocus } from '../lib/useModalFocus';
 import { TimelineEventCard } from './TimelineEventCard';
@@ -11,17 +11,29 @@ export function EventDetailPanel({
   onUpdate,
   onDelete,
   onClose,
+  autoFocusTitle = false,
 }: {
   event: TimelineEvent;
   chapters: ChapterMeta[];
   onUpdate: (patch: TimelineEventPatch) => Promise<void> | void;
   onDelete: () => void;
   onClose: () => void;
+  /** Только что созданное событие: фокус сразу в название, а не на саму панель. */
+  autoFocusTitle?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const titleFocusRef = useRef<HTMLElement | null>(null);
   const color = TYPE_COLORS[event.type];
 
-  useModalFocus(true, panelRef);
+  // Layout-эффект идёт раньше кадра, в котором useModalFocus переводит фокус: к этому моменту
+  // поле названия карточки уже в DOM.
+  useLayoutEffect(() => {
+    titleFocusRef.current = autoFocusTitle
+      ? panelRef.current?.querySelector<HTMLElement>('input[aria-label="Название события"]') ?? null
+      : null;
+  }, [autoFocusTitle]);
+
+  useModalFocus(true, panelRef, titleFocusRef);
 
   // Через общий стек: подтверждение удаления поверх панели закрывается Escape отдельно.
   useEscapeToClose(true, onClose);
