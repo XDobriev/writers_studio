@@ -18,6 +18,11 @@ interface Props {
   isActive: boolean;
 }
 
+const REFUND_STATUS_STYLE = {
+  borderTop: '1px solid var(--border-soft)', paddingTop: 8, margin: '2px 0 0',
+  fontSize: 'var(--fs-sm)', color: 'var(--ink-3)', textAlign: 'center',
+} as const;
+
 export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [annualConfirmOpen, setAnnualConfirmOpen] = useState(false);
@@ -43,9 +48,9 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const annualDateLabel = annualDate ? new Date(annualDate).toLocaleDateString('ru-RU', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow',
   }) : null;
-  const canScheduleAnnual = plan === 'pro' && !isTrial && planInterval === 'monthly' && hasRecurring
+  const canScheduleAnnual = !refundInProgress && plan === 'pro' && !isTrial && planInterval === 'monthly' && hasRecurring
     && !cancelAtPeriodEnd && !renewalPending && annualDateLabel !== null;
-  const canUndoAnnual = annualRenewalAmount !== null && !cancelAtPeriodEnd && !renewalPending && !renewalFailed;
+  const canUndoAnnual = !refundInProgress && annualRenewalAmount !== null && !cancelAtPeriodEnd && !renewalPending && !renewalFailed;
   const confirmedAnnualTerms = annualConsent && canScheduleAnnual && annualRenewalAmount === null
     && annualConsent.date === annualDate && annualConsent.amount === annualPrice && annualConsent.userId === userId
     ? annualConsent
@@ -62,6 +67,9 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
     if (await handleAnnualRenewal(confirmedAnnualTerms)) closeAnnualForm();
   };
 
+  // Пока возврат не завершён, сервер не списывает автопродление, а после завершения закрывает мандат:
+  // действия с продлением (отмена, годовой, Lifetime) и дата следующего списания вводили бы в заблуждение.
+  const refundPending = refundInProgress && !refundNotice;
   const refundableDays = lastProPayment?.confirmed_at
     ? Math.ceil((new Date(lastProPayment.confirmed_at).getTime() + 14 * 86400_000 - Date.now()) / 86400_000)
     : 0;
@@ -101,14 +109,16 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                     )}
                     {plan === 'pro' && !isTrial && expiresFormatted && (
                       <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: cancelAtPeriodEnd ? 'var(--danger)' : 'var(--ink-4)', marginTop: 5 }}>
-                        {cancelAtPeriodEnd
+                        {refundInProgress && !cancelAtPeriodEnd
+                          ? 'Идёт возврат · автосписаний не будет'
+                          : cancelAtPeriodEnd
                           ? `Отменена · доступ до ${expiresFormatted}`
                           : renewalPending ? 'Проверяем автосписание · доступ к Pro сохраняется'
                           : `${hasRecurring ? 'Следующее списание' : 'Активна до'} ${annualRenewalAt ? annualDateLabel : expiresFormatted}`
                         }
                       </div>
                     )}
-                    {plan === 'pro' && !isTrial && grandfathered && !cancelAtPeriodEnd && (
+                    {plan === 'pro' && !isTrial && grandfathered && !cancelAtPeriodEnd && !refundInProgress && (
                       <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ok)', marginTop: 5, display: 'flex', alignItems: 'center', gap: 4 }}>
                         <span>✦</span>
                         <span>Ранняя цена · {formatRub(proPrice(planInterval, true))}/{planInterval === 'annual' ? 'год' : 'мес'} навсегда</span>
@@ -188,7 +198,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         Оформить Pro
                       </button>
                     ) : (
-                      !cancelAtPeriodEnd && (
+                      !cancelAtPeriodEnd && !refundInProgress && (
                         <button
                           className="btn btn--upsell"
                           onClick={() => setUpgradeOpen(true)}
@@ -200,7 +210,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                     )}
 
                     {/* Отмена / Возобновление — только для рекуррентных подписчиков */}
-                    {hasRecurring && (
+                    {hasRecurring && !refundInProgress && (
                       cancelAtPeriodEnd ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           <button
@@ -249,12 +259,11 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         </button>
                       </div>
                     )}
-                    {refundInProgress && !refundDone && !refundNotice && (
-                      <p role="status" style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 8, margin: '2px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--ink-3)', textAlign: 'center' }}>
-                        Возврат обрабатывается. Деньги вернутся тем же способом, которым вы платили.
+                    {(refundPending || refundNotice) && (
+                      <p role="status" style={REFUND_STATUS_STYLE}>
+                        {refundNotice ?? 'Возврат обрабатывается. Деньги вернутся тем же способом, которым вы платили.'}
                       </p>
                     )}
-                    {refundNotice && <p role="status" style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>{refundNotice}</p>}
                     {refundError && (
                       <p role="alert" style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--danger)', margin: '6px 0 0', textAlign: 'center' }}>
                         {refundError}

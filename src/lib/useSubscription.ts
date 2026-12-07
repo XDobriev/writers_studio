@@ -164,10 +164,8 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
         throw new Error('Ошибка оформления возврата. Обратитесь в поддержку.');
       }
       if (!data?.success) throw new Error('Не удалось подтвердить запрос возврата.');
-      if (data.status === 'processing') {
-        setRefundInProgress(true);
-        setRefundNotice('Заявка принята. Проверяем статус возврата.');
-      }
+      // Пока Робокасса не завершила возврат, экран показывает статус «Возврат обрабатывается».
+      if (data.status === 'processing') setRefundInProgress(true);
       else if (data.profile_updated === false) setRefundNotice('Возврат подтверждён. Остаток подписки проверяется.');
 
       if (data.plan && data.profile_updated !== false) {
