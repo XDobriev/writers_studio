@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { DecorationSet, Decoration } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
+import { isSpellcheckEnabled, onSpellcheckChange } from '../lib/spellcheckSetting';
 
 export const LT_KEY = new PluginKey<DecorationSet>('languageTool');
 
@@ -25,6 +26,8 @@ async function fetchErrors(text: string, signal: AbortSignal): Promise<YaError[]
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ text, lang: 'ru' }),
+        // Политика обещает: вместе с текстом не уходят куки.
+        credentials: 'omit',
         signal,
       }
     );
@@ -122,17 +125,24 @@ export const LanguageTool = Extension.create<LanguageToolOptions>({
           let destroyed = false;
           let controller: AbortController | null = null;
 
+          const stop = () => {
+            if (timer) clearTimeout(timer);
+            controller?.abort();
+          };
+
           const run = () => {
             if (timer) clearTimeout(timer);
             timer = setTimeout(async () => {
               controller?.abort();
+              // Читаем выбор прямо перед отправкой: его могли выключить в другой вкладке.
+              if (!isSpellcheckEnabled()) return;
               controller = new AbortController();
               const { doc } = editorView.state;
               const { plain } = buildTextMap(doc);
               if (!plain.trim()) return;
 
               const errors = await fetchErrors(plain, controller.signal);
-              if (destroyed) return;
+              if (destroyed || !isSpellcheckEnabled()) return;
 
               const decos = makeDecorations(editorView.state.doc, errors, getDict());
               editorView.dispatch(editorView.state.tr.setMeta(LT_KEY, decos));
@@ -141,14 +151,23 @@ export const LanguageTool = Extension.create<LanguageToolOptions>({
 
           run();
 
+          const unsubscribe = onSpellcheckChange(() => {
+            if (isSpellcheckEnabled()) {
+              run();
+              return;
+            }
+            stop();
+            editorView.dispatch(editorView.state.tr.setMeta(LT_KEY, DecorationSet.empty));
+          });
+
           return {
             update(view, prev) {
               if (!view.state.doc.eq(prev.doc)) run();
             },
             destroy() {
               destroyed = true;
-              if (timer) clearTimeout(timer);
-              controller?.abort();
+              unsubscribe();
+              stop();
             },
           };
         },

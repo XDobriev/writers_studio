@@ -106,6 +106,22 @@ describe('/privacy — политика оператора', () => {
     expect(text).not.toContain('оставившие email в форме подписки');
   });
 
+  it('описывает проверку правописания: что уходит в Яндекс и как выключить', () => {
+    const text = render(Privacy);
+    for (const part of [
+      'Проверка правописания',
+      'speller.yandex.net',
+      'текст открытой главы или черновой сцены',
+      'Настройки → Интерфейс',
+      'и проверки правописания, пока она включена',
+    ]) {
+      expect(text).toContain(part);
+    }
+    const credit = container.querySelector('a[href="http://api.yandex.ru/speller/"]');
+    expect(credit?.textContent).toBe('Проверка правописания: Яндекс.Спеллер');
+    expect(container.querySelector('a[href="https://yandex.ru/legal/speller_api/"]')).not.toBeNull();
+  });
+
   it('описывает приглашение соавторов: кому, какие данные, срок и письма через Resend', () => {
     const text = render(Privacy);
     expect(text).toContain('Соавторы книги');
