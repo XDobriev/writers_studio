@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { useBookEntitlements } from '../lib/useBookEntitlements';
+import { useUserDisplay } from '../lib/useUserDisplay';
 import { useVersionMutations } from '../lib/useVersionMutations';
 import { type ChapterVersionMeta } from '../lib/versions';
 import { useChapterVersions } from '../lib/queries';
@@ -13,6 +15,7 @@ interface VersionsPanelProps {
   bookId: string;
   userId: string;
   currentContent: string;
+  /** Платный ли тариф книги (её владельца). */
   isPro: boolean;
   onRestoreContent?: (content: string) => void;
   onBeforeRestore?: () => void | Promise<void>;
@@ -23,6 +26,11 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   const { error: versionError, setError: setVersionError, clearError: clearVersionError } = useErrorState();
   const { data: versions = [], isLoading } = useChapterVersions(chapterId);
   const { createNamed, remove } = useVersionMutations(chapterId, userId);
+  const { ownerPlan } = useBookEntitlements(bookId);
+  // Уже созданные именованные (среди них аварийные копии) платный соавтор видит и в бесплатной
+  // книге; создавать новые можно только по тарифу книги.
+  const { isPro: ownPro } = useUserDisplay();
+  const showNamed = isPro || ownPro;
   const [selected, setSelected] = useState<ChapterVersionMeta | null>(null);
   // Смена главы при открытой версии — закрыть её, иначе «Восстановить» ушло бы в чужую главу.
   const [selectedFor, setSelectedFor] = useState(chapterId);
@@ -39,6 +47,8 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   const named = versions.filter((v) => v.label !== null);
   const auto = versions.filter((v) => v.label === null);
   const grouped = groupByDay(auto);
+  // В чужой книге без доступа раздел с чипом «Pro» читался бы как предложение купить.
+  const namedSection = !ownerPlan || isPro || (showNamed && named.length > 0);
 
   async function handleSaveLabel() {
     if (!labelInput.trim() || savingRef.current) return;
@@ -99,28 +109,28 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         <ErrorBanner message={versionError} onDismiss={clearVersionError} size="sm" style={{ marginBottom: 8 }} />
       )}
 
+      {namedSection && (
       <>
         <SectionLabel>Именованные версии</SectionLabel>
-        {isPro ? (
-          named.length > 0 ? (
-            named.map((v) => (
-              <VersionCard key={v.id} version={v} isPro={isPro} onOpen={setSelected} onDelete={handleDelete} />
-            ))
-          ) : (
-            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', lineHeight: 1.5, paddingBottom: 2 }}>
-              Нажмите «+ Сохранить текущую версию», чтобы создать именованную версию.
-            </div>
-          )
+        {showNamed && named.length > 0 ? (
+          named.map((v) => (
+            <VersionCard key={v.id} version={v} isPro={showNamed} onOpen={setSelected} onDelete={handleDelete} />
+          ))
+        ) : isPro ? (
+          <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', lineHeight: 1.5, paddingBottom: 2 }}>
+            Нажмите «+ Сохранить текущую версию», чтобы создать именованную версию.
+          </div>
         ) : (
           <div style={{ display: 'flex', justifyContent: 'flex-end', paddingBottom: 2 }}>
             <span className="chip chip--accent chip--sm">Pro</span>
           </div>
         )}
       </>
+      )}
 
       {Object.entries(grouped).map(([day, dayVersions]) => (
         <div key={day}>
-          <SectionLabel>{isPro && named.length > 0 ? `Авто-снимки · ${day.toLowerCase()}` : day}</SectionLabel>
+          <SectionLabel>{showNamed && named.length > 0 ? `Авто-снимки · ${day.toLowerCase()}` : day}</SectionLabel>
           {dayVersions.map((v) => (
             <VersionCard key={v.id} version={v} isPro={isPro} onOpen={setSelected} onDelete={handleDelete} />
           ))}
@@ -137,7 +147,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         {isPro ? 'Авто: каждые 30 мин · смена главы · закрытие' : 'Авто: каждые 2 ч · смена главы · закрытие'}
       </div>
 
-      {!isPro && (
+      {!isPro && (!ownerPlan || ownerPlan === 'free') && (
         <div style={{
           background: 'color-mix(in oklch, var(--accent) 5%, var(--surface))',
           border: '1px solid color-mix(in oklch, var(--accent) 20%, var(--border-soft))',
@@ -145,9 +155,13 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
           padding: '10px 12px', fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', lineHeight: 1.55,
           marginTop: 8,
         }}>
-          Хранятся последние 10 копий.<br />
-          Именованные версии и 30 дней истории —{' '}
-          <span style={{ color: 'var(--accent)', fontWeight: 500 }}>Pro</span>.
+          {ownerPlan ? 'Хранятся последние 10 копий: действует тариф владельца книги.' : (
+            <>
+              Хранятся последние 10 копий.<br />
+              Именованные версии и 30 дней истории —{' '}
+              <span style={{ color: 'var(--accent)', fontWeight: 500 }}>Pro</span>.
+            </>
+          )}
         </div>
       )}
 

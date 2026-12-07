@@ -6,6 +6,7 @@ import { isGrandfatheringActive } from '../lib/pricing';
 import { useAuth } from '../lib/auth';
 import { useProfile, QUERY_KEYS } from '../lib/queries';
 import { canStartTrial, startProTrial, type Profile } from '../lib/profiles';
+import type { OwnerPlan } from '../lib/useBookEntitlements';
 
 const FEATURE_TEXT: Record<string, { title: string; body: string }> = {
   characters: {
@@ -30,6 +31,21 @@ const FEATURE_TEXT: Record<string, { title: string; body: string }> = {
   },
 };
 
+// Чужая книга: лимит задаёт тариф владельца, покупка Pro соавтором его не снимет.
+const SHARED_BOOK_TEXT: Record<string, { title: string; body: string }> = {
+  characters: {
+    title: 'Лимит персонажей',
+    body: 'Действует тариф владельца книги: на бесплатном плане — до 3 персонажей. Расширить лимит может только владелец.',
+  },
+  timeline: {
+    title: 'Лимит событий',
+    body: 'Действует тариф владельца книги: на бесплатном плане — до 10 событий хронологии. Расширить лимит может только владелец.',
+  },
+};
+
+// Тариф владельца не пришёл (или кэш разошёлся с базой): не приписываем ему бесплатный.
+const UNKNOWN_OWNER_PLAN_BODY = 'Лимит в этой книге задаёт тариф её владельца. Проверить его сейчас не удалось: обновите страницу и попробуйте ещё раз.';
+
 const TRIAL_OFFERS: Record<string, { title: string; body: string }> = {
   characters: {
     title: '4-й персонаж — попробуйте Pro бесплатно',
@@ -50,11 +66,14 @@ export function UpgradePrompt({
   feature,
   onClose,
   onTrialActivated,
+  ownerPlan = null,
 }: {
   open: boolean;
   feature: string;
   onClose: () => void;
   onTrialActivated?: () => void;
+  /** Тариф владельца, если книга чужая. */
+  ownerPlan?: OwnerPlan | null;
 }) {
   const proRef = useRef<HTMLButtonElement>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -65,12 +84,14 @@ export function UpgradePrompt({
   const { user } = useAuth();
   const { data: profile } = useProfile(user?.id);
 
-  const showTrialOffer = (feature === 'characters' || feature === 'timeline' || feature === 'books') && canStartTrial(profile);
+  const ownerText = ownerPlan ? SHARED_BOOK_TEXT[feature] : undefined;
+  const sharedText = ownerText && ownerPlan !== 'free' ? { ...ownerText, body: UNKNOWN_OWNER_PLAN_BODY } : ownerText;
+  const showTrialOffer = !sharedText && (feature === 'characters' || feature === 'timeline' || feature === 'books') && canStartTrial(profile);
 
   const defaultMeta = FEATURE_TEXT[feature] ?? { title: 'Лимит Free-плана', body: 'Перейдите на Pro.' };
-  const { title, body } = showTrialOffer
+  const { title, body } = sharedText ?? (showTrialOffer
     ? (TRIAL_OFFERS[feature] ?? defaultMeta)
-    : defaultMeta;
+    : defaultMeta);
 
   const handleStartTrial = async () => {
     setTrialLoading(true);
@@ -130,7 +151,11 @@ export function UpgradePrompt({
         </div>
       )}
 
-      {showTrialOffer ? (
+      {sharedText ? (
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button ref={proRef} className="btn btn--primary" onClick={onClose}>Понятно</button>
+        </div>
+      ) : showTrialOffer ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button
             ref={proRef}

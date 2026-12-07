@@ -13,8 +13,7 @@ import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { CharacterFieldCard } from '../components/CharacterFieldCard';
 import { UpgradePrompt } from '../components/UpgradePrompt';
 import { useAuth } from '../lib/auth';
-import { getPlanLimits } from '../lib/profiles';
-import { useProfile } from '../lib/queries';
+import { useBookEntitlements } from '../lib/useBookEntitlements';
 import {
   initialsFromName,
   isBlankCharacter,
@@ -53,8 +52,7 @@ export default function Characters() {
   const isOnline = useOnlineStatus();
   const navigate = useNavigate();
 
-  const { data: profile } = useProfile(user?.id);
-  const limits = getPlanLimits(profile);
+  const { limits, ownerPlan } = useBookEntitlements(bookId);
   const [showUpgrade, setShowUpgrade] = useState(false);
 
   const { data: book } = useBook(bookId);
@@ -512,6 +510,7 @@ export default function Characters() {
       <UpgradePrompt
         open={showUpgrade}
         feature="characters"
+        ownerPlan={ownerPlan}
         onClose={() => setShowUpgrade(false)}
         onTrialActivated={() => { void onCreateRef.current(); }}
       />

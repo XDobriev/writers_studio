@@ -1311,6 +1311,7 @@ export type Database = {
     }
     Functions: {
       accept_book_invitation: { Args: { p_token: string }; Returns: string }
+      book_owner_is_paid: { Args: { p_book: string }; Returns: boolean }
       list_book_collaborators: {
         Args: { p_book: string }
         Returns: {

@@ -39,6 +39,7 @@ function mount(props: {
   feature: string;
   onClose?: () => void;
   onTrialActivated?: () => void;
+  ownerPlan?: 'paid' | 'free' | 'unknown' | null;
 }): HTMLElement {
   const el = document.createElement('div');
   document.body.appendChild(el);
@@ -50,6 +51,7 @@ function mount(props: {
         feature: props.feature,
         onClose: props.onClose ?? vi.fn(),
         onTrialActivated: props.onTrialActivated,
+        ownerPlan: props.ownerPlan,
       }),
     );
   });
@@ -84,6 +86,23 @@ afterEach(() => {
 });
 
 describe('UpgradePrompt', () => {
+  it('в чужой книге не предлагает купить Pro и не даёт включить триал', () => {
+    const el = mount({ open: true, feature: 'characters', ownerPlan: 'free' });
+    expect(el.textContent).toContain('Действует тариф владельца книги: на бесплатном плане — до 3 персонажей.');
+    expect(el.textContent).toContain('Понятно');
+    expect(el.textContent).not.toContain('Включить 7 дней Pro');
+    expect(el.textContent).not.toContain('Перейти на Pro');
+    expect(el.textContent).not.toContain('Купить Pro');
+  });
+
+  it('тариф владельца неизвестен: не называет его бесплатным и не предлагает Pro', () => {
+    const el = mount({ open: true, feature: 'timeline', ownerPlan: 'unknown' });
+    expect(el.textContent).toContain('Проверить его сейчас не удалось');
+    expect(el.textContent).not.toContain('бесплатн');
+    expect(el.textContent).not.toContain('Pro');
+    expect(el.textContent).toContain('Понятно');
+  });
+
   it('не рендерит ничего, если open: false', () => {
     const el = mount({ open: false, feature: 'characters' });
     expect(el.querySelector('[role="dialog"]')).toBeNull();
