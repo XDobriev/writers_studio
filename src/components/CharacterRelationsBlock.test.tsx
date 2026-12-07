@@ -30,6 +30,26 @@ async function mount(overrides: Partial<Parameters<typeof CharacterRelationsBloc
 }
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; });
 
+describe('связи только для чтения', () => {
+  it('в списке и в истории нет кнопок правки, а сама история видна', async () => {
+    await mount({ readOnly: true });
+    expect(button('Добавить связь')).toBeUndefined();
+    await act(async () => button('Список').click());
+    expect(el.querySelector('[aria-label^="Удалить связь"]')).toBeNull();
+    await act(async () => button('История').click());
+    expect(el.textContent).toContain('Спасение');
+    for (const text of ['Исправить исходное', 'Исправить', 'Удалить запись', 'Добавить изменение']) {
+      expect(button(text)).toBeUndefined();
+    }
+  });
+
+  it('пустой список не предлагает добавить связь', async () => {
+    await mount({ readOnly: true, relationships: [], events: [] });
+    expect(el.textContent).toContain('Связей пока нет');
+    expect(el.textContent).not.toContain('Добавьте первую');
+  });
+});
+
 describe('отношения по главам', () => {
   it('новая связь сохраняет исходного героя при переходе к другому', async () => {
     const props = await mount({ characters: [...characters, { id: 'c', name: 'Мария', position: 2 } as Character] });

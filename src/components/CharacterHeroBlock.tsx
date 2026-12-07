@@ -13,13 +13,14 @@ import { NameSuggestionList } from './NameSuggestionList';
 
 const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
-export function CharacterHeroBlock({ character, bookId, onChange, onError, isMobile = false, isOfflineSession = false }: {
+export function CharacterHeroBlock({ character, bookId, onChange, onError, isMobile = false, isOfflineSession = false, readOnly = false }: {
   character: Character;
   bookId: string;
   onChange: (patch: CharacterPatch) => void;
   onError: (msg: string) => void;
   isMobile?: boolean;
   isOfflineSession?: boolean;
+  readOnly?: boolean;
 }) {
   const [name, setName] = useState(character.name);
   const [quote, setQuote] = useState(character.quote);
@@ -166,13 +167,13 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   return (
     <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 16 : 32, alignItems: isMobile ? 'center' : 'flex-start', marginBottom: 36 }}>
       <div
-        role="button"
-        tabIndex={0}
-        aria-label={hasAvatar ? 'Сменить портрет' : 'Загрузить портрет'}
-        onClick={() => fileInputRef.current?.click()}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
-        title={hasAvatar ? 'Сменить портрет' : 'Загрузить портрет'}
-        className={`char-portrait${isMobile ? ' char-portrait--mobile' : ''}${avatarBusy ? ' char-portrait--busy' : ''}`}
+        role={readOnly ? undefined : 'button'}
+        tabIndex={readOnly ? undefined : 0}
+        aria-label={readOnly ? undefined : hasAvatar ? 'Сменить портрет' : 'Загрузить портрет'}
+        onClick={readOnly ? undefined : () => fileInputRef.current?.click()}
+        onKeyDown={readOnly ? undefined : (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
+        title={readOnly ? undefined : hasAvatar ? 'Сменить портрет' : 'Загрузить портрет'}
+        className={`char-portrait${isMobile ? ' char-portrait--mobile' : ''}${avatarBusy ? ' char-portrait--busy' : ''}${readOnly ? ' char-portrait--static' : ''}`}
         style={{ width: isMobile ? 120 : 160, height: isMobile ? 150 : 200 }}
       >
         {hasAvatar && (
@@ -203,13 +204,13 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
           )
         )}
         {/* Оверлей и кнопка удаления видны по hover/focus через CSS, на таче — всегда. */}
-        <div className="char-portrait__overlay">
+        {!readOnly && <div className="char-portrait__overlay">
             {avatarBusy
               ? <span style={{ font: '400 var(--fs-meta) var(--font-ui)' }}>{avatarDeleting ? 'Удаление…' : 'Загрузка…'}</span>
               : <><Icon name="camera" size={20} /><span style={{ font: '400 var(--fs-label) var(--font-ui)', letterSpacing: '0.04em' }}>{hasAvatar ? 'Сменить' : 'Загрузить'}</span></>
             }
-        </div>
-        {character.avatar_url && !avatarBusy && (
+        </div>}
+        {!readOnly && character.avatar_url && !avatarBusy && (
           <button
             type="button"
             className="char-portrait__delete"
@@ -221,12 +222,12 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             <Icon name="trash" size={11} />
           </button>
         )}
-        <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={(e) => { void onFileChange(e); }} />
+        {!readOnly && <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={(e) => { void onFileChange(e); }} />}
       </div>
 
       <div style={{ flex: 1, minWidth: 0, width: isMobile ? '100%' : undefined }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'center' : 'flex-start', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-          {(['protagonist', 'secondary', 'minor'] as const).map((r) => (
+          {readOnly ? <span className="chip chip--accent">{ROLE_LABELS[character.role]}</span> : (['protagonist', 'secondary', 'minor'] as const).map((r) => (
             <button
               key={r}
               onClick={() => onRoleChange(r)}
@@ -243,7 +244,8 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
           placeholder="Имя персонажа"
           aria-label="Имя персонажа"
           maxLength={100}
-          autoFocus={!character.name}
+          readOnly={readOnly}
+          autoFocus={!readOnly && !character.name}
           style={{ width: '100%', font: `600 ${isMobile ? 28 : 44}px var(--font-serif)`, letterSpacing: '-0.018em', marginBottom: 6, background: 'transparent', border: 'none', outline: 'none', color: 'var(--ink)', padding: '4px 0', textAlign: isMobile ? 'center' : 'left' }}
         />
 
@@ -252,19 +254,19 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             <span style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
               Другие имена
             </span>
-            {!isMobile && (
+            {!isMobile && !readOnly && (
               <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)' }}>
                 — система найдёт упоминания в главах автоматически
               </span>
             )}
-            <button
+            {!readOnly && <button
               type="button"
               onClick={() => setSearch({ id: character.id, count: searchSignal + 1 })}
               disabled={name.length < 2}
               style={{ marginLeft: 'auto', font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--accent)', background: 'transparent', border: 'none', cursor: name.length < 2 ? 'default' : 'pointer', opacity: name.length < 2 ? 0.4 : 1, padding: 0, flexShrink: 0 }}
             >
               найти в тексте
-            </button>
+            </button>}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             {aliases.map((alias) => (
@@ -273,17 +275,18 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', padding: '3px 9px', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-full)', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-2)' }}
               >
                 <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{alias}</span>
-                <button
+                {!readOnly && <button
                   type="button"
                   onClick={() => removeAlias(alias)}
                   className="alias-remove-btn"
                   aria-label={`Удалить псевдоним ${alias}`}
                 >
                   ×
-                </button>
+                </button>}
               </span>
             ))}
-            <input
+            {readOnly && aliases.length === 0 && <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>—</span>}
+            {!readOnly && <input
               value={aliasInput}
               onChange={onAliasChange}
               onKeyDown={onAliasKeyDown}
@@ -291,19 +294,21 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
               aria-label="Псевдонимы персонажа"
               placeholder={aliases.length === 0 ? 'Ваня, Иваныч, Дядя Ваня…' : '+ имя'}
               style={{ flex: '1 1 120px', minWidth: 80, background: 'transparent', border: 'none', outline: 'none', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink)', padding: '2px 0' }}
-            />
+            />}
           </div>
-          <NameSuggestionList
+          {!readOnly && <NameSuggestionList
             key={character.id}
             // Из пропса, а не из локального состояния: то на кадр отстаёт при смене карточки.
             character={character}
             bookId={bookId}
             searchSignal={searchSignal}
             onAdd={addAliases}
-          />
+          />}
         </div>
 
-        {editingQuote ? (
+        {readOnly ? (
+          quote && <div style={{ width: '100%', maxWidth: 560, font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', fontStyle: 'italic', borderBottom: '1px solid var(--border-soft)', padding: '0 0 6px 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{quote}</div>
+        ) : editingQuote ? (
           <textarea
             ref={quoteRef}
             value={quote}
