@@ -68,7 +68,9 @@ export function Sidebar({
   const { user } = useAuth();
   // Публичная ссылка пишет в books — это может только владелец.
   const isOwner = isBookOwner(book, user?.id);
-  const { data: authorProfile } = useProfile(demo ? undefined : book?.user_id);
+  // Профиль владельца читает только сам владелец (RLS): соавтору запрос вернул бы 406.
+  // Соавтор видит автора из поля книги «Автор».
+  const { data: authorProfile } = useProfile(demo || !isOwner ? undefined : book?.user_id);
   const [statusMenuFor, setStatusMenuFor] = useState<string | null>(null);
   const [deleteConfirmFor, setDeleteConfirmFor] = useState<string | null>(null);
   const [draftsExpanded, setDraftsExpanded] = useState(true);
