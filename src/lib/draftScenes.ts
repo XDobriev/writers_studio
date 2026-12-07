@@ -17,8 +17,6 @@ import {
 } from './chapterNumbering';
 import {
   dismissOfflineConflictByChapter,
-  getOutboxItem,
-  hasOutboxItemSync,
   recordOfflineConflict,
   removeOutboxItem,
 } from './offlineStore';
@@ -166,11 +164,8 @@ export async function preserveForeignScene(source: DraftScene, userId: string): 
  * а после переноса сцена удаляется.
  */
 export async function readSceneForMove(scene: DraftScene): Promise<DraftScene> {
-  const key = offlineDrafts.key(scene.id);
-  const queued = await getOutboxItem(key);
-  // Сцены на сервере ещё нет — свежее локальной копии ничего быть не может.
-  if (queued?.kind === 'draft_create') return scene;
-  if (queued && hasOutboxItemSync(key)) {
+  // Полная проверка очереди: сразу после перезагрузки синхронный индекс ещё может быть пуст.
+  if (await offlineDrafts.isQueued(scene.id)) {
     throw new Error('Сцена ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
   }
   const fresh = await getDraftScene(scene.id);
