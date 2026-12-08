@@ -199,16 +199,19 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
     if (charErr) throw charErr;
 
     // 4. Локации
-    const locationsToCreate = NOVEL.locations.map((loc, i) => ({
-      book_id: book.id,
-      user_id: userId,
-      name: loc.name,
-      type: loc.type,
-      description: loc.note,
-      position: i,
-      x: SAMPLE_LOCATION_POINTS[i % SAMPLE_LOCATION_POINTS.length][0],
-      y: SAMPLE_LOCATION_POINTS[i % SAMPLE_LOCATION_POINTS.length][1],
-    }));
+    const locationsToCreate = NOVEL.locations.map((loc, i) => {
+      const [x, y] = SAMPLE_LOCATION_POINTS[i % SAMPLE_LOCATION_POINTS.length];
+      return {
+        book_id: book.id,
+        user_id: userId,
+        name: loc.name,
+        type: loc.type,
+        description: loc.note,
+        position: i,
+        x,
+        y,
+      };
+    });
     const { error: locErr } = await supabase.from('locations').insert(locationsToCreate);
     if (locErr) throw locErr;
 

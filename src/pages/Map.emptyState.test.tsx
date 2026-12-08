@@ -5,7 +5,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-const { onCreate } = vi.hoisted(() => ({ onCreate: vi.fn() }));
+const { onCreate, data } = vi.hoisted(() => ({ onCreate: vi.fn(), data: { stamps: [] as Record<string, unknown>[] } }));
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
@@ -17,7 +17,7 @@ vi.mock('../lib/queries', () => {
     useBook: () => ({ data: book }),
     useLocations: () => ({ data: empty, error: null }),
     useConnections: () => ({ data: empty, error: null }),
-    useStamps: () => ({ data: empty }),
+    useStamps: () => ({ data: data.stamps }),
   };
 });
 vi.mock('../lib/useMapMutations', () => ({ useMapMutations: () => ({ onCreate }) }));
@@ -39,8 +39,7 @@ beforeAll(() => {
   // В jsdom размеров нет: без них масштаб холста нулевой и клик не переводится в доли.
   Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1600, height: 900 }) as DOMRect;
 });
-beforeEach(() => {
-  onCreate.mockClear();
+function mount() {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -48,8 +47,10 @@ beforeEach(() => {
     root.render(createElement(MemoryRouter, { initialEntries: ['/books/b/map'] },
       createElement(Routes, null, createElement(Route, { path: '/books/:id/map', element: createElement(MapScreen) }))));
   });
-});
-afterEach(() => { act(() => root.unmount()); host.remove(); });
+}
+const unmount = () => { act(() => root.unmount()); host.remove(); };
+beforeEach(() => { onCreate.mockClear(); data.stamps = []; mount(); });
+afterEach(unmount);
 
 function parts() {
   const title = [...host.querySelectorAll('div')].find((el) => el.textContent === 'Карта мира ждёт')!;
@@ -68,6 +69,23 @@ function press(el: Element) {
 }
 
 describe('Пустая карта мира', () => {
+  it('в режиме рельефа карточка не закрывает середину холста', () => {
+    const stampMode = [...host.querySelectorAll('button')]
+      .find((b) => `${b.textContent} ${b.title} ${b.getAttribute('aria-label')}`.includes('Рельеф'))!;
+
+    act(() => { stampMode.click(); });
+
+    expect(host.textContent).not.toContain('Карта мира ждёт');
+  });
+
+  it('карта со штампами уже не пустая: карточки нет', () => {
+    unmount();
+    data.stamps = [{ id: 's1', type: 'mountain', x: 0.5, y: 0.5, size: 1 }];
+    mount();
+
+    expect(host.textContent).not.toContain('Карта мира ждёт');
+  });
+
   it('подсказка центрируется по холсту, а не по холсту вместе со списком локаций', () => {
     const { canvas } = parts();
 

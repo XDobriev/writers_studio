@@ -326,6 +326,24 @@ describe('OnboardingForkModal', () => {
     expect(text).not.toContain('Не удалось создать книгу');
   });
 
+  it('лимит персонажей при переносе не выдаётся за лимит книг', async () => {
+    vi.spyOn(onboardingLib, 'createBookFromLiteraryForm').mockRejectedValue({ code: 'P0001', message: 'plan_limit', details: 'characters' });
+    mount();
+    act(() => { (document.querySelectorAll('.fork-card')[1] as HTMLElement).click(); });
+    const input = document.querySelector('#fork-book-title') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Том 2');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const submit = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Создать книгу'))!;
+
+    await act(async () => { submit.click(); });
+
+    const text = document.querySelector('[role="dialog"]')?.textContent;
+    expect(text).toContain('до 3 персонажей и 10 событий');
+    expect(text).not.toContain('одна своя книга');
+  });
+
   it('повторное открытие демо на Free объясняет, что демо уже есть', async () => {
     vi.spyOn(onboardingLib, 'cloneSampleBook').mockRejectedValue({ code: 'P0001', message: 'plan_limit' });
     mount();
