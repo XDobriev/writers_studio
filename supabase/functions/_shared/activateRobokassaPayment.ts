@@ -5,6 +5,7 @@ import { fetchOpKey, parseAmount } from './robokassa.ts';
 import { createRefund, pollRefundState } from './refund.ts';
 import { refundDuplicatePayment } from './duplicateRefund.ts';
 import { notifyOwner } from './telegram.ts';
+import { formatRubles } from './pricing.ts';
 
 type VerifiedPayment = {
   invId: string;
@@ -58,11 +59,11 @@ export async function activateRobokassaPayment(
   // В фоне: Telegram не должен задерживать ответ Робокассе.
   if (activation.oversold) {
     console.error(`[robokassa-payment] lifetime oversold invId=${invId}`);
-    runInBackground(notifyOwner(`Lifetime продан сверх лимита: счёт ${invId}, ${outSum} ₽. Доступ выдан.`));
+    runInBackground(notifyOwner(`Lifetime продан сверх лимита: счёт ${invId}, ${formatRubles(paidAmount)}. Доступ выдан.`));
   }
   if (activation.status === 'lifetime_kept') {
     console.error(`[robokassa-payment] pro payment on lifetime account invId=${invId} — needs manual refund`);
-    runInBackground(notifyOwner(`Оплата Pro на аккаунте с Lifetime: счёт ${invId}, ${outSum} ₽. Нужен возврат вручную.`));
+    runInBackground(notifyOwner(`Оплата Pro на аккаунте с Lifetime: счёт ${invId}, ${formatRubles(paidAmount)}. Нужен возврат вручную.`));
   }
 
   // Best-effort: адрес плательщика для наших писем. Только после подписи и захвата счёта
