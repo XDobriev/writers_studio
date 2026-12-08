@@ -671,11 +671,13 @@ export function useChapterAutosave({
     if (doc) doc.words = countWords(shown.content);
   }, [draftQueue]);
 
-  // Что этот редактор видел или писал в сцену: для проверки перед удалением.
-  const seenDraftTexts = useCallback((id: string) => [
-    draftBaseRef.current.get(id)?.content,
-    sentContentRef.current.get(id),
-  ].filter((text): text is string => typeof text === 'string'), []);
+  // Что этот редактор видел или писал в сцену и главу: для проверки перед удалением.
+  const seenTexts = useCallback((id: string, known: string | null | undefined) =>
+    [known, sentContentRef.current.get(id)].filter((text): text is string => typeof text === 'string'), []);
+  const seenDraftTexts = useCallback(
+    (id: string) => seenTexts(id, draftBaseRef.current.get(id)?.content), [seenTexts]);
+  const seenChapterTexts = useCallback(
+    (id: string) => seenTexts(id, knownContentRef.current.get(id)), [seenTexts]);
 
   const scheduleDraft = useCallback((id: string, patch: DraftScenePatch) => {
     const b = ctxRef.current.bookId;
@@ -1098,6 +1100,7 @@ export function useChapterAutosave({
     outboxRestored,
     trackShownDraft,
     seenDraftTexts,
+    seenChapterTexts,
     scheduleDraft,
     flushDraft,
     cancelDraft,

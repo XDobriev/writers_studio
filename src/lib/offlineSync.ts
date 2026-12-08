@@ -16,7 +16,7 @@ import { clearDraft } from './chapterDrafts';
 import { trackPlanLimit } from './planLimitRejections';
 import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
 import type { OfflineEntityName } from './offlineEntities';
-import { deleteDraftScene, type DraftScene } from './draftScenes';
+import { deleteChapterKeeping, deleteDraftScene, type DraftScene } from './draftScenes';
 import { createNote, deleteNote, reorderNotes, updateNote } from './notes';
 import { createCharacter, deleteCharacter, updateCharacter } from './characters';
 import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent } from './timeline';
@@ -177,7 +177,12 @@ const REPLAY: ReplayTable = {
   },
 
   async chapter_delete(item, { queryClient }) {
-    await deleteChapter(item.entityId);
+    if (item.seen) {
+      await deleteChapterKeeping(item.entityId, {
+        seen: item.seen,
+        onKept: () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(item.bookId) }),
+      });
+    } else await deleteChapter(item.entityId);
     invalidateAfterChapterDelete(queryClient, item.bookId);
     clearDraft(item.entityId);
     await deleteCachedChapterContent(item.entityId);
