@@ -138,7 +138,9 @@ export function buildEpubZip(book: Book, chapters: Chapter[], opts: BuildOpts): 
   const chs = chapters.map((ch, i) => ({
     id: `ch${String(i + 1).padStart(3, '0')}`,
     href: `ch${String(i + 1).padStart(3, '0')}.xhtml`,
-    title: ch.title,
+    // Пустая подпись в оглавлении и пустой <title> нарушают стандарт EPUB.
+    title: ch.title.trim() || 'Без названия',
+    untitled: !ch.title.trim(),
     content: ch.content ?? '',
     chapterId: ch.id,
   }));
@@ -292,7 +294,7 @@ export function buildEpubZip(book: Book, chapters: Chapter[], opts: BuildOpts): 
   for (const [i, c] of chs.entries()) {
     const nHtml = opts.includeNotes ? notesBlockHtml(chapterNotes(opts.notes, c.chapterId)) : '';
     const content = chapterBodies[i];
-    zip.file(`OEBPS/${c.href}`, chapterXhtml(c.title, content, lang, opts.includeChapterTitles, nHtml));
+    zip.file(`OEBPS/${c.href}`, chapterXhtml(c.title, content, lang, opts.includeChapterTitles && !c.untitled, nHtml));
   }
   for (const p of apps) {
     zip.file(`OEBPS/${p.href}`, simpleXhtml(p.a.title, lang, appendixHtml(p.a)));
