@@ -11,6 +11,7 @@ import {
   listOutboxItems,
   putCachedChapterContentsBulk,
   setBookOfflineMeta,
+  watchOfflineWipe,
 } from './offlineStore';
 import { offlineChapters } from './offlineEntities';
 import { isNavigatorOffline } from './useOnlineStatus';
@@ -40,6 +41,8 @@ export function preloadBookChaptersOffline(
   const running = inFlightBooks.get(bookId);
   if (running) return running;
 
+  const wiped = watchOfflineWipe();
+  const stopped = () => isCancelled() || wiped();
   const task = (async (): Promise<number> => {
     requestPersistentStorageOnce();
 
@@ -47,7 +50,7 @@ export function preloadBookChaptersOffline(
       listCachedChaptersForBook(bookId),
       listOutboxItems(bookId),
     ]);
-    if (isCancelled()) return 0;
+    if (stopped()) return 0;
 
     const cachedMap = new Map(cached.map((c) => [c.id, c]));
     const activeIds = new Set(chapters.map((c) => c.id));
@@ -76,12 +79,12 @@ export function preloadBookChaptersOffline(
 
     let loadedCount = 0;
     for (let i = 0; i < staleIds.length; i += PRELOAD_BATCH_SIZE) {
-      if (isCancelled()) return loadedCount;
+      if (stopped()) return loadedCount;
       if (isNavigatorOffline()) return loadedCount;
 
       const batch = staleIds.slice(i, i + PRELOAD_BATCH_SIZE);
       const rows = await listChaptersContentByIds(bookId, batch);
-      if (isCancelled()) return loadedCount;
+      if (stopped()) return loadedCount;
 
       // Повторно сверяемся с outbox на случай, если автор начал править главу во время загрузки.
       const latestOutbox = await listOutboxItems(bookId);
@@ -103,7 +106,7 @@ export function preloadBookChaptersOffline(
       }
     }
 
-    if (!isCancelled()) {
+    if (!stopped()) {
       await setBookOfflineMeta({
         bookId,
         chapterCount: chapters.length,
