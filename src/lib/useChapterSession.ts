@@ -21,7 +21,8 @@ interface ChapterSessionOptions {
  * Скрывает: загрузку текста главы, восстановление несохранённого черновика,
  * версии по тарифу (снимок при смене главы и по ходу письма), отслеживание текста
  * для версий и постановку правки в автосохранение. Возвращает текст для редактора,
- * готовность (до неё редактор не засевается) и обработчик правки.
+ * готовность (до неё редактор не засевается), `onSeed` (редактор получил этот текст —
+ * точка отсчёта для блокировки) и обработчик правки.
  */
 export function useChapterSession(autosave: ChapterAutosave, {
   chapterId,
@@ -34,6 +35,14 @@ export function useChapterSession(autosave: ChapterAutosave, {
 }: ChapterSessionOptions) {
   const { data } = useChapterContent(chapterId ?? undefined, bookId);
   const { content, ready } = useRecoveredChapterContent(chapterId, data, updatedAt, autosave, { userId, isPro });
+  // Редактор вызывает onSeed из своего эффекта в том же коммите, где получил текст.
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const { trackShownChapter } = autosave;
+  const onSeed = useCallback(() => {
+    const shown = dataRef.current;
+    if (chapterId && shown?.id === chapterId) trackShownChapter(chapterId, shown);
+  }, [chapterId, trackShownChapter]);
   const { onContentTracked, onChapterSwitch } = useChapterVersioning({ chapterId, userId, isPro, onVersionCreated });
 
   const beforeSwitchRef = useRef(onBeforeSwitch);
@@ -69,5 +78,5 @@ export function useChapterSession(autosave: ChapterAutosave, {
     };
   }, []);
 
-  return { content, ready, onEdit, skipSwitchSnapshot };
+  return { content, ready, onSeed, onEdit, skipSwitchSnapshot };
 }

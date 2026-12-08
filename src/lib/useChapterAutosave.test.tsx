@@ -39,6 +39,9 @@ const updateDraftScene = vi.fn((id: string, patch: unknown) => Promise.resolve({
 const createDraftSceneMock = vi.fn((_b: string, _u: string, patch: unknown) => Promise.resolve({ id: 'd-new', ...(patch as object) }));
 vi.mock('./draftScenes', () => ({
   updateDraftScene: (id: string, patch: unknown) => updateDraftScene(id, patch),
+  // Запись текста идёт с блокировкой по updated_at; здесь конфликтов нет, они — в draftSceneConflict.
+  updateDraftSceneIfUnchanged: (id: string, patch: unknown) => updateDraftScene(id, patch),
+  getDraftScene: (id: string) => Promise.resolve({ id, content: '', updated_at: 'v0' }),
   createDraftScene: (b: string, u: string, patch: unknown) => createDraftSceneMock(b, u, patch),
 }));
 const recordWritingProgress = vi.fn<(_op: WritingProgressOperation) => Promise<number>>();
@@ -123,6 +126,27 @@ describe('useRecoveredChapterContent', () => {
     );
     return null;
   }
+
+  it('черновик сверяется с updated_at самого текста, а не с устаревшим списком глав', () => {
+    // Список глав ещё старый (v1, как у черновика), а текст уже свежий (v2): восстановить
+    // черновик поверх него нельзя — он уходит в версии.
+    function StaleListHarness() {
+      useRecoveredChapterContent(
+        'c1', { id: 'c1', content: '<p>с телефона</p>', updatedAt: 'v2' }, 'v1', api,
+        { userId: 'u1', isPro: true },
+      );
+      return null;
+    }
+    writeDraft('c1', '<p>старый черновик</p>', 'v1');
+
+    act(() => {
+      root.render(createElement(QueryClientProvider, { client: qc }, createElement(StaleListHarness)));
+    });
+
+    expect(createVersion).toHaveBeenCalledExactlyOnceWith(
+      'c1', 'u1', '<p>старый черновик</p>', 2, 'manual', expect.stringContaining('Несохранённый черновик'),
+    );
+  });
 
   it('позднее архивирование конфликтующего черновика сохраняет новый локальный черновик', async () => {
     let release!: () => void;

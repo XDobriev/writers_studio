@@ -44,7 +44,8 @@ vi.mock('./UpgradeModal', () => ({ UpgradeModal: () => createElement('div', null
 import { OfflineBanner } from './OfflineBanner';
 import { OfflineBookCard } from './OfflineBookCard';
 import { useGlobalOfflineSync } from '../lib/offlineSync';
-import { clearOfflineStore, listOutboxItems } from '../lib/offlineStore';
+import { OFFLINE_OUTBOX_EVENT, clearOfflineStore, listOutboxItems } from '../lib/offlineStore';
+import { QUERY_KEYS } from '../lib/queries';
 import { offlineCharacters, offlineTimeline } from '../lib/offlineEntities';
 
 const planLimit = () => Object.assign(new Error('[characters] plan_limit'), { code: 'P0001' });
@@ -86,6 +87,21 @@ async function click(label: string) {
   const target = button(label);
   act(() => target.click());
   await tick();
+}
+
+/** Все промежуточные тексты страницы после действия, а не только конечный: act склеил бы кадры. */
+async function framesAfter(action: () => void) {
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const frames: string[] = [];
+  const observer = new MutationObserver(() => frames.push(text()));
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  action();
+  for (let i = 0; i < 200; i++) await new Promise((r) => setImmediate(r));
+  env.IS_REACT_ACT_ENVIRONMENT = true;
+  observer.disconnect();
+  await tick();
+  return frames.join(' | ');
 }
 
 const queueCharacter = (id = 'c1', name = 'Офлайновый') => offlineCharacters.queueCreate('b1', {
@@ -137,11 +153,12 @@ describe('OfflineBanner: запись сверх лимита', () => {
     expect(await listOutboxItems()).toHaveLength(1); // до подтверждения запись цела
     const dialog = document.querySelector('[role="alertdialog"]')!;
     expect(dialog.closest('.ym-hide-content')).not.toBeNull();
-    act(() => [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Удалить')!.click());
-    await tick();
+    const frames = await framesAfter(() => [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Удалить')!.click());
 
     expect(await listOutboxItems()).toHaveLength(0);
     expect(text()).not.toContain('не отправлен');
+    expect(frames).not.toContain('Синхронизация');
+    expect(frames).not.toContain('ждёт сети');
     expect(mocks.deleteCharacter).not.toHaveBeenCalled();
   });
 
@@ -159,6 +176,39 @@ describe('OfflineBanner: запись сверх лимита', () => {
     expect(mocks.deleteCharacter).not.toHaveBeenCalled();
     expect(await listOutboxItems()).toHaveLength(0);
     expect(text()).not.toContain('не отправлен');
+    // Автор нажал «Удалить», а запись цела: окно не должно закрываться молча.
+    // Закрытие окна здесь не проверить: анимация выхода в jsdom не заканчивается.
+    expect(text()).toContain('Записи «Офлайновый» уже нет в очереди');
+    expect(button('Понятно')).toBeDefined();
+  });
+
+  it('при возврате на вкладку плашка о записи, отправленной другой вкладкой, пропадает', async () => {
+    await queueCharacter();
+    mocks.createCharacter.mockRejectedValue(planLimit());
+    await mount();
+    await sentByAnotherTab(offlineCharacters.key('c1'));
+
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await tick();
+
+    expect(text()).not.toContain('не отправлен');
+    expect(text()).not.toContain('Синхронизация');
+  });
+
+  it('после отказа по лимиту перечитывает список один раз, а не на каждой попытке', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    const reread = () => invalidate.mock.calls.filter(([f]) => JSON.stringify(f?.queryKey) === JSON.stringify(QUERY_KEYS.characters('b1'))).length;
+    await queueCharacter();
+    mocks.createCharacter.mockRejectedValue(planLimit());
+    await mount();
+    expect(reread()).toBe(1);
+
+    act(() => { window.dispatchEvent(new CustomEvent(OFFLINE_OUTBOX_EVENT)); });
+    await tick();
+
+    expect(mocks.createCharacter.mock.calls.length).toBeGreaterThan(1);
+    expect(reread()).toBe(1);
+    invalidate.mockRestore();
   });
 
   it('после включения пробного Pro запись уходит без перезагрузки', async () => {
