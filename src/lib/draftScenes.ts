@@ -19,6 +19,7 @@ import {
   dismissOfflineConflictByChapter,
   recordOfflineConflict,
   removeOutboxItem,
+  watchOfflineWipe,
 } from './offlineStore';
 import { offlineDrafts } from './offlineEntities';
 import { supabase } from './supabase';
@@ -59,6 +60,7 @@ export async function createDraftScene(
 ): Promise<DraftScene> {
   const content = patch.content ?? '';
   const words = patch.words ?? countWords(content);
+  const wiped = watchOfflineWipe();
   try {
     return await repo.create(bookId, userId, {
       ...patch,
@@ -74,7 +76,7 @@ export async function createDraftScene(
       // updated_at ≠ created_at: после вставки сцену меняли, и это может быть чужой текст.
       if (existing && existing.updated_at !== existing.created_at
         && existing.content && existing.content !== content) {
-        await preserveForeignScene(existing, userId);
+        await preserveForeignScene(existing, userId, wiped);
       }
       const { id: _id, ...rest } = patch;
       return updateDraftScene(patch.id, { ...rest, content, words });
@@ -175,9 +177,14 @@ async function keepForeignText(source: DraftScene, userId: string): Promise<Draf
  * Перед перезаписью чужого текста сохраняет его отдельной свободной сценой (видна на любом
  * тарифе) и заносит в журнал конфликтов книги. Ошибка пробрасывается: без копии писать нельзя.
  */
-export async function preserveForeignScene(source: DraftScene, userId: string): Promise<DraftScene> {
+export async function preserveForeignScene(
+  source: DraftScene,
+  userId: string,
+  // Вышли из аккаунта, пока шла копия: на сервере она нужна, а журнал на устройстве — уже нет.
+  wiped = watchOfflineWipe(),
+): Promise<DraftScene> {
   const copy = await keepForeignText(source, userId);
-  await recordOfflineConflict({
+  if (!wiped()) await recordOfflineConflict({
     bookId: source.book_id,
     kind: 'draft',
     chapterId: source.id,
@@ -192,7 +199,11 @@ export async function preserveForeignScene(source: DraftScene, userId: string): 
  * Сцену удалили в другом месте, а здесь в ней набрали текст: он сохраняется новой сценой.
  * null — спасать некуда (удалена вся книга).
  */
-export async function rescueDeletedScene(source: SceneSource, userId: string): Promise<DraftScene | null> {
+export async function rescueDeletedScene(
+  source: SceneSource,
+  userId: string,
+  wiped = watchOfflineWipe(),
+): Promise<DraftScene | null> {
   const title = `${copyPrefix(source, GONE_MARK)})`;
   let copy: DraftScene;
   try {
@@ -206,7 +217,7 @@ export async function rescueDeletedScene(source: SceneSource, userId: string): P
     if ((err as { code?: string })?.code === '23503') return null;
     throw err;
   }
-  await recordOfflineConflict({
+  if (!wiped()) await recordOfflineConflict({
     bookId: source.book_id,
     kind: 'draft',
     deleted: 'elsewhere',
@@ -242,12 +253,13 @@ export interface DeleteGuard {
 
 // Копия и удаление не одно действие: удаляем только ту версию, что проверили.
 async function deleteAfterKeeping(id: string, { seen, userId, onKept }: DeleteGuard): Promise<void> {
+  const wiped = watchOfflineWipe();
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const server = await getDraftScene(id);
     if (!server) return;
     if (server.content && !seen.some((text) => containsWhole(text, server.content))) {
       const copy = await keepForeignText(server, userId);
-      await recordOfflineConflict({
+      if (!wiped()) await recordOfflineConflict({
         bookId: server.book_id,
         kind: 'draft',
         deleted: 'here',

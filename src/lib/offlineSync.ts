@@ -29,6 +29,7 @@ import {
   markOutboxCreateInFlight,
   putCachedChapterContent,
   unmarkOutboxCreateInFlight,
+  watchOfflineWipe,
   type OutboxItem,
 } from './offlineStore';
 
@@ -129,11 +130,13 @@ type ReplayTable = {
 
 const REPLAY: ReplayTable = {
   async chapter_create(item, { userId }) {
+    // Вышли из аккаунта, пока шёл запрос: ответ не должен вернуть текст главы на устройство.
+    const wiped = watchOfflineWipe();
     let created: Chapter | null = null;
     const applied = await sendOrDrop(async () => {
       created = await withCreateInFlight(item.id, () => createChapter(item.bookId, userId, item.payload));
     }, '23503', null);
-    if (applied && created) {
+    if (applied && created && !wiped()) {
       const row: Chapter = created;
       clearDraft(item.entityId);
       await putCachedChapterContent({
@@ -148,6 +151,7 @@ const REPLAY: ReplayTable = {
   },
 
   async chapter_update(item, { userId, queryClient }) {
+    const wiped = watchOfflineWipe();
     const result = await sendChapterPatch({
       id: item.entityId,
       bookId: item.bookId,
@@ -156,13 +160,15 @@ const REPLAY: ReplayTable = {
       baseUpdatedAt: item.baseUpdatedAt,
       knownServerContent: item.baseContent ?? null,
       sentContent: item.sentContent ?? null,
+      isCancelled: wiped,
       chapterTitle: () =>
         queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
           ?.find((c) => c.id === item.entityId)?.title
         ?? 'Глава',
     });
     if (result.status === 'gone') return 'sent';
-    if (result.status !== 'saved') return 'skip';
+    // Повторная запись после конфликта не отменяется на полпути и может ответить уже после выхода.
+    if (result.status !== 'saved' || wiped()) return 'skip';
     if (item.patch.content !== undefined) {
       clearDraft(item.entityId);
       await putCachedChapterContent({

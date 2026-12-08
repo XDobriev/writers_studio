@@ -24,14 +24,14 @@
 - `book_invitations` — прямого доступа нет. Токен ≥ 128 бит, в БД только `sha256`, срок 7 дней.
 - RPC: `create_book_invitation`, `accept_book_invitation`, `list_book_collaborators`, `remove_book_collaborator`, `revoke_book_invitation`. Закрыты для `anon`.
 - Связи глав и персонажей (POV, ручная связь, автоопределение упоминаний): `change_chapter_character_links` и `sync_character_chapters` проверяют роль в книге (`can_edit_book`), а не автора строки; новая строка получает `user_id` вызывающего, как требует политика insert.
-- Миграции: `20261206190000_book_collaborators.sql`, `20261206200000_collaborators_rpc.sql`, `20261207150000_collaborators_character_links.sql`. SQL-тесты: `supabase/tests/book_collaborators.sql`, `book_collaborators_rpc.sql`, `book_collaborators_links.sql`.
+- Миграции: `20261206190000_book_collaborators.sql`, `20261206200000_collaborators_rpc.sql`, `20261207150000_collaborators_character_links.sql`, `20261208000000_invitation_send_log.sql` (актуальная `create_book_invitation`), `20261208001000_keep_row_book.sql` (редактор не может перенести строку в другую книгу), `20261208002000_links_stay_in_book.sql` (глава, герой и локация строки — всегда из её книги). SQL-тесты: `supabase/tests/book_collaborators.sql`, `book_collaborators_rpc.sql`, `book_collaborators_links.sql`, `book_invitations_rate_limit.sql`, `book_rows_stay_in_book.sql`.
 
 ## Приглашение
 
 1. Владелец вводит почту (или берёт «ссылку без письма») в `CollaboratorsModal`.
 2. Edge Function `invite-collaborator` проверяет JWT, вызывает RPC от имени пользователя и отправляет письмо (`_shared/collaboratorInvite.ts`, транзакционное, без согласия на рассылку). Ответ `{ link, emailed }`.
 3. Получатель открывает `/invite/<токен>` и принимает **только кнопкой**: почтовые сканеры открывают ссылки сами.
-4. Лимиты: 3 соавтора вместе с ожидающими приглашениями на книгу, 20 приглашений в сутки. Ответ на неверный, просроченный и принятый токен одинаковый.
+4. Лимиты: 3 соавтора вместе с ожидающими приглашениями на книгу, 20 приглашений в сутки (считаются по журналу `private.invitation_sends`: повтор на тот же адрес, отзыв и удаление книги попытку не возвращают). Ответ на неверный, просроченный и принятый токен одинаковый.
 
 Токен маскируется в Метрике (`analytics.ts`) и Sentry (`sentryScrub.ts`); `/invite` закрыт от индексации (`public/robots.txt`, `deploy/nginx.conf`).
 

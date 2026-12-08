@@ -40,6 +40,8 @@ export async function sendEmail(msg: {
     const res = await fetch(RESEND_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      // Без предела зависшая почта останавливает вызвавший прогон, в billing-scheduler — списания.
+      signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({
         from: msg.from || Deno.env.get('EMAIL_FROM') || DEFAULT_FROM,
         ...(msg.replyTo && { reply_to: msg.replyTo }),
