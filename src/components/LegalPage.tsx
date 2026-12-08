@@ -48,7 +48,7 @@ export function LegalSection({ title, children }: { title: string; children: Rea
   return (
     <section style={{ marginBottom: 32 }}>
       <h2 style={{ font: '500 var(--fs-lg) var(--font-ui)', color: 'var(--ink)', marginBottom: 10 }}>{title}</h2>
-      <div style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)' }}>
+      <div className="legal-body" style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)' }}>
         {children}
       </div>
     </section>
