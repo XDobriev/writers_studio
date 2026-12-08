@@ -498,3 +498,34 @@ describe.each(mapCases)('онлайн-сущность карты: $name', (c) =
     expect(await listOutboxItems(BOOK)).toHaveLength(0);
   });
 });
+
+describe('запрос, ответивший после выхода из аккаунта', () => {
+  const payload = { id: 'x', era: '', title: 'Текст автора', description: '', type: 'plot', chapter_id: null, position: 0 };
+  it('успешный create не возвращает строку в очищенный кэш', async () => {
+    let done!: (row: unknown) => void;
+    net.createTimelineEvent.mockImplementationOnce(() => new Promise((ok) => { done = ok; }));
+    const pending = timelineMutations.create(env(), { userId: USER, payload: payload as never });
+    await vi.waitFor(() => expect(net.createTimelineEvent).toHaveBeenCalled());
+    await clearOfflineStore();
+    done({ ...payload, book_id: BOOK });
+    await pending;
+    expect(qc.getQueryData(timelineAdapter.key(BOOK))).toBeUndefined();
+  });
+
+  it.each([
+    ['create', net.createTimelineEvent, () => timelineMutations.create(env(), { userId: USER, payload: payload as never })],
+    ['update', net.updateTimelineEvent, () => timelineMutations.update(env(), 'a', { title: 'Текст автора' })],
+    ['remove', net.deleteTimelineEvent, () => timelineMutations.remove(env(), 'a')],
+    ['batch', net.reorderTimelineEvents, () => timelineMutations.batch(env(), [{ id: 'a', patch: { position: 1 } }])],
+  ])('%s не возвращает данные в очередь на устройстве', async (_name, request, run) => {
+    setOnline(true);
+    let fail!: (e: Error) => void;
+    request.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const pending = run().catch(() => {});
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    await clearOfflineStore();
+    fail(networkError());
+    await pending;
+    expect(await listOutboxItems()).toEqual([]);
+  });
+});

@@ -15,6 +15,7 @@ import { isDeliverableEmail, sendEmail } from '../_shared/email.ts';
 import { retentionEmail } from '../_shared/retentionEmail.ts';
 import { parseRetentionRequest } from '../_shared/retentionRequest.ts';
 import { listUnsubscribeHeaders } from '../_shared/unsubscribe.ts';
+import { deliverTest, testRecipient } from '../_shared/testSend.ts';
 
 type InactiveUser = {
   user_id: string;
@@ -81,31 +82,16 @@ Deno.serve(async (req) => {
 });
 
 async function sendTest(db: ReturnType<typeof createClient>, supabaseUrl: string, userId: string, dryRun: boolean) {
-  const { data: auth, error: authErr } = await db.auth.admin.getUserById(userId);
-  const user = auth?.user;
-  if (authErr || !user?.email || !isDeliverableEmail(user.email)) return json(404, { error: 'user not found or email not deliverable' });
-
-  const { data: profile } = await db.from('profiles').select('unsubscribe_token').eq('user_id', userId).maybeSingle();
-  const unsubscribeToken = (profile as { unsubscribe_token?: string } | null)?.unsubscribe_token;
-  if (!unsubscribeToken) return json(409, { error: 'no unsubscribe token' });
+  const to = await testRecipient(db, userId);
+  if (to instanceof Response) return to;
 
   const { data: book } = await db
     .from('books').select('title').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1).maybeSingle();
-  const meta = user.user_metadata ?? {};
-  const name = clip(String(meta.full_name ?? meta.name ?? user.email.split('@')[0]), 60);
   const title = clip((book as { title?: string } | null)?.title || 'ваша книга', 80);
 
-  const mail = retentionEmail(name, title, `https://avtorstudio.com/unsubscribe?token=${unsubscribeToken}`);
-  if (dryRun) return json(200, { test: true, dry_run: true, subject: mail.subject, book_title: title });
-
-  const res = await sendEmail({
-    to: user.email,
-    headers: listUnsubscribeHeaders(`${supabaseUrl}/functions/v1/email-unsubscribe?token=${unsubscribeToken}`),
-    ...mail,
-  });
-  if (!res.ok) {
-    console.error('[retention-email] test send failed:', res.error);
-    return json(502, { error: 'send failed' });
-  }
-  return json(200, { test: true, sent: true, subject: mail.subject });
+  return deliverTest('retention-email', {
+    to: to.email,
+    headers: listUnsubscribeHeaders(`${supabaseUrl}/functions/v1/email-unsubscribe?token=${to.unsubscribeToken}`),
+    ...retentionEmail(clip(to.name, 60), title, `https://avtorstudio.com/unsubscribe?token=${to.unsubscribeToken}`),
+  }, dryRun, { preview: { book_title: title } });
 }

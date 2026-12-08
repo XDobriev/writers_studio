@@ -1,6 +1,6 @@
 // Приглашение соавтора (F-1): разбор запроса и письмо. Чистый модуль — тестируется из Vitest.
 // Письмо транзакционное (по действию владельца), без согласия на рассылку и без List-Unsubscribe.
-import { escapeHtml } from './crypto.ts';
+import { clip, escapeHtml } from './crypto.ts';
 import { emailLayout } from './emailLayout.ts';
 import { isDeliverableEmail } from './email.ts';
 
@@ -51,11 +51,6 @@ const ROLE_TEXT: Record<InviteRole, string> = {
   editor: 'редактора: вы сможете писать и править главы, героев, хронологию и карту',
   viewer: 'читателя: вы сможете открыть книгу и прочитать её, не меняя',
 };
-
-function clip(s: string, max: number): string {
-  const t = s.replace(/\s+/g, ' ').trim();
-  return t.length > max ? t.slice(0, max - 1) + '…' : t;
-}
 
 export function inviteEmail(opts: {
   inviterName: string;

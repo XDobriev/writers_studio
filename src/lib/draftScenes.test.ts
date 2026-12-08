@@ -11,7 +11,9 @@ const {
   mockReorderChapters,
   mockRenumberChapters,
   mockSceneDelete,
+  mockServerScene,
 } = vi.hoisted(() => ({
+  mockServerScene: vi.fn(async () => ({ data: { content: '', updated_at: 'v1' } as object, error: null })),
   mockRepoList: vi.fn(),
   mockRepoCreate: vi.fn(),
   mockRepoUpdate: vi.fn(),
@@ -37,7 +39,7 @@ vi.mock('./repository', () => ({
 vi.mock('./supabase', () => ({
   supabase: {
     from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { content: '', updated_at: 'v1' }, error: null }) }) }),
+      select: () => ({ eq: () => ({ maybeSingle: mockServerScene }) }),
       delete: () => ({
         eq: (_col: string, id: string) => ({
           eq: () => ({ select: async () => { mockSceneDelete(id); return { data: [{ id }], error: null }; } }),
@@ -71,8 +73,11 @@ import {
   insertDraftSceneIntoChapter,
   isDefaultDraftSceneTitle,
   resolveConvertedChapterTitle,
+  preserveForeignScene,
+  rescueDeletedScene,
   type DraftScene,
 } from './draftScenes';
+import { clearOfflineStore, listOfflineConflicts } from './offlineStore';
 import type { Chapter, ChapterMeta } from './chapters';
 
 function makeChapterMeta(id: string, position: number, title = `Глава ${position + 1}`): ChapterMeta {
@@ -583,5 +588,36 @@ describe('insertDraftSceneIntoChapter', () => {
 
     await expect(insertDraftSceneIntoChapter(scene, 'c1', 'end')).rejects.toThrow('Network error');
     expect(mockSceneDelete).not.toHaveBeenCalled();
+  });
+});
+
+describe('выход из аккаунта, пока создаётся копия сцены', () => {
+  const scene = {
+    id: 's1', book_id: 'b1', user_id: 'u1', title: 'Сцена', content: '<p>чужое</p>',
+    position: 0, words: 1, created_at: '', updated_at: 'v1',
+  } as DraftScene;
+
+  it.each([
+    ['копия чужого текста', () => preserveForeignScene(scene, 'u1')],
+    ['спасение удалённой сцены', () => rescueDeletedScene(scene, 'u1')],
+    ['удаление с копией', () => {
+      mockServerScene.mockResolvedValueOnce({ data: scene, error: null });
+      return deleteDraftScene('s1', { seen: [], userId: 'u1' });
+    }],
+  ])('%s не пишет журнал конфликтов на устройство', async (_name, start) => {
+    await clearOfflineStore();
+    mockRepoList.mockReset().mockResolvedValue([]);
+    let release!: () => void;
+    mockRepoCreate.mockReset().mockImplementationOnce(
+      () => new Promise((ok) => { release = () => ok({ ...scene, id: 'copy' }); }),
+    );
+
+    const running = start();
+    await vi.waitFor(() => expect(mockRepoCreate).toHaveBeenCalled());
+    await clearOfflineStore();
+    release();
+    await running;
+
+    expect(await listOfflineConflicts('b1')).toEqual([]);
   });
 });
