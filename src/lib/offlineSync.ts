@@ -16,7 +16,7 @@ import { clearDraft } from './chapterDrafts';
 import { trackPlanLimit } from './planLimitRejections';
 import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
 import type { OfflineEntityName } from './offlineEntities';
-import { deleteDraftScene } from './draftScenes';
+import { deleteDraftScene, type DraftScene } from './draftScenes';
 import { createNote, deleteNote, reorderNotes, updateNote } from './notes';
 import { createCharacter, deleteCharacter, updateCharacter } from './characters';
 import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent } from './timeline';
@@ -29,6 +29,7 @@ import {
   markOutboxCreateInFlight,
   putCachedChapterContent,
   unmarkOutboxCreateInFlight,
+  watchOfflineWipe,
   type OutboxItem,
 } from './offlineStore';
 
@@ -129,11 +130,13 @@ type ReplayTable = {
 
 const REPLAY: ReplayTable = {
   async chapter_create(item, { userId }) {
+    // Вышли из аккаунта, пока шёл запрос: ответ не должен вернуть текст главы на устройство.
+    const wiped = watchOfflineWipe();
     let created: Chapter | null = null;
     const applied = await sendOrDrop(async () => {
       created = await withCreateInFlight(item.id, () => createChapter(item.bookId, userId, item.payload));
     }, '23503', null);
-    if (applied && created) {
+    if (applied && created && !wiped()) {
       const row: Chapter = created;
       clearDraft(item.entityId);
       await putCachedChapterContent({
@@ -148,19 +151,24 @@ const REPLAY: ReplayTable = {
   },
 
   async chapter_update(item, { userId, queryClient }) {
+    const wiped = watchOfflineWipe();
     const result = await sendChapterPatch({
       id: item.entityId,
       bookId: item.bookId,
       userId,
       patch: item.patch,
       baseUpdatedAt: item.baseUpdatedAt,
+      knownServerContent: item.baseContent ?? null,
+      sentContent: item.sentContent ?? null,
+      isCancelled: wiped,
       chapterTitle: () =>
         queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
           ?.find((c) => c.id === item.entityId)?.title
         ?? 'Глава',
     });
     if (result.status === 'gone') return 'sent';
-    if (result.status !== 'saved') return 'skip';
+    // Повторная запись после конфликта не отменяется на полпути и может ответить уже после выхода.
+    if (result.status !== 'saved' || wiped()) return 'skip';
     if (item.patch.content !== undefined) {
       clearDraft(item.entityId);
       await putCachedChapterContent({
@@ -192,16 +200,30 @@ const REPLAY: ReplayTable = {
     );
     return 'sent';
   },
-  async draft_update(item) {
+  async draft_update(item, { userId, queryClient }) {
+    let outcome: ReplayOutcome = 'sent';
     await sendOrDrop(
-      () => sendDraftPatch({ id: item.entityId, bookId: item.bookId, userId: undefined, patch: item.patch }),
+      async () => {
+        const result = await sendDraftPatch({
+          id: item.entityId,
+          bookId: item.bookId,
+          userId,
+          patch: item.patch,
+          baseUpdatedAt: item.baseUpdatedAt,
+          knownServerContent: item.baseContent ?? null,
+          sentContent: item.sentContent ?? null,
+          title: queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(item.bookId))
+            ?.find((d) => d.id === item.entityId)?.title,
+        });
+        if (result.status === 'unsaved') outcome = 'skip';
+      },
       'PGRST116',
       null,
     );
-    return 'sent';
+    return outcome;
   },
-  async draft_delete(item) {
-    await deleteDraftScene(item.entityId);
+  async draft_delete(item, { userId }) {
+    await deleteDraftScene(item.entityId, item.seen && userId ? { seen: item.seen, userId } : undefined);
     return 'sent';
   },
 

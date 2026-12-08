@@ -107,6 +107,13 @@ interface TimelineCreatePayload {
 export interface OfflineConflictRecord {
   id: string;
   bookId: string;
+  /** Не задан — глава. Для сцены `chapterId` и `chapterTitle` — это сама сцена. */
+  kind?: 'draft';
+  /**
+   * Сцену удалили: `here` — мы, а невиденный чужой текст сохранён копией; `elsewhere` — в
+   * другом месте, а наш текст сохранён копией. `chapterId` тогда — id копии.
+   */
+  deleted?: 'here' | 'elsewhere';
   chapterId: string;
   chapterTitle: string;
   versionLabel: string;
@@ -139,6 +146,10 @@ export type OutboxItem = (
       bookId: string;
       patch: ChapterPatch;
       baseUpdatedAt: string | null;
+      /** Текст, от которого начата правка. */
+      baseContent?: string | null;
+      /** Текст последней отправки: она могла дойти, даже если ответа мы не увидели. */
+      sentContent?: string | null;
       queuedAt: number;
     }
   | {
@@ -162,7 +173,10 @@ export type OutboxItem = (
       entityId: string;
       bookId: string;
       patch: DraftScenePatch;
-      baseUpdatedAt: null;
+      /** null — запись старой версии приложения или только что созданная сцена. */
+      baseUpdatedAt: string | null;
+      baseContent?: string | null;
+      sentContent?: string | null;
       queuedAt: number;
     }
   | {
@@ -170,6 +184,8 @@ export type OutboxItem = (
       kind: 'draft_delete';
       entityId: string;
       bookId: string;
+      /** Что удаляющий видел (см. DeleteGuard); не задано — удалять без проверки. */
+      seen?: string[];
       queuedAt: number;
     }
   | {
@@ -509,6 +525,19 @@ function withNextRev(existing: OutboxItem | undefined, next: OutboxItem): Outbox
   return { ...next, rev };
 }
 
+type TextBase = { baseUpdatedAt: string | null; baseContent?: string | null; sentContent?: string | null };
+
+// Сохраняем исходную серверную точку отсчёта для оптимистичной блокировки: updated_at и текст
+// берутся парой от первой правки.
+function mergeTextBase(existing: TextBase, next: TextBase): TextBase {
+  const first = existing.baseUpdatedAt ? existing : next;
+  return {
+    baseUpdatedAt: first.baseUpdatedAt,
+    baseContent: first.baseContent,
+    sentContent: next.sentContent ?? existing.sentContent,
+  };
+}
+
 function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem): OutboxItem {
   if (!existing) return next;
 
@@ -610,8 +639,7 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
     return {
       ...next,
       patch: { ...existing.patch, ...next.patch },
-      // Сохраняем исходную серверную точку отсчёта для оптимистичной блокировки.
-      baseUpdatedAt: existing.baseUpdatedAt ?? next.baseUpdatedAt,
+      ...mergeTextBase(existing, next),
       queuedAt: existing.queuedAt,
     };
   }
@@ -619,6 +647,7 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
     return {
       ...next,
       patch: { ...existing.patch, ...next.patch },
+      ...mergeTextBase(existing, next),
       queuedAt: existing.queuedAt,
     };
   }
@@ -841,12 +870,18 @@ export function queueOfflineDelete(deleteItem: OutboxDeleteItem): Promise<void> 
  */
 export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
   const sentRev = sentItem.rev ?? 0;
+  if (sentItem.kind === 'draft_update') forgetKeptScene(sentItem.entityId);
   return mutateOutboxKey(sentItem.id, (existing) => {
     if (!existing) return { delete: true };
     if ((existing.rev ?? 0) === sentRev) return { delete: true };
     if (isDeleteKind(existing.kind)) return { put: existing };
     if (isCreateKind(sentItem.kind) && isCreateKind(existing.kind)) {
-      return { put: convertCreateToUpdate(existing) };
+      const next = convertCreateToUpdate(existing);
+      // Отправленный при создании текст уже наш: следующая правка не должна счесть его чужим.
+      if (next.kind === 'draft_update' && sentItem.kind === 'draft_create') {
+        next.sentContent = sentItem.payload.content;
+      }
+      return { put: next };
     }
     return { put: existing };
   });
@@ -913,6 +948,8 @@ export async function detachOutboxTimelineFromChapter(bookId: string, chapterId:
 
 export function removeOutboxItem(id: string): Promise<void> {
   const hadKey = knownOutboxKeys.delete(id);
+  // Правка сцены больше не нужна — не нужна и её синхронная копия.
+  if (id.startsWith('draft:')) forgetKeptScene(id.slice('draft:'.length));
 
   return enqueueByKey(id, async () => {
     await ownerBarrier;
@@ -1033,11 +1070,31 @@ async function deleteMetaRaw(key: string): Promise<void> {
   }
 }
 
-// Хуки, которые вызываются при очистке офлайн-хранилища (например, отмена таймера персистера).
+// Хуки, которые вызываются при очистке офлайн-хранилища: отмена таймера персистера, сброс очередей
+// в памяти (иначе уходящая страница запишет стёртый текст обратно).
 const clearHooks = new Set<() => void>();
+const unsavedProbes = new Set<() => boolean>();
+let wipes = 0;
 
-export function registerOfflineClearHook(cb: () => void): void {
+/** Взять перед запросом: true — с тех пор хранилище стирали, и хвост этого запроса писать на устройство нельзя. */
+export function watchOfflineWipe(): () => boolean {
+  const seen = wipes;
+  return () => wipes !== seen;
+}
+
+export function registerOfflineClearHook(cb: () => void): () => void {
   clearHooks.add(cb);
+  return () => { clearHooks.delete(cb); };
+}
+
+/** Очередь, живущая в памяти, сообщает, есть ли в ней несохранённое: об этом спрашивает выход из аккаунта. */
+export function registerUnsavedProbe(probe: () => boolean): () => void {
+  unsavedProbes.add(probe);
+  return () => { unsavedProbes.delete(probe); };
+}
+
+export function hasUnsavedInMemory(): boolean {
+  return [...unsavedProbes].some((probe) => probe());
 }
 
 export async function getOfflineMeta<T>(key: string): Promise<T | null> {
@@ -1089,6 +1146,7 @@ export async function getBookOfflineStats(
 }
 
 async function clearStoresRaw(): Promise<void> {
+  wipes += 1;
   for (const cb of clearHooks) cb();
   memChapters.clear();
   memOutbox.clear();
@@ -1117,6 +1175,57 @@ async function clearStoresRaw(): Promise<void> {
   notifyConflictsChanged();
 }
 
+// ── Свободная сцена на случай закрытия вкладки ─────────────────────
+// IndexedDB пишется асинхронно и на быстром вводе отстаёт: после перезагрузки отставшая запись
+// откатывала сцену. Поэтому при уходе со страницы правка пишется ещё и синхронно (у глав для
+// этого chapterDrafts), а при следующем запуске переезжает в outbox. Префикс `as-draft:` —
+// чтобы выход из аккаунта стирал и её.
+const KEPT_SCENE_PREFIX = 'as-draft:scene:';
+
+type KeptScene = Extract<OutboxItem, { kind: 'draft_update' }>;
+
+export function keepSceneForNextLaunch(item: KeptScene): void {
+  try {
+    localStorage.setItem(KEPT_SCENE_PREFIX + item.entityId, JSON.stringify(item));
+  } catch { /* квота или приватный режим: остаются outbox и keepalive */ }
+}
+
+export function forgetKeptScene(sceneId: string): void {
+  try { localStorage.removeItem(KEPT_SCENE_PREFIX + sceneId); } catch { /* noop */ }
+}
+
+function listKeptScenes(): KeptScene[] {
+  const found: KeptScene[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(KEPT_SCENE_PREFIX)) continue;
+      const item = JSON.parse(localStorage.getItem(key) ?? 'null') as KeptScene | null;
+      if (item?.kind === 'draft_update' && typeof item.patch?.content === 'string') found.push(item);
+    }
+  } catch { /* повреждённая запись или нет доступа */ }
+  return found;
+}
+
+/** Только внутри цепочки ownerBarrier: обычная запись в outbox сама ждёт этот барьер. */
+async function restoreKeptScenesRaw(): Promise<void> {
+  const kept = listKeptScenes();
+  if (kept.length === 0) return;
+  const db = await openDb();
+  for (const item of kept) {
+    const merge = (existing: OutboxItem | undefined): OutboxDecision => ({ put: mergeOutboxItem(existing, item) });
+    let decision: OutboxDecision;
+    try {
+      decision = db ? await decideInIndexedDb(db, item.id, merge) : merge(memOutbox.get(item.id));
+    } catch {
+      continue; // запись остаётся до следующего запуска
+    }
+    applyDecisionToMemory(item.id, decision);
+    forgetKeptScene(item.entityId);
+  }
+  notifyOutboxChanged();
+}
+
 /**
  * Гарантирует, что на общем устройстве офлайн-кэш принадлежит текущему пользователю.
  * Все чтения/записи offlineStore ждут завершения проверки, чтобы не возникло гонки.
@@ -1130,6 +1239,7 @@ export function ensureOfflineStoreOwner(userId: string): Promise<void> {
     if (prev !== userId) {
       await setMetaRaw('ownerUserId', userId);
     }
+    await restoreKeptScenesRaw();
   });
   ownerBarrier = check;
   return check;

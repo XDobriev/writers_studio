@@ -274,6 +274,9 @@ Deno.serve(async (req) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
+        // Зависший запрос остановил бы списания всем следующим в очереди. Исход такой попытки
+        // неизвестен, как и при обрыве сети: его выясняет сверка по OpStateExt.
+        signal: AbortSignal.timeout(15_000),
       });
       const respText = (await resp.text()).slice(0, 300);
       if (!resp.ok || !respText.startsWith('OK')) {

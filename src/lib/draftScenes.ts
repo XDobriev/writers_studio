@@ -15,8 +15,15 @@ import {
   getChaptersNeedingRenumber,
   parseChapterTitle,
 } from './chapterNumbering';
-import { removeOutboxItem } from './offlineStore';
+import {
+  dismissOfflineConflictByChapter,
+  recordOfflineConflict,
+  removeOutboxItem,
+  watchOfflineWipe,
+} from './offlineStore';
 import { offlineDrafts } from './offlineEntities';
+import { supabase } from './supabase';
+import { containsWhole } from './textContainment';
 
 export type DraftScene = Tables<'draft_scenes'>;
 export type DraftScenePatch = Partial<Pick<DraftScene, 'title' | 'content' | 'words' | 'position'>>;
@@ -53,6 +60,7 @@ export async function createDraftScene(
 ): Promise<DraftScene> {
   const content = patch.content ?? '';
   const words = patch.words ?? countWords(content);
+  const wiped = watchOfflineWipe();
   try {
     return await repo.create(bookId, userId, {
       ...patch,
@@ -64,6 +72,12 @@ export async function createDraftScene(
   } catch (err) {
     // Идемпотентность при повторной отправке офлайн-создания с client-side UUID.
     if (patch.id && (err as { code?: string })?.code === '23505') {
+      const existing = await getDraftScene(patch.id);
+      // updated_at ≠ created_at: после вставки сцену меняли, и это может быть чужой текст.
+      if (existing && existing.updated_at !== existing.created_at
+        && existing.content && existing.content !== content) {
+        await preserveForeignScene(existing, userId, wiped);
+      }
       const { id: _id, ...rest } = patch;
       return updateDraftScene(patch.id, { ...rest, content, words });
     }
@@ -71,17 +85,209 @@ export async function createDraftScene(
   }
 }
 
-export function updateDraftScene(id: string, patch: DraftScenePatch): Promise<DraftScene> {
-  const normalized: DraftScenePatch = { ...patch };
-  if (normalized.content !== undefined && normalized.words === undefined) {
-    normalized.words = countWords(normalized.content);
-  }
-  return repo.update(id, normalized);
+function withWords(patch: DraftScenePatch): DraftScenePatch {
+  return patch.content !== undefined && patch.words === undefined
+    ? { ...patch, words: countWords(patch.content) }
+    : patch;
 }
 
-export async function deleteDraftScene(id: string): Promise<void> {
-  await repo.delete(id);
+export function updateDraftScene(id: string, patch: DraftScenePatch): Promise<DraftScene> {
+  return repo.update(id, withWords(patch));
+}
+
+/** Запись с оптимистичной блокировкой: null — сцена изменилась (или удалена) после `expectedUpdatedAt`. */
+export async function updateDraftSceneIfUnchanged(
+  id: string,
+  patch: DraftScenePatch,
+  expectedUpdatedAt: string,
+): Promise<DraftScene | null> {
+  const { data, error } = await supabase
+    .from('draft_scenes')
+    .update(withWords(patch))
+    .eq('id', id)
+    .eq('updated_at', expectedUpdatedAt)
+    .select('*')
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function getDraftScene(id: string): Promise<DraftScene | null> {
+  const { data, error } = await supabase.from('draft_scenes').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+// Id копии выводится из того, что копируется: повтор после сбоя (или вторая вкладка)
+// не плодит одинаковые копии.
+async function derivedId(seed: string): Promise<string> {
+  const bytes = new TextEncoder().encode(seed);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
+  hash[6] = (hash[6] & 0x0f) | 0x50;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** Сцена, чей текст спасают: сама строка сервера или то, что осталось от удалённой. */
+type SceneSource = Pick<DraftScene, 'id' | 'book_id' | 'title' | 'content' | 'position'>;
+
+const sceneName = (source: SceneSource) => source.title || 'Без названия';
+const copyPrefix = (source: SceneSource, mark: string) => `${sceneName(source).slice(0, 150)} (${mark}`;
+
+async function createCopy(id: string, source: SceneSource, title: string, userId: string): Promise<DraftScene> {
+  try {
+    return await repo.create(source.book_id, userId, {
+      id,
+      title,
+      content: source.content,
+      words: countWords(source.content),
+      position: source.position,
+    });
+  } catch (err) {
+    const existing = (err as { code?: string })?.code === '23505' ? await getDraftScene(id) : null;
+    if (!existing) throw err;
+    return existing;
+  }
+}
+
+// Пока двое пишут по очереди, чужой текст растёт: дополняем прежнюю копию. Только когда новый
+// текст содержит её целиком — иначе замена что-то потеряла бы.
+async function growCopy(source: SceneSource, prefix: string): Promise<DraftScene | null> {
+  const scenes = await listDraftScenes(source.book_id);
+  const older = scenes.find((s) => s.id !== source.id && s.title.startsWith(prefix)
+    && s.content && containsWhole(source.content, s.content));
+  if (!older) return null;
+  if (older.content === source.content) return older;
+  return updateDraftSceneIfUnchanged(older.id, { content: source.content }, older.updated_at);
+}
+
+const FOREIGN_MARK = 'копия из другого окна';
+const GONE_MARK = 'спасённый текст';
+
+async function keepForeignText(source: DraftScene, userId: string): Promise<DraftScene> {
+  const prefix = copyPrefix(source, FOREIGN_MARK);
+  const grown = await growCopy(source, prefix);
+  if (grown) return grown;
+  const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return createCopy(await derivedId(`${source.id}:${source.updated_at}`), source, `${prefix}, ${time})`, userId);
+}
+
+/**
+ * Перед перезаписью чужого текста сохраняет его отдельной свободной сценой (видна на любом
+ * тарифе) и заносит в журнал конфликтов книги. Ошибка пробрасывается: без копии писать нельзя.
+ */
+export async function preserveForeignScene(
+  source: DraftScene,
+  userId: string,
+  // Вышли из аккаунта, пока шла копия: на сервере она нужна, а журнал на устройстве — уже нет.
+  wiped = watchOfflineWipe(),
+): Promise<DraftScene> {
+  const copy = await keepForeignText(source, userId);
+  if (!wiped()) await recordOfflineConflict({
+    bookId: source.book_id,
+    kind: 'draft',
+    chapterId: source.id,
+    chapterTitle: sceneName(source),
+    versionLabel: copy.title,
+    createdAt: Date.now(),
+  });
+  return copy;
+}
+
+/**
+ * Сцену удалили в другом месте, а здесь в ней набрали текст: он сохраняется новой сценой.
+ * null — спасать некуда (удалена вся книга).
+ */
+export async function rescueDeletedScene(
+  source: SceneSource,
+  userId: string,
+  wiped = watchOfflineWipe(),
+): Promise<DraftScene | null> {
+  const title = `${copyPrefix(source, GONE_MARK)})`;
+  let copy: DraftScene;
+  try {
+    const grown = await growCopy(source, title);
+    copy = grown ?? await createCopy(await derivedId(`gone:${source.id}`), source, title, userId);
+    // Id занят прежним спасённым текстом, который в новом не содержится: кладём рядом.
+    if (copy.content !== source.content) {
+      copy = await createCopy(await derivedId(`gone:${source.id}:${source.content}`), source, title, userId);
+    }
+  } catch (err) {
+    if ((err as { code?: string })?.code === '23503') return null;
+    throw err;
+  }
+  if (!wiped()) await recordOfflineConflict({
+    bookId: source.book_id,
+    kind: 'draft',
+    deleted: 'elsewhere',
+    chapterId: copy.id,
+    chapterTitle: sceneName(source),
+    versionLabel: copy.title,
+    createdAt: Date.now(),
+  });
+  return copy;
+}
+
+/**
+ * Сцена для переноса в рукопись. Берётся с сервера: на экране может быть устаревший текст,
+ * а после переноса сцена удаляется.
+ */
+export async function readSceneForMove(scene: DraftScene): Promise<DraftScene> {
+  // Полная проверка очереди: сразу после перезагрузки синхронный индекс ещё может быть пуст.
+  if (await offlineDrafts.isQueued(scene.id)) {
+    throw new Error('Сцена ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
+  }
+  const fresh = await getDraftScene(scene.id);
+  if (!fresh) throw new Error('Эту сцену уже удалили на другом устройстве.');
+  return fresh;
+}
+
+/** Что удаляющий видел на экране: текст сервера, не входящий сюда, удалять без копии нельзя. */
+export interface DeleteGuard {
+  seen: string[];
+  userId: string;
+  /** Невиденный текст сохранён этой копией. */
+  onKept?: (copy: DraftScene) => void;
+}
+
+// Копия и удаление не одно действие: удаляем только ту версию, что проверили.
+async function deleteAfterKeeping(id: string, { seen, userId, onKept }: DeleteGuard): Promise<void> {
+  const wiped = watchOfflineWipe();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const server = await getDraftScene(id);
+    if (!server) return;
+    if (server.content && !seen.some((text) => containsWhole(text, server.content))) {
+      const copy = await keepForeignText(server, userId);
+      if (!wiped()) await recordOfflineConflict({
+        bookId: server.book_id,
+        kind: 'draft',
+        deleted: 'here',
+        chapterId: copy.id,
+        chapterTitle: sceneName(server),
+        versionLabel: copy.title,
+        createdAt: Date.now(),
+      });
+      onKept?.(copy);
+    }
+    const { data, error } = await supabase
+      .from('draft_scenes')
+      .delete()
+      .eq('id', id)
+      .eq('updated_at', server.updated_at)
+      .select('id');
+    if (error) throw error;
+    if (data.length > 0) return;
+  }
+  throw new Error('Сцену меняют прямо сейчас. Повторите удаление чуть позже.');
+}
+
+/** `guard` не задан — удалять как есть. */
+export async function deleteDraftScene(id: string, guard?: DeleteGuard): Promise<void> {
+  if (guard) await deleteAfterKeeping(id, guard);
+  else await repo.delete(id);
   void removeOutboxItem(offlineDrafts.key(id));
+  void dismissOfflineConflictByChapter(id);
 }
 
 function isEmptyHtmlContent(html: string): boolean {
@@ -201,6 +407,7 @@ export async function convertDraftSceneToChapter(
   scene: DraftScene,
   chapters: readonly ChapterMeta[],
   placement: DraftConvertPlacement,
+  onKept?: DeleteGuard['onKept'],
 ): Promise<{ chapter: Chapter; nextChapters: ChapterMeta[] }> {
   const insertIndex = resolveConvertPosition(chapters, placement);
   const title = resolveConvertedChapterTitle(scene.title, chapters, insertIndex);
@@ -228,7 +435,7 @@ export async function convertDraftSceneToChapter(
     finalChapters = nextChapters.map((c) => (titleMap.has(c.id) ? { ...c, title: titleMap.get(c.id)! } : c));
   }
 
-  await deleteDraftScene(scene.id);
+  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept });
 
   const finalTitle = finalChapters.find((c) => c.id === created.id)?.title ?? created.title;
   return {
@@ -245,6 +452,7 @@ export async function insertDraftSceneIntoChapter(
   scene: DraftScene,
   targetChapterId: string,
   position: DraftInsertPosition,
+  onKept?: DeleteGuard['onKept'],
 ): Promise<Chapter> {
   const current = await getChapterContent(targetChapterId);
   const mergedContent = mergeSceneIntoChapterContent(current.content, scene.content, position);
@@ -255,6 +463,6 @@ export async function insertDraftSceneIntoChapter(
     words,
   });
 
-  await deleteDraftScene(scene.id);
+  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept });
   return updated;
 }

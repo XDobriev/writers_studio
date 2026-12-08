@@ -39,6 +39,9 @@ const updateDraftScene = vi.fn((id: string, patch: unknown) => Promise.resolve({
 const createDraftSceneMock = vi.fn((_b: string, _u: string, patch: unknown) => Promise.resolve({ id: 'd-new', ...(patch as object) }));
 vi.mock('./draftScenes', () => ({
   updateDraftScene: (id: string, patch: unknown) => updateDraftScene(id, patch),
+  // Запись текста идёт с блокировкой по updated_at; здесь конфликтов нет, они — в draftSceneConflict.
+  updateDraftSceneIfUnchanged: (id: string, patch: unknown) => updateDraftScene(id, patch),
+  getDraftScene: (id: string) => Promise.resolve({ id, content: '', updated_at: 'v0' }),
   createDraftScene: (b: string, u: string, patch: unknown) => createDraftSceneMock(b, u, patch),
 }));
 const recordWritingProgress = vi.fn<(_op: WritingProgressOperation) => Promise<number>>();
@@ -54,6 +57,7 @@ import {
   clearOfflineStore,
   getCachedChapterContent,
   getOutboxItem,
+  hasUnsavedInMemory,
   queueOfflineDelete,
   upsertOutboxItem,
 } from './offlineStore';
@@ -123,6 +127,27 @@ describe('useRecoveredChapterContent', () => {
     return null;
   }
 
+  it('черновик сверяется с updated_at самого текста, а не с устаревшим списком глав', () => {
+    // Список глав ещё старый (v1, как у черновика), а текст уже свежий (v2): восстановить
+    // черновик поверх него нельзя — он уходит в версии.
+    function StaleListHarness() {
+      useRecoveredChapterContent(
+        'c1', { id: 'c1', content: '<p>с телефона</p>', updatedAt: 'v2' }, 'v1', api,
+        { userId: 'u1', isPro: true },
+      );
+      return null;
+    }
+    writeDraft('c1', '<p>старый черновик</p>', 'v1');
+
+    act(() => {
+      root.render(createElement(QueryClientProvider, { client: qc }, createElement(StaleListHarness)));
+    });
+
+    expect(createVersion).toHaveBeenCalledExactlyOnceWith(
+      'c1', 'u1', '<p>старый черновик</p>', 2, 'manual', expect.stringContaining('Несохранённый черновик'),
+    );
+  });
+
   it('позднее архивирование конфликтующего черновика сохраняет новый локальный черновик', async () => {
     let release!: () => void;
     createVersion.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
@@ -157,6 +182,76 @@ describe('useRecoveredChapterContent', () => {
 });
 
 describe('useChapterAutosave', () => {
+  it('выход из аккаунта: уходящий редактор не записывает стёртый текст обратно', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    act(() => { api.schedule('c1', { content: '<p>только здесь</p>' }); });
+    expect(hasUnsavedInMemory()).toBe(true);
+
+    await act(async () => { await clearOfflineStore(); });
+    await act(async () => { root.unmount(); await vi.advanceTimersByTimeAsync(2000); });
+    root = createRoot(container);
+
+    expect(readDraft('c1')).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
+    expect(hasUnsavedInMemory()).toBe(false);
+  });
+
+  it.each(['успел', 'упал', 'упал без сети'])('выход после ухода из редактора: запрос, который %s позже, не возвращает текст на устройство', async (outcome) => {
+    let settle!: () => void;
+    updateChapterMeta.mockImplementationOnce(() => new Promise((ok, fail) => {
+      settle = () => (outcome === 'успел' ? ok(meta('c1', 'v2')) : fail(new TypeError('Failed to fetch')));
+    }));
+    act(() => api.scheduleContent('c1', '<p>секрет</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    expect(updateChapterMeta).toHaveBeenCalled();
+    if (outcome === 'упал без сети') Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await act(async () => { root.unmount(); });
+    expect(hasUnsavedInMemory()).toBe(true);
+    await act(async () => { await clearOfflineStore(); localStorage.clear(); });
+    await act(async () => { settle(); await vi.advanceTimersByTimeAsync(2000); });
+    root = createRoot(container);
+
+    expect(readDraft('c1')).toBeNull();
+    expect(await getCachedChapterContent('c1')).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
+    expect(hasUnsavedInMemory()).toBe(false);
+  });
+
+  it('выход, пока после ухода из редактора идёт уже второй запрос, не возвращает текст на устройство', async () => {
+    const requests: { ok: () => void; fail: () => void }[] = [];
+    updateChapterMeta.mockImplementation(() => new Promise((ok, fail) => {
+      requests.push({ ok: () => ok(meta('c1', 'v2')), fail: () => fail(new TypeError('Failed to fetch')) });
+    }));
+    act(() => api.scheduleContent('c1', '<p>секрет</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    act(() => api.scheduleContent('c1', '<p>секрет, дальше</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    await act(async () => { root.unmount(); });
+    await act(async () => { requests[0].fail(); await vi.advanceTimersByTimeAsync(0); });
+    expect(requests).toHaveLength(2);
+    expect(hasUnsavedInMemory()).toBe(true);
+    await act(async () => { await clearOfflineStore(); localStorage.clear(); });
+    await act(async () => { requests[1].ok(); await vi.advanceTimersByTimeAsync(2000); });
+    root = createRoot(container);
+
+    expect(readDraft('c1')).toBeNull();
+    expect(await getCachedChapterContent('c1')).toBeNull();
+    expect(hasUnsavedInMemory()).toBe(false);
+  });
+
+  it('свободная сцена, сохранившаяся после выхода, не возвращается в очищенный кэш', async () => {
+    let resolve!: () => void;
+    updateDraftScene.mockImplementationOnce((id, patch) => new Promise((ok) => {
+      resolve = () => ok({ id, ...(patch as object) });
+    }));
+    act(() => api.scheduleDraft('d1', { content: '<p>Текст сцены</p>' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    await act(async () => { await clearOfflineStore(); });
+    await act(async () => { resolve(); });
+
+    expect(qc.getQueryData(QUERY_KEYS.draftScenes('b1'))).toBeUndefined();
+  });
+
   it('патч старой главы не теряется при переходе в другую', async () => {
     let failC1 = true;
     updateChapterMeta.mockImplementation(async (id) => {
@@ -772,6 +867,32 @@ describe('useChapterAutosave', () => {
 
     expect(await getOutboxItem(key)).toMatchObject({ kind: 'chapter_delete' });
     expect(api.hasUnsaved()).toBe(false);
+  });
+
+  it.each(['успел', 'упал'])('выход во время создания главы не ставит в очередь её удаление (запрос %s)', async (outcome) => {
+    const id = 'c1';
+    const key = offlineChapters.key(id);
+    await upsertOutboxItem({
+      id: key, kind: 'chapter_create', entityId: id, bookId: 'b1',
+      payload: { id, title: 'Глава', content: '', words: 0, position: 0, synopsis: '', status: 'draft' },
+      queuedAt: Date.now(),
+    });
+    let finishCreate!: () => void;
+    createChapterMock.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finishCreate = () => (outcome === 'успел'
+        ? resolve({ ...meta(id, 'v2'), content: '<p>Текст</p>' })
+        : reject(new Error('offline')));
+    }));
+
+    act(() => api.scheduleContent(id, '<p>Текст</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(createChapterMock).toHaveBeenCalledOnce();
+    await act(async () => { await clearOfflineStore(); });
+    await act(async () => { finishCreate(); await vi.advanceTimersByTimeAsync(3000); });
+
+    expect(await getOutboxItem(key)).toBeNull();
+    expect(readDraft(id)).toBeNull();
+    expect(await getCachedChapterContent(id)).toBeNull();
   });
 
   it('cancelChapter во время in-flight PATCH игнорирует reject (без возврата в очередь, без saveState=error и без ретраев)', async () => {

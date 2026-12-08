@@ -10,6 +10,7 @@ import {
   useBookOfflineStats,
   useOfflineConflicts,
   useOfflinePendingCount,
+  type OfflineConflictRecord,
 } from '../lib/offlineStore';
 import { preloadBookChaptersOffline } from '../lib/offlinePreload';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
@@ -21,6 +22,23 @@ function formatBytes(bytes: number): string {
   const kb = bytes / 1024;
   if (kb < 1024) return `${Math.max(1, Math.round(kb))} КБ`;
   return `${(kb / 1024).toFixed(1)} МБ`;
+}
+
+// Копия главы лежит в её версиях, копия свободной сцены — отдельной сценой в черновиках.
+function conflictsHeading(conflicts: OfflineConflictRecord[]): string {
+  const scenes = conflicts.filter((c) => c.kind === 'draft').length;
+  const where = scenes === 0
+    ? '«Версиях»'
+    : scenes === conflicts.length ? '«Черновиках»' : '«Версиях» и «Черновиках»';
+  return conflicts.length > 1
+    ? `Конфликты правок (${conflicts.length}): копии сохранены в ${where}`
+    : `Конфликт правок: копия сохранена в ${where}`;
+}
+
+function conflictSummary(c: OfflineConflictRecord): string {
+  if (c.deleted === 'here') return `Вы убрали сцену, а в ней был ещё текст · он здесь: ${c.versionLabel}`;
+  if (c.deleted === 'elsewhere') return `Сцену удалили или перенесли · ваш текст: ${c.versionLabel}`;
+  return `${c.kind === 'draft' ? 'В сцене' : 'В главе'} ваш текст · копия: ${c.versionLabel}`;
 }
 
 export function OfflineBookCard({
@@ -209,11 +227,7 @@ export function OfflineBookCard({
                 aria-hidden="true"
                 style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--warn)', flexShrink: 0 }}
               />
-              <span>
-                {conflicts.length === 1
-                  ? 'Конфликт после офлайна: другая версия сохранена в «Версиях»'
-                  : `Конфликты после офлайна (${conflicts.length}): другие версии сохранены в «Версиях»`}
-              </span>
+              <span>{conflictsHeading(conflicts)}</span>
             </div>
             {conflicts.length > 1 && (
               <button
@@ -251,17 +265,17 @@ export function OfflineBookCard({
                     {c.chapterTitle}
                   </div>
                   <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', marginTop: 2 }}>
-                    В главе ваш текст · копия: {c.versionLabel}
+                    {conflictSummary(c)}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                   <Link
-                    to={`/books/${bookId}/editor?chapter=${c.chapterId}`}
+                    to={`/books/${bookId}/editor?${c.kind === 'draft' ? 'draft' : 'chapter'}=${c.chapterId}`}
                     className="btn btn--ghost"
                     style={{ textDecoration: 'none', fontSize: 'var(--fs-sm)', padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
-                    aria-label={`Открыть главу «${c.chapterTitle}»`}
+                    aria-label={`Открыть ${c.kind === 'draft' ? 'сцену' : 'главу'} «${c.chapterTitle}»`}
                   >
-                    Открыть главу
+                    {c.kind === 'draft' ? 'Открыть сцену' : 'Открыть главу'}
                   </Link>
                   <button
                     type="button"

@@ -72,6 +72,23 @@ jobs:
           VITE_SUPABASE_URL: https://avtorstudio.com/sb
           VITE_SUPABASE_ANON_KEY: ci-placeholder
 
+  # ── Миграции с нуля и SQL-проверки прав (supabase/tests) ────────
+  # Локальный Supabase в Docker: прод не трогает, секреты не нужны, npm ci не нужен.
+  db:
+    name: SQL-тесты
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: '.nvmrc'
+
+      - run: npm run db:replay
+
   # ── Шаг 2: Playwright golden-path ───────────────────────────────
   # Требует secrets: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY,
   #                  E2E_TEST_EMAIL, E2E_TEST_PASSWORD

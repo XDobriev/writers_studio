@@ -9,10 +9,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ChapterMeta } from './chapters';
+import { getChapterContentOfflineAware, type ChapterMeta } from './chapters';
 
 type ServerRow = ChapterMeta & { content: string };
-const server = vi.hoisted(() => ({ rows: new Map<string, Record<string, unknown>>(), tick: 0, log: [] as string[] }));
+const server = vi.hoisted(() => ({
+  rows: new Map<string, Record<string, unknown>>(), tick: 0, log: [] as string[],
+  onRead: undefined as (() => Promise<void>) | undefined,
+}));
 
 function bump(): string {
   server.tick += 1;
@@ -49,7 +52,7 @@ function query(op: 'update' | 'select', patch?: Record<string, unknown>) {
     eq(col: string, val: unknown) { filters.push([col, val]); return q; },
     select(c?: string) { cols = c ?? '*'; return q; },
     maybeSingle: () => run(false),
-    single: () => run(true),
+    single: async () => { await server.onRead?.(); return run(true); },
   };
   return q;
 }
@@ -83,7 +86,7 @@ vi.mock('./books', async (orig) => ({
 import { useChapterAutosave, type ChapterAutosave } from './useChapterAutosave';
 import { useOutlineMutations } from './useOutlineMutations';
 import { QUERY_KEYS } from './queries';
-import { clearOfflineStore, listOfflineConflicts } from './offlineStore';
+import { clearOfflineStore, getCachedChapterContent, listOfflineConflicts, upsertOutboxItem } from './offlineStore';
 
 const chapterRow = (id: string, content: string): ServerRow => ({
   id, book_id: 'b1', user_id: 'u1', title: `Глава ${id}`, position: 0, synopsis: '',
@@ -246,5 +249,107 @@ describe('структурная правка главы и блокировка
 
     expect(server.rows.get('c1')!.content).toBe('<p>ABC</p>');
     expect(createVersion).not.toHaveBeenCalled();
+  });
+});
+
+/** Редактор засеян тем, что сейчас в кэше. */
+function showChapter(id: string, withUpdatedAt = true) {
+  const row = server.rows.get(id)!;
+  act(() => autosave.trackShownChapter(id, {
+    content: row.content as string,
+    updatedAt: withUpdatedAt ? row.updated_at as string : undefined,
+  }));
+}
+
+describe('устаревший редактор главы', () => {
+  it('кэш перечитан под открытым редактором до первой правки: чужой текст уходит в версии', async () => {
+    openChapter('c1');
+    mount();
+    showChapter('c1');
+    foreignWrite('c1', { content: '<p>с телефона</p>' });
+    openChapter('c1'); // вернулись на вкладку: кэш свежий, редактор показывает старое
+
+    await type('c1', '<p>AB</p>');
+
+    expect(createVersion).toHaveBeenCalledTimes(1);
+    expect(createVersion.mock.calls[0][2]).toBe('<p>с телефона</p>');
+    expect(server.rows.get('c1')!.content).toBe('<p>AB</p>');
+  });
+
+  it('переименование в старой вкладке не прячет чужой текст от следующей правки', async () => {
+    openChapter('c1');
+    mount();
+    showChapter('c1');
+    foreignWrite('c1', { content: '<p>с телефона</p>' });
+    act(() => autosave.schedule('c1', { title: 'Новое имя' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+
+    await type('c1', '<p>AB</p>');
+
+    expect(createVersion).toHaveBeenCalledTimes(1);
+    expect(createVersion.mock.calls[0][2]).toBe('<p>с телефона</p>');
+  });
+
+  it('неотправленная правка прошлой сессии важнее того, что уже показал редактор', async () => {
+    const base = server.rows.get('c1')!.updated_at as string;
+    await upsertOutboxItem({
+      id: 'chapter:c1', kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
+      patch: { content: '<p>набрано офлайн</p>' }, baseUpdatedAt: base, baseContent: '<p>A</p>', queuedAt: 1,
+    });
+    foreignWrite('c1', { content: '<p>с телефона</p>' });
+    openChapter('c1');
+    mount();
+    showChapter('c1');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+
+    expect(server.rows.get('c1')!.content).toBe('<p>набрано офлайн</p>');
+    expect(createVersion).toHaveBeenCalledTimes(1);
+    expect(createVersion.mock.calls[0][2]).toBe('<p>с телефона</p>');
+  });
+
+  it('текст показан без updated_at и на сервере тот же: конфликта нет', async () => {
+    openChapter('c1');
+    mount();
+    showChapter('c1', false);
+
+    await type('c1', '<p>AB</p>');
+
+    expect(server.rows.get('c1')!.content).toBe('<p>AB</p>');
+    expect(createVersion).not.toHaveBeenCalled();
+    expect(autosave.notice).toBeNull();
+  });
+
+  it('текст показан без updated_at, а на сервере уже другой: он уходит в версии', async () => {
+    openChapter('c1');
+    mount();
+    showChapter('c1', false);
+    foreignWrite('c1', { content: '<p>с телефона</p>' });
+    openChapter('c1');
+
+    await type('c1', '<p>AB</p>');
+
+    expect(createVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it('текст главы приходит вместе со своим updated_at', async () => {
+    const row = server.rows.get('c1')!;
+    await expect(getChapterContentOfflineAware('c1', 'b1'))
+      .resolves.toMatchObject({ content: '<p>A</p>', updatedAt: row.updated_at });
+  });
+
+  it('текст, пришедший после выхода из аккаунта, не ложится на устройство', async () => {
+    let release!: () => void;
+    const reading = vi.fn(() => new Promise<void>((ok) => { release = ok; }));
+    server.onRead = reading;
+    const loading = getChapterContentOfflineAware('c1', 'b1');
+    await vi.waitFor(() => expect(reading).toHaveBeenCalled());
+    await clearOfflineStore();
+    server.onRead = undefined;
+    release();
+    await loading;
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await getCachedChapterContent('c1')).toBeNull();
   });
 });

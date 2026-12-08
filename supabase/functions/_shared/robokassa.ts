@@ -72,7 +72,8 @@ export async function fetchOpState(
       };
       if (parsed.opKey || attempt === attempts - 1) return parsed;
     } catch (e) {
-      console.warn('[robokassa] OpStateExt fetch error:', e instanceof Error ? e.message : String(e));
+      // Только имя ошибки: в сообщении fetch URL с подписью на Password2.
+      console.warn('[robokassa] OpStateExt fetch error:', e instanceof Error ? e.name : 'unknown');
     }
   }
   return null;

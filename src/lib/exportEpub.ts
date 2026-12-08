@@ -35,6 +35,8 @@ function chapterHtmlToXhtml(html: string, demoteHeadings: boolean, findImage: (s
     FORBID_TAGS: ['input', 'label', 'button', 'form'],
     RETURN_DOM_FRAGMENT: true,
   });
+  // null — вход не разобрался. Пустая глава в книге вместо ошибки означала бы потерю текста.
+  if (!frag) throw new Error('Не удалось разобрать текст главы');
   if (demoteHeadings) {
     for (const h of Array.from(frag.querySelectorAll('h1, h2'))) {
       const h3 = h.ownerDocument.createElement('h3');

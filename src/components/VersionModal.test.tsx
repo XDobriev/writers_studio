@@ -23,8 +23,8 @@ vi.mock('../lib/chapters', async (orig) => ({
 }));
 
 vi.mock('./ConfirmDialog', () => ({
-  ConfirmDialog: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) =>
-    open ? <button data-testid="confirm-restore" onClick={onConfirm}>Подтвердить</button> : null,
+  ConfirmDialog: ({ open, message, onConfirm }: { open: boolean; message: string; onConfirm: () => void }) =>
+    open ? <button data-testid="confirm-restore" data-message={message} onClick={onConfirm}>Подтвердить</button> : null,
 }));
 
 import { VersionModal } from './VersionModal';
@@ -121,6 +121,8 @@ describe('VersionModal restore', () => {
 
     act(() => { restoreBtn.click(); });
     const confirmBtn = container.querySelector('[data-testid="confirm-restore"]') as HTMLButtonElement;
+    // B-18: перед восстановлением делается копия, диалог не должен говорить обратное.
+    expect(confirmBtn.dataset.message).toContain('сохранится в «Версиях»');
     await act(async () => { confirmBtn.click(); await Promise.resolve(); });
 
     expect(onBeforeRestore).toHaveBeenCalledTimes(1);
