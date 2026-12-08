@@ -54,8 +54,16 @@ export async function activateRobokassaPayment(
     console.log(`[robokassa-payment] duplicate delivery invId=${invId}, acking without mutation`);
     return activation.status;
   }
-  if (activation.oversold) console.error(`[robokassa-payment] lifetime oversold invId=${invId}`);
-  if (activation.status === 'lifetime_kept') console.error(`[robokassa-payment] pro payment on lifetime account invId=${invId} — needs manual refund`);
+  // Оба случая разбираются вручную: без сообщения о них узнали бы только из жалобы.
+  // В фоне: Telegram не должен задерживать ответ Робокассе.
+  if (activation.oversold) {
+    console.error(`[robokassa-payment] lifetime oversold invId=${invId}`);
+    runInBackground(notifyOwner(`Lifetime продан сверх лимита: счёт ${invId}, ${outSum} ₽. Доступ выдан.`));
+  }
+  if (activation.status === 'lifetime_kept') {
+    console.error(`[robokassa-payment] pro payment on lifetime account invId=${invId} — needs manual refund`);
+    runInBackground(notifyOwner(`Оплата Pro на аккаунте с Lifetime: счёт ${invId}, ${outSum} ₽. Нужен возврат вручную.`));
+  }
 
   // Best-effort: адрес плательщика для наших писем. Только после подписи и захвата счёта
   // (повторная доставка ушла выше), чтобы чужой запрос не переписал адрес.

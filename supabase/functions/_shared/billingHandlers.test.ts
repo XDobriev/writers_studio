@@ -93,6 +93,22 @@ describe('robokassa-webhook', () => {
     });
   });
 
+  it.each([
+    [{ status: 'lifetime_kept' }, 'Нужен возврат'],
+    [{ status: 'activated', oversold: true }, 'сверх лимита'],
+  ])('о платеже %o владелец получает сообщение', async (activation, expected) => {
+    const { handler, calls } = await load(entry, {
+      'POST /rest/v1/rpc/activate_payment': () => Response.json(activation),
+      [`GET /auth/v1/admin/users/${USER}`]: () => Response.json({ id: USER }),
+      'GET /rest/v1/profiles': () => Response.json({ recurring_inv_id: null, billing_email: null }),
+      'POST /botbot-token/sendMessage': () => Response.json({ ok: true }),
+    }, { TELEGRAM_BOT_TOKEN: 'bot-token', TELEGRAM_ADMIN_CHAT_ID: '1' });
+    expect(await (await handler(result('100000.00'))).text()).toBe('OK123');
+    const sent = calls.find((c) => c.key === 'POST /botbot-token/sendMessage')?.body as { text: string } | undefined;
+    expect(sent?.text).toContain(expected);
+    expect(sent?.text).toContain('123');
+  });
+
   it('сбой активации отвечает 500, чтобы Робокасса повторила', async () => {
     const { handler } = await load(entry, {
       'POST /rest/v1/rpc/activate_payment': () => Response.json({ message: 'boom' }, { status: 500 }),
