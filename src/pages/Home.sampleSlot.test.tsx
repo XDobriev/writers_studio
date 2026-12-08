@@ -25,13 +25,13 @@ vi.mock('../lib/queries', () => ({
 vi.mock('../components/AccountMenu', () => ({ AccountMenu: () => null }));
 vi.mock('../components/BookCard', () => ({ BookCard: () => null }));
 vi.mock('../components/ImportManuscriptModal', () => ({
-  ImportManuscriptModal: (p: { open?: boolean; isOpen?: boolean }) => ((p.open ?? p.isOpen) === false ? null : createElement('div', null, 'ОКНО ИМПОРТА')),
+  ImportManuscriptModal: (p: { isOpen: boolean }) => (p.isOpen ? createElement('div', null, 'ОКНО ИМПОРТА') : null),
 }));
 vi.mock('../components/OnboardingForkModal', () => ({
   OnboardingForkModal: (p: { isOpen: boolean }) => (p.isOpen ? createElement('div', null, 'РАЗВИЛКА') : null),
 }));
 vi.mock('../components/UpgradePrompt', () => ({
-  UpgradePrompt: (p: { open?: boolean; isOpen?: boolean }) => ((p.open ?? p.isOpen) === false ? null : createElement('div', null, 'ПЕЙВОЛЛ')),
+  UpgradePrompt: (p: { open: boolean }) => (p.open ? createElement('div', null, 'ПЕЙВОЛЛ') : null),
 }));
 vi.mock('../components/EditBookModal', () => ({ EditBookModal: () => null }));
 

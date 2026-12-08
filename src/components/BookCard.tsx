@@ -67,7 +67,6 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRo
               border: '1px solid var(--border-soft)',
               borderRadius: 'var(--r-full)',
               padding: '3px 8px',
-              backdropFilter: 'blur(4px)',
             }}>
               {ROLE_LABELS[sharedRole]}
             </div>
@@ -87,7 +86,6 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRo
               border: '1px solid color-mix(in oklch, var(--accent) 40%, transparent)',
               borderRadius: 'var(--r-full)',
               padding: '3px 8px',
-              backdropFilter: 'blur(4px)',
             }}>
               Пример романа
             </div>

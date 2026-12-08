@@ -157,7 +157,13 @@ export function OnboardingForkModal({
       (onSuccess as (id: string) => void)(book.id);
       onClose();
     } catch (e) {
-      if (isPlanLimitError(e)) setError('На бесплатном тарифе одна своя книга. Чтобы вести несколько, перейдите на Pro.');
+      // detail триггера — таблица, упёршаяся в лимит: перенос в продолжение копирует персонажей и события.
+      if (isPlanLimitError(e)) {
+        const table = (e as { details?: string }).details;
+        setError(table && table !== 'books'
+          ? 'Не всё помещается в бесплатный тариф: в книге до 3 персонажей и 10 событий. Перенесите меньше или перейдите на Pro.'
+          : 'На бесплатном тарифе одна своя книга. Чтобы вести несколько, перейдите на Pro.');
+      }
       else setError(e instanceof Error ? e.message : 'Не удалось создать книгу');
     } finally {
       setLoading(false);

@@ -264,8 +264,9 @@ export default function MapScreen() {
               onDeleteStamp={(id) => { void onDeleteStamp(id); }}
             />
 
-            {/* Слой пропускает клики к холсту: тот сам переводит точку клика в доли 0–1. */}
-            {!book.map_bg_url && locations.length === 0 && (
+            {/* Слой пропускает клики к холсту: тот сам переводит точку клика в доли 0–1.
+                Сама карточка клики ловит, поэтому при расстановке рельефа её нет. */}
+            {!book.map_bg_url && locations.length === 0 && stamps.length === 0 && mode !== 'stamp' && (
               <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 5 }}>
                 <div
                   style={{
@@ -277,7 +278,6 @@ export default function MapScreen() {
                     width: isMobile ? 'calc(100% - 48px)' : undefined,
                     maxWidth: 380,
                     textAlign: 'center',
-                    backdropFilter: 'blur(14px)',
                     boxShadow: 'var(--shadow-modal)',
                   }}
                 >
