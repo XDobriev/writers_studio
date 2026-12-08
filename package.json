@@ -12,6 +12,7 @@
     "prerender": "node scripts/prerender.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
+    "typecheck:functions": "npx -y deno@2.9.6 check --no-config --no-lock \"supabase/functions/*/index.ts\"",
     "lint": "eslint src",
     "test": "vitest run",
     "db:replay": "node scripts/db-replay.mjs",

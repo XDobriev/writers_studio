@@ -76,6 +76,9 @@ export function effectivePlan(profile: PlanFields | null | undefined, now: Date 
 
 /** Лимиты Free зеркалят триггер enforce_free_plan_limits (последняя версия — 20261207180000). maxBooks — свои книги, демо считается отдельно. */
 export function getPlanLimits(profile: PlanFields | null | undefined, now: Date = new Date()): PlanLimits {
+  // undefined — профиль ещё не пришёл. Количество всё равно держит база (plan_limit), а отказ на клиенте
+  // показал бы платящему окно покупки. Экспорт сервер не проверяет, поэтому он остаётся закрытым.
+  if (profile === undefined) return { ...planLimits(true), canExportRich: false };
   return planLimits(isPaidPlan(profile, now));
 }
 
@@ -147,7 +150,7 @@ export interface Entitlements {
 type EntitlementProfile = PlanFields & Partial<Pick<Profile,
   'plan_interval' | 'annual_renewal_at' | 'annual_renewal_amount' | 'grandfathered' | 'recurring_inv_id' | 'billing_attempts'>>;
 
-/** Все факты о тарифном доступе из профиля (null/undefined — как Free без подписки). Чистая функция. */
+/** Все факты о тарифном доступе из профиля (null/undefined — как Free без подписки, о лимитах — см. getPlanLimits). Чистая функция. */
 export function deriveEntitlements(profile: EntitlementProfile | null | undefined, now: Date = new Date()): Entitlements {
   const plan = effectivePlan(profile, now);
   return {

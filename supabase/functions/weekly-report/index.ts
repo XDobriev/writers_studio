@@ -2,7 +2,7 @@
 // Запуск: pg_cron (20261206231000), Bearer = CRON_SECRET. Деплой: --no-verify-jwt.
 // Проверка доставки: тело {"test_user_id": "<uuid>", "dry_run": true|false} — одно письмо на адрес этого
 // пользователя с его статистикой, без условий выборки и без отметки weekly_report_sent_at.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { clip, timingSafeEqual } from '../_shared/crypto.ts';
 import { bearer, json } from '../_shared/http.ts';
 import { isDeliverableEmail, sendEmail } from '../_shared/email.ts';
@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
   return json(200, { sent, failed_count: failed });
 });
 
-async function sendTest(db: ReturnType<typeof createClient>, supabaseUrl: string, userId: string, dryRun: boolean) {
+async function sendTest(db: SupabaseClient, supabaseUrl: string, userId: string, dryRun: boolean) {
   const to = await testRecipient(db, userId);
   if (to instanceof Response) return to;
 
