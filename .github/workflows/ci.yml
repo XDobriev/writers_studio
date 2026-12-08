@@ -12,6 +12,13 @@ on:
 permissions:
   contents: read
 
+# Прогоны main идут по одному, в порядке мержей: иначе e2e более старого коммита мог бы закончиться
+# последним, и деплой откатил бы прод. Ждущий прогон main заменяется более новым — тот включает
+# его коммит. У каждого PR своя группа, они друг друга не ждут и не отменяют.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'ci-main' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   # ── Шаг 1: TypeScript + ESLint + unit + сборка ──────────────────
   check:
@@ -102,9 +109,12 @@ jobs:
     needs: check
     # Все прогоны ходят в прод под одним аккаунтом и одной книгой (cleanup.ts удаляет созданное
     # по времени) — параллельные прогоны стирают данные друг друга. Ставим в очередь, не отменяем.
+    # queue: max — без него GitHub держит в очереди один прогон, и следующий отменяет ждущий
+    # (так прогон чужого PR мог отменить ждущий CI на main, и коммит не выкатывался).
     concurrency:
       group: e2e-prod-account
       cancel-in-progress: false
+      queue: max
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
