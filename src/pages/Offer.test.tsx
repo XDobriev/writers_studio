@@ -79,5 +79,5 @@ it('не обещает, что рукописи никуда не переда�
     'не передаёт их третьим лицам, кроме случаев, нужных для работы сервиса и описанных в Политике обработки персональных данных.',
   );
   expect(clause?.querySelector('a[href="/privacy"]')).not.toBeNull();
-  expect(host.textContent).toContain('Редакция от 7 декабря 2026 г.');
+  expect(host.textContent).toContain('Редакция от 8 декабря 2026 г.');
 });
