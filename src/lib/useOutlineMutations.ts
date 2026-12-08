@@ -4,7 +4,6 @@ import { arrayMove } from '@dnd-kit/sortable';
 import type { DragEndEvent } from '@dnd-kit/core';
 import type { NavigateFunction } from 'react-router-dom';
 import {
-  deleteChapter,
   renumberChapters,
   type Chapter,
   type ChapterMeta,
@@ -12,6 +11,7 @@ import {
 } from './chapters';
 import {
   convertDraftSceneToChapter,
+  deleteChapterKeeping,
   insertDraftSceneIntoChapter,
   readSceneForMove,
   type DraftScene,
@@ -33,7 +33,7 @@ import {
   getChaptersNeedingRenumber,
   type ChapterType,
 } from './chapterNumbering';
-import { newClientUuid, putCachedChapterContent } from './offlineStore';
+import { getCachedChapterContent, newClientUuid, putCachedChapterContent } from './offlineStore';
 import { chaptersMutations, draftsMutations } from './offlineAdapters';
 import { offlineChapters, offlineDrafts } from './offlineEntities';
 import { isOfflineNow, type MutationEnv } from './offlineMutations';
@@ -51,6 +51,8 @@ export interface UseOutlineMutationsOptions {
   onRebaseChapter?: (chapterId: string, updatedAt: string, words?: number) => void;
   /** Что редактор видел в сцене; без этого сверка перед удалением идёт со списком. */
   draftSeenTexts?: (id: string) => string[];
+  /** То же для главы; без этого сверка идёт с текстом из кэша. */
+  chapterSeenTexts?: (id: string) => string[];
   onDraftNotice?: (message: string) => void;
 }
 
@@ -65,6 +67,7 @@ export function useOutlineMutations({
   onCancelDraftSave,
   onRebaseChapter,
   draftSeenTexts,
+  chapterSeenTexts,
   onDraftNotice,
 }: UseOutlineMutationsOptions) {
   const queryClient = useQueryClient();
@@ -114,8 +117,19 @@ export function useOutlineMutations({
     }
   }, [env, bookId, userId, chapters, queryClient, navigate, setError]);
 
+  const showKeptCopy = useCallback((copy: DraftScene, notice: string) => {
+    if (!bookId) return;
+    queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) =>
+      prev && !prev.some((d) => d.id === copy.id) ? [...prev, copy] : prev,
+    );
+    // На страницах без редактора места для уведомления нет — показываем в строке ошибки.
+    (onDraftNotice ?? setError)(notice);
+  }, [bookId, queryClient, onDraftNotice, setError]);
+
   const deleteChapterAction = useCallback(async (id: string): Promise<boolean> => {
     if (!env || !bookId) return false;
+    // До отмены сохранения: она забывает, что показывал редактор.
+    const seen = chapterSeenTexts?.(id) ?? [];
     // Решение синхронное: отмена автосохранения должна пройти до любого await.
     const useOfflinePath = isOfflineNow(env) || offlineChapters.isQueuedSync(id);
     if (useOfflinePath) onCancelChapterSave?.(id, { clearOutbox: false });
@@ -127,12 +141,19 @@ export function useOutlineMutations({
       QUERY_KEYS.chapterContent(id),
     );
     removeChapterFromCache(queryClient, bookId, id);
+    if (seen.length === 0) {
+      const text = prevContent?.content ?? (await getCachedChapterContent(id))?.content;
+      if (text !== undefined) seen.push(text);
+    }
     if (useOfflinePath) {
-      await queueChapterDeleteOffline(queryClient, bookId, id);
+      await queueChapterDeleteOffline(queryClient, bookId, id, seen);
       return true;
     }
     try {
-      await deleteChapter(id);
+      await deleteChapterKeeping(id, {
+        seen,
+        onKept: (copy) => showKeptCopy(copy, `В удалённой главе был текст, которого не было на этом экране. Он сохранён свободной сценой «${copy.title}».`),
+      });
       clearStoredLastChapterIfMatches(bookId, id);
       invalidateAfterChapterDelete(queryClient, bookId);
       return true;
@@ -154,7 +175,7 @@ export function useOutlineMutations({
       invalidateChaptersCache(queryClient, bookId);
       return false;
     }
-  }, [env, bookId, onCancelChapterSave, queryClient, setError]);
+  }, [env, bookId, chapterSeenTexts, showKeptCopy, onCancelChapterSave, queryClient, setError]);
 
   // Правка метаданных главы (название, статус, синопсис) с оптимистичным кэшем.
   // Сеть недоступна или глава ещё в очереди — правка уходит в outbox, настоящая ошибка попадает в setError.
@@ -232,14 +253,6 @@ export function useOutlineMutations({
       return null;
     }
   }, [env, userId, draftScenes?.length, setError]);
-
-  const showKeptCopy = useCallback((copy: DraftScene, notice: string) => {
-    if (!bookId) return;
-    queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) =>
-      prev && !prev.some((d) => d.id === copy.id) ? [...prev, copy] : prev,
-    );
-    onDraftNotice?.(notice);
-  }, [bookId, queryClient, onDraftNotice]);
 
   const keptDuringMove = useCallback((copy: DraftScene) => {
     showKeptCopy(copy, `Пока шёл перенос, сцену дописали. Этот текст сохранён отдельной сценой «${copy.title}».`);

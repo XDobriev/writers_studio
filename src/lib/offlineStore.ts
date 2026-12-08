@@ -113,7 +113,7 @@ export interface OfflineConflictRecord {
    * Сцену удалили: `here` — мы, а невиденный чужой текст сохранён копией; `elsewhere` — в
    * другом месте, а наш текст сохранён копией. `chapterId` тогда — id копии.
    */
-  deleted?: 'here' | 'elsewhere';
+  deleted?: 'here' | 'elsewhere' | 'chapter';
   chapterId: string;
   chapterTitle: string;
   versionLabel: string;
@@ -157,6 +157,8 @@ export type OutboxItem = (
       kind: 'chapter_delete';
       entityId: string;
       bookId: string;
+      /** Что удаляющий видел (см. DeleteGuard); не задано — удалять без проверки. */
+      seen?: string[];
       queuedAt: number;
     }
   | {

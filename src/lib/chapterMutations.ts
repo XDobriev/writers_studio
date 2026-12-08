@@ -98,6 +98,7 @@ export async function queueChapterDeleteOffline(
   queryClient: QueryClient,
   bookId: string,
   chapterId: string,
+  seen?: string[],
 ): Promise<void> {
   clearStoredLastChapterIfMatches(bookId, chapterId);
   clearDraft(chapterId);
@@ -111,7 +112,7 @@ export async function queueChapterDeleteOffline(
   await detachOutboxTimelineFromChapter(bookId, chapterId);
   await deleteCachedChapterContent(chapterId);
   await dismissOfflineConflictByChapter(chapterId);
-  await offlineChapters.queueDelete(bookId, chapterId);
+  await offlineChapters.queueDelete(bookId, chapterId, seen && { seen });
 }
 
 export function invalidateChaptersCache(queryClient: QueryClient, bookId: string): void {

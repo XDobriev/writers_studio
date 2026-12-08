@@ -3,6 +3,7 @@ import type { Tables } from './database.types';
 import {
   countWords,
   createChapter,
+  forgetDeletedChapter,
   getChapterContent,
   reorderChapters,
   renumberChapters,
@@ -165,8 +166,12 @@ async function growCopy(source: SceneSource, prefix: string): Promise<DraftScene
 const FOREIGN_MARK = 'копия из другого окна';
 const GONE_MARK = 'спасённый текст';
 
-async function keepForeignText(source: DraftScene, userId: string): Promise<DraftScene> {
-  const prefix = copyPrefix(source, FOREIGN_MARK);
+async function keepForeignText(
+  source: SceneSource & Pick<DraftScene, 'updated_at'>,
+  userId: string,
+  mark = FOREIGN_MARK,
+): Promise<DraftScene> {
+  const prefix = copyPrefix(source, mark);
   const grown = await growCopy(source, prefix);
   if (grown) return grown;
   const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -280,6 +285,51 @@ async function deleteAfterKeeping(id: string, { seen, userId, onKept }: DeleteGu
     if (data.length > 0) return;
   }
   throw new Error('Сцену меняют прямо сейчас. Повторите удаление чуть позже.');
+}
+
+/**
+ * Удаление главы, не теряющее невиденный текст: он уходит свободной сценой (версии главы
+ * удаляются вместе с ней). `seen` — как у DeleteGuard.
+ */
+export async function deleteChapterKeeping(
+  id: string,
+  { seen, onKept }: Pick<DeleteGuard, 'seen' | 'onKept'>,
+): Promise<void> {
+  const wiped = watchOfflineWipe();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data: server, error } = await supabase
+      .from('chapters')
+      .select('id, book_id, title, content, position, updated_at')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!server) return forgetDeletedChapter(id);
+    if (!isEmptyHtmlContent(server.content) && !seen.some((text) => containsWhole(text, server.content))) {
+      // Автор копии — тот, кто удаляет: у соавтора это не владелец книги.
+      const userId = (await supabase.auth.getSession()).data.session?.user.id;
+      if (!userId) throw new Error('Auth user not ready');
+      const copy = await keepForeignText(server, userId, 'из удалённой главы');
+      if (!wiped()) await recordOfflineConflict({
+        bookId: server.book_id,
+        kind: 'draft',
+        deleted: 'chapter',
+        chapterId: copy.id,
+        chapterTitle: sceneName(server),
+        versionLabel: copy.title,
+        createdAt: Date.now(),
+      });
+      onKept?.(copy);
+    }
+    const removed = await supabase
+      .from('chapters')
+      .delete()
+      .eq('id', id)
+      .eq('updated_at', server.updated_at)
+      .select('id');
+    if (removed.error) throw removed.error;
+    if (removed.data.length > 0) return forgetDeletedChapter(id);
+  }
+  throw new Error('Главу меняют прямо сейчас. Повторите удаление чуть позже.');
 }
 
 /** `guard` не задан — удалять как есть. */

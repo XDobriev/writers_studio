@@ -77,6 +77,12 @@ vi.mock('../components/Sidebar/SidebarFoot', () => ({
   SidebarFoot: () => createElement('div', { 'data-testid': 'sidebar-foot' }),
 }));
 
+// Сверка текста перед удалением главы проверяется в draftSceneConflict.
+vi.mock('../lib/draftScenes', async (orig) => ({
+  ...(await orig<typeof import('../lib/draftScenes')>()),
+  deleteChapterKeeping: (id: string) => deleteChapterMock(id),
+}));
+
 import Notes from './Notes';
 
 const BOOK_ID = 'book-1';
