@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import Consent from './Consent';
 import Privacy from './Privacy';
+import Terms from './Terms';
 import { PD_CONSENT_REVISION } from '../../supabase/functions/_shared/pdConsent';
 
 let root: Root;
@@ -141,5 +142,12 @@ describe('редакция согласия', () => {
 
   it('политика называет сохраняемую отметку о согласии', () => {
     expect(render(Privacy)).toContain('дата и редакция согласия на обработку');
+  });
+});
+
+// Обещание «удалим все данные» не должно расходиться с тем, что остаётся в чужой книге.
+describe('удаление аккаунта соавтора', () => {
+  it.each([['/privacy', Privacy], ['/terms', Terms]])('%s называет исключение', (_path, Page) => {
+    expect(render(Page)).toContain('остаются в этой книге у её владельца');
   });
 });

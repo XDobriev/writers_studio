@@ -18,6 +18,8 @@
 
 `user_id` в дочерних таблицах означает «кто создал», а не ключ доступа. Автора строки подменить нельзя: триггер `keep_user_id` (при UPDATE) и `set_user_id` (при INSERT). Статистика письма (`writing_daily_progress`, `writing_snapshots`) принадлежит владельцу книги. Лимиты Free считаются по владельцу (`enforce_free_plan_limits`), Pro-доступ соавтору не даётся.
 
+При удалении аккаунта соавтора всё написанное им в чужой книге (включая версии глав) остаётся и переходит владельцу: триггер `hand_rows_to_book_owner` на `auth.users`. Новую таблицу с `book_id` и `user_id` добавить в его список; это проверяет `supabase/tests/collaborator_rows_survive.sql`.
+
 ## Данные
 
 - `book_collaborators (book_id, user_id, role, invited_by, created_at)` — клиент только читает (политика `collaborators select`: свои строки и строки своих книг). Запись только через RPC.
