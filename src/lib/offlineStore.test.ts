@@ -155,6 +155,47 @@ describe('offlineStore', () => {
     expect(localStorage.getItem('as-draft:ch-draft-1')).toBeNull();
   });
 
+  describe('удаление из очереди, пока прежняя запись ещё не доделана', () => {
+    const create = {
+      id: offlineDrafts.key('s-new'),
+      kind: 'draft_create' as const,
+      entityId: 's-new',
+      bookId: 'book-1',
+      payload: { id: 's-new', title: 'Сцена', content: '', words: 0, position: 0 },
+      queuedAt: 100,
+    };
+
+    it('отправленная сцена не остаётся «ждущей отправки»', async () => {
+      const written = upsertOutboxItem(create);
+      const removed = removeOutboxItem(create.id);
+      await Promise.all([written, removed]);
+
+      expect(offlineDrafts.isQueuedSync('s-new')).toBe(false);
+      expect(await offlineDrafts.isQueued('s-new')).toBe(false);
+    });
+
+    it('проверка сразу после удаления уже не видит запись', async () => {
+      await upsertOutboxItem(create);
+      const written = upsertOutboxItem(create);
+      const removed = removeOutboxItem(create.id);
+
+      expect(await offlineDrafts.isQueued('s-new')).toBe(false);
+      expect(await listOutboxItems('book-1')).toHaveLength(0);
+      await Promise.all([written, removed]);
+      expect(offlineDrafts.isQueuedSync('s-new')).toBe(false);
+    });
+
+    it('запись, поставленная после удаления, остаётся в очереди', async () => {
+      const removed = removeOutboxItem(create.id);
+      const written = upsertOutboxItem(create);
+      expect(offlineDrafts.isQueuedSync('s-new')).toBe(true);
+
+      await Promise.all([removed, written]);
+      expect(offlineDrafts.isQueuedSync('s-new')).toBe(true);
+      expect(await getOutboxItem(create.id)).not.toBeNull();
+    });
+  });
+
   describe('сцена, не успевшая в IndexedDB к закрытию вкладки', () => {
     const edit = (content: string, base: string) => ({
       id: offlineDrafts.key('s1'),
