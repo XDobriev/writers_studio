@@ -24,6 +24,8 @@ function formatPayload(entry: AuditEntry): string {
   if (entry.action === 'recurring_duplicate') return `inv ${p.inv_id}: дубль автосписания ${p.amount} ₽, Pro не продлён`;
   if (entry.action === 'duplicate_refunded') return `inv ${p.inv_id}: дубль ${p.amount} ₽ возвращён`;
   if (entry.action === 'duplicate_refund_manual') return `inv ${p.inv_id}: вернуть дубль ${p.amount} ₽ вручную (${p.reason})`;
+  if (entry.action === 'payment_on_lifetime') return `inv ${p.inv_id}: вернуть вручную ${p.amount} ₽ (${p.plan} поверх Lifetime)`;
+  if (entry.action === 'lifetime_oversold') return `inv ${p.inv_id}: Lifetime сверх лимита, ${p.amount} ₽`;
   return `${p.old_plan ?? p.email ?? '?'} → ${p.new_plan ?? p.days ?? '?'}`;
 }
 

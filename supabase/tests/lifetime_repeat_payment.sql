@@ -41,6 +41,7 @@ begin
   -- слот второй раз не тратится, когда он есть
   update public.app_settings set value = '3' where key = 'lifetime_slots_remaining';
   r := public.activate_payment('third-' || u, u, 'lifetime', 4990);
+  if r->>'status' <> 'lifetime_kept' then raise exception 'third payment: %', r; end if;
   if (select value from public.app_settings where key = 'lifetime_slots_remaining') <> '3' then
     raise exception 'slot consumed by a repeat payment';
   end if;
