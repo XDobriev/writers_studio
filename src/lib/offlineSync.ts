@@ -391,7 +391,8 @@ export function useGlobalOfflineSync(): void {
             // Оставляем элемент в outbox — повторим при следующем online / изменении очереди,
             // а при сбое сети — ещё и по таймеру (см. ниже).
             if (isNetworkFailure(err)) networkFailed = true;
-            trackPlanLimit(item, err);
+            // Лимит заняли не этой вкладкой: перечитываем список, чтобы автор увидел чем.
+            if (trackPlanLimit(item, err) && item.bookId) AFTER_SYNC[entityOf(item)](queryClient, item.bookId);
           }
         }
 
