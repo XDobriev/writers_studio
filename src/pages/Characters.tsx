@@ -35,6 +35,7 @@ import { CharacterHeroBlock } from '../components/CharacterHeroBlock';
 import { CharacterRelationshipsSection } from '../components/CharacterRelationsBlock';
 import { CharacterChaptersTab } from '../components/CharacterChaptersTab';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { useOutboxBookItems } from '../lib/offlineStore';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
 type DetailTab = 'info' | 'chapters' | 'relationships';
@@ -144,6 +145,15 @@ export default function Characters() {
     debouncedSave(id, patch);
   }, [debouncedSave]);
 
+
+  // Очередь ушла на сервер — «Сохранено локально» больше не правда. Следим за переходом
+  // «было в очереди → пусто»: сразу после записи список очереди ещё не обновился.
+  const hasQueued = useOutboxBookItems(bookId).some((it) => it.kind.startsWith('character_'));
+  const hadQueuedRef = useRef(false);
+  useEffect(() => {
+    if (hadQueuedRef.current && !hasQueued) setSaveState((s) => (s === 'offline' ? 'saved' : s));
+    hadQueuedRef.current = hasQueued;
+  }, [hasQueued]);
 
   const lastActiveIdRef = useRef<string | null>(null);
   useEffect(() => {
