@@ -21,6 +21,7 @@ import { mergeConfirmed, mergeConfirmedInList } from './cacheMerge';
 import { isNavigatorOffline, isNetworkFailure } from './useOnlineStatus';
 import type { OfflineEntity, OfflineEntityName } from './offlineEntities';
 import { watchOfflineWipe } from './offlineStore';
+import type { DeleteGuard } from './draftScenes';
 
 // ─── Кэш: форма списка ──────────────────────────────────────────────────────
 
@@ -97,7 +98,7 @@ export interface OfflineQueue<Row extends { id: string }, Payload, Patch> {
   queueCreate(bookId: string, payload: Payload): Promise<void>;
   /** `prev` — строка до правки (для `baseUpdatedAt` глав). */
   queueUpdate(bookId: string, id: string, patch: Patch, prev: Row | undefined): Promise<void>;
-  queueDelete(bookId: string, id: string): Promise<void>;
+  queueDelete(bookId: string, id: string, guard?: DeleteGuard): Promise<void>;
   toRow(payload: Payload, ctx: { bookId: string; userId: string; createdAt: string }): Row;
 }
 
@@ -114,7 +115,8 @@ export function queueFor<E extends OfflineEntityName, Row extends { id: string }
     queueCreate: (bookId, payload) => entity.queueCreate(bookId, payload),
     queueUpdate: (bookId, id, patch, prev) =>
       entity.queueUpdate(bookId, id, toFields ? toFields(patch, prev) : ({ patch } as unknown as UpdateArg<E, Row>)),
-    queueDelete: (bookId, id) => entity.queueDelete(bookId, id),
+    // Из проверки удаления в очередь идёт только то, что переживает перезагрузку.
+    queueDelete: (bookId, id, guard) => entity.queueDelete(bookId, id, guard && { seen: guard.seen }),
     toRow: (payload, ctx) => entity.toRow(payload, ctx),
   };
 }
@@ -131,7 +133,7 @@ export interface EntityAdapter<Row extends { id: string }, Patch extends object,
   remote: {
     create?(bookId: string, userId: string, payload: Payload): Promise<Row>;
     update?(id: string, patch: Patch): Promise<Row>;
-    remove?(id: string): Promise<void>;
+    remove?(id: string, guard?: DeleteGuard): Promise<void>;
     reorder?(updates: { id: string; position: number }[]): Promise<void>;
   };
   /**
@@ -200,7 +202,7 @@ export interface EntityMutations<Row extends { id: string }, Patch extends objec
   create(env: MutationEnv, input: CreateInput<Row, Payload>): Promise<{ row: Row; offline: boolean }>;
   update(env: MutationEnv, id: string, patch: Patch, options?: UpdateOptions): Promise<{ row?: Row; offline: boolean }>;
   /** Оптимистичное удаление; при настоящей ошибке строка возвращается в кэш, ошибка пробрасывается. */
-  remove(env: MutationEnv, id: string, options?: { paginated?: boolean }): Promise<{ offline: boolean }>;
+  remove(env: MutationEnv, id: string, options?: { paginated?: boolean; guard?: DeleteGuard }): Promise<{ offline: boolean }>;
   /** Набор патчей одной операцией (переименование/смена типа глав, позиции). */
   batch(env: MutationEnv, changes: { id: string; patch: Patch }[], options?: BatchOptions<Row, Patch>): Promise<{ offline: boolean }>;
   /** Новый порядок: в очередь/на сервер уходят только строки, у которых изменилась `position`. */
@@ -287,15 +289,15 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       if (!options?.paginated) cache.remove(qc, key, id);
 
       if (queue && await shouldQueue(env, queue, [id])) {
-        await queue.queueDelete(bookId, id);
+        await queue.queueDelete(bookId, id, options?.guard);
         return { offline: true };
       }
       try {
-        await need(remote.remove, 'remove')(id);
+        await need(remote.remove, 'remove')(id, options?.guard);
       } catch (e) {
         if (wiped()) return { offline: true };
         if (queue && failedForNetwork(env, e)) {
-          await queue.queueDelete(bookId, id);
+          await queue.queueDelete(bookId, id, options?.guard);
           return { offline: true };
         }
         if (!options?.paginated) qc.setQueryData(key, snapshot);

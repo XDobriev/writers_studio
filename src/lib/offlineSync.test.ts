@@ -33,11 +33,12 @@ vi.mock('./characters', () => ({
   deleteCharacter: vi.fn(),
 }));
 
-const chapterNet = { createChapter: vi.fn(), updateChapterMeta: vi.fn() };
+const chapterNet = { createChapter: vi.fn(), updateChapterMeta: vi.fn(), getChapterState: vi.fn() };
 vi.mock('./chapters', async (orig) => ({
   ...(await orig<typeof import('./chapters')>()),
   createChapter: (...a: unknown[]) => chapterNet.createChapter(...a),
   updateChapterMeta: (...a: unknown[]) => chapterNet.updateChapterMeta(...a),
+  getChapterState: (...a: unknown[]) => chapterNet.getChapterState(...a),
 }));
 
 import { registerActiveAutosaveBook, replayOutboxItem } from './offlineSync';
@@ -158,6 +159,29 @@ describe('отправка, ответившая после выхода из а
 
     const sending = replayOutboxItem(item, ctx());
     await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    await clearOfflineStore();
+    resolve();
+    await sending;
+
+    expect(await getCachedChapterContent('c1')).toBeNull();
+  });
+});
+
+describe('повторная запись после конфликта, ответившая после выхода', () => {
+  it('не кладёт текст главы на устройство', async () => {
+    await upsertOutboxItem({
+      id: offlineChapters.key('c1'), kind: 'chapter_update', entityId: 'c1', bookId: 'b1', queuedAt: 1,
+      patch: { content: '<p>Моё</p>' }, baseUpdatedAt: 'v1', baseContent: '<p>Было</p>',
+    } as never);
+    const [item] = await listOutboxItems('b1');
+    let resolve!: () => void;
+    chapterNet.updateChapterMeta.mockReset()
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(() => new Promise((ok) => { resolve = () => ok({ id: 'c1', updated_at: 'v3' }); }));
+    chapterNet.getChapterState.mockResolvedValueOnce({ content: '<p>Было</p>', updated_at: 'v2' });
+
+    const sending = replayOutboxItem(item, ctx());
+    await vi.waitFor(() => expect(chapterNet.updateChapterMeta).toHaveBeenCalledTimes(2));
     await clearOfflineStore();
     resolve();
     await sending;

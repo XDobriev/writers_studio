@@ -9,6 +9,7 @@ import type { InviteRole } from '../lib/collaborators';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const onCreate = vi.fn();
+const onUpdate = vi.fn();
 const loadChapterTexts = vi.fn().mockResolvedValue([]);
 const relationsProps = vi.fn();
 let collaborations: Record<string, InviteRole> = {};
@@ -29,7 +30,7 @@ vi.mock('../lib/queries', () => ({
 }));
 vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ limits: { maxCharacters: 100 }, ownerPlan: undefined }) }));
 vi.mock('../lib/useCharacterMutations', () => ({
-  useCharacterMutations: () => ({ onCreate, onUpdate: vi.fn(), onDeleteConfirmed: vi.fn(), patchLocal: vi.fn() }),
+  useCharacterMutations: () => ({ onCreate, onUpdate, onDeleteConfirmed: vi.fn(), patchLocal: vi.fn() }),
 }));
 vi.mock('../components/Chrome', () => ({
   Sidebar: () => null,
@@ -49,6 +50,8 @@ vi.mock('@tanstack/react-virtual', () => ({
 }));
 
 const { default: Characters } = await import('./Characters');
+const { offlineCharacters } = await import('../lib/offlineEntities');
+const { removeOutboxItem } = await import('../lib/offlineStore');
 
 const mira: Character = {
   id: 'c1', book_id: 'book-1', user_id: 'someone-else', name: 'Мира Ветрова', role: 'protagonist', position: 0,
@@ -144,5 +147,33 @@ describe('персонажи у того, кто может править', () 
     expect(buttonByText('найти в тексте')).toBeDefined();
     expect(buttonByText('Удалить персонажа')).toBeDefined();
     expect(relationsProps.mock.lastCall![0].readOnly).toBe(false);
+  });
+});
+
+describe('статус сохранения персонажа', () => {
+  it('«Сохранено локально» сменяется на «Сохранено», когда очередь отправлена', async () => {
+    bookOwner = 'me';
+    collaborations = {};
+    onUpdate.mockImplementation(async (id: string) => {
+      await offlineCharacters.queueUpdate('book-1', id, { patch: { name: 'Мира' } });
+      return { offline: true };
+    });
+    await open('?character=c1');
+    const input = labelled('Имя персонажа') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Мира');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    // Изменения React видны только после выхода из act, поэтому ждём короткими шагами (debounce 700 мс).
+    for (let i = 0; i < 100 && !el.textContent!.includes('Сохранено локально'); i++) {
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+    }
+    expect(el.textContent).toContain('Сохранено локально');
+
+    await act(() => removeOutboxItem(offlineCharacters.key('c1')));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+
+    expect(el.textContent).not.toContain('Сохранено локально');
+    expect(el.textContent).toContain('Сохранено');
   });
 });

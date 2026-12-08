@@ -3,10 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { OFFLINE_OUTBOX_EVENT, listOutboxItems, useOfflinePendingCount } from '../lib/offlineStore';
 import { charactersMutations, timelineMutations } from '../lib/offlineAdapters';
-import { trackPlanLimit, usePlanLimitRejections, type RejectedCreate } from '../lib/planLimitRejections';
-import { useBook } from '../lib/queries';
+import { trackPlanLimit, usePlanLimitRejections, useSendingCount, type RejectedCreate } from '../lib/planLimitRejections';
+import { QUERY_KEYS, useBook } from '../lib/queries';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Dialog } from './Dialog';
 import { UpgradePrompt } from './UpgradePrompt';
 import { plural } from '../lib/i18n';
 
@@ -72,6 +73,7 @@ function PlanLimitDialogs({ item, dialog, onClose }: { item: RejectedCreate; dia
   const queryClient = useQueryClient();
   const { ownerPlan } = useBookEntitlements(item.bookId);
   const isCharacter = item.kind === 'character_create';
+  const [gone, setGone] = useState(false);
 
   const remove = async () => {
     // Другая вкладка могла уже отправить запись: тогда удалять нечего, тем более на сервере.
@@ -82,6 +84,10 @@ function PlanLimitDialogs({ item, dialog, onClose }: { item: RejectedCreate; dia
     } else {
       trackPlanLimit(item);
       window.dispatchEvent(new CustomEvent(OFFLINE_OUTBOX_EVENT));
+      void queryClient.invalidateQueries({
+        queryKey: isCharacter ? QUERY_KEYS.characters(item.bookId) : QUERY_KEYS.timelineEvents(item.bookId),
+      });
+      setGone(true);
     }
     onClose();
   };
@@ -95,6 +101,15 @@ function PlanLimitDialogs({ item, dialog, onClose }: { item: RejectedCreate; dia
           onConfirm={remove}
           onCancel={onClose}
         />
+        <Dialog open={gone} onClose={() => setGone(false)} layer="top" label="Записи нет в очереди" width={360}>
+          <p className="dialog__message">
+            Записи «{nameOf(item)}» уже нет в очереди: её отправила или удалила другая вкладка.
+            Если она есть {isCharacter ? 'в картотеке' : 'в хронологии'}, удалите её там.
+          </p>
+          <div className="dialog__actions">
+            <button type="button" className="btn btn--ghost" onClick={() => setGone(false)}>Понятно</button>
+          </div>
+        </Dialog>
       </div>
       <UpgradePrompt
         open={dialog === 'upgrade'}
@@ -110,6 +125,7 @@ export function OfflineBanner() {
   const isOnline = useOnlineStatus();
   const pendingCount = useOfflinePendingCount();
   const rejected = usePlanLimitRejections();
+  const sendingCount = useSendingCount();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [target, setTarget] = useState<RejectedCreate | null>(null);
   const [dialog, setDialog] = useState<LimitDialog | null>(null);
@@ -128,22 +144,21 @@ export function OfflineBanner() {
           onHide={() => setHidden((prev) => new Set(prev).add(stuck.id))}
         />
       ) : (
-        <StatusPill isOnline={isOnline} pendingCount={pendingCount} rejectedCount={rejected.length} />
+        <StatusPill isOnline={isOnline} pendingCount={pendingCount} sendingCount={sendingCount} />
       )}
       {target && <PlanLimitDialogs item={target} dialog={dialog} onClose={() => setDialog(null)} />}
     </>
   );
 }
 
-function StatusPill({ isOnline, pendingCount, rejectedCount }: { isOnline: boolean; pendingCount: number; rejectedCount: number }) {
+function StatusPill({ isOnline, pendingCount, sendingCount }: { isOnline: boolean; pendingCount: number; sendingCount: number }) {
   const [dismissed, setDismissed] = useState(false);
   // Показываем баннер заново при смене режима (онлайн ↔ офлайн) или появлении очереди синка.
   useEffect(() => {
     setDismissed(false);
   }, [isOnline]);
 
-  const sendingCount = pendingCount - rejectedCount;
-  if (isOnline && sendingCount <= 0) return null;
+  if (isOnline && sendingCount === 0) return null;
   if (dismissed && !isOnline) return null;
 
   const isSyncing = isOnline;

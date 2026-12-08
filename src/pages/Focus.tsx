@@ -32,7 +32,7 @@ export default function Focus() {
   // Тот же путь сохранения, что в редакторе: очередь, черновик, версии, бэклинки.
   const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
-  const { content: activeContent, ready: contentReady, onEdit: onContentChange } = useChapterSession(autosave, {
+  const { content: activeContent, ready: contentReady, onSeed, onEdit: onContentChange } = useChapterSession(autosave, {
     chapterId: activeId,
     bookId,
     updatedAt: chapters?.find((c) => c.id === activeId)?.updated_at,
@@ -141,6 +141,7 @@ export default function Focus() {
           onChange={onContentChange}
           contentKey={activeChapter.id}
           contentReady={contentReady}
+          onSeed={onSeed}
           placeholder="Только текст и вы. Печатайте…"
           attributesStyle={focusEditorStyle}
           style={{ width: 720, maxWidth: '100%', minHeight: 'calc(100dvh - 200px)' }}

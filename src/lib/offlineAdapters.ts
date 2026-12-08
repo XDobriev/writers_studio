@@ -136,7 +136,7 @@ export const draftsAdapter: EntityAdapter<DraftScene, DraftScenePatch, Parameter
   remote: {
     create: (b, u, payload) => createDraftScene(b, u, payload),
     update: (id, patch) => updateDraftScene(id, patch),
-    remove: (id) => deleteDraftScene(id),
+    remove: (id, guard) => (guard ? deleteDraftScene(id, guard) : deleteDraftScene(id)),
   },
   onError: 'invalidate',
 };

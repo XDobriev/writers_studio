@@ -22,13 +22,17 @@ interface VersionsPanelProps {
   onRebase?: (chapterId: string, updatedAt: string, words?: number) => void;
 }
 
+// Копии, которыми приложение само спасает текст (chapterSync, useChapterAutosave): за ними
+// отсылают уведомления, поэтому они видны и восстанавливаются на любом тарифе.
+const EMERGENCY_COPY = /^(Из другого окна|Несохранённый черновик) · /;
+
 export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, currentContent, isPro, onRestoreContent, onBeforeRestore, onRebase }: VersionsPanelProps) {
   const { error: versionError, setError: setVersionError, clearError: clearVersionError } = useErrorState();
   const { data: versions = [], isLoading } = useChapterVersions(chapterId);
   const { createNamed, remove } = useVersionMutations(chapterId, userId);
   const { ownerPlan } = useBookEntitlements(bookId);
-  // Уже созданные именованные (среди них аварийные копии) платный соавтор видит и в бесплатной
-  // книге; создавать новые можно только по тарифу книги.
+  // Уже созданные именованные платный соавтор видит и в бесплатной книге; создавать новые
+  // можно только по тарифу книги.
   const { isPro: ownPro } = useUserDisplay();
   const showNamed = isPro || ownPro;
   const [selected, setSelected] = useState<ChapterVersionMeta | null>(null);
@@ -47,6 +51,9 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   const named = versions.filter((v) => v.label !== null);
   const auto = versions.filter((v) => v.label === null);
   const grouped = groupByDay(auto);
+  const emergency = showNamed ? [] : named.filter((v) => EMERGENCY_COPY.test(v.label!));
+  // Есть что-то над автоснимками — им нужен свой заголовок.
+  const titleAuto = emergency.length > 0 || (showNamed && named.length > 0);
   // В чужой книге без доступа раздел с чипом «Pro» читался бы как предложение купить.
   const namedSection = !ownerPlan || isPro || (showNamed && named.length > 0);
 
@@ -109,6 +116,15 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         <ErrorBanner message={versionError} onDismiss={clearVersionError} size="sm" style={{ marginBottom: 8 }} />
       )}
 
+      {emergency.length > 0 && (
+        <>
+          <SectionLabel>Аварийные копии</SectionLabel>
+          {emergency.map((v) => (
+            <VersionCard key={v.id} version={v} isPro={false} onOpen={setSelected} onDelete={handleDelete} />
+          ))}
+        </>
+      )}
+
       {namedSection && (
       <>
         <SectionLabel>Именованные версии</SectionLabel>
@@ -130,7 +146,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
 
       {Object.entries(grouped).map(([day, dayVersions]) => (
         <div key={day}>
-          <SectionLabel>{showNamed && named.length > 0 ? `Авто-снимки · ${day.toLowerCase()}` : day}</SectionLabel>
+          <SectionLabel>{titleAuto ? `Авто-снимки · ${day.toLowerCase()}` : day}</SectionLabel>
           {dayVersions.map((v) => (
             <VersionCard key={v.id} version={v} isPro={isPro} onOpen={setSelected} onDelete={handleDelete} />
           ))}

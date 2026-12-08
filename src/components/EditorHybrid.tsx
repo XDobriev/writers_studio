@@ -40,6 +40,7 @@ interface ChapterSheetProps {
   chapter: ChapterMeta;
   content: string;
   contentReady?: boolean;
+  onSeed?: () => void;
   onContentChange: (html: string) => void;
   onTitleChange: (title: string) => void;
   onEditor: (editor: Editor | null) => void;
@@ -63,6 +64,7 @@ interface ManuscriptSheetProps {
   contentReady?: boolean;
   contentPlaceholder?: string;
   contentKey?: string;
+  onSeed?: () => void;
   onContentChange: (html: string) => void;
   onTitleChange: (title: string) => void;
   onEditor: (editor: Editor | null) => void;
@@ -86,6 +88,7 @@ function ManuscriptSheet({
   contentReady = true,
   contentPlaceholder = 'Начните писать главу…',
   contentKey,
+  onSeed,
   onContentChange,
   onTitleChange,
   onEditor,
@@ -147,6 +150,7 @@ function ManuscriptSheet({
         onChange={onContentChange}
         contentKey={contentKey ?? id}
         contentReady={contentReady}
+        onSeed={onSeed}
         loadingTone="paper"
         placeholder={contentPlaceholder}
         className="sheet-body"
@@ -266,6 +270,7 @@ function ChapterSheet({
   chapter,
   content,
   contentReady,
+  onSeed,
   onContentChange,
   onTitleChange,
   onEditor,
@@ -297,6 +302,7 @@ function ChapterSheet({
       contentReady={contentReady}
       contentPlaceholder="Начните писать главу…"
       contentKey={chapter.id}
+      onSeed={onSeed}
       onContentChange={onContentChange}
       onTitleChange={onTitleChange}
       onEditor={onEditor}
@@ -315,6 +321,10 @@ function ChapterSheet({
 interface DraftSceneSheetProps {
   scene: DraftScene;
   chapters: ChapterMeta[];
+  /** Редактор получил текст этой сцены. */
+  onSeed?: (scene: DraftScene) => void;
+  /** false — текст сцены ещё может измениться (очередь с устройства не поднята). */
+  contentReady?: boolean;
   onContentChange: (html: string) => void;
   onTitleChange: (title: string) => void;
   onEditor: (editor: Editor | null) => void;
@@ -331,6 +341,8 @@ interface DraftSceneSheetProps {
 export function DraftSceneSheet({
   scene,
   chapters,
+  onSeed,
+  contentReady = true,
   onContentChange,
   onTitleChange,
   onEditor,
@@ -366,9 +378,10 @@ export function DraftSceneSheet({
         titlePlaceholder="Название сцены или фрагмента"
         titleAriaLabel="Название черновика"
         content={scene.content}
-        contentReady={true}
+        contentReady={contentReady}
         contentPlaceholder="Набросайте сцену, диалог или мысль вне структуры глав…"
         contentKey={`draft-${scene.id}`}
+        onSeed={() => onSeed?.(scene)}
         onContentChange={onContentChange}
         onTitleChange={onTitleChange}
         onEditor={onEditor}
@@ -393,6 +406,10 @@ interface EditorHybridProps {
   activeContent?: string;
   chapterActions?: ChapterActions;
   activeContentReady?: boolean;
+  /** Редактор получил текст активной главы / свободной сцены. */
+  onContentSeed?: () => void;
+  onDraftSeed?: (scene: DraftScene) => void;
+  activeDraftReady?: boolean;
   onContentChange?: (html: string) => void;
   onTitleChange?: (title: string) => void;
   draftScenes?: DraftScene[];
@@ -422,6 +439,9 @@ export function EditorHybrid({
   activeContent = '',
   activeContentReady = true,
   chapterActions,
+  onContentSeed,
+  onDraftSeed,
+  activeDraftReady = true,
   onContentChange,
   onTitleChange,
   draftScenes,
@@ -693,6 +713,8 @@ export function EditorHybrid({
               <DraftSceneSheet
                 scene={activeDraft}
                 chapters={chapters ?? []}
+                onSeed={onDraftSeed}
+                contentReady={activeDraftReady}
                 onContentChange={(html) => onDraftContentChange?.(html)}
                 onTitleChange={(title) => onDraftTitleChange?.(title)}
                 onEditor={setEditor}
@@ -710,6 +732,7 @@ export function EditorHybrid({
                 chapter={activeChapter}
                 content={activeContent}
                 contentReady={activeContentReady}
+                onSeed={onContentSeed}
                 onContentChange={(html) => onContentChange?.(html)}
                 onTitleChange={(title) => onTitleChange?.(title)}
                 onEditor={setEditor}
