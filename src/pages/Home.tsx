@@ -27,7 +27,7 @@ import { UpgradePrompt } from '../components/UpgradePrompt';
 import { ImportManuscriptModal } from '../components/ImportManuscriptModal';
 import { OnboardingForkModal } from '../components/OnboardingForkModal';
 import { EditBookModal } from '../components/EditBookModal';
-import { isSampleBook } from '../lib/onboardingTemplates';
+import { cloneSampleBook, isSampleBook } from '../lib/onboardingTemplates';
 import { useAuth } from '../lib/auth';
 import { useUserDisplay } from '../lib/useUserDisplay';
 import { useBooks, useHasAnyCharacter, useMyCollaborations, useProfile, useSeries, QUERY_KEYS } from '../lib/queries';
@@ -61,7 +61,7 @@ export default function Home() {
   const defaultAuthor = profile?.display_name?.trim() || (displayName && !displayName.includes('@') ? displayName : null);
   const limits = getPlanLimits(profile);
   const { isMobile } = useResponsive();
-  const { error: err, setError: setErr } = useErrorState();
+  const { error: err, setError: setErr, clearError: clearErr } = useErrorState();
   const { enabled: onboardingEnabled } = useFeatureFlag('onboarding_checklist');
   const checklistVisible = onboardingEnabled
     && !!profile && !profile.onboarded_at && !profile.checklist_dismissed_at;
@@ -85,6 +85,7 @@ export default function Home() {
   const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import'>('books');
   const [showImport, setShowImport] = useState(false);
   const [showFork, setShowFork] = useState(false);
+  const [cloningSample, setCloningSample] = useState(false);
   const [forkSeriesTransfer, setForkSeriesTransfer] = useState<SeriesTransferState>(INITIAL_SERIES_TRANSFER);
 
   const [editBook, setEditBook] = useState<Book | null>(null);
@@ -124,6 +125,23 @@ export default function Home() {
 
   // Демо-роман слот не занимает — так же считает триггер лимита в БД.
   const bookSlotsFull = () => (books ?? []).filter((b) => !isSampleBook(b)).length >= limits.maxBooks;
+
+  // Когда свой слот занят, развилка с примером недоступна («Новая книга» ведёт в пейволл),
+  // поэтому пример предлагается прямо на полке.
+  const offerSample = Boolean(profile) && books != null && bookSlotsFull() && !books.some(isSampleBook);
+
+  const handleOpenSample = async () => {
+    if (!user?.id || cloningSample) return;
+    setCloningSample(true);
+    clearErr();
+    try {
+      handleForkSuccess(await cloneSampleBook(user.id));
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setCloningSample(false);
+    }
+  };
 
   const handleNewBookClick = () => {
     if (bookSlotsFull()) {
@@ -362,6 +380,14 @@ export default function Home() {
                   ))}
                 </div>
               </section>
+            )}
+            {offerSample && (
+              <p style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, font: '400 var(--fs-sm)/1.6 var(--font-ui)', color: 'var(--ink-3)' }}>
+                Посмотрите на заполненную книгу: персонажи, карта, хронология. Пример не занимает место вашей.
+                <button className="btn" disabled={cloningSample} onClick={() => void handleOpenSample()}>
+                  {cloningSample ? 'Открываем…' : 'Открыть пример романа'}
+                </button>
+              </p>
             )}
           </div>
         )}
