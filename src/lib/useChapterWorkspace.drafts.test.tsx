@@ -19,10 +19,13 @@ const spies = vi.hoisted(() => ({
   scheduleDraft: vi.fn(),
   flushDraft: vi.fn(() => Promise.resolve()),
   hasUnsaved: vi.fn(() => false),
+  flush: vi.fn(() => Promise.resolve()),
+  schedule: vi.fn(),
 }));
 vi.mock('./useChapterAutosave', () => ({
   useChapterAutosave: () => ({
-    flush: () => Promise.resolve(),
+    flush: spies.flush,
+    schedule: spies.schedule,
     flushDraft: spies.flushDraft,
     scheduleDraft: spies.scheduleDraft,
     hasUnsaved: spies.hasUnsaved,
@@ -45,7 +48,7 @@ vi.mock('./draftScenes', async (importOriginal) => ({
 import { useChapterWorkspace } from './useChapterWorkspace';
 import { QUERY_KEYS } from './queries';
 import { clearOfflineStore, removeOutboxItem, upsertOutboxItem } from './offlineStore';
-import { offlineDrafts } from './offlineEntities';
+import { offlineChapters, offlineDrafts } from './offlineEntities';
 
 const ch = (id: string, position: number): ChapterMeta => ({
   id, book_id: 'b1', user_id: 'u1', title: id, position, synopsis: '', words: 1, status: 'draft',
@@ -101,6 +104,7 @@ beforeEach(async () => {
   offlineSession = false;
   spies.flushDraft.mockImplementation(() => Promise.resolve());
   spies.hasUnsaved.mockImplementation(() => false);
+  spies.flush.mockImplementation(() => Promise.resolve());
   await clearOfflineStore();
   localStorage.clear();
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -308,5 +312,50 @@ describe('перенос свободной сцены в книгу', () => {
     await moving;
     await settle();
     expect(params().get('chapter')).toBe('c3');
+  });
+
+  const queueNewChapter = (bookId = 'b1') => upsertOutboxItem({
+    id: offlineChapters.key('c3'), kind: 'chapter_create', entityId: 'c3', bookId,
+    payload: { id: 'c3', title: 'Новая', content: '', words: 0, position: 2, synopsis: '', status: 'draft' },
+    queuedAt: 1,
+  });
+  const movesOk = () => {
+    insertOk();
+    const created = ch('c9', 3);
+    network.convert.mockResolvedValue({ chapter: { ...created, content: '<p>s</p>' }, nextChapters: [...BOOK, created] });
+  };
+
+  it.each(MOVES)('глава, созданная при сбое сети, досылается раньше, чем начнётся %s', async (_name, move) => {
+    movesOk();
+    await openScene();
+    await queueNewChapter();
+    // Как настоящая очередь: создание уходит, только когда главу в неё поставили.
+    spies.flush.mockImplementation(async () => {
+      if (spies.schedule.mock.calls.length > 0) await removeOutboxItem(offlineChapters.key('c3'));
+    });
+    await move();
+    expect(spies.schedule).toHaveBeenCalledWith('c3', { title: 'Новая' });
+    expect([...network.insert.mock.calls, ...network.convert.mock.calls]).toHaveLength(1);
+    expect(spies.setError).not.toHaveBeenCalled();
+  });
+
+  it.each(MOVES)('создание главы так и не дошло — %s не начинается', async (_name, move) => {
+    movesOk();
+    await openScene();
+    await queueNewChapter();
+    await move();
+    expect(spies.setError).toHaveBeenCalledWith('Глава ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
+    expect(network.insert).not.toHaveBeenCalled();
+    expect(network.convert).not.toHaveBeenCalled();
+    expect(spies.cancelDraft).not.toHaveBeenCalled();
+  });
+
+  it('новую главу другой книги перенос не трогает', async () => {
+    movesOk();
+    await openScene();
+    await queueNewChapter('b2');
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c2', 'end');
+    expect(spies.schedule).not.toHaveBeenCalled();
+    expect(network.insert).toHaveBeenCalledTimes(1);
   });
 });
