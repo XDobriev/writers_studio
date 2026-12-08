@@ -59,6 +59,9 @@ writeFileSync(join(work, 'supabase', 'config.toml'), [
 const migrations = readdirSync(join(root, 'supabase', 'migrations')).filter((f) => f.endsWith('.sql'));
 mkdirSync(join(work, 'supabase', 'migrations'));
 for (const f of migrations) copyFileSync(join(root, 'supabase', 'migrations', f), join(work, 'supabase', 'migrations', f));
+// CLI пропускает такие файлы с предупреждением, и проверка прошла бы без них.
+const misnamed = migrations.filter((f) => !/^\d+_.*\.sql$/.test(f));
+if (misnamed.length) fail(`неверное имя миграции: ${misnamed.join(', ')}`);
 const versions = migrations.map((f) => f.split('_')[0]);
 const dup = versions.filter((v, i) => versions.indexOf(v) !== i);
 if (dup.length) fail(`повторяются номера миграций: ${[...new Set(dup)].join(', ')}`);
@@ -73,6 +76,7 @@ console.log(`✓ применено миграций: ${migrations.length}`);
 
 const testsDir = join(root, 'supabase', 'tests');
 const tests = existsSync(testsDir) ? readdirSync(testsDir).filter((f) => f.endsWith('.sql')).sort() : [];
+if (!tests.length) fail('нет SQL-тестов в supabase/tests');
 let failed = 0;
 for (const t of tests) {
   // supabase_admin — как в облаке: тестам нужен SET ROLE supabase_auth_admin.
@@ -82,7 +86,8 @@ for (const t of tests) {
     console.log(`✓ ${t}`);
   } else {
     failed++;
-    console.error(`✗ ${t}\n${(r.stderr ?? '').split('\n').filter((l) => l.includes('ERROR')).join('\n')}`);
+    // Весь stderr: сбой docker exec и вторые строки сообщений не содержат «ERROR».
+    console.error(`✗ ${t}\n${r.error?.message ?? ''}${(r.stderr ?? '').split('\n').filter((l) => !l.includes('NOTICE')).join('\n')}`);
   }
 }
 
