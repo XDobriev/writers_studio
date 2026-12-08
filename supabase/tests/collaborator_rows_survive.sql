@@ -34,6 +34,8 @@ declare
   o uuid := gen_random_uuid();
   e uuid := gen_random_uuid();
   mail text;
+  old_date timestamptz := '2020-01-01';
+  other_ch uuid; o2 uuid := gen_random_uuid(); e2 uuid := gen_random_uuid();
   book uuid; own uuid; copy uuid; tok text; before text; after text; label text;
   o_ch uuid; e_ch uuid; p1 uuid; p2 uuid; l1 uuid; l2 uuid; rel uuid;
 begin
@@ -56,7 +58,7 @@ begin
   perform public.accept_book_invitation(tok);
   insert into public.books (user_id, title) values (e, 'Своя') returning id into own;
   insert into public.chapters (book_id, user_id, title) values (own, e, 'Своя глава');
-  insert into public.chapters (book_id, user_id, title, position) values (book, e, 'Глава соавтора', 1) returning id into e_ch;
+  insert into public.chapters (book_id, user_id, title, position, updated_at) values (book, e, 'Глава соавтора', 1, old_date) returning id into e_ch;
 
   -- соавтор отмечает изменение отношений на главе владельца, владелец — на главе соавтора
   insert into public.character_relationship_events (book_id, user_id, relationship_id, chapter_id, label_a, label_b)
@@ -81,7 +83,7 @@ begin
   insert into public.location_connections (book_id, user_id, from_id, to_id) values (book, e, l1, l2);
   insert into public.map_stamps (book_id, user_id, type, x, y) values (book, e, 'tree', 0.5, 0.5);
   insert into public.notes (book_id, user_id, kind, text) values (book, e, 'idea', 'Заметка соавтора');
-  insert into public.draft_scenes (book_id, user_id, title) values (book, e, 'Сцена соавтора');
+  insert into public.draft_scenes (book_id, user_id, title, updated_at) values (book, e, 'Сцена соавтора', old_date);
   insert into public.chapter_versions (chapter_id, user_id, content, trigger) values (e_ch, e, 'черновик', 'manual');
   insert into public.chapter_versions (chapter_id, user_id, content, trigger) values (o_ch, e, 'правка', 'manual');
 
@@ -92,6 +94,12 @@ begin
   end if;
 
   execute 'reset role';
+  -- до 20261208001000 главу можно было перенести в другую книгу: такая запись истории не должна мешать удалению
+  insert into public.chapters (book_id, user_id, title) values (copy, o, 'Уехавшая глава') returning id into other_ch;
+  alter table public.character_relationship_events disable trigger relationship_event_chapter_title;
+  insert into public.character_relationship_events (book_id, user_id, relationship_id, chapter_id)
+    values (book, e, rel, other_ch);
+  alter table public.character_relationship_events enable trigger relationship_event_chapter_title;
   before := pg_temp.rows_of(book);
   -- лимиты бесплатного тарифа не должны мешать передаче
   update public.profiles set plan = 'free' where user_id = o;
@@ -114,6 +122,11 @@ begin
   after := pg_temp.rows_of(book);
   if after <> before then raise exception 'rows lost with the account: before [%] after [%]', before, after; end if;
   if pg_temp.rows_of(book, o) <> before then raise exception 'rows not handed to the owner: %', pg_temp.rows_of(book, o); end if;
+  -- передача — не правка: по updated_at автосохранение распознаёт конфликты
+  if exists (select 1 from public.chapters where id = e_ch and updated_at <> old_date)
+     or exists (select 1 from public.draft_scenes where book_id = book and updated_at <> old_date) then
+    raise exception 'handover changed updated_at';
+  end if;
   if exists (select 1 from public.books where id = own) then raise exception 'own book of the deleted user survived'; end if;
 
   -- удаление самого владельца по-прежнему стирает его книги целиком
@@ -123,6 +136,17 @@ begin
   if exists (select 1 from public.books where id = book) or exists (select 1 from public.chapters where book_id = book) then
     raise exception 'owner data survived';
   end if;
+
+  -- владелец и соавтор удаляются одним запросом
+  perform set_config('request.jwt.claims', '', true); -- иначе автором вставок станет удалённый выше
+  insert into auth.users (id, email) values (o2, 'o-' || o2 || '@example.test'), (e2, 'e-' || e2 || '@example.test');
+  insert into public.books (user_id, title) values (o2, 'Общая') returning id into book;
+  insert into public.chapters (book_id, user_id, title) values (book, e2, 'Глава') returning id into e_ch;
+  insert into public.chapter_versions (chapter_id, user_id, content, trigger) values (e_ch, e2, 'текст', 'manual');
+  set local role supabase_auth_admin;
+  delete from auth.users where id in (o2, e2);
+  reset role;
+  if exists (select 1 from public.books where id = book) then raise exception 'owner data survived'; end if;
 end $$;
 
 rollback;
