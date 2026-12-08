@@ -326,7 +326,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     // С просроченным токеном supabase-js без связи долго пробует его обновить, а потом возвращает
     // ошибку и оставляет сессию. Выясняем это до стирания: прерванный выход тогда ничего не теряет.
+    // Флаг — тоже заранее: на отозванный токен getSession сам пришлёт SIGNED_OUT.
+    deliberateSignOut.current = true;
     const reachable = !isNavigatorOffline() && !(await supabase.auth.getSession()).error;
+    // Повторно: событие обновления токена флаг сбрасывает.
     deliberateSignOut.current = true;
     staleSessionRef.current = null;
     setIsOfflineSession(false);
