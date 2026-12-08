@@ -872,7 +872,8 @@ export function queueOfflineDelete(deleteItem: OutboxDeleteItem): Promise<void> 
  */
 export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
   const sentRev = sentItem.rev ?? 0;
-  if (sentItem.kind === 'draft_update') forgetKeptScene(sentItem.entityId);
+  // И после создания: копия сцены, ещё не бывшей на сервере, иначе вернулась бы при запуске.
+  if (sentItem.kind === 'draft_update' || sentItem.kind === 'draft_create') forgetKeptScene(sentItem.entityId);
   return mutateOutboxKey(sentItem.id, (existing) => {
     if (!existing) return { delete: true };
     if ((existing.rev ?? 0) === sentRev) return { delete: true };

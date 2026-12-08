@@ -1,10 +1,29 @@
 import { describe, it, expect, vi } from 'vitest';
 
+const upload = vi.hoisted(() => vi.fn().mockResolvedValue({ error: null }));
 vi.mock('./supabase', () => ({
-  supabase: { from: vi.fn(), storage: { from: vi.fn() } },
+  ensureAuthReady: vi.fn(),
+  supabase: {
+    from: vi.fn(),
+    auth: { getSession: vi.fn().mockResolvedValue({ data: { session: { user: { id: 'editor-1' } } } }) },
+    storage: { from: () => ({ upload, getPublicUrl: (path: string) => ({ data: { publicUrl: path } }) }) },
+  },
+}));
+vi.mock('./imageOptimize', () => ({
+  AVATAR_OPTS: {},
+  optimizeImage: vi.fn().mockResolvedValue({ type: 'image/webp' }),
 }));
 
-import { initialsFromName, ROLE_LABELS } from './characters';
+import { initialsFromName, ROLE_LABELS, uploadCharacterAvatar } from './characters';
+
+describe('uploadCharacterAvatar', () => {
+  // Storage пускает писать только в свою папку, а персонажа мог создать другой участник книги.
+  it('кладёт портрет в папку того, кто загружает', async () => {
+    const url = await uploadCharacterAvatar('char-1', new File([], 'a.png'));
+    expect(upload).toHaveBeenCalledWith('editor-1/char-1.webp', expect.anything(), expect.anything());
+    expect(url).toMatch(/^editor-1\/char-1\.webp\?t=\d+$/);
+  });
+});
 
 describe('initialsFromName', () => {
   it('два слова → первые буквы каждого', () => {

@@ -142,7 +142,7 @@ function PaymentStatus({ userId, invoiceId }: { userId: string | undefined; invo
               Платёж требует проверки
             </h1>
             <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', margin: 0 }}>
-              Оплата по счёту {invoiceId} получена. По вопросам активации обратитесь на{' '}
+              Оплата по счёту {invoiceId} получена. По вопросам возврата или активации обратитесь на{' '}
               <a href="mailto:support@avtorstudio.com" style={{ color: 'var(--accent)' }}>support@avtorstudio.com</a>.
             </p>
           </>
