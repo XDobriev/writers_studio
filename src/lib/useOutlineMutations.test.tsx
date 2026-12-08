@@ -35,6 +35,8 @@ vi.mock('./draftScenes', () => ({
   deleteDraftScene: (...args: unknown[]) => deleteDraftSceneMock(...args),
   convertDraftSceneToChapter: (...args: unknown[]) => convertDraftSceneToChapterMock(...args),
   insertDraftSceneIntoChapter: (...args: unknown[]) => insertDraftSceneIntoChapterMock(...args),
+  // Перечитывание сцены с сервера перед переносом проверяется в draftSceneConflict.
+  readSceneForMove: (scene: unknown) => Promise.resolve(scene),
 }));
 
 import { useOutlineMutations } from './useOutlineMutations';
@@ -311,7 +313,8 @@ describe('useOutlineMutations chapter types & numbering', () => {
     });
 
     expect(ok).toBe(true);
-    expect(deleteDraftSceneMock).toHaveBeenCalledWith('d-1');
+    // Вместе с удалением уходит проверка: что видел удаляющий.
+    expect(deleteDraftSceneMock).toHaveBeenCalledWith('d-1', expect.objectContaining({ seen: [] }));
     expect(queryClient.getQueryData(QUERY_KEYS.draftScenes('book-1'))).toEqual([
       { id: 'd-2', title: 'Сцена 2' },
     ]);
@@ -365,12 +368,12 @@ describe('useOutlineMutations chapter types & numbering', () => {
       res = await mutations?.convertDraftToChapter('d-1', { mode: 'end' });
     });
 
-    expect(cancelMock).toHaveBeenCalledWith('d-1');
-    expect(convertDraftSceneToChapterMock).toHaveBeenCalledWith(draft, existingChapters, { mode: 'end' });
+    expect(cancelMock).not.toHaveBeenCalled();
+    expect(convertDraftSceneToChapterMock).toHaveBeenCalledWith(draft, existingChapters, { mode: 'end' }, expect.any(Function));
     expect(res).toEqual({ chapter: convertedChapter, nextChapters });
     expect(queryClient.getQueryData(QUERY_KEYS.chapters('book-1'))).toEqual(nextChapters);
     expect(queryClient.getQueryData(QUERY_KEYS.draftScenes('book-1'))).toEqual([]);
-    expect(queryClient.getQueryData(QUERY_KEYS.chapterContent('c-2'))).toEqual({
+    expect(queryClient.getQueryData(QUERY_KEYS.chapterContent('c-2'))).toMatchObject({
       id: 'c-2',
       content: '<p>Текст</p>',
     });
@@ -421,14 +424,15 @@ describe('useOutlineMutations chapter types & numbering', () => {
       res = await mutations?.insertDraftToChapter('d-1', 'c-1', 'end');
     });
 
-    expect(cancelMock).toHaveBeenCalledWith('d-1');
+    expect(cancelMock).not.toHaveBeenCalled();
     expect(rebaseMock).toHaveBeenCalledWith('c-1', '2026-01-02', 510);
-    expect(insertDraftSceneIntoChapterMock).toHaveBeenCalledWith(draft, 'c-1', 'end');
+    expect(insertDraftSceneIntoChapterMock).toHaveBeenCalledWith(draft, 'c-1', 'end', expect.any(Function));
     expect(res).toEqual(updatedChapter);
     expect(queryClient.getQueryData(QUERY_KEYS.draftScenes('book-1'))).toEqual([]);
     expect(queryClient.getQueryData(QUERY_KEYS.chapterContent('c-1'))).toEqual({
       id: 'c-1',
       content: '<p>Старый текст</p><p>Текст</p>',
+      updatedAt: updatedChapter.updated_at,
     });
     expect(queryClient.getQueryState(QUERY_KEYS.book('book-1'))?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(QUERY_KEYS.writingSnapshots('book-1'))?.isInvalidated).toBe(true);

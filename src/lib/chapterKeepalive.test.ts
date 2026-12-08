@@ -49,10 +49,15 @@ describe('buildChapterPatchRequest', () => {
       .toBe('https://x.supabase.co/rest/v1/chapters?id=eq.c1');
   });
 
-  it('сцена: PATCH по id без условия', () => {
-    const req = buildDraftPatchRequest('d1', { content: 'x' }, 'tok');
-    expect(req.url).toBe('https://x.supabase.co/rest/v1/draft_scenes?id=eq.d1');
+  it('сцена: текст пишется с блокировкой по updated_at', () => {
+    const req = buildDraftPatchRequest('d1', { content: 'x' }, 'v1', 'tok');
+    expect(req.url).toBe('https://x.supabase.co/rest/v1/draft_scenes?id=eq.d1&updated_at=eq.v1');
     expect(req.init).toEqual({ method: 'PATCH', headers: headers('tok'), body: '{"content":"x"}', keepalive: true });
+  });
+
+  it('сцена: название без текста пишется без условия', () => {
+    expect(buildDraftPatchRequest('d1', { title: 'Новое' }, 'v1', 'tok').url)
+      .toBe('https://x.supabase.co/rest/v1/draft_scenes?id=eq.d1');
   });
 });
 

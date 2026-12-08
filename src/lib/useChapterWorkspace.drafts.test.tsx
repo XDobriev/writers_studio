@@ -41,6 +41,7 @@ vi.mock('./useChapterSession', () => ({
 const network = vi.hoisted(() => ({ insert: vi.fn(), convert: vi.fn() }));
 vi.mock('./draftScenes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./draftScenes')>()),
+  readSceneForMove: (scene: DraftScene) => Promise.resolve(scene),
   insertDraftSceneIntoChapter: network.insert,
   convertDraftSceneToChapter: network.convert,
 }));

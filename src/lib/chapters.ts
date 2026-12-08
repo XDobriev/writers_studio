@@ -160,18 +160,25 @@ export async function getChapterContent(id: string): Promise<{ id: string; conte
   return data as { id: string; content: string; updated_at?: string };
 }
 
-async function readLocalChapterFallback(id: string): Promise<{ id: string; content: string } | null> {
+/** Текст главы вместе с updated_at, которому он соответствует (если он известен). */
+export interface ChapterText {
+  id: string;
+  content: string;
+  updatedAt?: string | null;
+}
+
+async function readLocalChapterFallback(id: string): Promise<ChapterText | null> {
   const outbox = await getOutboxItem(offlineChapters.key(id));
   if (outbox?.kind === 'chapter_create') {
     return { id, content: outbox.payload.content };
   }
   if (outbox?.kind === 'chapter_update' && outbox.patch.content !== undefined) {
-    return { id, content: outbox.patch.content };
+    return { id, content: outbox.patch.content, updatedAt: outbox.baseUpdatedAt };
   }
   const cached = await getCachedChapterContent(id);
-  if (cached) return { id, content: cached.content };
+  if (cached) return { id, content: cached.content, updatedAt: cached.updatedAt };
   const draft = readDraft(id);
-  if (draft) return { id, content: draft.content };
+  if (draft) return { id, content: draft.content, updatedAt: draft.base };
   return null;
 }
 
@@ -181,13 +188,13 @@ async function readLocalChapterFallback(id: string): Promise<{ id: string; conte
 export async function getChapterContentOfflineAware(
   id: string,
   bookId?: string,
-): Promise<{ id: string; content: string }> {
+): Promise<ChapterText> {
   const pending = await getOutboxItem(offlineChapters.key(id));
   if (pending?.kind === 'chapter_create') {
     return { id, content: pending.payload.content };
   }
   if (pending?.kind === 'chapter_update' && pending.patch.content !== undefined) {
-    return { id, content: pending.patch.content };
+    return { id, content: pending.patch.content, updatedAt: pending.baseUpdatedAt };
   }
 
   const offline = isNavigatorOffline();
@@ -204,7 +211,7 @@ export async function getChapterContentOfflineAware(
       return { id, content: latestPending.payload.content };
     }
     if (latestPending?.kind === 'chapter_update' && latestPending.patch.content !== undefined) {
-      return { id, content: latestPending.patch.content };
+      return { id, content: latestPending.patch.content, updatedAt: latestPending.baseUpdatedAt };
     }
     void putCachedChapterContent({
       id: data.id,
@@ -213,7 +220,7 @@ export async function getChapterContentOfflineAware(
       updatedAt: data.updated_at ?? null,
       cachedAt: Date.now(),
     });
-    return { id: data.id, content: data.content };
+    return { id: data.id, content: data.content, updatedAt: data.updated_at };
   } catch (err) {
     const local = await readLocalChapterFallback(id);
     if (local) return local;
