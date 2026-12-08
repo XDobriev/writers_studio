@@ -324,19 +324,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAnswerExit(null);
       if (!leave) return;
     }
+    // С просроченным токеном supabase-js без связи долго пробует его обновить, а потом возвращает
+    // ошибку и оставляет сессию. Выясняем это до стирания: прерванный выход тогда ничего не теряет.
+    const reachable = !isNavigatorOffline() && !(await supabase.auth.getSession()).error;
     deliberateSignOut.current = true;
     staleSessionRef.current = null;
     setIsOfflineSession(false);
     stopAmbientSound();
     announceSignOut();
-    // Без сети сервер сессию всё равно не отзовёт, а supabase-js с просроченным токеном вернёт
-    // ошибку и оставит её на устройстве — после того, как текст уже стёрт.
-    if (isNavigatorOffline()) forgetStoredSession();
+    // Без связи сервер сессию всё равно не отзовёт, убираем её с устройства сами.
+    if (!reachable) forgetStoredSession();
     await clearOfflineStore();
     try {
       await supabase.auth.signOut();
     } finally {
-      // То же при «сеть есть, сервер не отвечает»: события SIGNED_OUT тогда не будет.
+      // При ошибке supabase-js мог не удалить сессию и не прислать SIGNED_OUT.
       forgetStoredSession();
       setSession(null);
       // Повторная очистка после signOut закрывает зазор с возможной отложенной записью кэша.

@@ -298,6 +298,33 @@ describe('выход и другие вкладки', () => {
 });
 
 describe('выход, когда supabase-js не удаляет сессию', () => {
+  it('пока supabase-js пытается обновить токен, ничего не стёрто', async () => {
+    const key = seedExpiredLocalSession();
+    getSession.mockResolvedValue({ data: { session: null }, error: null });
+    await act(async () => {
+      root.render(createElement(AuthProvider, null, createElement(Probe)));
+    });
+    writeDraft('ch1', '<p>черновик</p>', null);
+    seedExpiredLocalSession();
+    let fail!: () => void;
+    getSession.mockReturnValue(new Promise((resolve) => {
+      fail = () => resolve({ data: { session: null }, error: { message: 'Failed to fetch', status: 0 } });
+    }));
+
+    let done: Promise<void> | undefined;
+    await act(async () => { done = latestAuth.signOut(); await new Promise((r) => setTimeout(r, 20)); });
+    const leave = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Выйти и удалить');
+    await act(async () => { leave!.click(); });
+
+    // Закрыть вкладку сейчас — и всё на месте.
+    expect(readDraft('ch1')).not.toBeNull();
+    expect(localStorage.getItem(key)).not.toBeNull();
+
+    await act(async () => { fail(); await done; });
+    expect(readDraft('ch1')).toBeNull();
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
   it.each([['без сети', false], ['сеть есть, сервер не отвечает', true]])('%s: выходит целиком', async (_name, online) => {
     const key = seedExpiredLocalSession();
     setOnline(false);
