@@ -1,5 +1,5 @@
 import { supabase, ensureAuthReady, storagePathFromPublicUrl } from './supabase';
-import { createRepository, DbError } from './repository';
+import { createRepository, DbError, isAlreadyCreated } from './repository';
 import { optimizeImage, AVATAR_OPTS } from './imageOptimize';
 import { removeOutboxItem } from './offlineStore';
 import type { Tables } from './database.types';
@@ -70,7 +70,7 @@ export async function createCharacter(
     return await repo.create(bookId, userId, patch);
   } catch (err) {
     // Идемпотентный повтор после офлайн-создания (запись уже создана с этим client UUID).
-    if (patch.id && (err as { code?: string })?.code === '23505') {
+    if (patch.id && await isAlreadyCreated('characters', patch.id, err)) {
       const { id, ...rest } = patch;
       if (Object.keys(rest).length > 0) return repo.update(id, rest);
       const { data, error } = await supabase

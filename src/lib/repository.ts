@@ -2,6 +2,7 @@ import * as Sentry from './monitoring';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
 import { supabase } from './supabase';
+import { isPlanLimitError } from './profiles';
 
 type TableName = keyof Database['public']['Tables'];
 
@@ -36,6 +37,18 @@ export interface Repository<T> {
   create(bookId: string, userId: string, patch?: Record<string, unknown>): Promise<T>;
   update(id: string, patch: Partial<T>): Promise<T>;
   delete(id: string): Promise<void>;
+}
+
+/**
+ * Повтор офлайн-создания, которое уже дошло до сервера: ответ потерялся или отправила другая
+ * вкладка. Обычно это 23505, но на Free триггер лимита срабатывает раньше и отвечает plan_limit.
+ */
+export async function isAlreadyCreated(table: TableName, id: string, err: unknown): Promise<boolean> {
+  if ((err as { code?: string })?.code === '23505') return true;
+  if (!isPlanLimitError(err)) return false;
+  const { data, error } = await db.from(table).select('id').eq('id', id).maybeSingle();
+  if (error) throw new DbError(error.message, error.code, table);
+  return data !== null;
 }
 
 export function createRepository<T>(

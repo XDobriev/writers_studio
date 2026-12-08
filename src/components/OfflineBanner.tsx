@@ -1,24 +1,154 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
-import { useOfflinePendingCount } from '../lib/offlineStore';
+import { OFFLINE_OUTBOX_EVENT, listOutboxItems, useOfflinePendingCount } from '../lib/offlineStore';
+import { charactersMutations, timelineMutations } from '../lib/offlineAdapters';
+import { trackPlanLimit, usePlanLimitRejections, type RejectedCreate } from '../lib/planLimitRejections';
+import { useBook } from '../lib/queries';
+import { useBookEntitlements } from '../lib/useBookEntitlements';
+import { ConfirmDialog } from './ConfirmDialog';
+import { UpgradePrompt } from './UpgradePrompt';
 import { plural } from '../lib/i18n';
+
+const PILL = {
+  position: 'fixed',
+  bottom: 'calc(40px + env(safe-area-inset-bottom, 0px) + var(--cookie-banner-space, 0px))',
+  left: '50%',
+  transform: 'translateX(-50%)',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 10,
+  width: 'max-content',
+  maxWidth: 'calc(100vw - 24px)',
+  boxSizing: 'border-box',
+  padding: '7px 14px',
+  borderRadius: 'var(--r-4)',
+} as const;
+
+type LimitDialog = 'delete' | 'upgrade';
+
+const nameOf = (item: RejectedCreate) =>
+  item.kind === 'character_create' ? item.payload.name || 'Без имени' : item.payload.title || 'Без названия';
+
+function PlanLimitNotice({ item, more, onOpen, onHide }: {
+  item: RejectedCreate;
+  more: number;
+  onOpen: (dialog: LimitDialog) => void;
+  onHide: () => void;
+}) {
+  // Пока книга не загружена, неизвестно, своя ли она: соавтору покупку не предлагаем.
+  const { data: book } = useBook(item.bookId);
+  const what = item.kind === 'character_create'
+    ? `Персонаж «${nameOf(item)}» не отправлен`
+    : `Событие «${nameOf(item)}» не отправлено`;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      // Имя из рукописи не пишется Вебвизором. Слой задан в CSS: под открытым диалогом плашка уходит вниз.
+      className="plan-limit-notice ym-hide-content"
+      style={{
+        ...PILL,
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        background: 'var(--bg-deep)',
+        border: '1px solid var(--warn)',
+        color: 'var(--ink)',
+        boxShadow: 'var(--shadow-pop)',
+        font: '500 var(--fs-sm)/1.35 var(--font-ui)',
+      }}
+    >
+      <span>{what}: лимит бесплатного тарифа{more > 0 ? ` · и ещё ${more}` : ''}</span>
+      <button type="button" className="btn btn--ghost" disabled={!book} onClick={() => onOpen('upgrade')}>Расширить лимит</button>
+      <button type="button" className="btn btn--danger-ghost" onClick={() => onOpen('delete')}>Удалить</button>
+      <button type="button" className="btn btn--ghost" aria-label="Скрыть уведомление" onClick={onHide}>×</button>
+    </div>
+  );
+}
+
+// Живут отдельно от плашки: окно оплаты не должно пропадать, когда плашка меняется или исчезает.
+function PlanLimitDialogs({ item, dialog, onClose }: { item: RejectedCreate; dialog: LimitDialog | null; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const { ownerPlan } = useBookEntitlements(item.bookId);
+  const isCharacter = item.kind === 'character_create';
+
+  const remove = async () => {
+    // Другая вкладка могла уже отправить запись: тогда удалять нечего, тем более на сервере.
+    const queued = (await listOutboxItems(item.bookId)).some((q) => q.id === item.id && q.kind === item.kind);
+    if (queued) {
+      await (isCharacter ? charactersMutations : timelineMutations)
+        .remove({ queryClient, bookId: item.bookId }, item.entityId);
+    } else {
+      trackPlanLimit(item);
+      window.dispatchEvent(new CustomEvent(OFFLINE_OUTBOX_EVENT));
+    }
+    onClose();
+  };
+
+  return (
+    <>
+      <div className="ym-hide-content">
+        <ConfirmDialog
+          open={dialog === 'delete'}
+          message={`Удалить «${nameOf(item)}»? Запись есть только на этом устройстве, вернуть её будет нельзя.`}
+          onConfirm={remove}
+          onCancel={onClose}
+        />
+      </div>
+      <UpgradePrompt
+        open={dialog === 'upgrade'}
+        feature={isCharacter ? 'characters' : 'timeline'}
+        ownerPlan={ownerPlan}
+        onClose={onClose}
+      />
+    </>
+  );
+}
 
 export function OfflineBanner() {
   const isOnline = useOnlineStatus();
   const pendingCount = useOfflinePendingCount();
-  const [dismissed, setDismissed] = useState(false);
+  const rejected = usePlanLimitRejections();
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [target, setTarget] = useState<RejectedCreate | null>(null);
+  const [dialog, setDialog] = useState<LimitDialog | null>(null);
 
+  // Отклонённое сервером не «синхронизируется»: вместо вечного статуса — причина и выход.
+  const visible = isOnline ? rejected.filter((it) => !hidden.has(it.id)) : [];
+  const stuck = visible[0];
+
+  return (
+    <>
+      {stuck ? (
+        <PlanLimitNotice
+          item={stuck}
+          more={visible.length - 1}
+          onOpen={(next) => { setTarget(stuck); setDialog(next); }}
+          onHide={() => setHidden((prev) => new Set(prev).add(stuck.id))}
+        />
+      ) : (
+        <StatusPill isOnline={isOnline} pendingCount={pendingCount} rejectedCount={rejected.length} />
+      )}
+      {target && <PlanLimitDialogs item={target} dialog={dialog} onClose={() => setDialog(null)} />}
+    </>
+  );
+}
+
+function StatusPill({ isOnline, pendingCount, rejectedCount }: { isOnline: boolean; pendingCount: number; rejectedCount: number }) {
+  const [dismissed, setDismissed] = useState(false);
   // Показываем баннер заново при смене режима (онлайн ↔ офлайн) или появлении очереди синка.
   useEffect(() => {
     setDismissed(false);
   }, [isOnline]);
 
-  if (isOnline && pendingCount === 0) return null;
+  const sendingCount = pendingCount - rejectedCount;
+  if (isOnline && sendingCount <= 0) return null;
   if (dismissed && !isOnline) return null;
 
-  const isSyncing = isOnline && pendingCount > 0;
+  const isSyncing = isOnline;
   const text = isSyncing
-    ? `Синхронизация офлайн-правок (${pendingCount})…`
+    ? `Синхронизация офлайн-правок (${sendingCount})…`
     : pendingCount > 0
       ? `Офлайн-режим · на устройстве (${pendingCount} ${plural(pendingCount, 'правка ждёт', 'правки ждут', 'правок ждут')} сети)`
       : 'Офлайн-режим · изменения сохраняются на устройстве';
@@ -28,18 +158,8 @@ export function OfflineBanner() {
       role="status"
       aria-live="polite"
       style={{
-        position: 'fixed',
-        bottom: 'calc(40px + env(safe-area-inset-bottom, 0px) + var(--cookie-banner-space, 0px))',
-        left: '50%',
-        transform: 'translateX(-50%)',
+        ...PILL,
         zIndex: 'calc(var(--z-system) + 6)',
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 10,
-        width: 'max-content',
-        maxWidth: 'calc(100vw - 24px)',
-        padding: '7px 14px',
-        borderRadius: 'var(--r-4)',
         background: isSyncing ? 'var(--accent-2)' : 'var(--bg-deep)',
         border: isSyncing ? '1px solid transparent' : '1px solid var(--warn)',
         color: isSyncing ? 'var(--bg-deep)' : 'var(--ink)',
