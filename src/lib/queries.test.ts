@@ -1,10 +1,18 @@
-import { vi, describe, it, expect } from 'vitest';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 vi.mock('./supabase', () => ({
   supabase: { from: vi.fn(), rpc: vi.fn() },
 }));
 
-import { QUERY_KEYS } from './queries';
+vi.mock(import('./chapters'), async (importOriginal) => ({
+  ...await importOriginal(),
+  listChaptersMeta: vi.fn(),
+}));
+
+import { QUERY_KEYS, fetchChapterList } from './queries';
+import { listChaptersMeta, type ChapterMeta } from './chapters';
+import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
+import { offlineChapters } from './offlineEntities';
 
 describe('QUERY_KEYS — структура', () => {
   it('books включает userId', () => {
@@ -128,5 +136,40 @@ describe('QUERY_KEYS — отсутствие коллизий', () => {
     expect(QUERY_KEYS.chapterCharacters('x').length).toBeGreaterThan(
       QUERY_KEYS.chapterCharactersAll().length,
     );
+  });
+});
+
+describe('fetchChapterList — главы из очереди создания', () => {
+  const server = { id: 'c1', book_id: 'b1', title: 'Глава 1', position: 0 } as ChapterMeta;
+  const queueCreate = (id: string) => upsertOutboxItem({
+    id: offlineChapters.key(id), kind: 'chapter_create', entityId: id, bookId: 'b1',
+    payload: { id, title: 'Новая', content: '<p>x</p>', words: 1, position: 1, synopsis: '', status: 'draft' },
+    queuedAt: 1,
+  });
+  beforeEach(async () => {
+    await clearOfflineStore();
+    vi.mocked(listChaptersMeta).mockResolvedValue([server]);
+  });
+
+  it('глава, ещё не созданная на сервере, остаётся в списке и без текста', async () => {
+    await queueCreate('new');
+    const list = await fetchChapterList('b1');
+    expect(list.map((c) => c.id)).toEqual(['c1', 'new']);
+    expect(list[1]).toMatchObject({ title: 'Новая', position: 1, words: 1 });
+    expect(list[1]).not.toHaveProperty('content');
+  });
+
+  it('глава уже на сервере, а очередь ещё не очищена: без дубля', async () => {
+    await queueCreate('c1');
+    expect(await fetchChapterList('b1')).toEqual([server]);
+  });
+
+  it('из очереди берётся только создание: чужие правки список не меняют', async () => {
+    await queueCreate('new');
+    await upsertOutboxItem({
+      id: offlineChapters.key('c1'), kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
+      patch: { title: 'черновик названия' }, baseUpdatedAt: 'x', queuedAt: 1,
+    });
+    expect((await fetchChapterList('b1'))[0]).toMatchObject({ id: 'c1', title: 'Глава 1' });
   });
 });
