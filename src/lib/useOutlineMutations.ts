@@ -4,7 +4,6 @@ import { arrayMove } from '@dnd-kit/sortable';
 import type { DragEndEvent } from '@dnd-kit/core';
 import type { NavigateFunction } from 'react-router-dom';
 import {
-  listChaptersMeta,
   deleteChapter,
   renumberChapters,
   type Chapter,
@@ -18,7 +17,7 @@ import {
   type DraftConvertPlacement,
   type DraftInsertPosition,
 } from './draftScenes';
-import { invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
+import { fetchChapterList, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import {
   clearStoredLastChapterIfMatches,
   createChapterWithCache,
@@ -80,7 +79,7 @@ export function useOutlineMutations({
         ? queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))
         : await queryClient.fetchQuery({
             queryKey: QUERY_KEYS.chapters(bookId),
-            queryFn: () => listChaptersMeta(bookId),
+            queryFn: () => fetchChapterList(bookId),
           }));
       const title = getNextChapterTitle(list ?? []);
       const position = list?.length ?? 0;
