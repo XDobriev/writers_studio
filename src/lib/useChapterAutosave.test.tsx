@@ -172,6 +172,27 @@ describe('useChapterAutosave', () => {
     expect(hasUnsavedInMemory()).toBe(false);
   });
 
+  it.each(['успел', 'упал', 'упал без сети'])('выход после ухода из редактора: запрос, который %s позже, не возвращает текст на устройство', async (outcome) => {
+    let settle!: () => void;
+    updateChapterMeta.mockImplementationOnce(() => new Promise((ok, fail) => {
+      settle = () => (outcome === 'успел' ? ok(meta('c1', 'v2')) : fail(new TypeError('Failed to fetch')));
+    }));
+    act(() => api.scheduleContent('c1', '<p>секрет</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    expect(updateChapterMeta).toHaveBeenCalled();
+    if (outcome === 'упал без сети') Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await act(async () => { root.unmount(); });
+    expect(hasUnsavedInMemory()).toBe(true);
+    await act(async () => { await clearOfflineStore(); localStorage.clear(); });
+    await act(async () => { settle(); await vi.advanceTimersByTimeAsync(2000); });
+    root = createRoot(container);
+
+    expect(readDraft('c1')).toBeNull();
+    expect(await getCachedChapterContent('c1')).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
+    expect(hasUnsavedInMemory()).toBe(false);
+  });
+
   it('свободная сцена, сохранившаяся после выхода, не возвращается в очищенный кэш', async () => {
     let resolve!: () => void;
     updateDraftScene.mockImplementationOnce((id, patch) => new Promise((ok) => {

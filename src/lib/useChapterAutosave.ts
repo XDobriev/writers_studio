@@ -528,7 +528,7 @@ export function useChapterAutosave({
       queuedCreate: queued?.kind === 'draft_create' ? queued.payload : null,
     });
     if (wiped()) return false;
-    const b =updated.book_id || ctxBookId;
+    const b = updated.book_id || ctxBookId;
     if (b) {
       const waiting = draftQueue.pending.get(id) ?? {};
       const safe: Partial<DraftScene> = { ...updated };
@@ -898,9 +898,10 @@ export function useChapterAutosave({
     };
   }, [hydrateOutbox, flush, flushDraft, persistDraft, baseOf, queryClient, chapterQueue, draftQueue]);
 
-  // Выход из аккаунта: спросить про неотправленное и после очистки ничего не дописывать.
   useEffect(() => {
+    mountedRef.current = true;
     const draftTimers = draftTimersRef.current;
+    // Выход из аккаунта: спросить про неотправленное и после очистки ничего не дописывать.
     const unregisterProbe = registerUnsavedProbe(() => chapterQueue.hasUnsaved() || draftQueue.hasUnsaved());
     const unregisterClear = registerOfflineClearHook(() => {
       for (const timer of draftTimers.values()) clearTimeout(timer);
@@ -914,12 +915,6 @@ export function useChapterAutosave({
         queue.dropAll();
       }
     });
-    return () => { unregisterProbe(); unregisterClear(); };
-  }, [chapterQueue, draftQueue]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    const draftTimers = draftTimersRef.current;
     return () => {
       mountedRef.current = false;
       chapterQueue.stopTimer();
@@ -927,8 +922,9 @@ export function useChapterAutosave({
       for (const id of draftTimers.keys()) persistDraft(id);
       // Уход со страницы: дописать очередь. Если сеть упала — текст в черновике,
       // восстановится при следующем открытии главы.
-      void flush();
-      void flushDraft();
+      // Пока запрос идёт, выход должен знать о нём. idle(): без сети flush не ждёт старый запрос.
+      void Promise.allSettled([flush(), flushDraft(), chapterQueue.idle(), draftQueue.idle()])
+        .then(() => { unregisterProbe(); unregisterClear(); });
     };
   }, [flush, flushDraft, persistDraft, chapterQueue, draftQueue]);
 

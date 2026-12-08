@@ -499,8 +499,19 @@ describe.each(mapCases)('онлайн-сущность карты: $name', (c) =
   });
 });
 
-describe('запрос, упавший после выхода из аккаунта', () => {
+describe('запрос, ответивший после выхода из аккаунта', () => {
   const payload = { id: 'x', era: '', title: 'Текст автора', description: '', type: 'plot', chapter_id: null, position: 0 };
+  it('успешный create не возвращает строку в очищенный кэш', async () => {
+    let done!: (row: unknown) => void;
+    net.createTimelineEvent.mockImplementationOnce(() => new Promise((ok) => { done = ok; }));
+    const pending = timelineMutations.create(env(), { userId: USER, payload: payload as never });
+    await vi.waitFor(() => expect(net.createTimelineEvent).toHaveBeenCalled());
+    await clearOfflineStore();
+    done({ ...payload, book_id: BOOK });
+    await pending;
+    expect(qc.getQueryData(timelineAdapter.key(BOOK))).toBeUndefined();
+  });
+
   it.each([
     ['create', net.createTimelineEvent, () => timelineMutations.create(env(), { userId: USER, payload: payload as never })],
     ['update', net.updateTimelineEvent, () => timelineMutations.update(env(), 'a', { title: 'Текст автора' })],

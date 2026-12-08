@@ -245,6 +245,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
         if (queue && !wiped() && failedForNetwork(env, e)) return queueLocally();
         throw e;
       }
+      if (wiped()) return { row, offline: false };
       if (paginated) void qc.invalidateQueries({ queryKey: adapter.key(bookId) });
       else await add(row);
       return { row, offline: false };
