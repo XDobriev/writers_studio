@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { stopAmbientSound } from './ambientSound';
-import { clearOfflineStore, ensureOfflineStoreOwner, listOutboxItems } from './offlineStore';
+import { clearOfflineStore, ensureOfflineStoreOwner, hasUnsavedInMemory, listOutboxItems } from './offlineStore';
 import { hasDrafts } from './chapterDrafts';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
@@ -287,7 +287,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     // Выход стирает локальные черновики и очередь (общее устройство): неотправленное пропадёт навсегда.
-    if (hasDrafts() || (await listOutboxItems()).length > 0) {
+    if (hasUnsavedInMemory() || hasDrafts() || (await listOutboxItems()).length > 0) {
       const leave = await new Promise<boolean>((resolve) => setAnswerExit(() => resolve));
       setAnswerExit(null);
       if (!leave) return;

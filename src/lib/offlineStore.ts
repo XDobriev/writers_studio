@@ -1033,11 +1033,24 @@ async function deleteMetaRaw(key: string): Promise<void> {
   }
 }
 
-// Хуки, которые вызываются при очистке офлайн-хранилища (например, отмена таймера персистера).
+// Хуки, которые вызываются при очистке офлайн-хранилища: отмена таймера персистера, сброс очередей
+// в памяти (иначе уходящая страница запишет стёртый текст обратно).
 const clearHooks = new Set<() => void>();
+const unsavedProbes = new Set<() => boolean>();
 
-export function registerOfflineClearHook(cb: () => void): void {
+export function registerOfflineClearHook(cb: () => void): () => void {
   clearHooks.add(cb);
+  return () => { clearHooks.delete(cb); };
+}
+
+/** Очередь, живущая в памяти, сообщает, есть ли в ней несохранённое: об этом спрашивает выход из аккаунта. */
+export function registerUnsavedProbe(probe: () => boolean): () => void {
+  unsavedProbes.add(probe);
+  return () => { unsavedProbes.delete(probe); };
+}
+
+export function hasUnsavedInMemory(): boolean {
+  return [...unsavedProbes].some((probe) => probe());
 }
 
 export async function getOfflineMeta<T>(key: string): Promise<T | null> {

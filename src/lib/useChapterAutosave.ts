@@ -24,6 +24,8 @@ import {
   removeOutboxItem,
   replaceOutboxItem,
   upsertOutboxItem,
+  registerOfflineClearHook,
+  registerUnsavedProbe,
 } from './offlineStore';
 import { registerActiveAutosaveBook } from './offlineSync';
 import { isGoneOnServer, sendChapterPatch, sendDraftPatch, sendKeepalivePatches } from './chapterSync';
@@ -892,6 +894,22 @@ export function useChapterAutosave({
       window.removeEventListener('pagehide', onPageHide);
     };
   }, [hydrateOutbox, flush, flushDraft, persistDraft, baseOf, queryClient, chapterQueue, draftQueue]);
+
+  // Выход из аккаунта: спросить про неотправленное и после очистки ничего не дописывать.
+  useEffect(() => {
+    const draftTimers = draftTimersRef.current;
+    const unregisterProbe = registerUnsavedProbe(() => chapterQueue.hasUnsaved() || draftQueue.hasUnsaved());
+    const unregisterClear = registerOfflineClearHook(() => {
+      for (const timer of draftTimers.values()) clearTimeout(timer);
+      draftTimers.clear();
+      for (const queue of [chapterQueue, draftQueue]) {
+        const flying = queue.liveInFlight();
+        if (flying) flying.cancelled = true;
+        queue.dropAll();
+      }
+    });
+    return () => { unregisterProbe(); unregisterClear(); };
+  }, [chapterQueue, draftQueue]);
 
   useEffect(() => {
     mountedRef.current = true;

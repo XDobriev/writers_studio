@@ -27,7 +27,7 @@ vi.mock('./supabase', () => ({
 vi.mock('./ambientSound', () => ({ stopAmbientSound: vi.fn() }));
 
 import { AuthProvider, useAuth } from './auth';
-import { clearOfflineStore, getCachedChapterContent, listOutboxItems, putCachedChapterContent, upsertOutboxItem } from './offlineStore';
+import { clearOfflineStore, getCachedChapterContent, listOutboxItems, putCachedChapterContent, registerUnsavedProbe, upsertOutboxItem } from './offlineStore';
 import { readDraft, writeDraft } from './chapterDrafts';
 
 function setOnline(online: boolean): void {
@@ -206,6 +206,19 @@ describe('signOut при неотправленном тексте', () => {
 
     expect(signOutMock).toHaveBeenCalledTimes(1);
     expect(await listOutboxItems()).toHaveLength(0);
+  });
+
+  it('правка, ждущая отправки только в памяти, тоже повод спросить', async () => {
+    await start();
+    const unregister = registerUnsavedProbe(() => true);
+    try {
+      const finished = await beginSignOut();
+      await click('Отмена');
+      await act(finished);
+      expect(signOutMock).not.toHaveBeenCalled();
+    } finally {
+      unregister();
+    }
   });
 
   it('локальный черновик главы без очереди тоже повод спросить', async () => {

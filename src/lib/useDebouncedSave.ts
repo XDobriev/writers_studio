@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { registerOfflineClearHook, registerUnsavedProbe } from './offlineStore';
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 
@@ -18,6 +19,8 @@ export function useDebouncedSave<P extends object>(
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loopRef = useRef<Promise<void> | null>(null);
   const failuresRef = useRef(0);
+  // Растёт при сбросе всей очереди: запрос, упавший после сброса, свой патч не возвращает.
+  const generationRef = useRef(0);
   const mountedRef = useRef(true);
   const pendingPatchRef = useRef<P | null>(null);
   const targetIdRef = useRef<string | null>(null);
@@ -32,9 +35,11 @@ export function useDebouncedSave<P extends object>(
       const [id, patch] = queueRef.current.entries().next().value as [string, P];
       queueRef.current.delete(id);
       syncMirror();
+      const generation = generationRef.current;
       try {
         await onFlushRef.current(id, patch);
       } catch (e) {
+        if (generation !== generationRef.current) return;
         queueRef.current.set(id, { ...patch, ...(queueRef.current.get(id) ?? {}) });
         syncMirror();
         throw e;
@@ -75,6 +80,7 @@ export function useDebouncedSave<P extends object>(
     }
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
     queueRef.current.clear();
+    generationRef.current += 1;
     pendingPatchRef.current = null;
     targetIdRef.current = null;
   }, [syncMirror]);
@@ -91,6 +97,12 @@ export function useDebouncedSave<P extends object>(
       : delay;
     timerRef.current = setTimeout(() => { void flush(); }, switched ? 0 : wait);
   }, [flush, delay, syncMirror]);
+
+  useEffect(() => {
+    const unregisterProbe = registerUnsavedProbe(() => queueRef.current.size > 0 || loopRef.current !== null);
+    const unregisterClear = registerOfflineClearHook(() => cancel());
+    return () => { unregisterProbe(); unregisterClear(); };
+  }, [cancel]);
 
   useEffect(() => {
     mountedRef.current = true;

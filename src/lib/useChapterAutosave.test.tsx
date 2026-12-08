@@ -54,6 +54,7 @@ import {
   clearOfflineStore,
   getCachedChapterContent,
   getOutboxItem,
+  hasUnsavedInMemory,
   queueOfflineDelete,
   upsertOutboxItem,
 } from './offlineStore';
@@ -157,6 +158,20 @@ describe('useRecoveredChapterContent', () => {
 });
 
 describe('useChapterAutosave', () => {
+  it('выход из аккаунта: уходящий редактор не записывает стёртый текст обратно', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    act(() => { api.schedule('c1', { content: '<p>только здесь</p>' }); });
+    expect(hasUnsavedInMemory()).toBe(true);
+
+    await act(async () => { await clearOfflineStore(); });
+    await act(async () => { root.unmount(); await vi.advanceTimersByTimeAsync(2000); });
+    root = createRoot(container);
+
+    expect(readDraft('c1')).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
+    expect(hasUnsavedInMemory()).toBe(false);
+  });
+
   it('патч старой главы не теряется при переходе в другую', async () => {
     let failC1 = true;
     updateChapterMeta.mockImplementation(async (id) => {

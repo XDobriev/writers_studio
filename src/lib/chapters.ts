@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import type { Tables } from './database.types';
 import type { ChapterType } from './chapterNumbering';
-import { readDraft } from './chapterDrafts';
+import { clearDraft, readDraft } from './chapterDrafts';
 import {
   deleteCachedChapterContent,
   dismissOfflineConflictByChapter,
@@ -364,6 +364,7 @@ export async function getChapterState(id: string): Promise<{ content: string; up
 export async function deleteChapter(id: string): Promise<void> {
   const { error } = await supabase.from('chapters').delete().eq('id', id);
   if (error) throw error;
+  clearDraft(id);
   void deleteCachedChapterContent(id);
   void removeOutboxItem(offlineChapters.key(id));
   void dismissOfflineConflictByChapter(id);
