@@ -371,11 +371,12 @@ async function fetchDraftScenesWithOfflineOverlay(bookId: string): Promise<Draft
 
 /** Свободные сцены / черновики книги (F-13). */
 export function useDraftScenes(bookId: string | undefined) {
-  return useQuery<DraftScene[]>(makeQuery(
+  // Список с текстами лежит в сохранённом кэше и отстаёт от набора: при открытии перечитываем.
+  return useQuery<DraftScene[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.draftScenes(bookId) : ['draft-scenes', null],
     () => fetchDraftScenesWithOfflineOverlay(bookId!),
     60_000,
-  ));
+  ), refetchOnMount: 'always' });
 }
 
 export function useChapterPovMap(bookId: string | undefined) {

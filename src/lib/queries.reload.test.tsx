@@ -104,6 +104,34 @@ it('reload replaces a fresh persisted event with its confirmed server title', as
   }
 });
 
+it('reload rechecks a fresh persisted drafts list and reports it only after the server answered', async () => {
+  await clearOfflineStore();
+  vi.mocked(listDraftScenes).mockResolvedValue([{ id: 's1', content: '<p>On the server</p>' } as DraftScene]);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(QUERY_KEYS.draftScenes('book'), [{ id: 's1', content: '<p>Old</p>' }]);
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const seeds: string[] = [];
+  function Probe() {
+    const { data, isFetchedAfterMount } = useDraftScenes('book');
+    // Редактор сцены засеивается первым «проверенным» списком и больше не перечитывает.
+    if (isFetchedAfterMount && data) seeds.push(data[0].content);
+    return null;
+  }
+  try {
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
+    });
+    await act(async () => {
+      await vi.runOnlyPendingTimersAsync();
+    });
+    expect(seeds[0]).toBe('<p>On the server</p>');
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});
+
 it('a free scene loaded from the server keeps the text still waiting in the outbox', async () => {
   await clearOfflineStore();
   vi.mocked(listDraftScenes).mockResolvedValue([{ id: 's1', content: '<p>Sent</p>' } as DraftScene]);

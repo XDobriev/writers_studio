@@ -20,7 +20,9 @@ export default function Editor() {
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
-  const { data: draftScenes = [], isSuccess: draftsLoaded } = useDraftScenes(bookId);
+  const {
+    data: draftScenes = [], isSuccess: draftsLoaded, isFetchedAfterMount: draftsChecked, isPaused: draftsPaused,
+  } = useDraftScenes(bookId);
   useOfflineBookPreload(bookId, chapters);
   const { error: mutationError, setError, clearError } = useErrorState();
   // Закрытие стирает запись в sessionStorage; состояние нужно только ради перерисовки.
@@ -103,7 +105,8 @@ export default function Editor() {
         activeContentReady={workspace.contentReady}
         onContentSeed={workspace.contentSeeded}
         onDraftSeed={workspace.draftSeeded}
-        activeDraftReady={autosave.outboxRestored}
+        // Лист сцены засеивается один раз: ждём очередь и ответ сервера (без сети — сразу кэш).
+        activeDraftReady={autosave.outboxRestored && (draftsChecked || draftsPaused)}
         chapterActions={workspace.chapterActions}
         onContentChange={workspace.changeContent}
         onTitleChange={workspace.changeTitle}
