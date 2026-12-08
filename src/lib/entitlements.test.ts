@@ -13,9 +13,13 @@ describe('deriveEntitlements', () => {
         isTrial: false, trialEndsAt: null, grandfathered: false, hasRecurring: false,
         renewalFailed: false, renewalPending: false, cancelAtPeriodEnd: false,
       });
-      expect(e.limits.maxBooks).toBe(1);
       expect(e.limits.canExportRich).toBe(false);
     }
+  });
+
+  it('профиля нет (null) — лимиты Free; ещё не загружен (undefined) — создавать не мешаем', () => {
+    expect(deriveEntitlements(null, now).limits.maxBooks).toBe(1);
+    expect(deriveEntitlements(undefined, now).limits.maxBooks).toBe(Infinity);
   });
 
   it('активный триал: plan free в профиле, но Pro-доступ', () => {

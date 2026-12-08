@@ -33,6 +33,10 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
 
+      # Edge Functions пишутся под Deno и в tsconfig приложения не входят.
+      - name: TypeScript (Edge Functions)
+        run: npm run typecheck:functions
+
       - name: ESLint
         run: npm run lint
 
