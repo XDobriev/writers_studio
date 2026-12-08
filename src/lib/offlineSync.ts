@@ -28,6 +28,7 @@ import {
   markOutboxCreateInFlight,
   putCachedChapterContent,
   unmarkOutboxCreateInFlight,
+  watchOfflineWipe,
   type OutboxItem,
 } from './offlineStore';
 
@@ -128,11 +129,13 @@ type ReplayTable = {
 
 const REPLAY: ReplayTable = {
   async chapter_create(item, { userId }) {
+    // Вышли из аккаунта, пока шёл запрос: ответ не должен вернуть текст главы на устройство.
+    const wiped = watchOfflineWipe();
     let created: Chapter | null = null;
     const applied = await sendOrDrop(async () => {
       created = await withCreateInFlight(item.id, () => createChapter(item.bookId, userId, item.payload));
     }, '23503', null);
-    if (applied && created) {
+    if (applied && created && !wiped()) {
       const row: Chapter = created;
       clearDraft(item.entityId);
       await putCachedChapterContent({
@@ -153,6 +156,7 @@ const REPLAY: ReplayTable = {
       userId,
       patch: item.patch,
       baseUpdatedAt: item.baseUpdatedAt,
+      isCancelled: watchOfflineWipe(),
       chapterTitle: () =>
         queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
           ?.find((c) => c.id === item.entityId)?.title

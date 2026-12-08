@@ -172,6 +172,19 @@ describe('useChapterAutosave', () => {
     expect(hasUnsavedInMemory()).toBe(false);
   });
 
+  it('свободная сцена, сохранившаяся после выхода, не возвращается в очищенный кэш', async () => {
+    let resolve!: () => void;
+    updateDraftScene.mockImplementationOnce((id, patch) => new Promise((ok) => {
+      resolve = () => ok({ id, ...(patch as object) });
+    }));
+    act(() => api.scheduleDraft('d1', { content: '<p>Текст сцены</p>' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    await act(async () => { await clearOfflineStore(); });
+    await act(async () => { resolve(); });
+
+    expect(qc.getQueryData(QUERY_KEYS.draftScenes('b1'))).toBeUndefined();
+  });
+
   it('патч старой главы не теряется при переходе в другую', async () => {
     let failC1 = true;
     updateChapterMeta.mockImplementation(async (id) => {

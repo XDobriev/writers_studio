@@ -26,6 +26,7 @@ import {
   upsertOutboxItem,
   registerOfflineClearHook,
   registerUnsavedProbe,
+  watchOfflineWipe,
 } from './offlineStore';
 import { registerActiveAutosaveBook } from './offlineSync';
 import { isGoneOnServer, sendChapterPatch, sendDraftPatch, sendKeepalivePatches } from './chapterSync';
@@ -517,6 +518,7 @@ export function useChapterAutosave({
     const { id, patch } = flight;
     const ctxBookId = ctxRef.current.bookId;
     const uId = ctxRef.current.userId;
+    const wiped = watchOfflineWipe();
     const queued = await getOutboxItem(offlineDrafts.key(id));
     const updated = await sendDraftPatch({
       id,
@@ -525,7 +527,8 @@ export function useChapterAutosave({
       patch,
       queuedCreate: queued?.kind === 'draft_create' ? queued.payload : null,
     });
-    const b = updated.book_id || ctxBookId;
+    if (wiped()) return false;
+    const b =updated.book_id || ctxBookId;
     if (b) {
       const waiting = draftQueue.pending.get(id) ?? {};
       const safe: Partial<DraftScene> = { ...updated };

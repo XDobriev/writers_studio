@@ -33,8 +33,15 @@ vi.mock('./characters', () => ({
   deleteCharacter: vi.fn(),
 }));
 
+const chapterNet = { createChapter: vi.fn(), updateChapterMeta: vi.fn() };
+vi.mock('./chapters', async (orig) => ({
+  ...(await orig<typeof import('./chapters')>()),
+  createChapter: (...a: unknown[]) => chapterNet.createChapter(...a),
+  updateChapterMeta: (...a: unknown[]) => chapterNet.updateChapterMeta(...a),
+}));
+
 import { registerActiveAutosaveBook, replayOutboxItem } from './offlineSync';
-import { clearOfflineStore, listOutboxItems } from './offlineStore';
+import { clearOfflineStore, getCachedChapterContent, listOutboxItems, upsertOutboxItem } from './offlineStore';
 import { offlineChapters, offlineNotes, offlineTimeline } from './offlineEntities';
 
 const pgError = (code: string) => Object.assign(new Error(code), { code });
@@ -133,5 +140,28 @@ describe('replayOutboxItem', () => {
     } finally {
       release();
     }
+  });
+});
+
+describe('отправка, ответившая после выхода из аккаунта', () => {
+  const server = { id: 'c1', book_id: 'b1', content: '<p>Текст</p>', updated_at: 'v2' };
+  it.each([
+    ['chapter_create', chapterNet.createChapter, { payload: { id: 'c1', title: 'Глава', content: '<p>Текст</p>' } }],
+    ['chapter_update', chapterNet.updateChapterMeta, { patch: { content: '<p>Текст</p>' }, baseUpdatedAt: 'v1' }],
+  ])('%s не кладёт текст главы на устройство', async (kind, request, body) => {
+    await upsertOutboxItem({
+      id: offlineChapters.key('c1'), kind, entityId: 'c1', bookId: 'b1', queuedAt: 1, ...body,
+    } as never);
+    const [item] = await listOutboxItems('b1');
+    let resolve!: () => void;
+    request.mockImplementationOnce(() => new Promise((ok) => { resolve = () => ok(server); }));
+
+    const sending = replayOutboxItem(item, ctx());
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    await clearOfflineStore();
+    resolve();
+    await sending;
+
+    expect(await getCachedChapterContent('c1')).toBeNull();
   });
 });
