@@ -45,7 +45,8 @@ Deno.serve(async (req) => {
       return json(502, { error: 'telegram send failed' });
     }
   } catch (err) {
-    console.error('[new-user-notify] telegram sendMessage failed:', err);
+    // Только имя ошибки: сообщение fetch содержит URL с токеном бота.
+    console.error('[new-user-notify] telegram sendMessage failed:', err instanceof Error ? err.name : 'unknown');
     return json(502, { error: 'telegram send failed' });
   }
 

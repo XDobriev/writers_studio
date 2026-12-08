@@ -1,5 +1,6 @@
 // Проверочное письмо ({"test_user_id"}) во всех трёх рассылках: один адресат — сам пользователь.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FOUNDER_FROM, SUPPORT_REPLY_TO } from './founderLetterEmail.ts';
 
 const USER = 'a1000000-0000-4000-8000-000000000001';
 const env: Record<string, string> = {
@@ -12,10 +13,12 @@ const env: Record<string, string> = {
 async function run(
   entry: () => Promise<unknown>,
   body: object,
-  { email = 'author@example.test', token = 'unsub' as string | null, resendStatus = 200 } = {},
+  { email = 'author@example.test', token = 'unsub' as string | null, resendStatus = 200, resendHangs = false } = {},
 ) {
   let handler!: (req: Request) => Promise<Response>;
-  const sent: { to: string[]; subject: string; headers: Record<string, string> }[] = [];
+  const sent: { to: string[]; subject: string; from: string; reply_to?: string; headers: Record<string, string> }[] = [];
+  // Записи в профиль. Бросать из fetch бесполезно: supabase-js вернёт это как { error }.
+  const writes: string[] = [];
   vi.stubGlobal('Deno', {
     env: { get: (name: string) => env[name] },
     serve: (registered: typeof handler) => { handler = registered; },
@@ -26,13 +29,18 @@ async function run(
       case `/auth/v1/admin/users/${USER}`:
         return Response.json({ id: USER, email, user_metadata: { name: 'Анна' } });
       case '/rest/v1/profiles':
-        if (init?.method && init.method !== 'GET') throw new Error('test send must not mark anything');
+        if (init?.method && init.method !== 'GET') writes.push(init.method);
         return Response.json({ unsubscribe_token: token });
       case '/rest/v1/books':
         return Response.json({ title: 'Моя книга' });
       case '/rest/v1/rpc/get_weekly_report_recipients':
         return Response.json([]);
       case '/emails':
+        if (resendHangs) {
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error('timed out')));
+          });
+        }
         sent.push(JSON.parse(String(init?.body)));
         return Response.json({}, { status: resendStatus });
       default:
@@ -43,7 +51,7 @@ async function run(
   const res = await handler(new Request(env.SUPABASE_URL, {
     method: 'POST', headers: { Authorization: 'Bearer cron-secret' }, body: JSON.stringify(body),
   }));
-  return { status: res.status, body: await res.json(), sent };
+  return { status: res.status, body: await res.json(), sent, writes };
 }
 
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
@@ -70,6 +78,7 @@ describe.each([
     expect(r.sent).toHaveLength(1);
     expect(r.sent[0].to).toEqual(['author@example.test']);
     expect(r.sent[0].headers['List-Unsubscribe']).toContain('token=unsub');
+    expect(r.writes).toEqual([]);
   });
 
   it.each([
@@ -77,6 +86,26 @@ describe.each([
     ['нет токена отписки', { token: null }, 409],
     ['отказ почтового сервиса', { resendStatus: 500 }, 502],
   ])('%s', async (_case, options, status) => {
-    expect((await run(entry, { test_user_id: USER }, options)).status).toBe(status);
+    const r = await run(entry, { test_user_id: USER }, options);
+    expect(r.status).toBe(status);
+    if (status !== 502) expect(r.sent).toEqual([]);
+    expect(r.writes).toEqual([]);
   });
 });
+
+it('письмо основателя уходит от основателя с адресом для ответа', async () => {
+  const r = await run(() => import('../founder-letter/index.ts'), { test_user_id: USER });
+  expect(r.sent[0].from).toBe(FOUNDER_FROM);
+  expect(r.sent[0].reply_to).toBe(SUPPORT_REPLY_TO);
+});
+
+// Напоминания в billing-scheduler идут до списаний: зависшая почта остановила бы их.
+it('зависший почтовый сервис обрывается по таймауту', async () => {
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 10);
+    return controller.signal;
+  });
+  const r = await run(() => import('../founder-letter/index.ts'), { test_user_id: USER }, { resendHangs: true });
+  expect(r.status).toBe(502);
+}, 3000);
