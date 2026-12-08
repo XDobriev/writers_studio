@@ -3,7 +3,7 @@ import { useQuery, useInfiniteQuery, type QueryClient } from '@tanstack/react-qu
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
 import type { Book } from './supabase';
-import { listChaptersMeta, getChapterContentOfflineAware, type ChapterMeta } from './chapters';
+import { listChaptersMeta, getChapterContentOfflineAware, type Chapter, type ChapterMeta } from './chapters';
 import { hasAnyCharacter, listCharactersPage, searchCharactersServer, type Character } from './characters';
 import type { CharacterRole } from './characters';
 import { listRelationships, type CharacterRelationship } from './relationships';
@@ -19,7 +19,7 @@ import { listChapterCharacters, listChapterMembers, type ChapterCharacterRow, ty
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
 import { listOutboxItems, useOutboxBookItems } from './offlineStore';
-import { offlineCharacters, offlineNotes, offlineTimeline } from './offlineEntities';
+import { offlineChapters, offlineCharacters, offlineNotes, offlineTimeline } from './offlineEntities';
 
 const CHARACTERS_PAGE_SIZE = 50;
 
@@ -120,10 +120,22 @@ export function useBookOwnerIsPaid(bookId: string | undefined) {
   ));
 }
 
+// Глава, ждущая создания, есть только в очереди: без наложения перечитанный список терял бы её,
+// и редактор уходил бы в первую главу. Очередь читается раньше сервера, чтобы глава, отправленная
+// между чтениями, не пропала из обоих. Текст в список глав не кладётся.
+export async function fetchChapterList(bookId: string): Promise<ChapterMeta[]> {
+  const outbox = await listOutboxItems(bookId);
+  const creates = outbox.filter((item) => item.kind === 'chapter_create');
+  const rows = await listChaptersMeta(bookId);
+  if (creates.length === 0) return rows;
+  return offlineChapters.overlay(bookId, rows as Chapter[], creates)
+    .map(({ content: _text, ...meta }) => meta);
+}
+
 export function useChapters(bookId: string | undefined) {
   return useQuery<ChapterMeta[]>(makeQuery(
     bookId ? QUERY_KEYS.chapters(bookId) : ['chapters', null],
-    () => listChaptersMeta(bookId!),
+    () => fetchChapterList(bookId!),
     60_000,
   ));
 }
