@@ -1037,6 +1037,13 @@ async function deleteMetaRaw(key: string): Promise<void> {
 // в памяти (иначе уходящая страница запишет стёртый текст обратно).
 const clearHooks = new Set<() => void>();
 const unsavedProbes = new Set<() => boolean>();
+let wipes = 0;
+
+/** Взять перед запросом: true — с тех пор хранилище стирали, и хвост этого запроса писать на устройство нельзя. */
+export function watchOfflineWipe(): () => boolean {
+  const seen = wipes;
+  return () => wipes !== seen;
+}
 
 export function registerOfflineClearHook(cb: () => void): () => void {
   clearHooks.add(cb);
@@ -1102,6 +1109,7 @@ export async function getBookOfflineStats(
 }
 
 async function clearStoresRaw(): Promise<void> {
+  wipes += 1;
   for (const cb of clearHooks) cb();
   memChapters.clear();
   memOutbox.clear();

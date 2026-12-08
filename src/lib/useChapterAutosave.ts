@@ -902,6 +902,9 @@ export function useChapterAutosave({
     const unregisterClear = registerOfflineClearHook(() => {
       for (const timer of draftTimers.values()) clearTimeout(timer);
       draftTimers.clear();
+      // Отменённое создание значит «главу удалили» (см. onFlightEnd). Выход — не удаление.
+      const creating = chapterQueue.liveInFlight();
+      if (creating) creating.createBookId = undefined;
       for (const queue of [chapterQueue, draftQueue]) {
         const flying = queue.liveInFlight();
         if (flying) flying.cancelled = true;

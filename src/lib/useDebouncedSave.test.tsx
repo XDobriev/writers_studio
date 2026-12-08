@@ -47,4 +47,15 @@ describe('useDebouncedSave и выход из аккаунта', () => {
 
     expect(onFlush).toHaveBeenCalledTimes(1);
   });
+
+  it('правка, отправляемая при уходе со страницы, видна проверке до конца отправки', async () => {
+    let resolve!: () => void;
+    const { root, schedule } = await mount(() => new Promise<void>((ok) => { resolve = ok; }));
+    act(schedule);
+    await act(async () => { root.unmount(); });
+    expect(hasUnsavedInMemory()).toBe(true);
+
+    await act(async () => { resolve(); });
+    expect(hasUnsavedInMemory()).toBe(false);
+  });
 });

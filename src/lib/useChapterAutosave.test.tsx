@@ -789,6 +789,32 @@ describe('useChapterAutosave', () => {
     expect(api.hasUnsaved()).toBe(false);
   });
 
+  it.each(['успел', 'упал'])('выход во время создания главы не ставит в очередь её удаление (запрос %s)', async (outcome) => {
+    const id = 'c1';
+    const key = offlineChapters.key(id);
+    await upsertOutboxItem({
+      id: key, kind: 'chapter_create', entityId: id, bookId: 'b1',
+      payload: { id, title: 'Глава', content: '', words: 0, position: 0, synopsis: '', status: 'draft' },
+      queuedAt: Date.now(),
+    });
+    let finishCreate!: () => void;
+    createChapterMock.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finishCreate = () => (outcome === 'успел'
+        ? resolve({ ...meta(id, 'v2'), content: '<p>Текст</p>' })
+        : reject(new Error('offline')));
+    }));
+
+    act(() => api.scheduleContent(id, '<p>Текст</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(750); });
+    expect(createChapterMock).toHaveBeenCalledOnce();
+    await act(async () => { await clearOfflineStore(); });
+    await act(async () => { finishCreate(); await vi.advanceTimersByTimeAsync(3000); });
+
+    expect(await getOutboxItem(key)).toBeNull();
+    expect(readDraft(id)).toBeNull();
+    expect(await getCachedChapterContent(id)).toBeNull();
+  });
+
   it('cancelChapter во время in-flight PATCH игнорирует reject (без возврата в очередь, без saveState=error и без ретраев)', async () => {
     let rejectPatch!: (e: Error) => void;
     updateChapterMeta.mockImplementationOnce(

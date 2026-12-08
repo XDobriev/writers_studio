@@ -99,22 +99,19 @@ export function useDebouncedSave<P extends object>(
   }, [flush, delay, syncMirror]);
 
   useEffect(() => {
+    mountedRef.current = true;
     const unregisterProbe = registerUnsavedProbe(() => queueRef.current.size > 0 || loopRef.current !== null);
     const unregisterClear = registerOfflineClearHook(() => cancel());
-    return () => { unregisterProbe(); unregisterClear(); };
-  }, [cancel]);
-
-  useEffect(() => {
-    mountedRef.current = true;
     const onOnline = () => { failuresRef.current = 0; void flush(); };
     window.addEventListener('online', onOnline);
     return () => {
       window.removeEventListener('online', onOnline);
       mountedRef.current = false;
       if (timerRef.current) clearTimeout(timerRef.current);
-      void flush();
+      // Пока уходящая отправка не закончена, выход из аккаунта должен о ней знать.
+      void flush().finally(() => { unregisterProbe(); unregisterClear(); });
     };
-  }, [flush]);
+  }, [flush, cancel]);
 
   return { scheduleSave, flush, cancel };
 }

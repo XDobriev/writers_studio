@@ -498,3 +498,23 @@ describe.each(mapCases)('онлайн-сущность карты: $name', (c) =
     expect(await listOutboxItems(BOOK)).toHaveLength(0);
   });
 });
+
+describe('запрос, упавший после выхода из аккаунта', () => {
+  const payload = { id: 'x', era: '', title: 'Текст автора', description: '', type: 'plot', chapter_id: null, position: 0 };
+  it.each([
+    ['create', net.createTimelineEvent, () => timelineMutations.create(env(), { userId: USER, payload: payload as never })],
+    ['update', net.updateTimelineEvent, () => timelineMutations.update(env(), 'a', { title: 'Текст автора' })],
+    ['remove', net.deleteTimelineEvent, () => timelineMutations.remove(env(), 'a')],
+    ['batch', net.reorderTimelineEvents, () => timelineMutations.batch(env(), [{ id: 'a', patch: { position: 1 } }])],
+  ])('%s не возвращает данные в очередь на устройстве', async (_name, request, run) => {
+    setOnline(true);
+    let fail!: (e: Error) => void;
+    request.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const pending = run().catch(() => {});
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    await clearOfflineStore();
+    fail(networkError());
+    await pending;
+    expect(await listOutboxItems()).toEqual([]);
+  });
+});

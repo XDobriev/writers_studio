@@ -20,6 +20,7 @@ import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query'
 import { mergeConfirmed, mergeConfirmedInList } from './cacheMerge';
 import { isNavigatorOffline, isNetworkFailure } from './useOnlineStatus';
 import type { OfflineEntity, OfflineEntityName } from './offlineEntities';
+import { watchOfflineWipe } from './offlineStore';
 
 // ─── Кэш: форма списка ──────────────────────────────────────────────────────
 
@@ -236,11 +237,12 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       };
 
       if (queue && isOfflineNow(env)) return queueLocally();
+      const wiped = watchOfflineWipe();
       let row: Row;
       try {
         row = await need(remote.create, 'create')(bookId, userId, payload);
       } catch (e) {
-        if (queue && failedForNetwork(env, e)) return queueLocally();
+        if (queue && !wiped() && failedForNetwork(env, e)) return queueLocally();
         throw e;
       }
       if (paginated) void qc.invalidateQueries({ queryKey: adapter.key(bookId) });
@@ -252,6 +254,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       const { queryClient: qc, bookId } = env;
       const key = adapter.key(bookId);
       const prev = cache.find(qc, key, id);
+      const wiped = watchOfflineWipe();
       if (options?.optimistic !== false) cache.update(qc, key, id, patch as Partial<Row>);
 
       if (queue && await shouldQueue(env, queue, [id])) {
@@ -262,6 +265,8 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       try {
         row = await need(remote.update, 'update')(id, patch);
       } catch (e) {
+        // Вышли из аккаунта, пока шёл запрос: ни в очередь, ни обратно в кэш.
+        if (wiped()) return { offline: true };
         if (queue && failedForNetwork(env, e)) {
           await queue.queueUpdate(bookId, id, patch, prev);
           return { offline: true };
@@ -277,6 +282,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       const { queryClient: qc, bookId } = env;
       const key = adapter.key(bookId);
       const snapshot = qc.getQueryData(key);
+      const wiped = watchOfflineWipe();
       if (!options?.paginated) cache.remove(qc, key, id);
 
       if (queue && await shouldQueue(env, queue, [id])) {
@@ -286,6 +292,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       try {
         await need(remote.remove, 'remove')(id);
       } catch (e) {
+        if (wiped()) return { offline: true };
         if (queue && failedForNetwork(env, e)) {
           await queue.queueDelete(bookId, id);
           return { offline: true };
@@ -300,6 +307,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
     async batch(env, changes, options) {
       const { queryClient: qc, bookId } = env;
       if (changes.length === 0) return { offline: false };
+      const wiped = watchOfflineWipe();
       const key = adapter.key(bookId);
       const prevById = new Map(changes.map((c) => [c.id, cache.find(qc, key, c.id)]));
       if (options?.nextRows) cache.replace(qc, key, options.nextRows);
@@ -320,6 +328,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
           );
         }
       } catch (e) {
+        if (wiped()) return { offline: true };
         if (queue && failedForNetwork(env, e)) {
           await enqueue();
           return { offline: true };
