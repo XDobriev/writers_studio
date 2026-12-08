@@ -20,6 +20,7 @@ const PILL = {
   gap: 10,
   width: 'max-content',
   maxWidth: 'calc(100vw - 24px)',
+  boxSizing: 'border-box',
   padding: '7px 14px',
   borderRadius: 'var(--r-4)',
 } as const;
