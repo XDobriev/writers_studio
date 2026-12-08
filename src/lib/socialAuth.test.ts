@@ -31,6 +31,34 @@ describe('invokeSocialAuth', () => {
     invoke.mockResolvedValue({ data: null, error: { message: 'non-2xx', context } });
     expect(await invokeSocialAuth('vk-auth', {})).toEqual({ tokenHash: null, error: 'consent_required' });
   });
+
+  // Всё это показывается на форме входа. Новые коды из функций добавлять и сюда.
+  it.each([
+    'auth_date expired',
+    'invalid telegram signature',
+    'vk token invalid',
+    'user_id mismatch',
+    'vk api unreachable',
+    'email conflict: account exists with different provider',
+    'auth lookup failed',
+    'account creation failed',
+    'account update failed',
+    'login link generation failed',
+    'server misconfigured',
+    'supabase env is not set',
+  ])('код «%s» отдаёт по-русски', async (code) => {
+    const context = new Response(JSON.stringify({ error: code }), { status: 401 });
+    invoke.mockResolvedValue({ data: null, error: { message: 'non-2xx', context } });
+    expect((await invokeSocialAuth('telegram-auth', {})).error).toMatch(/[а-яё]/);
+  });
+
+  it.each([
+    'Failed to send a request to the Edge Function',
+    'Edge Function returned a non-2xx status code',
+  ])('ошибку вызова без ответа функции «%s» отдаёт по-русски', async (message) => {
+    invoke.mockResolvedValue({ data: null, error: { message } });
+    expect((await invokeSocialAuth('vk-auth', {})).error).toMatch(/[а-яё]/);
+  });
 });
 
 describe('согласие и загрузка страницы', () => {
