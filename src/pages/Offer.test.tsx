@@ -81,3 +81,12 @@ it('не обещает, что рукописи никуда не переда�
   expect(clause?.querySelector('a[href="/privacy"]')).not.toBeNull();
   expect(host.textContent).toContain('Редакция от 8 декабря 2026 г.');
 });
+
+it('обещает об истории версий то же, что делает prune_chapter_versions', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(null);
+  await renderOffer();
+  const text = host.textContent!.replace(/\s+/g, ' ');
+  expect(text).toContain('автоматические копии за 30 дней, именованные версии — без ограничения срока');
+  expect(text).toContain('при создании следующей автоматической копии у главы остаются 10 последних');
+  expect(text).not.toContain('без лимита');
+});
