@@ -9,6 +9,7 @@ import { isDeliverableEmail, sendEmail } from '../_shared/email.ts';
 import { founderLetterEmail, FOUNDER_FROM, SUPPORT_REPLY_TO } from '../_shared/founderLetterEmail.ts';
 import { parseFounderLetterRequest } from '../_shared/founderLetterRequest.ts';
 import { listUnsubscribeHeaders } from '../_shared/unsubscribe.ts';
+import { deliverTest, testRecipient } from '../_shared/testSend.ts';
 
 type Candidate = { user_id: string; email: string; display_name: string | null; unsubscribe_token: string };
 
@@ -40,24 +41,11 @@ Deno.serve(async (req) => {
   if (request.mode === 'invalid') return json(400, { error: 'bad request: {"dry_run":true}, {"send":true} or {"test_user_id":"…"}' });
 
   if (request.mode === 'test') {
-    const { data: auth, error: authErr } = await db.auth.admin.getUserById(request.userId);
-    const user = auth?.user;
-    if (authErr || !user?.email || !isDeliverableEmail(user.email)) return json(404, { error: 'user not found or email not deliverable' });
-    const { data: profile } = await db.from('profiles').select('unsubscribe_token').eq('user_id', request.userId).maybeSingle();
-    const unsubscribeToken = (profile as { unsubscribe_token?: string } | null)?.unsubscribe_token;
-    if (!unsubscribeToken) return json(409, { error: 'no unsubscribe token' });
-    const meta = user.user_metadata ?? {};
-    const m = mail({
-      user_id: request.userId, email: user.email, unsubscribe_token: unsubscribeToken,
-      display_name: String(meta.full_name ?? meta.name ?? user.email.split('@')[0]),
-    }, supabaseUrl);
-    if (request.dryRun) return json(200, { test: true, dry_run: true, subject: m.subject });
-    const res = await sendEmail(m);
-    if (!res.ok) {
-      console.error('[founder-letter] test send failed:', res.error);
-      return json(502, { error: 'send failed' });
-    }
-    return json(200, { test: true, sent: true, subject: m.subject });
+    const to = await testRecipient(db, request.userId);
+    if (to instanceof Response) return to;
+    return deliverTest('founder-letter', mail({
+      user_id: request.userId, email: to.email, unsubscribe_token: to.unsubscribeToken, display_name: to.name,
+    }, supabaseUrl), request.dryRun);
   }
 
   const { data, error } = await db.rpc('get_founder_letter_candidates');

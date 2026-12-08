@@ -45,6 +45,14 @@ export function clearDraft(chapterId: string): void {
   try { localStorage.removeItem(PREFIX + chapterId); } catch { /* noop */ }
 }
 
+export function hasDrafts(): boolean {
+  try {
+    return Object.keys(localStorage).some((k) => k.startsWith(PREFIX));
+  } catch {
+    return false;
+  }
+}
+
 export function clearAllDrafts(): void {
   try {
     const keys: string[] = [];

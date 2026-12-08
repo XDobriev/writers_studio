@@ -154,10 +154,8 @@ export function createSaveQueue<P extends object, F extends SaveFlight<P> = Save
       if (opts.isActive() && pending.size > 0) opts.report('offline');
       return;
     }
-    if (loop) {
-      await loop.catch(() => {});
-      if (pending.size === 0) return;
-    }
+    // while: другой ожидавший flush мог уже запустить следующую отправку.
+    while (loop) await loop.catch(() => {});
     if (pending.size === 0) return;
     const current = drain();
     loop = current;
@@ -224,6 +222,6 @@ export function createSaveQueue<P extends object, F extends SaveFlight<P> = Save
     },
     resetFailures() { failures = 0; },
     stopTimer,
-    idle: async () => { if (loop) await loop.catch(() => {}); },
+    idle: async () => { while (loop) await loop.catch(() => {}); },
   };
 }

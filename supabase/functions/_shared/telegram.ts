@@ -17,7 +17,8 @@ export async function notifyOwner(text: string): Promise<boolean> {
     if (!res.ok) console.warn('[notifyOwner] sendMessage status', res.status);
     return res.ok;
   } catch (e) {
-    console.warn('[notifyOwner] sendMessage failed:', e instanceof Error ? e.message : String(e));
+    // Только имя ошибки: сообщение fetch содержит URL с токеном бота.
+    console.warn('[notifyOwner] sendMessage failed:', e instanceof Error ? e.name : 'unknown');
     return false;
   }
 }
