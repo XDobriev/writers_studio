@@ -74,7 +74,7 @@ export function effectivePlan(profile: PlanFields | null | undefined, now: Date 
   return profile.plan === 'lifetime' ? 'lifetime' : 'pro';
 }
 
-/** Лимиты Free зеркалят серверные триггеры 20261022000400_free_plan_limits.sql. */
+/** Лимиты Free зеркалят триггер enforce_free_plan_limits (последняя версия — 20261207180000). maxBooks — свои книги, демо считается отдельно. */
 export function getPlanLimits(profile: PlanFields | null | undefined, now: Date = new Date()): PlanLimits {
   return planLimits(isPaidPlan(profile, now));
 }
