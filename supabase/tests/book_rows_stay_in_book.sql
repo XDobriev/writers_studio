@@ -92,6 +92,20 @@ begin
     end;
   end loop;
 
+  -- удалённая глава — это ошибка внешнего ключа, а не прав: по ней офлайн-очередь
+  -- отвязывает главу и отправляет заметку заново (offlineSync.sendOrDrop)
+  foreach s in array array[
+    format('insert into public.notes (book_id, user_id, kind, text, chapter_id) values (%L, %L, ''idea'', ''x'', %L)', book, e, gen_random_uuid()),
+    format('insert into public.timeline_events (book_id, user_id, title, chapter_id) values (%L, %L, ''x'', %L)', book, e, gen_random_uuid()),
+    format('update public.timeline_events set chapter_id = %L where book_id = %L', gen_random_uuid(), book)
+  ] loop
+    begin
+      execute s;
+      raise exception 'missing parent accepted: %', s;
+    exception when foreign_key_violation then null;
+    end;
+  end loop;
+
   -- триггер стоит на всех таблицах с book_id, которые редактор может менять
   execute 'reset role';
   select string_agg(c.relname, ', ') into t
