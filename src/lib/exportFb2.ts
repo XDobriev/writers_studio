@@ -24,7 +24,7 @@ const FB2_GENRES: Record<string, string> = {
   'фэнтези': 'sf_fantasy',
   'фэнтези (городское)': 'sf_fantasy',
   'фэнтези (тёмное)': 'sf_fantasy',
-  'фэнтези (эпическое)': 'sf_epic',
+  'фэнтези (эпическое)': 'sf_fantasy',
   'фантастика': 'sf',
   'детектив': 'detective',
   'триллер': 'thriller',
@@ -35,11 +35,11 @@ const FB2_GENRES: Record<string, string> = {
   'приключения': 'adventure',
   'постапокалипсис': 'sf',
   'антиутопия': 'sf_social',
-  'лирическая проза': 'prose_contemporary',
+  'лирическая проза': 'russian_contemporary',
   'нон-фикшн': 'nonfiction',
 };
-// `prose` нет в базовом перечне жанров FB2 2.0 — ближайший валидный общий код.
-const FB2_GENRE_FALLBACK = 'prose_contemporary';
+// Все коды — из перечня схемы FictionBook 2.0: `prose`, `prose_contemporary` и `sf_epic` в нём отсутствуют.
+const FB2_GENRE_FALLBACK = 'russian_contemporary';
 
 export function fb2Genres(book: Pick<Book, 'genres' | 'genre'>): string[] {
   const src = [...(book.genres ?? []), ...(book.genre ? [book.genre] : [])];

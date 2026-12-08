@@ -50,7 +50,7 @@ export function useVkAuth() {
       if (authErr?.code === VKID.AuthErrorCode.NewTabHasBeenClosed) {
         // Окно было закрыто пользователем — не выводим ошибку
       } else if (authErr?.code === VKID.AuthErrorCode.CannotCreateNewTab) {
-        setError('Всплывающее окно заблокировано браузером. Разрешите всплывающие окна для avtorstudio.com.');
+        setError('Всплывающее окно заблокировано. Откройте avtorstudio.com в обычном браузере, разрешите всплывающие окна или войдите по почте.');
       } else {
         setError('Не удалось войти через VK. Попробуйте ещё раз или войдите по почте.');
       }

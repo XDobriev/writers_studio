@@ -111,6 +111,9 @@ describe('useVkAuth', () => {
 
     expect(hookResult.busy).toBe(false);
     expect(hookResult.error).toContain('Всплывающее окно заблокировано');
+    // Во встроенном браузере Instagram или VK «разрешить окна» негде: нужен другой выход.
+    expect(hookResult.error).toContain('в обычном браузере');
+    expect(hookResult.error).toContain('по почте');
     expect(mockSignInWithVk).not.toHaveBeenCalled();
   });
 
