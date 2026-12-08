@@ -193,6 +193,28 @@ describe('useChapterAutosave', () => {
     expect(hasUnsavedInMemory()).toBe(false);
   });
 
+  it('выход, пока после ухода из редактора идёт уже второй запрос, не возвращает текст на устройство', async () => {
+    const requests: { ok: () => void; fail: () => void }[] = [];
+    updateChapterMeta.mockImplementation(() => new Promise((ok, fail) => {
+      requests.push({ ok: () => ok(meta('c1', 'v2')), fail: () => fail(new TypeError('Failed to fetch')) });
+    }));
+    act(() => api.scheduleContent('c1', '<p>секрет</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    act(() => api.scheduleContent('c1', '<p>секрет, дальше</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    await act(async () => { root.unmount(); });
+    await act(async () => { requests[0].fail(); await vi.advanceTimersByTimeAsync(0); });
+    expect(requests).toHaveLength(2);
+    expect(hasUnsavedInMemory()).toBe(true);
+    await act(async () => { await clearOfflineStore(); localStorage.clear(); });
+    await act(async () => { requests[1].ok(); await vi.advanceTimersByTimeAsync(2000); });
+    root = createRoot(container);
+
+    expect(readDraft('c1')).toBeNull();
+    expect(await getCachedChapterContent('c1')).toBeNull();
+    expect(hasUnsavedInMemory()).toBe(false);
+  });
+
   it('свободная сцена, сохранившаяся после выхода, не возвращается в очищенный кэш', async () => {
     let resolve!: () => void;
     updateDraftScene.mockImplementationOnce((id, patch) => new Promise((ok) => {

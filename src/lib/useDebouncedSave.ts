@@ -49,7 +49,8 @@ export function useDebouncedSave<P extends object>(
 
   const flush = useCallback(async (): Promise<void> => {
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
-    if (loopRef.current) await loopRef.current.catch(() => {});
+    // while: другой ожидавший flush мог уже запустить следующую отправку.
+    while (loopRef.current) await loopRef.current.catch(() => {});
     if (queueRef.current.size === 0) return;
     const loop = drain();
     loopRef.current = loop;

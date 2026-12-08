@@ -48,6 +48,24 @@ describe('useDebouncedSave и выход из аккаунта', () => {
     expect(onFlush).toHaveBeenCalledTimes(1);
   });
 
+  it('уход со страницы при двух ожидающих отправках: вторая видна проверке до конца', async () => {
+    const requests: { ok: () => void; fail: (e: Error) => void }[] = [];
+    vi.useFakeTimers();
+    const { root, schedule } = await mount(() => new Promise<void>((ok, fail) => { requests.push({ ok, fail }); }));
+    act(schedule);
+    await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+    act(schedule);
+    await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+    await act(async () => { root.unmount(); });
+    await act(async () => { requests[0].fail(new Error('offline')); await vi.advanceTimersByTimeAsync(0); });
+    vi.useRealTimers();
+    expect(requests).toHaveLength(2);
+    expect(hasUnsavedInMemory()).toBe(true);
+
+    await act(async () => { requests[1].ok(); });
+    expect(hasUnsavedInMemory()).toBe(false);
+  });
+
   it('правка, отправляемая при уходе со страницы, видна проверке до конца отправки', async () => {
     let resolve!: () => void;
     const { root, schedule } = await mount(() => new Promise<void>((ok) => { resolve = ok; }));
