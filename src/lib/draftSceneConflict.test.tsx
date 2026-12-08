@@ -752,6 +752,20 @@ describe('удаление главы из устаревшего окна', () 
     expect(contents()).toContain(PHONE);
   });
 
+  it('вышли из аккаунта, пока шла копия: на устройстве о ней ничего не остаётся', async () => {
+    loadChapter();
+    showChapter();
+    phoneWrites();
+    let wiping: Promise<void> | undefined;
+    server.during = { table: 'draft_scenes', op: 'insert', run: () => { wiping = clearOfflineStore(); } };
+
+    await remove();
+    await act(async () => { await wiping; });
+
+    expect(contents()).toContain(PHONE);
+    expect(await listOfflineConflicts('b1')).toEqual([]);
+  });
+
   it('удаление из офлайна проверяет текст при отправке очереди', async () => {
     loadChapter();
     showChapter();

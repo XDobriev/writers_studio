@@ -19,7 +19,7 @@
 - В [src/lib/auth.tsx](../../src/lib/auth.tsx) `readLocalSession()` различает отсутствие токена и истёкший `access_token` при наличии `user` (`staleSession`).
 - Если браузер офлайн (`navigator.onLine === false`) или `getSession()` падает с сетевой ошибкой, выставляется `isOfflineSession = true`: `AuthGuard` пускает к локально сохранённым книгам, а `AuthQuerySync` в [src/App.tsx](../../src/App.tsx) не сбрасывает кэш React Query.
 - При возврате сети `AuthProvider` автоматически вызывает `supabase.auth.refreshSession()`. При успехе запускается синхронизация очереди; при явном отказе сервера показывается `SessionExpiredOverlay` без удаления локальных черновиков.
-- При явном `signOut()` вызывается `clearOfflineStore()` (защита данных на общем устройстве). При входе другого `userId` `ensureOfflineStoreOwner()` очищает кэш прежнего аккаунта.
+- При явном `signOut()` вызывается `clearOfflineStore()` (защита данных на общем устройстве). Если есть outbox, локальные черновики или несохранённое в очереди в памяти (`registerUnsavedProbe`), `signOut()` сначала спрашивает подтверждение: отмена оставляет всё на месте. Очереди в памяти при очистке сбрасываются (`registerOfflineClearHook`), чтобы закрывающаяся страница не записала стёртое обратно; новая очередь с отложенной записью должна регистрировать оба хука. При входе другого `userId` `ensureOfflineStoreOwner()` очищает кэш прежнего аккаунта.
 
 ### 3. Хранилище `IndexedDB` и предзагрузка книги
 - [src/lib/offlineStore.ts](../../src/lib/offlineStore.ts): база `avtorstudio-offline` (v1) с тремя object stores (`chapters`, `outbox`, `meta`) и fallback в память для окружений без IndexedDB.

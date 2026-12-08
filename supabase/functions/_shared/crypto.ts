@@ -33,6 +33,6 @@ export function escapeHtml(s: string): string {
 
 /** Обрезка пользовательского текста для писем: без переводов строк, не длиннее max. */
 export function clip(s: string, max = 80): string {
-  const flat = s.replace(/[\r\n\t]+/g, ' ').trim();
+  const flat = s.replace(/\s+/g, ' ').trim();
   return flat.length > max ? flat.slice(0, max - 1) + '…' : flat;
 }

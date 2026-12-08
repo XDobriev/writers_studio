@@ -6,6 +6,7 @@ const selectMock = vi.fn();
 vi.mock('./supabase', () => ({
   supabase: {
     from: () => ({
+      delete: () => ({ eq: async () => ({ error: null }) }),
       insert: (...args: unknown[]) => {
         insertMock(...args);
         return {
@@ -28,7 +29,7 @@ vi.mock('./supabase', () => ({
   },
 }));
 
-import { countChars, countWords, createChaptersBulk } from './chapters';
+import { countChars, countWords, createChaptersBulk, deleteChapter } from './chapters';
 
 describe('countWords', () => {
   it('пустая строка → 0', () => {
@@ -164,5 +165,15 @@ describe('createChaptersBulk', () => {
     const result = await createChaptersBulk('book-123', 'user-456', []);
     expect(insertMock).not.toHaveBeenCalled();
     expect(result).toEqual([]);
+  });
+});
+
+describe('deleteChapter', () => {
+  it('удаляет и локальный черновик: иначе выход спрашивает про текст удалённой главы', async () => {
+    const store = new Map([['as-draft:ch-del', '{}']]);
+    vi.stubGlobal('localStorage', { removeItem: (k: string) => store.delete(k) });
+    await deleteChapter('ch-del');
+    expect(store.has('as-draft:ch-del')).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

@@ -1072,11 +1072,31 @@ async function deleteMetaRaw(key: string): Promise<void> {
   }
 }
 
-// Хуки, которые вызываются при очистке офлайн-хранилища (например, отмена таймера персистера).
+// Хуки, которые вызываются при очистке офлайн-хранилища: отмена таймера персистера, сброс очередей
+// в памяти (иначе уходящая страница запишет стёртый текст обратно).
 const clearHooks = new Set<() => void>();
+const unsavedProbes = new Set<() => boolean>();
+let wipes = 0;
 
-export function registerOfflineClearHook(cb: () => void): void {
+/** Взять перед запросом: true — с тех пор хранилище стирали, и хвост этого запроса писать на устройство нельзя. */
+export function watchOfflineWipe(): () => boolean {
+  const seen = wipes;
+  return () => wipes !== seen;
+}
+
+export function registerOfflineClearHook(cb: () => void): () => void {
   clearHooks.add(cb);
+  return () => { clearHooks.delete(cb); };
+}
+
+/** Очередь, живущая в памяти, сообщает, есть ли в ней несохранённое: об этом спрашивает выход из аккаунта. */
+export function registerUnsavedProbe(probe: () => boolean): () => void {
+  unsavedProbes.add(probe);
+  return () => { unsavedProbes.delete(probe); };
+}
+
+export function hasUnsavedInMemory(): boolean {
+  return [...unsavedProbes].some((probe) => probe());
 }
 
 export async function getOfflineMeta<T>(key: string): Promise<T | null> {
@@ -1128,6 +1148,7 @@ export async function getBookOfflineStats(
 }
 
 async function clearStoresRaw(): Promise<void> {
+  wipes += 1;
   for (const cb of clearHooks) cb();
   memChapters.clear();
   memOutbox.clear();

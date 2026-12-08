@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import type { Tables } from './database.types';
 import type { ChapterType } from './chapterNumbering';
-import { readDraft } from './chapterDrafts';
+import { clearDraft, readDraft } from './chapterDrafts';
 import {
   deleteCachedChapterContent,
   dismissOfflineConflictByChapter,
@@ -9,6 +9,7 @@ import {
   getOutboxItem,
   putCachedChapterContent,
   removeOutboxItem,
+  watchOfflineWipe,
 } from './offlineStore';
 import { offlineChapters } from './offlineEntities';
 import { isNavigatorOffline } from './useOnlineStatus';
@@ -189,6 +190,7 @@ export async function getChapterContentOfflineAware(
   id: string,
   bookId?: string,
 ): Promise<ChapterText> {
+  const wiped = watchOfflineWipe();
   const pending = await getOutboxItem(offlineChapters.key(id));
   if (pending?.kind === 'chapter_create') {
     return { id, content: pending.payload.content };
@@ -213,7 +215,7 @@ export async function getChapterContentOfflineAware(
     if (latestPending?.kind === 'chapter_update' && latestPending.patch.content !== undefined) {
       return { id, content: latestPending.patch.content, updatedAt: latestPending.baseUpdatedAt };
     }
-    void putCachedChapterContent({
+    if (!wiped()) void putCachedChapterContent({
       id: data.id,
       bookId: bookId ?? '',
       content: data.content,
@@ -376,6 +378,7 @@ export async function deleteChapter(id: string): Promise<void> {
 
 /** Всё, что устройство держит об удалённой главе. */
 export function forgetDeletedChapter(id: string): void {
+  clearDraft(id);
   void deleteCachedChapterContent(id);
   void removeOutboxItem(offlineChapters.key(id));
   void dismissOfflineConflictByChapter(id);

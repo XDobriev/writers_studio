@@ -26,6 +26,9 @@ import {
   removeOutboxItem,
   replaceOutboxItem,
   upsertOutboxItem,
+  registerOfflineClearHook,
+  registerUnsavedProbe,
+  watchOfflineWipe,
 } from './offlineStore';
 import { registerActiveAutosaveBook } from './offlineSync';
 import { isGoneOnServer, sendChapterPatch, sendDraftPatch, sendKeepalivePatches } from './chapterSync';
@@ -574,6 +577,7 @@ export function useChapterAutosave({
     const { id, patch } = flight;
     const ctxBookId = ctxRef.current.bookId;
     const uId = ctxRef.current.userId;
+    const wiped = watchOfflineWipe();
     const queued = await getOutboxItem(offlineDrafts.key(id));
     const queuedCreate = queued?.kind === 'draft_create' ? queued.payload : null;
     const base = draftBaseRef.current.get(id);
@@ -594,6 +598,7 @@ export function useChapterAutosave({
       sentContent,
       queuedCreate,
     });
+    if (wiped()) return false;
     if (result.status === 'gone' && !result.rescued) {
       void removeOutboxItem(offlineDrafts.key(id));
       draftBaseRef.current.delete(id);
@@ -1070,6 +1075,20 @@ export function useChapterAutosave({
   useEffect(() => {
     mountedRef.current = true;
     const draftTimers = draftTimersRef.current;
+    // Выход из аккаунта: спросить про неотправленное и после очистки ничего не дописывать.
+    const unregisterProbe = registerUnsavedProbe(() => chapterQueue.hasUnsaved() || draftQueue.hasUnsaved());
+    const unregisterClear = registerOfflineClearHook(() => {
+      for (const timer of draftTimers.values()) clearTimeout(timer);
+      draftTimers.clear();
+      // Отменённое создание значит «главу удалили» (см. onFlightEnd). Выход — не удаление.
+      const creating = chapterQueue.liveInFlight();
+      if (creating) creating.createBookId = undefined;
+      for (const queue of [chapterQueue, draftQueue]) {
+        const flying = queue.liveInFlight();
+        if (flying) flying.cancelled = true;
+        queue.dropAll();
+      }
+    });
     return () => {
       mountedRef.current = false;
       chapterQueue.stopTimer();
@@ -1077,8 +1096,9 @@ export function useChapterAutosave({
       for (const id of draftTimers.keys()) persistDraft(id);
       // Уход со страницы: дописать очередь. Если сеть упала — текст в черновике,
       // восстановится при следующем открытии главы.
-      void flush();
-      void flushDraft();
+      // Пока запрос идёт, выход должен знать о нём. idle(): без сети flush не ждёт старый запрос.
+      void Promise.allSettled([flush(), flushDraft(), chapterQueue.idle(), draftQueue.idle()])
+        .then(() => { unregisterProbe(); unregisterClear(); });
     };
   }, [flush, flushDraft, persistDraft, chapterQueue, draftQueue]);
 

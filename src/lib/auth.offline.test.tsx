@@ -27,7 +27,8 @@ vi.mock('./supabase', () => ({
 vi.mock('./ambientSound', () => ({ stopAmbientSound: vi.fn() }));
 
 import { AuthProvider, useAuth } from './auth';
-import { clearOfflineStore, getCachedChapterContent, putCachedChapterContent } from './offlineStore';
+import { clearOfflineStore, getCachedChapterContent, listOutboxItems, putCachedChapterContent, registerUnsavedProbe, upsertOutboxItem } from './offlineStore';
+import { readDraft, writeDraft } from './chapterDrafts';
 
 function setOnline(online: boolean): void {
   Object.defineProperty(navigator, 'onLine', {
@@ -148,5 +149,85 @@ describe('AuthProvider (офлайн-сессия)', () => {
     });
 
     expect(await getCachedChapterContent('ch-secret')).toBeNull();
+  });
+});
+
+describe('signOut при неотправленном тексте', () => {
+  const session = {
+    access_token: 'ok-jwt',
+    refresh_token: 'r1',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: 'u-unsent', email: 'a@b.c' },
+  } as unknown as Session;
+
+  async function start() {
+    getSession.mockResolvedValue({ data: { session }, error: null });
+    await act(async () => {
+      root.render(createElement(AuthProvider, null, createElement(Probe)));
+    });
+  }
+
+  const queueScene = () => upsertOutboxItem({
+    id: 'draft:s1', kind: 'draft_update', entityId: 's1', bookId: 'b1',
+    patch: { content: '<p>только здесь</p>' }, baseUpdatedAt: null, queuedAt: 1,
+  });
+
+  async function beginSignOut() {
+    let done: Promise<void> | undefined;
+    await act(async () => { done = latestAuth.signOut(); await new Promise((r) => setTimeout(r, 20)); });
+    return () => done!;
+  }
+
+  async function click(label: string) {
+    const button = [...container.querySelectorAll('button')].find((b) => b.textContent === label);
+    expect(button, `кнопка «${label}»`).toBeDefined();
+    await act(async () => { button!.click(); });
+  }
+
+  it('спрашивает и при отмене ничего не удаляет', async () => {
+    await start();
+    await queueScene();
+    const finished = await beginSignOut();
+
+    expect(signOutMock).not.toHaveBeenCalled();
+    await click('Отмена');
+    await act(finished);
+
+    expect(signOutMock).not.toHaveBeenCalled();
+    expect(await listOutboxItems()).toHaveLength(1);
+  });
+
+  it('после подтверждения выходит и очищает очередь', async () => {
+    await start();
+    await queueScene();
+    const finished = await beginSignOut();
+    await click('Выйти и удалить');
+    await act(finished);
+
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    expect(await listOutboxItems()).toHaveLength(0);
+  });
+
+  it('правка, ждущая отправки только в памяти, тоже повод спросить', async () => {
+    await start();
+    const unregister = registerUnsavedProbe(() => true);
+    try {
+      const finished = await beginSignOut();
+      await click('Отмена');
+      await act(finished);
+      expect(signOutMock).not.toHaveBeenCalled();
+    } finally {
+      unregister();
+    }
+  });
+
+  it('локальный черновик главы без очереди тоже повод спросить', async () => {
+    await start();
+    writeDraft('ch1', '<p>черновик</p>', null);
+    const finished = await beginSignOut();
+    await click('Отмена');
+    await act(finished);
+
+    expect(readDraft('ch1')?.content).toBe('<p>черновик</p>');
   });
 });

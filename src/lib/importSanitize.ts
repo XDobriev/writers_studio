@@ -228,6 +228,7 @@ export function normalizeImportHtml(html: string): string {
     KEEP_CONTENT: true,
     RETURN_DOM_FRAGMENT: true,
   });
+  if (!frag) throw new Error('Не удалось разобрать файл');
   const doc = document.implementation.createHTMLDocument('');
   const blocks: HTMLElement[] = [];
   flatten(doc, frag, blocks);
