@@ -170,7 +170,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
   isPro: boolean;
   onSelect: (id: string) => void;
 }) {
-  const { content, ready, onEdit: onContentChange } = useChapterSession(autosave, {
+  const { content, ready, onSeed, onEdit: onContentChange } = useChapterSession(autosave, {
     chapterId: chapter?.id ?? null,
     bookId: chapter?.book_id,
     updatedAt: chapter?.updated_at,
@@ -206,6 +206,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
             onChange={onContentChange}
             contentKey={chapter.id}
             contentReady={ready}
+            onSeed={onSeed}
             placeholder="Печатайте…"
             attributesStyle={paneEditorStyle}
             className="sheet"

@@ -34,6 +34,8 @@ interface EntityShapes {
 }
 
 type CreatePayload<E extends OfflineEntityName> = EntityShapes[E]['payload'];
+/** Поля записи удаления сверх служебных (сцены: что видел удаляющий). */
+type DeleteExtra = { seen?: string[] };
 /** Поля записи обновления без служебных: `{ patch }` или `{ patch, baseUpdatedAt }` для глав. */
 type UpdateFields<E extends OfflineEntityName> = EntityShapes[E]['update'];
 
@@ -63,7 +65,7 @@ export interface OfflineEntity<E extends OfflineEntityName, Row extends { id: st
   queueCreate(bookId: string, payload: CreatePayload<E>): Promise<void>;
   queueUpdate(bookId: string, id: string, fields: UpdateFields<E>): Promise<void>;
   /** create + delete до отправки аннулируются; иначе ставится tombstone. */
-  queueDelete(bookId: string, id: string): Promise<void>;
+  queueDelete(bookId: string, id: string, extra?: DeleteExtra): Promise<void>;
   /** Локальная строка для кэша из payload создания. */
   toRow(payload: CreatePayload<E>, ctx: RowContext): Row;
   /** Накладывает pending create / update / delete этой сущности на ответ сервера. */
@@ -104,8 +106,9 @@ function defineOfflineEntity<E extends OfflineEntityName, Row extends { id: stri
         bookId,
         queuedAt: Date.now(),
       } as unknown as OutboxItem),
-    queueDelete: (bookId, id) =>
+    queueDelete: (bookId, id, extra) =>
       queueOfflineDelete({
+        ...extra,
         id: key(id),
         kind: deleteKind,
         entityId: id,
