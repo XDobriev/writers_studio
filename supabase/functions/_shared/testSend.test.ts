@@ -1,0 +1,82 @@
+// Проверочное письмо ({"test_user_id"}) во всех трёх рассылках: один адресат — сам пользователь.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const USER = 'a1000000-0000-4000-8000-000000000001';
+const env: Record<string, string> = {
+  SUPABASE_URL: 'https://project.example.test',
+  SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+  CRON_SECRET: 'cron-secret',
+  RESEND_API_KEY: 'resend-key',
+};
+
+async function run(
+  entry: () => Promise<unknown>,
+  body: object,
+  { email = 'author@example.test', token = 'unsub' as string | null, resendStatus = 200 } = {},
+) {
+  let handler!: (req: Request) => Promise<Response>;
+  const sent: { to: string[]; subject: string; headers: Record<string, string> }[] = [];
+  vi.stubGlobal('Deno', {
+    env: { get: (name: string) => env[name] },
+    serve: (registered: typeof handler) => { handler = registered; },
+  });
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const path = new URL(input).pathname;
+    switch (path) {
+      case `/auth/v1/admin/users/${USER}`:
+        return Response.json({ id: USER, email, user_metadata: { name: 'Анна' } });
+      case '/rest/v1/profiles':
+        if (init?.method && init.method !== 'GET') throw new Error('test send must not mark anything');
+        return Response.json({ unsubscribe_token: token });
+      case '/rest/v1/books':
+        return Response.json({ title: 'Моя книга' });
+      case '/rest/v1/rpc/get_weekly_report_recipients':
+        return Response.json([]);
+      case '/emails':
+        sent.push(JSON.parse(String(init?.body)));
+        return Response.json({}, { status: resendStatus });
+      default:
+        throw new Error('Unexpected fetch: ' + path);
+    }
+  });
+  await entry();
+  const res = await handler(new Request(env.SUPABASE_URL, {
+    method: 'POST', headers: { Authorization: 'Bearer cron-secret' }, body: JSON.stringify(body),
+  }));
+  return { status: res.status, body: await res.json(), sent };
+}
+
+beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
+
+describe.each([
+  ['retention-email', () => import('../retention-email/index.ts'), { book_title: 'Моя книга' }, {}],
+  ['weekly-report', () => import('../weekly-report/index.ts'), { in_selection: false }, { in_selection: false }],
+  ['founder-letter', () => import('../founder-letter/index.ts'), {}, {}],
+])('%s: проверочное письмо', (_name, entry, preview, delivered) => {
+  it('dry_run показывает тему и ничего не отправляет', async () => {
+    const r = await run(entry, { test_user_id: USER, dry_run: true });
+    expect(r.body).toEqual({ test: true, dry_run: true, subject: expect.any(String), ...preview });
+    expect(r.sent).toEqual([]);
+  });
+
+  it('уходит одно письмо самому пользователю со ссылкой отписки', async () => {
+    const r = await run(entry, { test_user_id: USER });
+    expect(r.body).toEqual({ test: true, sent: true, subject: expect.any(String), ...delivered });
+    expect(r.sent).toHaveLength(1);
+    expect(r.sent[0].to).toEqual(['author@example.test']);
+    expect(r.sent[0].headers['List-Unsubscribe']).toContain('token=unsub');
+  });
+
+  it.each([
+    ['синтетический адрес', { email: 'tg1@telegram.local' }, 404],
+    ['нет токена отписки', { token: null }, 409],
+    ['отказ почтового сервиса', { resendStatus: 500 }, 502],
+  ])('%s', async (_case, options, status) => {
+    expect((await run(entry, { test_user_id: USER }, options)).status).toBe(status);
+  });
+});

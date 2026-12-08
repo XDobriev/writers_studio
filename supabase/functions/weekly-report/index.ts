@@ -8,6 +8,7 @@ import { bearer, json } from '../_shared/http.ts';
 import { isDeliverableEmail, sendEmail } from '../_shared/email.ts';
 import { parseRetentionRequest } from '../_shared/retentionRequest.ts';
 import { listUnsubscribeHeaders } from '../_shared/unsubscribe.ts';
+import { deliverTest, testRecipient } from '../_shared/testSend.ts';
 import { weeklyReportEmail } from '../_shared/weeklyReportEmail.ts';
 
 type Recipient = {
@@ -83,30 +84,17 @@ Deno.serve(async (req) => {
 });
 
 async function sendTest(db: ReturnType<typeof createClient>, supabaseUrl: string, userId: string, dryRun: boolean) {
-  const { data: auth, error: authErr } = await db.auth.admin.getUserById(userId);
-  const user = auth?.user;
-  if (authErr || !user?.email || !isDeliverableEmail(user.email)) return json(404, { error: 'user not found or email not deliverable' });
-
-  const { data: profile } = await db.from('profiles').select('unsubscribe_token').eq('user_id', userId).maybeSingle();
-  const unsubscribeToken = (profile as { unsubscribe_token?: string } | null)?.unsubscribe_token;
-  if (!unsubscribeToken) return json(409, { error: 'no unsubscribe token' });
+  const to = await testRecipient(db, userId);
+  if (to instanceof Response) return to;
 
   // Статистика недели из той же выборки, если пользователь в неё попадает; иначе — образец с нулями.
   const { data: rows } = await db.rpc('get_weekly_report_recipients');
   const own = ((rows ?? []) as Recipient[]).find((r) => r.user_id === userId);
-  const meta = user.user_metadata ?? {};
   const r: Recipient = own ?? {
-    user_id: userId, email: user.email, unsubscribe_token: unsubscribeToken,
-    display_name: String(meta.full_name ?? meta.name ?? user.email.split('@')[0]),
+    user_id: userId, email: to.email, unsubscribe_token: to.unsubscribeToken, display_name: to.name,
     words_week: 0, active_days: 0, streak: 0, book_title: null, daily_goal: null, goal_days: 0,
   };
-  const m = mail({ ...r, email: user.email, unsubscribe_token: unsubscribeToken }, supabaseUrl);
-  if (dryRun) return json(200, { test: true, dry_run: true, subject: m.subject, in_selection: Boolean(own) });
-
-  const res = await sendEmail(m);
-  if (!res.ok) {
-    console.error('[weekly-report] test send failed:', res.error);
-    return json(502, { error: 'send failed' });
-  }
-  return json(200, { test: true, sent: true, subject: m.subject, in_selection: Boolean(own) });
+  const m = mail({ ...r, email: to.email, unsubscribe_token: to.unsubscribeToken }, supabaseUrl);
+  const selection = { in_selection: Boolean(own) };
+  return deliverTest('weekly-report', m, dryRun, { preview: selection, delivered: selection });
 }
