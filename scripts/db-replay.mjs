@@ -26,7 +26,8 @@ function run(cmd, args, opts = {}) {
 }
 
 function supabase(...args) {
-  return run(npx, ['supabase', ...args, '--workdir', work]);
+  // Версия закреплена: CI гоняет то же, что локально, и не берёт новую CLI без проверки.
+  return run(npx, ['--yes', 'supabase@2.106.0', ...args, '--workdir', work]);
 }
 
 function fail(msg, out = '') {
