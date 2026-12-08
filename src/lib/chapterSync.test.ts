@@ -60,12 +60,50 @@ describe('sendChapterPatch', () => {
     expect(conflicts[0].chapterTitle).toBe('Глава 1');
   });
 
-  it('не создаёт версию, если на сервере тот же текст', async () => {
+  // conflict включает сообщение «их версия сохранена в „Версиях“» — без версии оно ложное.
+  it('на сервере тот же текст: ни версии, ни сообщения о конфликте', async () => {
     updateChapterMeta.mockResolvedValueOnce(null).mockResolvedValueOnce(meta('t2'));
     getChapterState.mockResolvedValue({ content: '<p>Мой текст</p>' });
 
-    await expect(send()).resolves.toMatchObject({ status: 'saved', conflict: true });
+    await expect(send()).resolves.toMatchObject({ status: 'saved', conflict: false });
     expect(createVersion).not.toHaveBeenCalled();
+  });
+
+  // После перезагрузки одну правку из очереди берут и фоновый синк, и открывшийся редактор.
+  it('две отправки одной правки не сохраняют чужой текст дважды', async () => {
+    let server = '<p>Чужой текст</p>';
+    updateChapterMeta.mockImplementation(async (_id: string, patch: { content: string }, base?: string) => {
+      await Promise.resolve();
+      if (base) return null;
+      server = patch.content;
+      return meta('t2');
+    });
+    getChapterState.mockImplementation(async () => ({ content: server, updated_at: 't2' }));
+    createVersion.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 5)); });
+
+    const results = await Promise.all([send(), send()]);
+
+    // Вторым идёт редактор: о сохранённой первым версии он тоже должен сообщить.
+    expect(results).toMatchObject([{ status: 'saved', conflict: true }, { status: 'saved', conflict: true }]);
+    expect(createVersion).toHaveBeenCalledTimes(1);
+    expect(await listOfflineConflicts('b1')).toHaveLength(1);
+  });
+
+  it('отменённая, пока ждала очереди, отправка ничего не пишет', async () => {
+    let release = () => {};
+    updateChapterMeta.mockImplementationOnce(
+      () => new Promise((resolve) => { release = () => resolve(meta('t1')); }),
+    );
+    let cancelled = false;
+
+    const first = send();
+    const second = send({ isCancelled: () => cancelled });
+    cancelled = true;
+    release();
+
+    await expect(first).resolves.toMatchObject({ status: 'saved' });
+    await expect(second).resolves.toEqual({ status: 'cancelled' });
+    expect(updateChapterMeta).toHaveBeenCalledTimes(1);
   });
 
   it('сообщает, что главы больше нет', async () => {
