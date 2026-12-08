@@ -140,6 +140,16 @@ describe('EPUB', () => {
     expect(nav).toContain('Действующие лица');
     expect(nav).toContain('Локации');
   });
+
+  it('глава без названия: в оглавлении и <title> есть подпись, в тексте нет пустого заголовка', async () => {
+    const zip = buildEpubZip(book, [chapter('c1', '  ', '<p>Текст</p>', 0)], opts);
+    const read = (name: string) => zip.file(`OEBPS/${name}`)!.async('string');
+    expect(await read('nav.xhtml')).toContain('<a href="ch001.xhtml">Без названия</a>');
+    expect(await read('toc.ncx')).toContain('<text>Без названия</text>');
+    const ch = await read('ch001.xhtml');
+    expect(ch).toContain('<title>Без названия</title>');
+    expect(ch).not.toContain('<h2');
+  });
 });
 
 describe('FB2', () => {
@@ -166,7 +176,13 @@ describe('FB2', () => {
 
   it('жанры книги → коды fb2, неизвестный пропущен, fallback валиден', () => {
     expect(fb2Genres(book)).toEqual(['sf_fantasy', 'detective']);
-    expect(fb2Genres({ genres: ['Своё'], genre: null })).toEqual(['prose_contemporary']);
+    expect(fb2Genres({ genres: ['Своё'], genre: null })).toEqual(['russian_contemporary']);
+  });
+
+  // В перечне схемы FictionBook 2.0 нет `sf_epic` и `prose_contemporary`: строгая проверка отклоняла файл.
+  it('жанры, которых нет в перечне FB2 2.0, заменены на коды из него', () => {
+    expect(fb2Genres({ genres: ['Фэнтези (эпическое)'], genre: null })).toEqual(['sf_fantasy']);
+    expect(fb2Genres({ genres: ['Лирическая проза'], genre: null })).toEqual(['russian_contemporary']);
   });
 
   it('pre/code, второй абзац в li, вложенный список, sup/sub и стихи не теряются', () => {
