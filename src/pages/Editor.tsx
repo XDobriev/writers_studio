@@ -6,7 +6,7 @@ import { EditorHybrid } from '../components/EditorHybrid';
 import { useAuth } from '../lib/auth';
 import { useBookMutations } from '../lib/useBookMutations';
 import { useOfflineBookPreload } from '../lib/offlinePreload';
-import { useBook, useChapters, useDraftScenes } from '../lib/queries';
+import { useBook, useChapters, useCheckedOnOpen, useDraftScenes } from '../lib/queries';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterWorkspace } from '../lib/useChapterWorkspace';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
@@ -20,9 +20,9 @@ export default function Editor() {
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
-  const {
-    data: draftScenes = [], isSuccess: draftsLoaded, isFetchedAfterMount: draftsChecked, isPaused: draftsPaused,
-  } = useDraftScenes(bookId);
+  const draftsQuery = useDraftScenes(bookId);
+  const { data: draftScenes = [], isSuccess: draftsLoaded } = draftsQuery;
+  const draftsChecked = useCheckedOnOpen(draftsQuery, bookId);
   useOfflineBookPreload(bookId, chapters);
   const { error: mutationError, setError, clearError } = useErrorState();
   // Закрытие стирает запись в sessionStorage; состояние нужно только ради перерисовки.
@@ -106,7 +106,7 @@ export default function Editor() {
         onContentSeed={workspace.contentSeeded}
         onDraftSeed={workspace.draftSeeded}
         // Лист сцены засеивается один раз: ждём очередь и ответ сервера (без сети — сразу кэш).
-        activeDraftReady={autosave.outboxRestored && (draftsChecked || draftsPaused)}
+        activeDraftReady={autosave.outboxRestored && draftsChecked}
         chapterActions={workspace.chapterActions}
         onContentChange={workspace.changeContent}
         onTitleChange={workspace.changeTitle}

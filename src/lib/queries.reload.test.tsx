@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { IsRestoringProvider, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { QUERY_KEYS, useDraftScenes, useNotes, useRegistrationOpen, useTimelineEvents } from './queries';
+import { QUERY_KEYS, useCheckedOnOpen, useDraftScenes, useNotes, useRegistrationOpen, useTimelineEvents } from './queries';
 import { listDraftScenes, type DraftScene } from './draftScenes';
 import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
 import { fetchNotes, type Note } from './notes';
@@ -104,28 +104,43 @@ it('reload replaces a fresh persisted event with its confirmed server title', as
   }
 });
 
-it('reload rechecks a fresh persisted drafts list and reports it only after the server answered', async () => {
+it('the scene sheet is not seeded from the cache restored after the page appeared', async () => {
   await clearOfflineStore();
   vi.mocked(listDraftScenes).mockResolvedValue([{ id: 's1', content: '<p>On the server</p>' } as DraftScene]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(QUERY_KEYS.draftScenes('book'), [{ id: 's1', content: '<p>Old</p>' }]);
   const container = document.createElement('div');
   const root = createRoot(container);
   const seeds: string[] = [];
   function Probe() {
-    const { data, isFetchedAfterMount } = useDraftScenes('book');
+    const drafts = useDraftScenes('book');
+    const checked = useCheckedOnOpen(drafts, 'book');
     // Редактор сцены засеивается первым «проверенным» списком и больше не перечитывает.
-    if (isFetchedAfterMount && data) seeds.push(data[0].content);
+    if (checked && drafts.data) seeds.push(drafts.data[0].content);
     return null;
   }
+  const render = (restoring: boolean) => act(async () => {
+    root.render(
+      <QueryClientProvider client={client}>
+        <IsRestoringProvider value={restoring}><Probe /></IsRestoringProvider>
+      </QueryClientProvider>,
+    );
+  });
   try {
-    await act(async () => {
-      root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
-    });
+    await render(true);
+    // Persister кладёт в кэш сохранённый в браузере список уже после первого рендера.
+    act(() => { client.setQueryData(QUERY_KEYS.draftScenes('book'), [{ id: 's1', content: '<p>Old</p>' }]); });
+    await render(false);
     await act(async () => {
       await vi.runOnlyPendingTimersAsync();
     });
     expect(seeds[0]).toBe('<p>On the server</p>');
+    // Фоновое перечитывание не прячет уже открытый лист.
+    seeds.length = 0;
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes('book') });
+      await vi.runOnlyPendingTimersAsync();
+    });
+    expect(seeds.length).toBeGreaterThan(0);
   } finally {
     act(() => root.unmount());
     client.clear();

@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { useQuery, useInfiniteQuery, type QueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useQuery, useInfiniteQuery, useIsRestoring, type QueryClient } from '@tanstack/react-query';
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
 import type { Book } from './supabase';
@@ -379,6 +379,21 @@ export function useBookContentCounts(bookId: string | undefined) {
 async function fetchDraftScenesWithOfflineOverlay(bookId: string): Promise<DraftScene[]> {
   const outbox = await listOutboxItems(bookId);
   return offlineDrafts.overlay(bookId, await listDraftScenes(bookId), outbox);
+}
+
+/**
+ * `true`, когда список после открытия перечитан (или читать неоткуда), и дальше не гаснет.
+ * Одного `isFetchedAfterMount` мало: он срабатывает и на кэше, восстановленном из браузера.
+ */
+export function useCheckedOnOpen(
+  query: { isFetchedAfterMount: boolean; isFetching: boolean; isPaused: boolean },
+  key: string | undefined,
+): boolean {
+  const isRestoring = useIsRestoring();
+  const [checkedKey, setCheckedKey] = useState<string>();
+  const settled = !isRestoring && (query.isPaused || (query.isFetchedAfterMount && !query.isFetching));
+  if (settled && key !== checkedKey) setCheckedKey(key);
+  return settled || (key !== undefined && key === checkedKey);
 }
 
 /** Свободные сцены / черновики книги (F-13). */
