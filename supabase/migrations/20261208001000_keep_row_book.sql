@@ -17,3 +17,6 @@ begin
   return new;
 end;
 $$;
+
+-- Действует и на service_role: ручной перенос строки между книгами молча ничего не изменит.
+comment on function private.keep_user_id() is 'update не меняет user_id и book_id строки';

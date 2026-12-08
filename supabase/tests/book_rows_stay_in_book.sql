@@ -14,6 +14,7 @@ declare
   o uuid := gen_random_uuid();
   e uuid := gen_random_uuid();
   book uuid; own uuid; tok text; t text; n int; ch uuid;
+  s text; p1 uuid; p2 uuid; l1 uuid; l2 uuid; own_ch uuid; own_p uuid; own_l uuid;
 begin
   insert into auth.users (id, email) values (o, 'o-' || o || '@example.test'), (e, 'e-' || e || '@example.test');
   insert into public.profiles (user_id) values (o), (e) on conflict (user_id) do nothing;
@@ -44,6 +45,52 @@ begin
   if not exists (select 1 from public.chapters where id = ch and book_id = book and title = 'Переименована') then
     raise exception 'editor can no longer edit the chapter';
   end if;
+
+  -- upsert с чужим book_id тоже оставляет строку на месте
+  perform pg_temp.act(e, 'e-' || e || '@example.test');
+  insert into public.chapters (id, book_id, user_id, title) values (ch, book, e, 'Upsert')
+    on conflict (id) do update set book_id = own, title = excluded.title;
+  perform pg_temp.act(o);
+  if not exists (select 1 from public.chapters where id = ch and book_id = book) then
+    raise exception 'upsert moved the chapter';
+  end if;
+
+  -- связи: родитель строки всегда из той же книги
+  insert into public.characters (book_id, user_id, name) values (book, o, 'Первый') returning id into p1;
+  insert into public.characters (book_id, user_id, name) values (book, o, 'Второй') returning id into p2;
+  insert into public.locations (book_id, user_id, name) values (book, o, 'Порт') returning id into l1;
+  insert into public.locations (book_id, user_id, name) values (book, o, 'Форт') returning id into l2;
+
+  perform pg_temp.act(e, 'e-' || e || '@example.test');
+  insert into public.chapters (book_id, user_id, title) values (own, e, 'Своя глава') returning id into own_ch;
+  insert into public.characters (book_id, user_id, name) values (own, e, 'Свой герой') returning id into own_p;
+  insert into public.locations (book_id, user_id, name) values (own, e, 'Своё место') returning id into own_l;
+
+  -- в общей книге редактор связывает как раньше
+  insert into public.chapter_characters (book_id, user_id, chapter_id, character_id) values (book, e, ch, p1);
+  insert into public.character_relations (book_id, user_id, from_character_id, to_character_id) values (book, e, p1, p2);
+  insert into public.location_connections (book_id, user_id, from_id, to_id) values (book, e, l1, l2);
+  update public.notes set chapter_id = ch where book_id = book;
+  update public.timeline_events set chapter_id = ch where book_id = book;
+
+  foreach s in array array[
+    format('update public.chapter_characters set chapter_id = %L where book_id = %L', own_ch, book),
+    format('update public.chapter_characters set character_id = %L where book_id = %L', own_p, book),
+    format('update public.character_relations set from_character_id = %L where book_id = %L', own_p, book),
+    format('update public.character_relations set to_character_id = %L where book_id = %L', own_p, book),
+    format('update public.location_connections set from_id = %L where book_id = %L', own_l, book),
+    format('update public.location_connections set to_id = %L where book_id = %L', own_l, book),
+    format('update public.notes set chapter_id = %L where book_id = %L', own_ch, book),
+    format('update public.timeline_events set chapter_id = %L where book_id = %L', own_ch, book),
+    -- строка в своей книге с чужими родителями заняла бы у владельца пару глава–герой
+    format('insert into public.chapter_characters (book_id, user_id, chapter_id, character_id) values (%L, %L, %L, %L)', own, e, ch, p2)
+  ] loop
+    begin
+      execute s;
+      raise exception 'allowed across books: %', s;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
 
   -- триггер стоит на всех таблицах с book_id, которые редактор может менять
   execute 'reset role';
