@@ -12,7 +12,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getChapterContentOfflineAware, type ChapterMeta } from './chapters';
 
 type ServerRow = ChapterMeta & { content: string };
-const server = vi.hoisted(() => ({ rows: new Map<string, Record<string, unknown>>(), tick: 0, log: [] as string[] }));
+const server = vi.hoisted(() => ({
+  rows: new Map<string, Record<string, unknown>>(), tick: 0, log: [] as string[],
+  onRead: undefined as (() => Promise<void>) | undefined,
+}));
 
 function bump(): string {
   server.tick += 1;
@@ -49,7 +52,7 @@ function query(op: 'update' | 'select', patch?: Record<string, unknown>) {
     eq(col: string, val: unknown) { filters.push([col, val]); return q; },
     select(c?: string) { cols = c ?? '*'; return q; },
     maybeSingle: () => run(false),
-    single: () => run(true),
+    single: async () => { await server.onRead?.(); return run(true); },
   };
   return q;
 }
@@ -83,7 +86,7 @@ vi.mock('./books', async (orig) => ({
 import { useChapterAutosave, type ChapterAutosave } from './useChapterAutosave';
 import { useOutlineMutations } from './useOutlineMutations';
 import { QUERY_KEYS } from './queries';
-import { clearOfflineStore, listOfflineConflicts, upsertOutboxItem } from './offlineStore';
+import { clearOfflineStore, getCachedChapterContent, listOfflineConflicts, upsertOutboxItem } from './offlineStore';
 
 const chapterRow = (id: string, content: string): ServerRow => ({
   id, book_id: 'b1', user_id: 'u1', title: `Глава ${id}`, position: 0, synopsis: '',
@@ -333,5 +336,20 @@ describe('устаревший редактор главы', () => {
     const row = server.rows.get('c1')!;
     await expect(getChapterContentOfflineAware('c1', 'b1'))
       .resolves.toMatchObject({ content: '<p>A</p>', updatedAt: row.updated_at });
+  });
+
+  it('текст, пришедший после выхода из аккаунта, не ложится на устройство', async () => {
+    let release!: () => void;
+    const reading = vi.fn(() => new Promise<void>((ok) => { release = ok; }));
+    server.onRead = reading;
+    const loading = getChapterContentOfflineAware('c1', 'b1');
+    await vi.waitFor(() => expect(reading).toHaveBeenCalled());
+    await clearOfflineStore();
+    server.onRead = undefined;
+    release();
+    await loading;
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await getCachedChapterContent('c1')).toBeNull();
   });
 });

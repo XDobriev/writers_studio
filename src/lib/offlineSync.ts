@@ -151,6 +151,7 @@ const REPLAY: ReplayTable = {
   },
 
   async chapter_update(item, { userId, queryClient }) {
+    const wiped = watchOfflineWipe();
     const result = await sendChapterPatch({
       id: item.entityId,
       bookId: item.bookId,
@@ -159,14 +160,15 @@ const REPLAY: ReplayTable = {
       baseUpdatedAt: item.baseUpdatedAt,
       knownServerContent: item.baseContent ?? null,
       sentContent: item.sentContent ?? null,
-      isCancelled: watchOfflineWipe(),
+      isCancelled: wiped,
       chapterTitle: () =>
         queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
           ?.find((c) => c.id === item.entityId)?.title
         ?? 'Глава',
     });
     if (result.status === 'gone') return 'sent';
-    if (result.status !== 'saved') return 'skip';
+    // Повторная запись после конфликта не отменяется на полпути и может ответить уже после выхода.
+    if (result.status !== 'saved' || wiped()) return 'skip';
     if (item.patch.content !== undefined) {
       clearDraft(item.entityId);
       await putCachedChapterContent({

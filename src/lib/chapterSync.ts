@@ -38,7 +38,7 @@ import {
 } from './draftScenes';
 import { createVersion } from './versions';
 import { containsWhole } from './textContainment';
-import { recordOfflineConflict, type OutboxItem } from './offlineStore';
+import { recordOfflineConflict, watchOfflineWipe, type OutboxItem } from './offlineStore';
 
 type ChapterCreatePayload = Extract<OutboxItem, { kind: 'chapter_create' }>['payload'];
 type DraftCreatePayload = Extract<OutboxItem, { kind: 'draft_create' }>['payload'];
@@ -225,6 +225,7 @@ export async function sendDraftPatch({
 }: SendDraftPatchOptions): Promise<DraftSendResult> {
   const saved = (scene: DraftScene, copy: DraftScene | null = null): DraftSendResult =>
     ({ status: 'saved', scene, copy });
+  const wiped = watchOfflineWipe();
 
   if (queuedCreate) {
     if (!bookId || !userId) throw new Error('Auth user not ready');
@@ -249,6 +250,7 @@ export async function sendDraftPatch({
     const rescued = await rescueDeletedScene(
       { id, book_id: bookId, title: patch.title ?? title ?? '', content: typed, position: patch.position ?? 0 },
       userId,
+      wiped,
     );
     return { status: 'gone', rescued };
   }
@@ -260,7 +262,7 @@ export async function sendDraftPatch({
   if (server.content && !nothingToLose && server.content !== patch.content
     && !isOwnText(server.content, knownServerContent, sentContent)) {
     if (!userId) throw new Error('Auth user not ready');
-    copy = await preserveForeignScene(server, userId);
+    copy = await preserveForeignScene(server, userId, wiped);
   }
   const scene = await updateDraftSceneIfUnchanged(id, patch, server.updated_at);
   return scene ? saved(scene, copy) : { status: 'unsaved' };
