@@ -13,6 +13,7 @@ import {
 } from '../lib/offlineStore';
 import { preloadBookChaptersOffline } from '../lib/offlinePreload';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { usePlanLimitRejections } from '../lib/planLimitRejections';
 import { Icon } from './Icon';
 
 function formatBytes(bytes: number): string {
@@ -36,6 +37,7 @@ export function OfflineBookCard({
   const stats = useBookOfflineStats(bookId, chapterIds);
   const pendingCount = useOfflinePendingCount(bookId);
   const conflicts = useOfflineConflicts(bookId);
+  const rejectedCount = usePlanLimitRejections(bookId).length;
   const [syncing, setSyncing] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,9 +96,10 @@ export function OfflineBookCard({
       ? 'Доступна офлайн'
       : 'Подготовка к офлайну';
 
-  const pendingSuffix = pendingCount > 0
-    ? ` · ${pendingCount} ${plural(pendingCount, 'правка ждёт', 'правки ждут', 'правок ждут')} сети`
-    : '';
+  const waiting = pendingCount - rejectedCount;
+  const pendingSuffix = (waiting > 0
+    ? ` · ${waiting} ${plural(waiting, 'правка ждёт', 'правки ждут', 'правок ждут')} сети`
+    : '') + (rejectedCount > 0 ? ` · ${rejectedCount} не отправлено: лимит тарифа` : '');
 
   const summary = totalChapters === 0
     ? (pendingCount > 0
