@@ -47,8 +47,8 @@ describe('OfflineBookCard: конфликт свободной сцены', () =
   });
 
   it.each([
-    ['here', 'Вы удалили сцену, а её дописали в другом окне'],
-    ['elsewhere', 'Сцену удалили в другом окне · ваш текст'],
+    ['here', 'Вы убрали сцену, а в ней был ещё текст'],
+    ['elsewhere', 'Сцену удалили или перенесли · ваш текст'],
   ] as const)('удалённая сцена (%s) объяснена и ведёт в копию', async (deleted, text) => {
     await recordOfflineConflict({ ...record, kind: 'draft', deleted, chapterId: 'copy-1', versionLabel: 'У костра (копия)' });
 

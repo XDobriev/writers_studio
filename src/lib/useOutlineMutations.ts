@@ -234,6 +234,18 @@ export function useOutlineMutations({
     }
   }, [env, userId, draftScenes?.length, setError]);
 
+  const showKeptCopy = useCallback((copy: DraftScene, notice: string) => {
+    if (!bookId) return;
+    queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) =>
+      prev && !prev.some((d) => d.id === copy.id) ? [...prev, copy] : prev,
+    );
+    onDraftNotice?.(notice);
+  }, [bookId, queryClient, onDraftNotice]);
+
+  const keptDuringMove = useCallback((copy: DraftScene) => {
+    showKeptCopy(copy, `Пока шёл перенос, сцену дописали. Этот текст сохранён отдельной сценой «${copy.title}».`);
+  }, [showKeptCopy]);
+
   const deleteDraft = useCallback(async (id: string): Promise<boolean> => {
     if (!env || !bookId) return false;
     const useOfflinePath = isOfflineNow(env) || offlineDrafts.isQueuedSync(id);
@@ -244,12 +256,7 @@ export function useOutlineMutations({
     const guard = userId ? {
       seen,
       userId,
-      onKept: (copy: DraftScene) => {
-        queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) =>
-          prev && !prev.some((d) => d.id === copy.id) ? [...prev, copy] : prev,
-        );
-        onDraftNotice?.(`Эту сцену дописали в другом окне или на другом устройстве. Перед удалением тот текст сохранён отдельной сценой «${copy.title}».`);
-      },
+      onKept: (copy: DraftScene) => showKeptCopy(copy, `Эту сцену дописали в другом окне или на другом устройстве. Перед удалением тот текст сохранён отдельной сценой «${copy.title}».`),
     } : undefined;
     // При офлайн-удалении не очищаем outbox до queueOfflineDelete, чтобы draft_create + draft_delete аннулировались.
     onCancelDraftSave?.(id, { clearOutbox: !useOfflinePath });
@@ -261,7 +268,7 @@ export function useOutlineMutations({
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return false;
     }
-  }, [env, bookId, userId, draftSeenTexts, onDraftNotice, onCancelDraftSave, queryClient, setError]);
+  }, [env, bookId, userId, draftSeenTexts, showKeptCopy, onCancelDraftSave, queryClient, setError]);
 
   const convertDraftToChapter = useCallback(async (
     sceneId: string,
@@ -272,8 +279,7 @@ export function useOutlineMutations({
     if (!scene) return null;
     try {
       const fresh = await readSceneForMove(scene);
-      onCancelDraftSave?.(sceneId);
-      const { chapter, nextChapters } = await convertDraftSceneToChapter(fresh, chapters, placement);
+      const { chapter, nextChapters } = await convertDraftSceneToChapter(fresh, chapters, placement, keptDuringMove);
       // Загрузка списка, начатая до конвертации, затёрла бы новую главу.
       await queryClient.cancelQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
       queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), nextChapters);
@@ -295,7 +301,7 @@ export function useOutlineMutations({
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return null;
     }
-  }, [bookId, chapters, draftScenes, onCancelDraftSave, queryClient, setError]);
+  }, [bookId, chapters, draftScenes, keptDuringMove, queryClient, setError]);
 
   const insertDraftToChapter = useCallback(async (
     sceneId: string,
@@ -307,8 +313,7 @@ export function useOutlineMutations({
     if (!scene) return null;
     try {
       const fresh = await readSceneForMove(scene);
-      onCancelDraftSave?.(sceneId);
-      const updated = await insertDraftSceneIntoChapter(fresh, targetChapterId, position);
+      const updated = await insertDraftSceneIntoChapter(fresh, targetChapterId, position, keptDuringMove);
       queryClient.setQueryData<DraftScene[]>(
         QUERY_KEYS.draftScenes(bookId),
         (prev) => (prev ? prev.filter((d) => d.id !== sceneId) : prev),
@@ -337,7 +342,7 @@ export function useOutlineMutations({
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return null;
     }
-  }, [bookId, draftScenes, onCancelDraftSave, onRebaseChapter, queryClient, setError]);
+  }, [bookId, draftScenes, keptDuringMove, onRebaseChapter, queryClient, setError]);
 
   return {
     // Канонические методы структуры

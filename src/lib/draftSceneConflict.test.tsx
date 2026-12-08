@@ -19,6 +19,8 @@ const server = vi.hoisted(() => ({
   tick: 0,
   nextId: 0,
   failInserts: 0,
+  /** Разовое событие «посреди запроса к таблице»: что происходит, пока он идёт. */
+  during: null as null | { table: string; op: string; run: () => void },
 }));
 
 const rows = () => server.tables.draft_scenes;
@@ -37,6 +39,11 @@ function query(table: 'draft_scenes' | 'chapters', op: 'update' | 'select' | 'in
   const filters: [string, unknown][] = [];
   const store = server.tables[table];
   const run = (single: boolean): Promise<{ data: Row | null; error: { code: string; message: string } | null }> => {
+    const during = server.during;
+    if (during && during.table === table && during.op === op) {
+      server.during = null;
+      during.run();
+    }
     if (op === 'insert') {
       if (server.failInserts > 0) {
         server.failInserts -= 1;
@@ -180,6 +187,7 @@ beforeEach(async () => {
   server.tick = 0;
   server.nextId = 0;
   server.failInserts = 0;
+  server.during = null;
   setError.mockClear();
   rows().set('s1', {
     id: 's1', book_id: 'b1', user_id: 'u1', title: 'Сцена у костра', content: LAPTOP,
@@ -400,6 +408,49 @@ describe('свободная сцена: перенос в рукопись из
   });
 });
 
+describe('свободная сцена: правка во время переноса в рукопись', () => {
+  const TYPED = '<p>Начало, ноутбук, набрано во время переноса</p>';
+  const kept = () => scenes().map((d) => d.content);
+
+  it('телефон дописал, пока создавалась глава: его текст остаётся копией', async () => {
+    loadScenes();
+    mount();
+    server.during = { table: 'chapters', op: 'insert', run: () => foreignWrite('s1', { content: PHONE }) };
+
+    await act(async () => { await mutations.convertDraftToChapter('s1', { mode: 'end' }); });
+
+    expect(rows().has('s1')).toBe(false);
+    expect(kept()).toEqual([PHONE]);
+    expect(autosave.notice).toMatch(/сохранён отдельной сценой/);
+  });
+
+  it('то же при вставке в главу', async () => {
+    server.tables.chapters.set('c1', { id: 'c1', book_id: 'b1', content: '<p>Глава</p>', words: 1, updated_at: bump() });
+    loadScenes();
+    mount();
+    server.during = { table: 'chapters', op: 'update', run: () => foreignWrite('s1', { content: PHONE }) };
+
+    await act(async () => { await mutations.insertDraftToChapter('s1', 'c1', 'end'); });
+
+    expect(rows().has('s1')).toBe(false);
+    expect(kept()).toEqual([PHONE]);
+  });
+
+  it('набрано здесь, пока перенос читал сцену: набранное не пропадает', async () => {
+    loadScenes();
+    mount();
+    showScene();
+    server.during = { table: 'draft_scenes', op: 'select', run: () => autosave.scheduleDraft('s1', { content: TYPED }) };
+
+    await act(async () => { await mutations.convertDraftToChapter('s1', { mode: 'end' }); });
+    await tick(3000);
+
+    expect(kept()).toEqual([TYPED]);
+    // Сцены в списке уже нет, но копия носит её имя.
+    expect(scenes()[0].title).toBe('Сцена у костра (спасённый текст)');
+  });
+});
+
 describe('свободная сцена: двое пишут по очереди', () => {
   it('копия растёт вместе с чужим текстом, а не плодится', async () => {
     loadScenes();
@@ -506,7 +557,7 @@ describe('свободная сцена: набранное в удалённо�
     await type(MINE);
 
     expect(contents()).toEqual([MINE]);
-    expect(copies()[0].title).toBe('Сцена у костра (удалена в другом окне)');
+    expect(copies()[0].title).toBe('Сцена у костра (спасённый текст)');
     expect(autosave.notice).toMatch(/удалили/);
     expect(await listOfflineConflicts('b1')).toMatchObject([{ kind: 'draft', deleted: 'elsewhere' }]);
     expect(qc.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes('b1'))!.map((d) => d.content)).toContain(MINE);

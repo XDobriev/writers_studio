@@ -35,8 +35,8 @@ function conflictsHeading(conflicts: OfflineConflictRecord[]): string {
 }
 
 function conflictSummary(c: OfflineConflictRecord): string {
-  if (c.deleted === 'here') return `Вы удалили сцену, а её дописали в другом окне · тот текст: ${c.versionLabel}`;
-  if (c.deleted === 'elsewhere') return `Сцену удалили в другом окне · ваш текст: ${c.versionLabel}`;
+  if (c.deleted === 'here') return `Вы убрали сцену, а в ней был ещё текст · он здесь: ${c.versionLabel}`;
+  if (c.deleted === 'elsewhere') return `Сцену удалили или перенесли · ваш текст: ${c.versionLabel}`;
   return `${c.kind === 'draft' ? 'В сцене' : 'В главе'} ваш текст · копия: ${c.versionLabel}`;
 }
 

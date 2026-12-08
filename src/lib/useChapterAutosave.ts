@@ -163,6 +163,8 @@ export function useChapterAutosave({
   const draftBaseRef = useRef(new Map<string, { updatedAt: string | null; content: string | null }>());
   // Текст последней отправки без подтверждения (главы и сцены): он мог дойти до сервера.
   const sentContentRef = useRef(new Map<string, string>());
+  // Названия правленых сцен: удалённой или перенесённой в списке уже нет, а копии нужно имя.
+  const draftTitleRef = useRef(new Map<string, string>());
   // Удалённая сцена → сцена, в которую спасён набранный текст.
   const rescuedRef = useRef(new Map<string, string>());
 
@@ -581,9 +583,9 @@ export function useChapterAutosave({
     const target = rescuedRef.current.get(id) ?? id;
     const result = await sendDraftPatch({
       id: target,
-      title: ctxBookId
+      title: (ctxBookId
         ? queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(ctxBookId))?.find((d) => d.id === target)?.title
-        : undefined,
+        : undefined) ?? draftTitleRef.current.get(id),
       bookId: ctxBookId ?? '',
       userId: uId,
       patch,
@@ -604,7 +606,7 @@ export function useChapterAutosave({
     const copy = result.status === 'saved' ? result.copy : null;
     if (result.status === 'gone') {
       rescuedRef.current.set(id, updated.id);
-      setNotice(`Эту сцену удалили в другом окне или на другом устройстве. Ваш текст сохранён отдельной сценой «${updated.title}» — продолжайте в ней.`);
+      setNotice(`Эту сцену удалили или перенесли в главу. Ваш текст сохранён отдельной сценой «${updated.title}» — продолжайте в ней.`);
     }
     const writtenContent = patch.content ?? queuedCreate?.content;
     if (writtenContent !== undefined) {
@@ -684,6 +686,8 @@ export function useChapterAutosave({
     if (existing && !draftBaseRef.current.has(id)) {
       draftBaseRef.current.set(id, { updatedAt: existing.updated_at, content: existing.content });
     }
+    const title = patch.title ?? existing?.title;
+    if (title !== undefined) draftTitleRef.current.set(id, title);
     const base = draftBaseRef.current.get(id);
     if (b && (patch.content !== undefined || patch.words !== undefined) && !draftProgressRef.current.has(id)) {
       const shown = base?.content ?? existing?.content;

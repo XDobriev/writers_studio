@@ -161,7 +161,7 @@ async function growCopy(source: SceneSource, prefix: string): Promise<DraftScene
 }
 
 const FOREIGN_MARK = 'копия из другого окна';
-const GONE_MARK = 'удалена в другом окне';
+const GONE_MARK = 'спасённый текст';
 
 async function keepForeignText(source: DraftScene, userId: string): Promise<DraftScene> {
   const prefix = copyPrefix(source, FOREIGN_MARK);
@@ -270,7 +270,7 @@ async function deleteAfterKeeping(id: string, { seen, userId, onKept }: DeleteGu
   throw new Error('Сцену меняют прямо сейчас. Повторите удаление чуть позже.');
 }
 
-/** `guard` не задан — удалять как есть (перенос сцены в книгу уже прочитал свежий текст). */
+/** `guard` не задан — удалять как есть. */
 export async function deleteDraftScene(id: string, guard?: DeleteGuard): Promise<void> {
   if (guard) await deleteAfterKeeping(id, guard);
   else await repo.delete(id);
@@ -395,6 +395,7 @@ export async function convertDraftSceneToChapter(
   scene: DraftScene,
   chapters: readonly ChapterMeta[],
   placement: DraftConvertPlacement,
+  onKept?: DeleteGuard['onKept'],
 ): Promise<{ chapter: Chapter; nextChapters: ChapterMeta[] }> {
   const insertIndex = resolveConvertPosition(chapters, placement);
   const title = resolveConvertedChapterTitle(scene.title, chapters, insertIndex);
@@ -422,7 +423,7 @@ export async function convertDraftSceneToChapter(
     finalChapters = nextChapters.map((c) => (titleMap.has(c.id) ? { ...c, title: titleMap.get(c.id)! } : c));
   }
 
-  await deleteDraftScene(scene.id);
+  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept });
 
   const finalTitle = finalChapters.find((c) => c.id === created.id)?.title ?? created.title;
   return {
@@ -439,6 +440,7 @@ export async function insertDraftSceneIntoChapter(
   scene: DraftScene,
   targetChapterId: string,
   position: DraftInsertPosition,
+  onKept?: DeleteGuard['onKept'],
 ): Promise<Chapter> {
   const current = await getChapterContent(targetChapterId);
   const mergedContent = mergeSceneIntoChapterContent(current.content, scene.content, position);
@@ -449,6 +451,6 @@ export async function insertDraftSceneIntoChapter(
     words,
   });
 
-  await deleteDraftScene(scene.id);
+  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept });
   return updated;
 }

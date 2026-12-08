@@ -368,8 +368,8 @@ describe('useOutlineMutations chapter types & numbering', () => {
       res = await mutations?.convertDraftToChapter('d-1', { mode: 'end' });
     });
 
-    expect(cancelMock).toHaveBeenCalledWith('d-1');
-    expect(convertDraftSceneToChapterMock).toHaveBeenCalledWith(draft, existingChapters, { mode: 'end' });
+    expect(cancelMock).not.toHaveBeenCalled();
+    expect(convertDraftSceneToChapterMock).toHaveBeenCalledWith(draft, existingChapters, { mode: 'end' }, expect.any(Function));
     expect(res).toEqual({ chapter: convertedChapter, nextChapters });
     expect(queryClient.getQueryData(QUERY_KEYS.chapters('book-1'))).toEqual(nextChapters);
     expect(queryClient.getQueryData(QUERY_KEYS.draftScenes('book-1'))).toEqual([]);
@@ -424,9 +424,9 @@ describe('useOutlineMutations chapter types & numbering', () => {
       res = await mutations?.insertDraftToChapter('d-1', 'c-1', 'end');
     });
 
-    expect(cancelMock).toHaveBeenCalledWith('d-1');
+    expect(cancelMock).not.toHaveBeenCalled();
     expect(rebaseMock).toHaveBeenCalledWith('c-1', '2026-01-02', 510);
-    expect(insertDraftSceneIntoChapterMock).toHaveBeenCalledWith(draft, 'c-1', 'end');
+    expect(insertDraftSceneIntoChapterMock).toHaveBeenCalledWith(draft, 'c-1', 'end', expect.any(Function));
     expect(res).toEqual(updatedChapter);
     expect(queryClient.getQueryData(QUERY_KEYS.draftScenes('book-1'))).toEqual([]);
     expect(queryClient.getQueryData(QUERY_KEYS.chapterContent('c-1'))).toEqual({
