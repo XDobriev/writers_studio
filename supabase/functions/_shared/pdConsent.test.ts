@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { hasPdConsent, PD_CONSENT_REVISION } from './pdConsent';
 import { newUserMessage } from './newUserMessage';
 
@@ -20,8 +20,15 @@ describe('newUserMessage', () => {
 });
 
 describe('PD_CONSENT_REVISION', () => {
-  it('входит в серверный список редакций в миграции handle_new_user_profile', () => {
-    const sql = readFileSync('supabase/migrations/20261206130000_pd_consent_known_revisions.sql', 'utf8');
-    expect(sql).toContain(`'${PD_CONSENT_REVISION}'`);
+  it('входит в серверный список редакций последней миграции handle_new_user_profile', () => {
+    // Действует последнее определение функции: более ранний список уже ничего не решает.
+    const latest = readdirSync('supabase/migrations').sort()
+      .map((name) => readFileSync(`supabase/migrations/${name}`, 'utf8'))
+      .filter((sql) => sql.includes('FUNCTION public.handle_new_user_profile'))
+      .at(-1)!;
+    const known = latest.match(/v_known_revisions constant text\[\] := ARRAY\[([^\]]*)\]/)?.[1];
+    expect(known).toContain(`'${PD_CONSENT_REVISION}'`);
+    // Прежняя редакция остаётся: вкладки со старой сборкой и ещё не задеплоенные функции шлют её.
+    expect(known).toContain("'2026-12-05'");
   });
 });
