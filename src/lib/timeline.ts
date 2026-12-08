@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { createRepository, DbError } from './repository';
+import { createRepository, DbError, isAlreadyCreated } from './repository';
 import { removeOutboxItem } from './offlineStore';
 import type { Tables } from './database.types';
 import { offlineTimeline } from './offlineEntities';
@@ -45,7 +45,7 @@ export async function createTimelineEvent(
     return await repo.create(bookId, userId, patch);
   } catch (err) {
     // Идемпотентный повтор после офлайн-создания (запись уже создана с этим client UUID).
-    if (patch.id && (err as { code?: string })?.code === '23505') {
+    if (patch.id && await isAlreadyCreated('timeline_events', patch.id, err)) {
       const { id, ...rest } = patch;
       if (Object.keys(rest).length > 0) return repo.update(id, rest);
       const { data, error } = await supabase

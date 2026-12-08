@@ -3078,6 +3078,8 @@ select.input {
 .cookie-banner__actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .cookie-banner__btn { font-size: var(--fs-sm); height: 44px; padding: 0 14px; }
 body:has(.dialog[aria-modal="true"]) .cookie-banner { z-index: calc(var(--z-modal) - 1); }
+.plan-limit-notice { z-index: calc(var(--z-system) + 6); }
+body:has(.dialog[aria-modal="true"]) .plan-limit-notice { z-index: calc(var(--z-modal) - 1); }
 .consent-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 .consent-control__state { color: var(--ink-2); }
 
