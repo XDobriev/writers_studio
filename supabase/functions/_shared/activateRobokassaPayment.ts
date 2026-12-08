@@ -62,8 +62,9 @@ export async function activateRobokassaPayment(
     runInBackground(notifyOwner(`Lifetime продан сверх лимита: счёт ${invId}, ${formatRubles(paidAmount)}. Доступ выдан.`));
   }
   if (activation.status === 'lifetime_kept') {
-    console.error(`[robokassa-payment] pro payment on lifetime account invId=${invId} — needs manual refund`);
-    runInBackground(notifyOwner(`Оплата Pro на аккаунте с Lifetime: счёт ${invId}, ${formatRubles(paidAmount)}. Нужен возврат вручную.`));
+    console.error(`[robokassa-payment] ${shpPlan} payment on lifetime account invId=${invId} — needs manual refund`);
+    const what = shpPlan === 'lifetime' ? 'Повторная оплата Lifetime' : 'Оплата Pro на аккаунте с Lifetime';
+    runInBackground(notifyOwner(`${what}: счёт ${invId}, ${formatRubles(paidAmount)}. Нужен возврат вручную.`));
   }
 
   // Best-effort: адрес плательщика для наших писем. Только после подписи и захвата счёта

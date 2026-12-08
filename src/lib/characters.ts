@@ -1,4 +1,4 @@
-import { supabase, ensureAuthReady, storagePathFromPublicUrl } from './supabase';
+import { supabase, storagePathFromPublicUrl } from './supabase';
 import { createRepository, DbError, isAlreadyCreated } from './repository';
 import { optimizeImage, AVATAR_OPTS } from './imageOptimize';
 import { removeOutboxItem } from './offlineStore';
@@ -94,11 +94,14 @@ export async function deleteCharacter(id: string): Promise<void> {
   void removeOutboxItem(offlineCharacters.key(id));
 }
 
-export async function uploadCharacterAvatar(characterId: string, userId: string, file: File): Promise<string> {
-  await ensureAuthReady();
+export async function uploadCharacterAvatar(characterId: string, file: File): Promise<string> {
+  // Папка — того, кто загружает: Storage пускает писать только в свою, а персонажа мог создать
+  // другой участник книги. getSession заодно прикрепляет токен к Storage (см. ensureAuthReady).
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error('Войдите заново, чтобы загрузить портрет.');
   const optimized = await optimizeImage(file, AVATAR_OPTS);
   const ext = optimized.type === 'image/webp' ? 'webp' : 'jpg';
-  const path = `${userId}/${characterId}.${ext}`;
+  const path = `${session.user.id}/${characterId}.${ext}`;
   const { error } = await supabase.storage
     .from('character-avatars')
     .upload(path, optimized, { upsert: true, contentType: optimized.type });

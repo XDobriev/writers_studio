@@ -150,7 +150,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
     if (file.size > AVATAR_MAX_FILE_BYTES) { onError('Файл слишком большой. Максимум 2 МБ.'); return; }
     setAvatarUploading(true);
     try {
-      const url = await uploadCharacterAvatar(character.id, character.user_id, file);
+      const url = await uploadCharacterAvatar(character.id, file);
       onChange({ avatar_url: url });
     } catch (err) {
       onError((err as Error).message);
