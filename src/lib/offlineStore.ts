@@ -1134,7 +1134,7 @@ tabs?.addEventListener('message', (e: MessageEvent) => {
 
 // shortcut: молчание дольше этого значит «терять нечего». Браузер замораживает вкладку после минут
 // в фоне: главы к этому времени записаны на устройство, карточки отправлены (кроме отказа сервера).
-const TAB_ANSWER_MS = 300;
+const TAB_ANSWER_MS = 1000;
 
 export function otherTabsHaveUnsaved(): Promise<boolean> {
   if (!tabs) return Promise.resolve(false);
