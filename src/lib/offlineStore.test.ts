@@ -202,6 +202,21 @@ describe('offlineStore', () => {
 
       expect((await listOutboxItems()).map((i) => i.kind)).toEqual(['draft_delete']);
     });
+
+    it('забывается, когда сцену создала фоновая отправка', async () => {
+      await ensureOfflineStoreOwner('user-A');
+      await upsertOutboxItem({
+        id: offlineDrafts.key('s1'), kind: 'draft_create', entityId: 's1', bookId: 'book-1', queuedAt: 1,
+        payload: { id: 's1', title: 'Сцена', content: '<p>Начало.</p>', words: 1, position: 0 },
+      });
+      keepSceneForNextLaunch(edit('<p>Начало.</p>', 'v1'));
+      const [sent] = await listOutboxItems('book-1');
+
+      await completeOutboxItem(sent);
+      await ensureOfflineStoreOwner('user-A');
+
+      expect(await listOutboxItems()).toHaveLength(0);
+    });
   });
 
   it('схлопывает create + update в один create и аннулирует create + delete', async () => {
