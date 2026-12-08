@@ -10,9 +10,11 @@ import {
   useBookOfflineStats,
   useOfflineConflicts,
   useOfflinePendingCount,
+  type OfflineConflictRecord,
 } from '../lib/offlineStore';
 import { preloadBookChaptersOffline } from '../lib/offlinePreload';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { usePlanLimitRejections, useSendingCount } from '../lib/planLimitRejections';
 import { Icon } from './Icon';
 
 function formatBytes(bytes: number): string {
@@ -20,6 +22,23 @@ function formatBytes(bytes: number): string {
   const kb = bytes / 1024;
   if (kb < 1024) return `${Math.max(1, Math.round(kb))} КБ`;
   return `${(kb / 1024).toFixed(1)} МБ`;
+}
+
+// Копия главы лежит в её версиях, копия свободной сцены — отдельной сценой в черновиках.
+function conflictsHeading(conflicts: OfflineConflictRecord[]): string {
+  const scenes = conflicts.filter((c) => c.kind === 'draft').length;
+  const where = scenes === 0
+    ? '«Версиях»'
+    : scenes === conflicts.length ? '«Черновиках»' : '«Версиях» и «Черновиках»';
+  return conflicts.length > 1
+    ? `Конфликты правок (${conflicts.length}): копии сохранены в ${where}`
+    : `Конфликт правок: копия сохранена в ${where}`;
+}
+
+function conflictSummary(c: OfflineConflictRecord): string {
+  if (c.deleted === 'here') return `Вы убрали сцену, а в ней был ещё текст · он здесь: ${c.versionLabel}`;
+  if (c.deleted === 'elsewhere') return `Сцену удалили или перенесли · ваш текст: ${c.versionLabel}`;
+  return `${c.kind === 'draft' ? 'В сцене' : 'В главе'} ваш текст · копия: ${c.versionLabel}`;
 }
 
 export function OfflineBookCard({
@@ -36,6 +55,8 @@ export function OfflineBookCard({
   const stats = useBookOfflineStats(bookId, chapterIds);
   const pendingCount = useOfflinePendingCount(bookId);
   const conflicts = useOfflineConflicts(bookId);
+  const rejectedCount = usePlanLimitRejections(bookId).length;
+  const waiting = useSendingCount(bookId);
   const [syncing, setSyncing] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,9 +115,9 @@ export function OfflineBookCard({
       ? 'Доступна офлайн'
       : 'Подготовка к офлайну';
 
-  const pendingSuffix = pendingCount > 0
-    ? ` · ${pendingCount} ${plural(pendingCount, 'правка ждёт', 'правки ждут', 'правок ждут')} сети`
-    : '';
+  const pendingSuffix = (waiting > 0
+    ? ` · ${waiting} ${plural(waiting, 'правка ждёт', 'правки ждут', 'правок ждут')} сети`
+    : '') + (rejectedCount > 0 ? ` · ${rejectedCount} не отправлено: лимит тарифа` : '');
 
   const summary = totalChapters === 0
     ? (pendingCount > 0
@@ -206,11 +227,7 @@ export function OfflineBookCard({
                 aria-hidden="true"
                 style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--warn)', flexShrink: 0 }}
               />
-              <span>
-                {conflicts.length === 1
-                  ? 'Конфликт после офлайна: другая версия сохранена в «Версиях»'
-                  : `Конфликты после офлайна (${conflicts.length}): другие версии сохранены в «Версиях»`}
-              </span>
+              <span>{conflictsHeading(conflicts)}</span>
             </div>
             {conflicts.length > 1 && (
               <button
@@ -248,17 +265,17 @@ export function OfflineBookCard({
                     {c.chapterTitle}
                   </div>
                   <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', marginTop: 2 }}>
-                    В главе ваш текст · копия: {c.versionLabel}
+                    {conflictSummary(c)}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                   <Link
-                    to={`/books/${bookId}/editor?chapter=${c.chapterId}`}
+                    to={`/books/${bookId}/editor?${c.kind === 'draft' ? 'draft' : 'chapter'}=${c.chapterId}`}
                     className="btn btn--ghost"
                     style={{ textDecoration: 'none', fontSize: 'var(--fs-sm)', padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
-                    aria-label={`Открыть главу «${c.chapterTitle}»`}
+                    aria-label={`Открыть ${c.kind === 'draft' ? 'сцену' : 'главу'} «${c.chapterTitle}»`}
                   >
-                    Открыть главу
+                    {c.kind === 'draft' ? 'Открыть сцену' : 'Открыть главу'}
                   </Link>
                   <button
                     type="button"

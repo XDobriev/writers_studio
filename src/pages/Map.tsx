@@ -262,47 +262,51 @@ export default function MapScreen() {
               onCreateStamp={(x, y) => { void onCreateStamp(x, y); }}
               onUpdateStamp={onUpdateStamp}
               onDeleteStamp={(id) => { void onDeleteStamp(id); }}
-            />
-
-            {/* Слой пропускает клики к холсту: тот сам переводит точку клика в доли 0–1. */}
-            {!book.map_bg_url && locations.length === 0 && (
-              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 5 }}>
-                <div
-                  style={{
-                    pointerEvents: 'auto',
-                    background: 'oklch(from var(--bg-void) l c h / 0.9)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 'var(--r-4)',
-                    padding: isMobile ? '24px 20px' : '32px 40px',
-                    width: isMobile ? 'calc(100% - 48px)' : undefined,
-                    maxWidth: 380,
-                    textAlign: 'center',
-                    backdropFilter: 'blur(14px)',
-                    boxShadow: 'var(--shadow-modal)',
-                  }}
-                >
-                  <div style={{ fontSize: 'var(--fs-display-sm)', marginBottom: 12, lineHeight: 1 }}>🗺</div>
-                  <div style={{ font: '500 var(--fs-lg) var(--font-serif)', color: 'var(--ink)', marginBottom: 8 }}>
-                    Карта мира ждёт
-                  </div>
-                  <p style={{ font: '400 var(--fs-sm)/1.7 var(--font-ui)', color: 'var(--ink-3)', margin: '0 0 20px' }}>
-                    Выберите стиль карты и расставьте локации пинами. Или загрузите свой фон из <strong style={{ color: 'var(--ink-2)' }}>Inkarnate</strong>.
-                  </p>
-                  {isOwner && (
-                    <button
-                      className="btn"
-                      style={{ width: '100%', justifyContent: 'center', display: 'flex', gap: 6, marginBottom: 10 }}
-                      onClick={() => setBgModalOpen(true)}
-                    >
-                      <span>🖼</span> Выбрать стиль карты
-                    </button>
-                  )}
-                  <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', lineHeight: 1.6 }}>
-                    или кликните в любую точку, чтобы сразу добавить локацию
+            >
+              {/* Слой пропускает клики к холсту: тот сам переводит точку клика в доли 0–1. */}
+              {!book.map_bg_url && locations.length === 0 && (
+                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 5 }}>
+                  <div
+                    onPointerDown={e => e.stopPropagation()}
+                    style={{
+                      pointerEvents: 'auto',
+                      cursor: 'default',
+                      background: 'oklch(from var(--bg-void) l c h / 0.9)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 'var(--r-4)',
+                      padding: isMobile ? '24px 20px' : '32px 40px',
+                      width: isMobile ? 'calc(100% - 48px)' : undefined,
+                      maxWidth: 380,
+                      textAlign: 'center',
+                      backdropFilter: 'blur(14px)',
+                      boxShadow: 'var(--shadow-modal)',
+                    }}
+                  >
+                    <div aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', color: 'var(--ink-3)', marginBottom: 12 }}>
+                      <Icon name="map" size={28} />
+                    </div>
+                    <div style={{ font: '500 var(--fs-lg) var(--font-serif)', color: 'var(--ink)', marginBottom: 8 }}>
+                      Карта мира ждёт
+                    </div>
+                    <p style={{ font: '400 var(--fs-sm)/1.7 var(--font-ui)', color: 'var(--ink-3)', margin: '0 0 20px' }}>
+                      Выберите стиль карты и расставьте локации пинами. Или загрузите свой фон из <strong style={{ color: 'var(--ink-2)' }}>Inkarnate</strong>.
+                    </p>
+                    {isOwner && (
+                      <button
+                        className="btn"
+                        style={{ width: '100%', justifyContent: 'center', display: 'flex', gap: 6, marginBottom: 10 }}
+                        onClick={() => setBgModalOpen(true)}
+                      >
+                        <Icon name="image" size={14} /> Выбрать стиль карты
+                      </button>
+                    )}
+                    <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', lineHeight: 1.6 }}>
+                      или кликните в любую точку, чтобы сразу добавить локацию
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </WorldMap>
           </div>
         </main>
       </div>
@@ -343,7 +347,7 @@ export default function MapScreen() {
               aria-pressed={mode === m.value}
               style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
             >
-              <span>{m.icon}</span>
+              <Icon name={m.icon} size={14} />
               <span className="sb-item-title">{m.label}</span>
             </button>
           ))}

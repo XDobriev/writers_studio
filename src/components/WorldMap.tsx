@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useResponsive } from '../lib/useResponsive';
 import { TYPE_GLYPHS, TYPE_LABELS, type Location, type LocationPatch, type LocationType } from '../lib/locations';
 import { CONNECTION_STYLES, type LocationConnection, type ConnectionPatch } from '../lib/connections';
@@ -33,6 +33,8 @@ interface WorldMapProps {
   onCreateStamp: (x: number, y: number) => void;
   onUpdateStamp: (id: string, patch: StampPatch) => void;
   onDeleteStamp: (id: string) => void;
+  /** Слой поверх холста (без списка локаций). Свой интерактив обязан гасить pointerdown. */
+  children?: ReactNode;
 }
 
 function TemplateBg({ id }: { id: MapTemplateId }) {
@@ -131,6 +133,7 @@ export function WorldMap({
   onCreateConnection, onDeleteConnection, onUpdateConnection,
   stamps,
   onCreateStamp, onUpdateStamp, onDeleteStamp,
+  children,
 }: WorldMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { isMobile } = useResponsive();
@@ -696,6 +699,8 @@ export function WorldMap({
             );
           })}
         </svg>
+
+        {children}
 
         {/* ── Desktop popup ── */}
         {!isMobile && selected && selected.x != null && mode === 'place' && (

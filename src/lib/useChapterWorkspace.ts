@@ -7,8 +7,8 @@ import type { ChapterType } from './chapterNumbering';
 import { lastChapterStorageKey } from './chapterMutations';
 import { QUERY_KEYS } from './queries';
 import { useOutlineMutations } from './useOutlineMutations';
-import { offlineDrafts } from './offlineEntities';
-import { getOutboxItem } from './offlineStore';
+import { offlineChapters, offlineDrafts } from './offlineEntities';
+import { getOutboxItem, listOutboxItems } from './offlineStore';
 import { isNavigatorOffline } from './useOnlineStatus';
 import { useChapterAutosave } from './useChapterAutosave';
 import { useChapterSession } from './useChapterSession';
@@ -19,14 +19,16 @@ import { useChapterSession } from './useChapterSession';
 // Скрывает:
 // - выбор через параметры URL `chapter` / `draft` и запись `lastChapter_<bookId>` в localStorage;
 // - сброс незаписанного текста перед сменой главы/сцены (flush очереди глав и сцен);
-// - перенос сцены в книгу: по одному, только когда сцена и текст глав уже на сервере, затем
-//   переход в нужную главу;
+// - перенос сцены в книгу: по одному, только когда сцена и текст глав уже на сервере (главы из
+//   очереди создания досылаются), затем переход в нужную главу;
 // - структурные мутации (useOutlineMutations), подключённые к автосохранению: отмена записи
 //   удаляемой главы, новая точка отсчёта после записи мимо очереди;
 // - сессию письма главы (useChapterSession) и ручное сохранение;
 // - префетч последней главы при холодном старте.
 // Экран только отображает результат. Focus и Split выбирают главу иначе (одна из URL / две
 // панели, без сцен и структуры) и делят с Editor лишь сессию письма и `saveStatus.ts`.
+
+const CHAPTER_NOT_SAVED = 'Глава ещё не сохранена на сервере. Дождитесь сохранения и повторите.';
 
 type Param = 'chapter' | 'draft';
 /** `string` — установить, `null` — убрать, не указано — не трогать. */
@@ -157,6 +159,8 @@ export function useChapterWorkspace({
     onCancelChapterSave: autosave.cancelChapter,
     onCancelDraftSave: cancelDraft,
     onRebaseChapter: autosave.rebase,
+    draftSeenTexts: autosave.seenDraftTexts,
+    onDraftNotice: autosave.setNotice,
   });
 
   const createChapter = useCallback(async () => {
@@ -221,6 +225,17 @@ export function useChapterWorkspace({
     return false;
   }, [flushDraft, scheduleDraft, setError]);
 
+  // Главу, созданную при сбое сети, редактор не шлёт, пока в ней нет правки. Без неё вставке некуда
+  // писать, а превращение не может сдвинуть главы: сервер отклоняет весь сдвиг, уже создав новую.
+  /** Досылает такие главы и остальную очередь глав; `false` — какая-то из новых не дошла. */
+  const sendChapters = useCallback(async () => {
+    const queued = bookId ? await listOutboxItems(bookId) : [];
+    const created = queued.flatMap((item) => (item.kind === 'chapter_create' ? [item] : []));
+    created.forEach((item) => autosave.schedule(item.entityId, { title: item.payload.title }));
+    await flush();
+    return !created.some((item) => offlineChapters.isQueuedSync(item.entityId));
+  }, [bookId, autosave, flush]);
+
   /** Переносит сцену в книгу и открывает главу, где оказался текст; `null` — перенос не удался. */
   const moveDraft = useCallback(async (sceneId: string, move: () => Promise<string | null>) => {
     movingDraftRef.current = sceneId;
@@ -239,13 +254,17 @@ export function useChapterWorkspace({
 
   const convertDraftToChapter = useCallback((sceneId: string, placement: DraftConvertPlacement) => (
     runMove(sceneId, async () => {
+      if (!await sendChapters()) {
+        setError(CHAPTER_NOT_SAVED);
+        return;
+      }
       if (!await sendScene(sceneId)) return;
       await moveDraft(sceneId, async () => {
         const res = await structure.convertDraftToChapter(sceneId, placement);
         return res ? res.chapter.id : null;
       });
     })
-  ), [runMove, sendScene, moveDraft, structure]);
+  ), [runMove, sendChapters, setError, sendScene, moveDraft, structure]);
 
   const insertDraftIntoChapter = useCallback((
     sceneId: string,
@@ -253,10 +272,9 @@ export function useChapterWorkspace({
     position: DraftInsertPosition,
   ) => (
     runMove(sceneId, async () => {
-      await flush();
       // Неотправленный текст главы лёг бы поверх вставки и стёр сцену, уже удалённую из черновиков.
-      if (autosave.hasUnsaved()) {
-        setError('Глава ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
+      if (!await sendChapters() || autosave.hasUnsaved()) {
+        setError(CHAPTER_NOT_SAVED);
         return;
       }
       if (!await sendScene(sceneId)) return;
@@ -265,7 +283,7 @@ export function useChapterWorkspace({
         return updated ? targetChapterId : null;
       });
     })
-  ), [runMove, flush, autosave, setError, sendScene, moveDraft, structure]);
+  ), [runMove, sendChapters, autosave, setError, sendScene, moveDraft, structure]);
 
   const changeDraftContent = useCallback((html: string) => {
     if (!activeDraft || !bookId) return;
@@ -276,6 +294,11 @@ export function useChapterWorkspace({
     if (!activeDraft || !bookId) return;
     scheduleDraft(activeDraft.id, { title });
   }, [activeDraft, bookId, scheduleDraft]);
+
+  const { trackShownDraft } = autosave;
+  const draftSeeded = useCallback((scene: DraftScene) => {
+    trackShownDraft(scene.id, { content: scene.content, updatedAt: scene.updated_at });
+  }, [trackShownDraft]);
 
   // Текст только активной главы: до загрузки (ready) редактор не засеивается, локальный
   // черновик, не дошедший до сервера, подмешивается в useChapterSession.
@@ -361,6 +384,8 @@ export function useChapterWorkspace({
     activeDraft,
     content: session.content,
     contentReady: session.ready,
+    contentSeeded: session.onSeed,
+    draftSeeded,
     saveState: activeDraft ? autosave.draftSaveState : autosave.saveState,
     savedAt: activeDraft ? autosave.draftSavedAt : autosave.savedAt,
     saveNow,
