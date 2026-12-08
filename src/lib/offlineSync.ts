@@ -13,6 +13,7 @@ import { isNavigatorOffline, isNetworkFailure, useOnlineStatus } from './useOnli
 import { createChapter, deleteChapter, type Chapter, type ChapterMeta } from './chapters';
 import { errorCode, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './chapterSync';
 import { clearDraft } from './chapterDrafts';
+import { trackPlanLimit } from './planLimitRejections';
 import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
 import type { OfflineEntityName } from './offlineEntities';
 import { deleteDraftScene } from './draftScenes';
@@ -365,6 +366,7 @@ export function useGlobalOfflineSync(): void {
           if (cancelled || isNavigatorOffline()) break;
           try {
             const entity = await replayOutboxItem(item, { userId, pendingChapterCreateIds, queryClient });
+            if (entity) trackPlanLimit(item);
             if (entity === 'chapter' && item.kind === 'chapter_create') {
               pendingChapterCreateIds.delete(item.entityId);
             }
@@ -377,6 +379,7 @@ export function useGlobalOfflineSync(): void {
             // Оставляем элемент в outbox — повторим при следующем online / изменении очереди,
             // а при сбое сети — ещё и по таймеру (см. ниже).
             if (isNetworkFailure(err)) networkFailed = true;
+            trackPlanLimit(item, err);
           }
         }
 

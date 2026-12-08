@@ -6,6 +6,7 @@ import { isGrandfatheringActive } from '../lib/pricing';
 import { useAuth } from '../lib/auth';
 import { useProfile, QUERY_KEYS } from '../lib/queries';
 import { canStartTrial, startProTrial, type Profile } from '../lib/profiles';
+import { OFFLINE_OUTBOX_EVENT } from '../lib/offlineStore';
 import type { OwnerPlan } from '../lib/useBookEntitlements';
 
 const FEATURE_TEXT: Record<string, { title: string; body: string }> = {
@@ -111,6 +112,8 @@ export function UpgradePrompt({
         );
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(user.id) });
       }
+      // Записи из очереди, отклонённые лимитом, теперь пройдут: отправляем, не дожидаясь перезагрузки.
+      window.dispatchEvent(new CustomEvent(OFFLINE_OUTBOX_EVENT));
       try {
         onTrialActivated?.();
       } finally {
