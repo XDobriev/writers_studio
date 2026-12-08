@@ -152,4 +152,6 @@ it('shows a paid checkout routed to manual review as requiring review', async ()
   payments.set('reader/1', { ...paid, manual_refund_required: true });
   await open('1');
   expect(host.querySelector('h1')?.textContent).toBe('Платёж требует проверки');
+  // на возврат попадает и повторная оплата уже купленного тарифа: речь не только об активации
+  expect(host.textContent).toContain('По вопросам возврата или активации');
 });

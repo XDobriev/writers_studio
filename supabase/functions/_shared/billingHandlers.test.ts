@@ -130,7 +130,8 @@ describe('robokassa-webhook', () => {
   });
 
   it.each([
-    ['pro', { status: 'lifetime_kept' }, 'Нужен возврат'],
+    ['pro', { status: 'lifetime_kept' }, 'Оплата Pro на аккаунте с Lifetime'],
+    ['lifetime', { status: 'lifetime_kept' }, 'Повторная оплата Lifetime'],
     ['lifetime', { status: 'activated', oversold: true }, 'сверх лимита'],
   ])('о платеже %s %o владелец получает сообщение', async (plan, value, expected) => {
     const { handler, bodies } = await load(entry, {
