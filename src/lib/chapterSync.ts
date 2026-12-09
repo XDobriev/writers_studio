@@ -10,8 +10,10 @@
 //   (`knownServerContent`), либо тот, что отправляли, не дождавшись ответа (`sentContent`).
 //   Тогда updated_at подвинули правкой метаданных (статус, нумерация, название) или нашей же
 //   отправкой: конфликта нет, копия не создаётся, пишем с условием на свежий updated_at;
-// - свободную сцену удалили в другом месте, а здесь в ней набрали текст: он сохраняется новой
-//   сценой (rescueDeletedScene), а не пропадает;
+// - главу или свободную сцену удалили в другом месте, а здесь в ней набрали текст: он сохраняется
+//   новой сценой (rescueDeletedScene), а не пропадает;
+// - книга стала недоступна (отозвали доступ или удалили): писать некуда, текст остаётся на
+//   устройстве (keepLostText) и показывается автору (LostTextNotice);
 // - правило «цель исчезла»: ошибка «нет строки / нет родителя» при живой сессии
 //   значит, что применять правку некуда (без сессии RLS тоже даёт 0 строк — это не удаление);
 // - то же правило блокировки для keepalive-отправки при закрытии вкладки.
@@ -29,6 +31,7 @@ import {
 import {
   createDraftScene,
   getDraftScene,
+  isEmptyHtmlContent,
   preserveForeignScene,
   rescueDeletedScene,
   updateDraftScene,
@@ -37,6 +40,7 @@ import {
   type DraftScenePatch,
 } from './draftScenes';
 import { createVersion } from './versions';
+import { keepLostText } from './chapterDrafts';
 import { containsWhole } from './textContainment';
 import { recordOfflineConflict, watchOfflineWipe, type OutboxItem } from './offlineStore';
 
@@ -59,6 +63,24 @@ export async function isGoneOnServer(err: unknown, code: '23503' | 'PGRST116'): 
   return errorCode(err) === code && await hasActiveSession();
 }
 
+/** Книгу больше не видно: отозвали доступ или удалили. */
+async function isBookUnavailable(bookId: string): Promise<boolean> {
+  if (!bookId) return false;
+  const { data, error } = await supabase.from('books').select('id').eq('id', bookId).maybeSingle();
+  if (error) throw error;
+  return !data && await hasActiveSession();
+}
+
+/** Создание из очереди. null — книга недоступна, повторять бесполезно. */
+async function createUnlessBookUnavailable<T>(bookId: string, create: () => Promise<T>): Promise<T | null> {
+  try {
+    return await create();
+  } catch (err) {
+    if (await isBookUnavailable(bookId).catch(() => false)) return null;
+    throw err;
+  }
+}
+
 /** Текст на сервере — тот, что мы уже видели или сами отправляли. */
 function isOwnText(server: string, known: string | null, sent: string | null): boolean {
   return (known !== null && server === known) || (sent !== null && server === sent);
@@ -67,8 +89,11 @@ function isOwnText(server: string, known: string | null, sent: string | null): b
 export type ChapterSendResult =
   /** Записано. `conflict` — главу меняли в другом месте, их текст сохранён версией. */
   | { status: 'saved'; meta: ChapterMeta; conflict: boolean }
-  /** Главы на сервере больше нет: писать некуда. */
-  | { status: 'gone' }
+  /**
+   * Писать в главу некуда: её удалили (escued — сцена с набранным здесь текстом, null — нового
+   * в нём не было) или книга недоступна (ookUnavailable, текст оставлен на устройстве).
+   */
+  | { status: 'gone'; bookUnavailable: boolean; rescued: DraftScene | null }
   /** Вызывающий отменил отправку, пока ждал ответа. */
   | { status: 'cancelled' }
   /** Сервер не вернул строку без признаков конфликта — повторить позже. */
@@ -99,6 +124,8 @@ export interface SendChapterPatchOptions {
   /** Заголовок главы для журнала конфликтов (вызывается только при конфликте). */
   chapterTitle: () => string;
   isCancelled?: () => boolean;
+  /** Сцена, в которую этот редактор уже спас текст удалённой главы: дописанное идёт в неё. */
+  rescuedInto?: DraftScene | null;
 }
 
 const chapterSends = new Map<string, Promise<ChapterSendResult>>();
@@ -128,21 +155,68 @@ export function sendChapterPatch(options: SendChapterPatchOptions): Promise<Chap
   return next;
 }
 
-async function writeChapterPatch({
-  id,
-  bookId,
-  userId,
-  patch,
-  baseUpdatedAt,
-  queuedCreate,
-  knownServerContent = null,
-  sentContent = null,
-  chapterTitle,
-  isCancelled = () => false,
-}: SendChapterPatchOptions): Promise<ChapterSendResult> {
+/** Главы нет или книга недоступна: набранное здесь не должно пропасть. */
+async function salvageChapter(
+  { id, bookId, userId, knownServerContent = null, rescuedInto }: SendChapterPatchOptions,
+  typed: string | undefined,
+  title: string,
+  bookUnavailable: boolean,
+  wiped: () => boolean,
+): Promise<ChapterSendResult> {
+  const gone = (unavailable: boolean, rescued: DraftScene | null = null): ChapterSendResult =>
+    ({ status: 'gone', bookUnavailable: unavailable, rescued });
+  // Пусто или ровно то, что уже было на сервере: возвращать удалённое незачем.
+  if (typed === undefined || typed === knownServerContent || isEmptyHtmlContent(typed)) return gone(bookUnavailable);
+  if (!bookUnavailable && rescuedInto) {
+    const result = await sendDraftPatch({
+      id: rescuedInto.id,
+      bookId,
+      userId,
+      patch: { content: typed, words: countWords(typed) },
+      baseUpdatedAt: rescuedInto.updated_at,
+      knownServerContent: rescuedInto.content,
+      title: rescuedInto.title,
+    });
+    if (result.status === 'unsaved') return { status: 'unsaved' };
+    const scene = result.status === 'saved' ? result.scene : result.rescued;
+    // Без сцены sendDraftPatch уже оставил текст на устройстве.
+    return gone(!scene, scene);
+  }
+  if (!bookUnavailable) {
+    if (!userId) throw new Error('Auth user not ready');
+    const rescued = await rescueDeletedScene(
+      { id, book_id: bookId, title, content: typed, position: 0 }, userId, wiped, 'chapter-elsewhere',
+    );
+    if (rescued) return gone(false, rescued);
+  }
+  if (!wiped()) keepLostText({ id, bookId, kind: 'chapter', title, content: typed });
+  return gone(true);
+}
+
+async function writeChapterPatch(options: SendChapterPatchOptions): Promise<ChapterSendResult> {
+  const {
+    id,
+    bookId,
+    userId,
+    patch,
+    baseUpdatedAt,
+    queuedCreate,
+    knownServerContent = null,
+    sentContent = null,
+    chapterTitle,
+    isCancelled = () => false,
+  } = options;
+  const wiped = watchOfflineWipe();
   if (queuedCreate) {
     if (!bookId || !userId) throw new Error('Auth user not ready');
-    const { content: _c, ...meta } = await createChapter(bookId, userId, { ...queuedCreate, ...patch, id });
+    const row = await createUnlessBookUnavailable(bookId, () =>
+      createChapter(bookId, userId, { ...queuedCreate, ...patch, id }));
+    if (!row) {
+      return salvageChapter(
+        options, patch.content ?? queuedCreate.content, patch.title ?? queuedCreate.title ?? chapterTitle(), true, wiped,
+      );
+    }
+    const { content: _c, ...meta } = row;
     return { status: 'saved', meta, conflict: false };
   }
 
@@ -156,7 +230,9 @@ async function writeChapterPatch({
   if (isCancelled()) return { status: 'cancelled' };
   const server = await getChapterState(id);
   if (isCancelled()) return { status: 'cancelled' };
-  if (!server) return { status: 'gone' };
+  if (!server) {
+    return salvageChapter(options, patch.content, patch.title ?? chapterTitle(), await isBookUnavailable(bookId), wiped);
+  }
   if (!guarded) return { status: 'unsaved' };
 
   // На сервере наш же текст: сдвинулся только updated_at. Пишем с условием на новый — если за
@@ -190,9 +266,10 @@ export type DraftSendResult =
   | { status: 'saved'; scene: DraftScene; copy: DraftScene | null }
   /**
    * Сцены на сервере больше нет (для правки без текста — ошибка PGRST116). `rescued` — сцена,
-   * в которую сохранён набранный здесь текст; null — нового в нём не было или спасать некуда.
+   * в которую сохранён набранный здесь текст; null — нового в нём не было или книга недоступна
+   * (ookUnavailable, текст оставлен на устройстве).
    */
-  | { status: 'gone'; rescued: DraftScene | null }
+  | { status: 'gone'; rescued: DraftScene | null; bookUnavailable?: boolean }
   /** Сцену успели изменить, пока разбирали конфликт — повторить. */
   | { status: 'unsaved' };
 
@@ -225,10 +302,21 @@ export async function sendDraftPatch({
   const saved = (scene: DraftScene, copy: DraftScene | null = null): DraftSendResult =>
     ({ status: 'saved', scene, copy });
   const wiped = watchOfflineWipe();
+  // Книга недоступна: писать некуда, текст остаётся на устройстве.
+  const lose = (text: string | undefined, name: string): DraftSendResult => {
+    if (text !== undefined && !isEmptyHtmlContent(text) && !wiped()) {
+      keepLostText({ id, bookId, kind: 'scene', title: name, content: text });
+    }
+    return { status: 'gone', rescued: null, bookUnavailable: true };
+  };
 
   if (queuedCreate) {
     if (!bookId || !userId) throw new Error('Auth user not ready');
-    return saved(await createDraftScene(bookId, userId, { ...queuedCreate, ...patch, id }));
+    const created = await createUnlessBookUnavailable(bookId, () =>
+      createDraftScene(bookId, userId, { ...queuedCreate, ...patch, id }));
+    return created
+      ? saved(created)
+      : lose(patch.content ?? queuedCreate.content, patch.title ?? queuedCreate.title ?? title ?? '');
   }
   // Как и у глав, блокировка нужна только тексту.
   if (patch.content === undefined) return saved(await updateDraftScene(id, patch));
@@ -245,13 +333,15 @@ export async function sendDraftPatch({
     if (typed === knownServerContent || !typed.replace(/<[^>]*>/g, '').trim()) {
       return { status: 'gone', rescued: null };
     }
+    const name = patch.title ?? title ?? '';
+    if (await isBookUnavailable(bookId)) return lose(typed, name);
     if (!userId) throw new Error('Auth user not ready');
     const rescued = await rescueDeletedScene(
-      { id, book_id: bookId, title: patch.title ?? title ?? '', content: typed, position: patch.position ?? 0 },
+      { id, book_id: bookId, title: name, content: typed, position: patch.position ?? 0 },
       userId,
       wiped,
     );
-    return { status: 'gone', rescued };
+    return rescued ? { status: 'gone', rescued } : lose(typed, name);
   }
 
   let copy: DraftScene | null = null;

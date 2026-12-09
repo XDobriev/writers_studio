@@ -15,7 +15,12 @@ import type { ChapterMeta } from './chapters';
 
 type Row = Record<string, unknown>;
 const server = vi.hoisted(() => ({
-  tables: { draft_scenes: new Map<string, Record<string, unknown>>(), chapters: new Map<string, Record<string, unknown>>() },
+  tables: {
+    draft_scenes: new Map<string, Record<string, unknown>>(),
+    chapters: new Map<string, Record<string, unknown>>(),
+    // Книга на месте: без неё отправка решила бы, что доступ отозван.
+    books: new Map<string, Record<string, unknown>>([['b1', { id: 'b1' }]]),
+  },
   tick: 0,
   nextId: 0,
   failInserts: 0,
@@ -35,7 +40,7 @@ function foreignWrite(id: string, patch: Row) {
   Object.assign(rows().get(id)!, patch, { updated_at: bump() });
 }
 
-function query(table: 'draft_scenes' | 'chapters', op: 'update' | 'select' | 'insert' | 'delete', patch?: Row) {
+function query(table: 'draft_scenes' | 'chapters' | 'books', op: 'update' | 'select' | 'insert' | 'delete', patch?: Row) {
   const filters: [string, unknown][] = [];
   const store = server.tables[table];
   const run = (single: boolean): Promise<{ data: Row | null; error: { code: string; message: string } | null }> => {
@@ -82,7 +87,7 @@ function query(table: 'draft_scenes' | 'chapters', op: 'update' | 'select' | 'in
 
 vi.mock('./supabase', () => ({
   supabase: {
-    from: (table: 'draft_scenes' | 'chapters') => ({
+    from: (table: 'draft_scenes' | 'chapters' | 'books') => ({
       insert: (row: Row) => query(table, 'insert', row),
       update: (patch: Row) => query(table, 'update', patch),
       select: () => query(table, 'select'),
