@@ -20,7 +20,6 @@ describe('corsHeaders', () => {
   it.each([
     'https://avtorstudio.com',
     'https://www.avtorstudio.com',
-    'https://avtorskaya-studiya.vercel.app',
     'http://localhost:5273',
     'http://127.0.0.1:5273',
   ])('разрешенный origin из белого списка отражается в заголовке: %s', (origin) => {
@@ -28,18 +27,12 @@ describe('corsHeaders', () => {
     expect(headers['Access-Control-Allow-Origin']).toBe(origin);
   });
 
-  it('превью-деплои Vercel проекта разрешены по регулярному выражению', () => {
-    const previewOrigin = 'https://avtorskaya-studiya-git-night-tests-x.vercel.app';
-    const headers = corsHeaders(req({ Origin: previewOrigin }));
-    expect(headers['Access-Control-Allow-Origin']).toBe(previewOrigin);
-  });
-
   it.each([
     'https://evil.example',
     'https://avtorstudio.com.evil.example',
-    'https://other-site.vercel.app',
     'http://avtorstudio.com',
-    'https://avtorskaya-studiya-x.vercel.app.evil.example',
+    'https://avtorskaya-studiya.vercel.app',
+    'https://avtorskaya-studiya-git-night-tests-x.vercel.app',
   ])('неразрешенный чужой origin получает прод-origin вместо своего: %s', (origin) => {
     const headers = corsHeaders(req({ Origin: origin }));
     expect(headers['Access-Control-Allow-Origin']).toBe('https://avtorstudio.com');
