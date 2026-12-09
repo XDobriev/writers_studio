@@ -14,7 +14,7 @@ do $$
 declare
   o uuid := gen_random_uuid();
   s uuid := gen_random_uuid();
-  book uuid; mira uuid; manual_ch uuid; got text;
+  book uuid; mira uuid; manual_ch uuid; got text; bad text;
   -- name «Мира Ветрова», aliases «Д. Ватсон», «рыжая»
   pattern text := $p$(?:(?:М[иИ][рР][оО][йЙ]|М[иИ][рР][оО][юЮ]|М[иИ][рР][аА]|М[иИ][рР][ыЫ]|М[иИ][рР][еёЕЁ]|М[иИ][рР][уУ])[\s«»"()]+(?:В[еёЕЁ][тТ][рР][оО][вВ][оО][йЙ]|В[еёЕЁ][тТ][рР][оО][вВ][оО][юЮ]|В[еёЕЁ][тТ][рР][оО][вВ][аА]|В[еёЕЁ][тТ][рР][оО][вВ][уУ])|(?:Д)\.?\s*(?:В[аА][тТ][сС][оО][нН][оО][мМ]|В[аА][тТ][сС][оО][нН][аА]|В[аА][тТ][сС][оО][нН][уУ]|В[аА][тТ][сС][оО][нН][еёЕЁ]|В[аА][тТ][сС][оО][нН])|В[еёЕЁ][тТ][рР][оО][вВ][оО][йЙ]|В[еёЕЁ][тТ][рР][оО][вВ][оО][юЮ]|В[еёЕЁ][тТ][рР][оО][вВ][аА]|В[еёЕЁ][тТ][рР][оО][вВ][уУ]|[рР][ыЫ][жЖ][аА][а-яА-ЯёЁa-zA-Z]{0,4}|М[иИ][рР][аА])$p$;
 begin
@@ -56,6 +56,29 @@ begin
   reset role;
   if (select count(*) from public.chapter_characters where character_id = mira and auto_detected) <> 5 then
     raise exception 'stranger changed links';
+  end if;
+
+  -- L-28: обратные ссылки и опережающие проверки занимают базу на всё время запроса
+  perform pg_temp.act(o);
+  foreach bad in array array[
+    $q$(.*)(.*)(.*)\1\2\3\1\2\3[0-9]x$q$,
+    $q$((?=.*а).)*щ$q$,
+    $q$(?!а)б$q$,
+    $q$(?<=а)б$q$,
+    $q$(а{1,200}){1,200}б$q$,
+    repeat('а', 100001)
+  ] loop
+    begin
+      perform public.sync_character_chapters_by_pattern(mira, book, bad);
+      raise exception 'pattern accepted: %', left(bad, 40);
+    exception when invalid_parameter_value then null;
+    end;
+  end loop;
+  -- длинный, но обычный шаблон (много прозвищ) проходит и связи не меняет
+  perform public.sync_character_chapters_by_pattern(mira, book, pattern || repeat('|Прозвище', 1000));
+  reset role;
+  if (select count(*) from public.chapter_characters where character_id = mira and auto_detected) <> 5 then
+    raise exception 'long ordinary pattern: links changed';
   end if;
 
   -- пустой шаблон снимает найденные связи, ручная остаётся
