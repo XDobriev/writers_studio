@@ -193,13 +193,14 @@ export async function preserveForeignScene(
 }
 
 /**
- * Сцену удалили в другом месте, а здесь в ней набрали текст: он сохраняется новой сценой.
- * null — спасать некуда (удалена вся книга).
+ * Сцену или главу удалили в другом месте, а здесь в ней набрали текст: он сохраняется новой
+ * сценой. null — спасать некуда (удалена вся книга).
  */
 export async function rescueDeletedScene(
   source: SceneSource,
   userId: string,
   wiped = watchOfflineWipe(),
+  deleted: 'elsewhere' | 'chapter-elsewhere' = 'elsewhere',
 ): Promise<DraftScene | null> {
   const title = `${copyPrefix(source, GONE_MARK)})`;
   let copy: DraftScene;
@@ -217,7 +218,7 @@ export async function rescueDeletedScene(
   if (!wiped()) await recordOfflineConflict({
     bookId: source.book_id,
     kind: 'draft',
-    deleted: 'elsewhere',
+    deleted,
     chapterId: copy.id,
     chapterTitle: sceneName(source),
     versionLabel: copy.title,
@@ -334,7 +335,7 @@ export async function deleteDraftScene(id: string, guard?: DeleteGuard): Promise
   void dismissOfflineConflictByChapter(id);
 }
 
-function isEmptyHtmlContent(html: string): boolean {
+export function isEmptyHtmlContent(html: string): boolean {
   if (!html) return true;
   return html.replace(/<(p|div|br)\s*\/?>|<\/(p|div)>/gi, '').trim() === ''
     && countWords(html) === 0;

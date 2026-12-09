@@ -14,7 +14,7 @@ import type { DraftScenePatch } from './draftScenes';
 import type { NoteKind } from './notes';
 import type { CharacterPatch, CharacterRole } from './characters';
 import type { TimelineEventPatch, TimelineEventType } from './timeline';
-import { clearAllDrafts, clearDraft } from './chapterDrafts';
+import { clearAllDrafts, clearDraft, forgetLostText, listLostTexts } from './chapterDrafts';
 import { longTextOf, mergeSeen, type SeenText } from './longText';
 
 const DB_NAME = 'avtorstudio-offline';
@@ -117,7 +117,7 @@ export interface OfflineConflictRecord {
    * Сцену удалили: `here` — мы, а невиденный чужой текст сохранён копией; `elsewhere` — в
    * другом месте, а наш текст сохранён копией. `chapterId` тогда — id копии.
    */
-  deleted?: 'here' | 'elsewhere' | 'chapter';
+  deleted?: 'here' | 'elsewhere' | 'chapter' | 'chapter-elsewhere';
   chapterId: string;
   chapterTitle: string;
   versionLabel: string;
@@ -1316,6 +1316,7 @@ export async function forgetBookOnDevice(bookId: string, chapterIds: readonly st
   const ids = [...chapterIds, ...cached.map((c) => c.id), ...items.map((i) => i.entityId)];
   for (const id of ids) clearDraft(id);
   for (const scene of listKeptScenes()) if (scene.bookId === bookId) forgetKeptScene(scene.entityId);
+  for (const text of listLostTexts()) if (text.bookId === bookId) forgetLostText(text.id);
   await Promise.all([
     ...items.map((i) => removeOutboxItem(i.id)),
     ...cached.map((c) => deleteCachedChapterContent(c.id)),

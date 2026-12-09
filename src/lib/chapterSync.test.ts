@@ -3,7 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const session = vi.fn(async (): Promise<boolean> => true);
 vi.mock('./supabase', () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: (await session()) ? { access_token: 't' } : null } }) } },
+  supabase: {
+    auth: { getSession: async () => ({ data: { session: (await session()) ? { access_token: 't' } : null } }) },
+    // Книга на месте: пропажа главы значит, что удалили её, а не книгу.
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 'b1' }, error: null }) }) }) }),
+  },
 }));
 
 const updateChapterMeta = vi.fn();
@@ -72,7 +76,7 @@ describe('sendChapterPatch', () => {
   it('переименование удалённой главы: gone, а не вечное ожидание в очереди', async () => {
     updateChapterMeta.mockResolvedValue(null);
     getChapterState.mockResolvedValue(null);
-    await expect(send({ patch: { title: 'Новое' } })).resolves.toEqual({ status: 'gone' });
+    await expect(send({ patch: { title: 'Новое' } })).resolves.toEqual({ status: 'gone', bookUnavailable: false, rescued: null });
   });
 
   it('две отправки одной правки не сохраняют чужой текст дважды', async () => {
@@ -114,7 +118,9 @@ describe('sendChapterPatch', () => {
   it('сообщает, что главы больше нет', async () => {
     updateChapterMeta.mockResolvedValue(null);
     getChapterState.mockResolvedValue(null);
-    await expect(send()).resolves.toEqual({ status: 'gone' });
+    // Набранное равно тому, что было на сервере: спасать нечего.
+    await expect(send({ knownServerContent: '<p>Мой текст</p>' }))
+      .resolves.toEqual({ status: 'gone', bookUnavailable: false, rescued: null });
   });
 
   it('без сессии не считает 0 строк конфликтом, а бросает ошибку для повтора', async () => {

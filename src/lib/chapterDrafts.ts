@@ -46,6 +46,7 @@ export function clearDraft(chapterId: string): void {
 }
 
 export function hasDrafts(): boolean {
+  if (lostInMemory.size > 0) return true;
   try {
     return Object.keys(localStorage).some((k) => k.startsWith(PREFIX));
   } catch {
@@ -53,7 +54,62 @@ export function hasDrafts(): boolean {
   }
 }
 
+// ── Текст, которому некуда вернуться (L-17) ──────────────────────
+// Книга стала недоступна (отозвали доступ или удалили), а здесь остался неотправленный текст.
+// Лежит на устройстве, пока автор не уберёт его сам. Префикс `as-draft:` — чтобы выход из
+// аккаунта спрашивал о нём и стирал вместе с черновиками.
+
+const LOST_PREFIX = `${PREFIX}lost:`;
+export const LOST_TEXT_EVENT = 'as-lost-text';
+
+export interface LostText {
+  /** id главы или свободной сцены. */
+  id: string;
+  bookId: string;
+  kind: 'chapter' | 'scene';
+  title: string;
+  content: string;
+  savedAt: number;
+}
+
+// Только то, что не приняло localStorage (квота, приватный режим): хотя бы до закрытия вкладки.
+const lostInMemory = new Map<string, LostText>();
+
+const notifyLostChanged = () => window.dispatchEvent(new Event(LOST_TEXT_EVENT));
+
+export function keepLostText(text: Omit<LostText, 'savedAt'>): void {
+  const record: LostText = { ...text, savedAt: Date.now() };
+  try {
+    localStorage.setItem(LOST_PREFIX + text.id, JSON.stringify(record));
+    lostInMemory.delete(text.id);
+  } catch {
+    lostInMemory.set(text.id, record);
+  }
+  notifyLostChanged();
+}
+
+export function listLostTexts(): LostText[] {
+  const found = new Map<string, LostText>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(LOST_PREFIX)) continue;
+      const record = JSON.parse(localStorage.getItem(key) ?? 'null') as LostText | null;
+      if (record && typeof record.content === 'string') found.set(record.id, record);
+    }
+  } catch { /* повреждённая запись или нет доступа */ }
+  for (const [id, record] of lostInMemory) found.set(id, record);
+  return [...found.values()].sort((a, b) => a.savedAt - b.savedAt);
+}
+
+export function forgetLostText(id: string): void {
+  lostInMemory.delete(id);
+  try { localStorage.removeItem(LOST_PREFIX + id); } catch { /* noop */ }
+  notifyLostChanged();
+}
+
 export function clearAllDrafts(): void {
+  lostInMemory.clear();
   try {
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
@@ -62,6 +118,7 @@ export function clearAllDrafts(): void {
     }
     for (const k of keys) localStorage.removeItem(k);
   } catch { /* noop */ }
+  if (typeof window !== 'undefined') notifyLostChanged();
 }
 
 export type DraftDecision =

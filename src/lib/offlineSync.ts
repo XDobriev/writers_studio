@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from './auth';
 import { isNavigatorOffline, isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
-import { createChapter, deleteChapter, type Chapter, type ChapterMeta } from './chapters';
+import { deleteChapter, type ChapterMeta } from './chapters';
 import { errorCode, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './chapterSync';
 import { clearDraft } from './chapterDrafts';
 import { trackPlanLimit } from './planLimitRejections';
@@ -132,18 +132,24 @@ const REPLAY: ReplayTable = {
   async chapter_create(item, { userId }) {
     // Вышли из аккаунта, пока шёл запрос: ответ не должен вернуть текст главы на устройство.
     const wiped = watchOfflineWipe();
-    let created: Chapter | null = null;
-    const applied = await sendOrDrop(async () => {
-      created = await withCreateInFlight(item.id, () => createChapter(item.bookId, userId, item.payload));
-    }, '23503', null);
-    if (applied && created && !wiped()) {
-      const row: Chapter = created;
-      clearDraft(item.entityId);
+    // Книга стала недоступна — sendChapterPatch оставит текст на устройстве.
+    const result = await withCreateInFlight(item.id, () => sendChapterPatch({
+      id: item.entityId,
+      bookId: item.bookId,
+      userId,
+      patch: {},
+      baseUpdatedAt: null,
+      queuedCreate: item.payload,
+      chapterTitle: () => item.payload.title ?? 'Глава',
+    }));
+    if (wiped()) return 'sent';
+    clearDraft(item.entityId);
+    if (result.status === 'saved') {
       await putCachedChapterContent({
-        id: row.id,
+        id: item.entityId,
         bookId: item.bookId,
-        content: row.content,
-        updatedAt: row.updated_at,
+        content: item.payload.content ?? '',
+        updatedAt: result.meta.updated_at,
         cachedAt: Date.now(),
       });
     }
@@ -166,7 +172,12 @@ const REPLAY: ReplayTable = {
           ?.find((c) => c.id === item.entityId)?.title
         ?? 'Глава',
     });
-    if (result.status === 'gone') return 'sent';
+    if (result.status === 'gone') {
+      // Текст уже в свободной сцене или отложен на устройстве: черновик главы больше не нужен.
+      if (item.patch.content !== undefined && !wiped()) clearDraft(item.entityId);
+      if (result.rescued) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(item.bookId) });
+      return 'sent';
+    }
     // Повторная запись после конфликта не отменяется на полпути и может ответить уже после выхода.
     if (result.status !== 'saved' || wiped()) return 'skip';
     if (item.patch.content !== undefined) {

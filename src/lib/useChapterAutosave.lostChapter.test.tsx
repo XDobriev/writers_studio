@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+// L-17: редактор называет настоящую причину и не оставляет текст там, откуда его не достать.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+let bookVisible = true;
+vi.mock('./supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: async () => ({ data: { session: { access_token: 't' } } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    },
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: bookVisible ? { id: 'b1' } : null, error: null }) }) }),
+    }),
+  },
+}));
+
+vi.mock('./chapters', async (orig) => ({
+  ...(await orig<typeof import('./chapters')>()),
+  updateChapterMeta: async () => null,
+  getChapterState: async () => null,
+}));
+vi.mock('./crossrefs', () => ({ listMatchableCharacters: async () => [], syncBacklinks: async () => {} }));
+vi.mock('./books', async (orig) => ({ ...(await orig<typeof import('./books')>()), recordWritingProgress: async () => 0 }));
+
+const rescueDeletedScene = vi.fn();
+const updateDraftSceneIfUnchanged = vi.fn();
+vi.mock('./draftScenes', async (orig) => ({
+  ...(await orig<typeof import('./draftScenes')>()),
+  rescueDeletedScene: (...a: unknown[]) => rescueDeletedScene(...a),
+  updateDraftSceneIfUnchanged: (...a: unknown[]) => updateDraftSceneIfUnchanged(...a),
+  getDraftScene: async () => null,
+}));
+
+import { useChapterAutosave, type ChapterAutosave } from './useChapterAutosave';
+import { listLostTexts, readDraft } from './chapterDrafts';
+import { clearOfflineStore, getOutboxItem } from './offlineStore';
+import { offlineChapters, offlineDrafts } from './offlineEntities';
+import { QUERY_KEYS } from './queries';
+
+const scene = (content: string, updated_at: string) =>
+  ({ id: 's1', book_id: 'b1', title: 'Глава (спасённый текст)', content, updated_at });
+
+let root: Root;
+let api: ChapterAutosave;
+let qc: QueryClient;
+
+function Harness() {
+  api = useChapterAutosave({ bookId: 'b1', userId: 'u1', isPro: true });
+  return null;
+}
+
+const wait = () => act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  await clearOfflineStore();
+  bookVisible = true;
+  rescueDeletedScene.mockReset().mockResolvedValue(scene('<p>важное</p>', 'v1'));
+  updateDraftSceneIfUnchanged.mockReset().mockResolvedValue(null);
+  qc = new QueryClient();
+  qc.setQueryData(QUERY_KEYS.chapters('b1'), [{ id: 'c1', book_id: 'b1', title: 'Глава', updated_at: 'v0', words: 0 }]);
+  qc.setQueryData(QUERY_KEYS.draftScenes('b1'), []);
+  root = createRoot(document.createElement('div'));
+  act(() => { root.render(createElement(QueryClientProvider, { client: qc }, createElement(Harness))); });
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.useRealTimers();
+});
+
+describe('главу удалили в другом окне', () => {
+  it('сообщение называет сцену, в которую сохранён текст; черновик и очередь убраны', async () => {
+    act(() => api.scheduleContent('c1', '<p>важное</p>'));
+    await wait();
+
+    expect(api.notice).toContain('удалили');
+    expect(api.notice).toContain('«Глава (спасённый текст)»');
+    expect(qc.getQueryData(QUERY_KEYS.draftScenes('b1'))).toEqual([scene('<p>важное</p>', 'v1')]);
+    expect(readDraft('c1')).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
+  });
+
+  it('дописанное в том же окне уходит в ту же сцену', async () => {
+    act(() => api.scheduleContent('c1', '<p>важное</p>'));
+    await wait();
+    updateDraftSceneIfUnchanged.mockResolvedValue(scene('<p>важное и ещё</p>', 'v2'));
+
+    act(() => api.scheduleContent('c1', '<p>важное и ещё</p>'));
+    await wait();
+
+    expect(updateDraftSceneIfUnchanged).toHaveBeenCalledWith('s1', expect.objectContaining({ content: '<p>важное и ещё</p>' }), 'v1');
+    expect(rescueDeletedScene).toHaveBeenCalledTimes(1);
+    expect(qc.getQueryData(QUERY_KEYS.draftScenes('b1'))).toEqual([scene('<p>важное и ещё</p>', 'v2')]);
+  });
+});
+
+describe('книга больше недоступна', () => {
+  beforeEach(() => { bookVisible = false; });
+
+  it('глава: не говорит «удалена», текст отложен на устройстве', async () => {
+    act(() => api.scheduleContent('c1', '<p>важное</p>'));
+    await wait();
+
+    // Причину и текст показывает плашка LostTextNotice: дублировать её в редакторе незачем.
+    expect(api.notice).toBeNull();
+    expect(listLostTexts()).toEqual([expect.objectContaining({ id: 'c1', title: 'Глава', content: '<p>важное</p>' })]);
+    expect(readDraft('c1')).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
+  });
+
+  it('откладывать нечего (переименование): причину называет сам редактор', async () => {
+    act(() => api.schedule('c1', { title: 'Новое имя' }));
+    await wait();
+
+    expect(api.notice).toContain('недоступна');
+    expect(listLostTexts()).toEqual([]);
+  });
+
+  it('свободная сцена: отправка не повторяется вечно', async () => {
+    act(() => api.scheduleDraft('d1', { content: '<p>набросок</p>' }));
+    await wait();
+
+    expect(api.draftSaveState).not.toBe('error');
+    expect(listLostTexts()).toEqual([expect.objectContaining({ id: 'd1', kind: 'scene' })]);
+    expect(await getOutboxItem(offlineDrafts.key('d1'))).toBeNull();
+  });
+});

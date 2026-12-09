@@ -11,7 +11,7 @@ import {
   type SaveState,
 } from './chapters';
 import { invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
-import { clearDraft, decideDraft, readDraft, writeDraft, type DraftDecision } from './chapterDrafts';
+import { clearDraft, decideDraft, listLostTexts, readDraft, writeDraft, type DraftDecision } from './chapterDrafts';
 import { createVersion } from './versions';
 import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import type { DraftScene, DraftScenePatch } from './draftScenes';
@@ -55,6 +55,8 @@ import { isNavigatorOffline } from './useOnlineStatus';
 // - правка без текста (название, статус) пишется без условия, поэтому точку отсчёта не двигает;
 // - сцену удалили в другом месте: набранный здесь текст уходит новой сценой, и следующие
 //   правки из того же редактора пишутся в неё (rescuedRef);
+// - с удалённой главой так же (rescuedChapterRef); если недоступна сама книга, текст остаётся
+//   на устройстве и его показывает LostTextNotice;
 // - локальный черновик (chapterDrafts) до подтверждения сервером;
 // - ошибки — повтор с нарастающей паузой и сразу при возвращении сети.
 //
@@ -67,6 +69,8 @@ const DRAFT_THROTTLE_MS = 800;
 // Редактор получил текст без его updated_at: такая база заведомо не совпадёт с сервером,
 // и первое сохранение сравнит тексты вместо того, чтобы довериться чужой отметке времени.
 const UNKNOWN_BASE = '1970-01-01T00:00:00Z';
+
+const BOOK_UNAVAILABLE_NOTICE = 'Эта книга вам больше недоступна: вас убрали из соавторов или книгу удалили. Правки в неё не сохраняются.';
 
 type ShownText = { content: string; updatedAt?: string | null };
 type ContentCache = { id: string; content: string; updatedAt?: string | null };
@@ -170,6 +174,8 @@ export function useChapterAutosave({
   const draftTitleRef = useRef(new Map<string, string>());
   // Удалённая сцена → сцена, в которую спасён набранный текст.
   const rescuedRef = useRef(new Map<string, string>());
+  // То же для удалённой главы: нужна вся сцена, дописанное сверяется с её updated_at.
+  const rescuedChapterRef = useRef(new Map<string, DraftScene>());
 
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -217,6 +223,11 @@ export function useChapterAutosave({
       return true;
     },
   }));
+
+  // Если текст отложен на устройстве, причину и его самого показывает LostTextNotice.
+  const noticeBookUnavailable = useCallback((id: string) => {
+    if (!listLostTexts().some((t) => t.id === id)) setNotice(BOOK_UNAVAILABLE_NOTICE);
+  }, []);
 
   const metaOf = useCallback((id: string): ChapterMeta | undefined => {
     const b = ctxRef.current.bookId;
@@ -354,14 +365,33 @@ export function useChapterAutosave({
       sentContent,
       chapterTitle: () => metaOf(id)?.title ?? 'Глава',
       isCancelled: () => flight.cancelled,
+      rescuedInto: rescuedChapterRef.current.get(id) ?? null,
     });
     if (result.status === 'gone') {
-      // Глава удалена в другом окне: писать некуда, текст остаётся в локальном черновике,
-      // а запись в outbox убираем, чтобы баннер синхронизации не зависал вечно.
-      persistDraft(id);
-      void removeOutboxItem(offlineChapters.key(id));
+      if (flight.cancelled) return false;
+      // Писать в главу некуда: текст уже в свободной сцене или отложен на устройстве (chapterSync).
       queuedCreateRef.current.delete(id);
-      setNotice('Глава удалена в другом окне. Несохранённый текст остался в черновике этого браузера.');
+      if (!chapterQueue.pending.has(id)) {
+        const timer = draftTimersRef.current.get(id);
+        if (timer) { clearTimeout(timer); draftTimersRef.current.delete(id); }
+        clearDraft(id);
+        void removeOutboxItem(offlineChapters.key(id));
+      }
+      const { rescued } = result;
+      if (rescued) {
+        rescuedChapterRef.current.set(id, rescued);
+        queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) => {
+          if (!prev) return prev;
+          return prev.some((d) => d.id === rescued.id)
+            ? prev.map((d) => (d.id === rescued.id ? rescued : d))
+            : [...prev, rescued];
+        });
+        setNotice(`Эту главу удалили в другом окне или на другом устройстве. Ваш текст сохранён свободной сценой «${rescued.title}»; всё, что допишете здесь, уйдёт в неё.`);
+      } else if (result.bookUnavailable) {
+        noticeBookUnavailable(id);
+      } else if (!rescuedChapterRef.current.has(id)) {
+        setNotice('Эту главу удалили в другом окне или на другом устройстве.');
+      }
       return false;
     }
     if (result.status === 'saved' && result.conflict) {
@@ -427,7 +457,7 @@ export function useChapterAutosave({
       });
     }
     return true;
-  }, [baseOf, metaOf, persistDraft, queryClient, mergeMetaFromServer, recordSavedProgress, runBacklinks, syncBookWordsCache, chapterQueue]);
+  }, [baseOf, metaOf, noticeBookUnavailable, queryClient, mergeMetaFromServer, recordSavedProgress, runBacklinks, syncBookWordsCache, chapterQueue]);
 
   const flush = chapterQueue.flush;
   const flushDraft = draftQueue.flush;
@@ -552,6 +582,7 @@ export function useChapterAutosave({
     sentContentRef.current.delete(id);
     chapterProgressRef.current.delete(id);
     queuedCreateRef.current.delete(id);
+    rescuedChapterRef.current.delete(id);
     if (opts?.clearOutbox !== false) {
       void removeOutboxItem(offlineChapters.key(id));
     }
@@ -603,6 +634,7 @@ export function useChapterAutosave({
       void removeOutboxItem(offlineDrafts.key(id));
       draftBaseRef.current.delete(id);
       sentContentRef.current.delete(id);
+      if (result.bookUnavailable) noticeBookUnavailable(target);
       return false;
     }
     // Ошибка возвращает патч в очередь: повтор заново разберёт конфликт.
@@ -663,7 +695,7 @@ export function useChapterAutosave({
       if (doc && updated.id === id) await recordSavedProgress(doc, patch, newWords);
     }
     return true;
-  }, [queryClient, recordSavedProgress, draftQueue]);
+  }, [noticeBookUnavailable, queryClient, recordSavedProgress, draftQueue]);
 
   handlersRef.current = { sendChapter: sendOne, sendDraft: sendDraftOne, persistDraft };
 
