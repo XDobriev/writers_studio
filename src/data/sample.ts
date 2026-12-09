@@ -3,7 +3,6 @@ type ChapterStatus = 'draft' | 'progress' | 'done';
 interface SampleChapter {
   num: number;
   title: string;
-  words: number;
   status: ChapterStatus;
 }
 
@@ -61,16 +60,16 @@ export const NOVEL: SampleNovel = {
   description:
     'Картограф ордена Тереи получает приказ восстановить карту города, которого больше нет.',
   chapters: [
-    { num: 1, title: 'Город, которого нет', words: 4720, status: 'done' },
-    { num: 2, title: 'Письмо из Корны', words: 3812, status: 'done' },
-    { num: 3, title: 'Трактир «Серая Цапля»', words: 5104, status: 'done' },
-    { num: 4, title: 'Дорога вдоль Тихой', words: 2998, status: 'progress' },
-    { num: 5, title: 'Карты, которые лгут', words: 3320, status: 'progress' },
-    { num: 6, title: 'Снег и колокол', words: 1604, status: 'progress' },
-    { num: 7, title: 'Архив старой Тереи', words: 0, status: 'draft' },
-    { num: 8, title: 'Двенадцатый картограф', words: 0, status: 'draft' },
-    { num: 9, title: 'Под башней', words: 0, status: 'draft' },
-    { num: 10, title: 'Тишина в Корне', words: 0, status: 'draft' },
+    { num: 1, title: 'Город, которого нет', status: 'done' },
+    { num: 2, title: 'Письмо из Корны', status: 'done' },
+    { num: 3, title: 'Трактир «Серая Цапля»', status: 'done' },
+    { num: 4, title: 'Дорога вдоль Тихой', status: 'progress' },
+    { num: 5, title: 'Карты, которые лгут', status: 'progress' },
+    { num: 6, title: 'Снег и колокол', status: 'progress' },
+    { num: 7, title: 'Архив старой Тереи', status: 'draft' },
+    { num: 8, title: 'Двенадцатый картограф', status: 'draft' },
+    { num: 9, title: 'Под башней', status: 'draft' },
+    { num: 10, title: 'Тишина в Корне', status: 'draft' },
   ],
   characters: [
     { initials: 'ИВ', name: 'Иней Ворон', role: 'protagonist', sub: 'Картограф Тереи · 31' },

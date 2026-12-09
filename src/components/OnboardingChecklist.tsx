@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { dismissChecklist, markOnboarded } from '../lib/profiles';
+import { isSampleBook } from '../lib/onboardingTemplates';
 import { QUERY_KEYS } from '../lib/queries';
 import type { Book } from '../lib/supabase';
 
@@ -31,10 +32,13 @@ export function OnboardingChecklist({
   const queryClient = useQueryClient();
   const [hiding, setHiding] = useState(false);
 
+  // Демо-роман автор не писал: в прогресс не идёт и целью шагов не служит.
+  const ownBooks = books.filter(b => !isSampleBook(b));
+
   // Всё из БД: localStorage терял прогресс при смене устройства и не давал считать активацию.
   const completed: Record<StepKey, boolean> = {
-    bookCreated: books.length > 0,
-    wroteWords:  books.some(b => b.words > 0),
+    bookCreated: ownBooks.length > 0,
+    wroteWords:  ownBooks.some(b => b.words > 0),
     addedChar:   hasCharacter,
     triedExport: firstExportAt !== null,
   };
@@ -64,7 +68,7 @@ export function OnboardingChecklist({
 
   if (onboardedAt || checklistDismissedAt) return null;
 
-  const firstBook = books[0];
+  const firstBook = ownBooks[0];
 
   return (
     <div

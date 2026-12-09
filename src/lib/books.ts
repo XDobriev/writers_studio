@@ -14,6 +14,8 @@ export interface BookCreateInput {
   genres?: string[];
   goal?: number;
   words?: number;
+  /** Слова, с которыми книга появилась: в «написано» не идут. */
+  imported_words?: number;
   cover?: string;
   author?: string | null;
   target_words?: number | null;
@@ -48,6 +50,7 @@ export async function createBook(input: BookCreateInput): Promise<Book> {
     genres: input.genres ?? [],
     goal: input.goal ?? (input.target_words ? Math.max(0, input.target_words) : 0),
     words: input.words ?? 0,
+    ...(input.imported_words ? { imported_words: input.imported_words } : {}),
     cover: input.cover ?? '',
     author: input.author ?? null,
     ...(input.is_sample ? { is_sample: true } : {}),

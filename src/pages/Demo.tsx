@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { EditorHybrid } from '../components/EditorHybrid';
 import { DemoBanner } from '../components/DemoBanner';
 import { NOVEL, SAMPLE_PROSE } from '../data/sample';
+import { SAMPLE_CHAPTERS } from '../data/sampleChapters';
 import { usePageMeta } from '../lib/usePageMeta';
 import { countWords, type ChapterMeta, type ChapterActions, type ChapterStatus } from '../lib/chapters';
 import { getNextChapterTitle, recalculateBookChapterTitles } from '../lib/chapterNumbering';
@@ -17,6 +18,9 @@ const DEMO_BOOK_ID = '00000000-0000-0000-0000-000000000001';
 const DEMO_USER_ID = '00000000-0000-0000-0000-000000000002';
 const demoChapterId = (num: number) => `00000000-0000-0000-0000-${String(1000 + num).padStart(12, '0')}`;
 
+// Первая глава — с оформлением витрины (пометки на полях, правки), остальные — как в демо-книге.
+const DEMO_TEXTS = [SAMPLE_PROSE, ...SAMPLE_CHAPTERS.slice(1).map((c) => c.content)];
+
 const DEMO_BOOK: Book = {
   id: DEMO_BOOK_ID,
   user_id: DEMO_USER_ID,
@@ -28,7 +32,7 @@ const DEMO_BOOK: Book = {
   cover: null,
   daily_goal: 500,
   goal: 90000,
-  words: NOVEL.chapters.reduce((sum, c) => sum + c.words, 0),
+  words: DEMO_TEXTS.reduce((sum, text) => sum + countWords(text), 0),
   share_token: null,
   map_bg_url: null,
   map_template: null,
@@ -44,15 +48,16 @@ const INITIAL_CHAPTERS: ChapterMeta[] = NOVEL.chapters.map((c, i) => ({
   user_id: DEMO_USER_ID,
   title: c.title,
   position: i,
-  synopsis: '',
-  words: c.words,
+  synopsis: SAMPLE_CHAPTERS[i].synopsis,
+  words: countWords(DEMO_TEXTS[i]),
   status: c.status,
   created_at: DEMO_TS,
   updated_at: DEMO_TS,
 }));
 
-// Первая глава — с прозой, остальные пустые (реалистичный WIP).
-const INITIAL_CONTENT: Record<string, string> = { [demoChapterId(1)]: SAMPLE_PROSE };
+const INITIAL_CONTENT: Record<string, string> = Object.fromEntries(
+  NOVEL.chapters.map((c, i) => [demoChapterId(c.num), DEMO_TEXTS[i]]),
+);
 
 // Ссылки в chrome редактора ведут на защищённые /books/:id/* — в демо перехватываем
 // клик и уводим на регистрацию вместо редиректа AuthGuard на страницу входа.
