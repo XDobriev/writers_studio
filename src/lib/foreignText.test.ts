@@ -8,6 +8,8 @@ const db = vi.hoisted(() => ({
   tables: new Map<string, Map<string, Record<string, unknown>>>(),
   clock: 0,
   failInsert: false,
+  /** Права дают читать, но не писать: update отвечает «0 строк», строка не меняется. */
+  refuseUpdate: false,
   beforeUpdate: null as null | (() => void),
 }));
 
@@ -33,7 +35,9 @@ vi.mock('./supabase', () => {
         db.beforeUpdate = null;
         hook?.();
       }
-      const found = [...rows.values()].find((r) => filters.every(([c, v]) => r[c] === v));
+      const found = op === 'update' && db.refuseUpdate
+        ? undefined
+        : [...rows.values()].find((r) => filters.every(([c, v]) => r[c] === v));
       if (found && op === 'update') {
         Object.assign(found, payload);
         if ('updated_at' in found) found.updated_at = `t${++db.clock}`;
@@ -84,6 +88,7 @@ beforeEach(async () => {
   db.tables.clear();
   db.clock = 0;
   db.failInsert = false;
+  db.refuseUpdate = false;
   db.beforeUpdate = null;
   await clearOfflineStore();
 });
@@ -191,6 +196,23 @@ describe('чужой текст не затирается молча', () => {
 
   it('строки больше нет: та же ошибка PGRST116, что и раньше', async () => {
     await expect(updateCharacter('нет', { appearance: 'x' }, { appearance: '' }))
+      .rejects.toMatchObject({ code: 'PGRST116' });
+  });
+
+  // Иначе правка из очереди без права на запись висела бы в ней вечно.
+  it('сервер не принял запись, а строка не менялась: тот же PGRST116', async () => {
+    put('characters', anna());
+    db.refuseUpdate = true;
+
+    await expect(updateCharacter('ch1', { appearance: 'Седая.' }, { appearance: 'Русая.' }))
+      .rejects.toMatchObject({ code: 'PGRST116' });
+  });
+
+  it('то же для заметки без колонки updated_at', async () => {
+    put('notes', { id: 'n1', book_id: 'b1', chapter_id: null, kind: 'idea', text: 'Было.' });
+    db.refuseUpdate = true;
+
+    await expect(updateNote('n1', 'idea', 'Стало.', undefined, undefined, { text: 'Было.' }))
       .rejects.toMatchObject({ code: 'PGRST116' });
   });
 

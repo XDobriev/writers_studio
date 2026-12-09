@@ -81,12 +81,16 @@ export async function updateKeepingForeignText<T>(
 
   const wiped = watchOfflineWipe();
   let keptInBook: string | null = null;
+  let missedAt: string | undefined;
+  // Та же ошибка, что у repo.update: синк по ней убирает правку, которую некуда применить.
+  const rejected = () => new DbError('Запись не принята', 'PGRST116', table);
   try {
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
       const { data, error } = await db.from(table).select('*').eq('id', id).maybeSingle();
       if (error) throw new DbError(error.message, error.code, table);
       const server = data as ServerRow | null;
-      if (!server) throw new DbError('Строка не найдена', 'PGRST116', table);
+      // Строки нет, либо она та же, а запись не прошла: не гонка, а отказ (права).
+      if (!server || (missedAt && server.updated_at === missedAt)) throw rejected();
 
       for (const [field, text] of Object.entries(ours)) {
         const theirs = server[field];
@@ -103,6 +107,8 @@ export async function updateKeepingForeignText<T>(
       const written = await query.select('*').maybeSingle();
       if (written.error) throw new DbError(written.error.message, written.error.code, table);
       if (written.data) return written.data as T;
+      if (!server.updated_at) throw rejected();
+      missedAt = server.updated_at;
     }
     throw new DbError('Запись меняют одновременно, повторим позже', undefined, table);
   } finally {
