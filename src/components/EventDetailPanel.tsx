@@ -4,6 +4,7 @@ import { trapTab, useModalFocus } from '../lib/useModalFocus';
 import { TimelineEventCard } from './TimelineEventCard';
 import { TYPE_COLORS, type TimelineEvent, type TimelineEventPatch } from '../lib/timeline';
 import type { ChapterMeta } from '../lib/chapters';
+import type { SeenText } from '../lib/longText';
 
 export function EventDetailPanel({
   event,
@@ -15,7 +16,7 @@ export function EventDetailPanel({
 }: {
   event: TimelineEvent;
   chapters: ChapterMeta[];
-  onUpdate: (patch: TimelineEventPatch) => Promise<void> | void;
+  onUpdate: (patch: TimelineEventPatch, seen?: SeenText) => Promise<void> | void;
   onDelete: () => void;
   onClose: () => void;
   /** Только что созданное событие: фокус сразу в название, а не на саму панель. */

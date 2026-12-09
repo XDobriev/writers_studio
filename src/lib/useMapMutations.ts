@@ -9,6 +9,7 @@ import { supabase, ensureAuthReady } from './supabase';
 import { QUERY_KEYS } from './queries';
 import { connectionsMutations, locationsMutations, stampsMutations } from './offlineAdapters';
 import type { MutationEnv } from './offlineMutations';
+import type { SeenText } from './longText';
 import { optimizeImage, MAP_BG_OPTS } from './imageOptimize';
 
 interface UseMapMutationsOptions {
@@ -51,10 +52,10 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
   }, [env, userId, locations, fail]);
 
   // true — записано. При ошибке набранное не откатывается (очередь в WorldMap повторит запись).
-  const onUpdate = useCallback(async (id: string, patch: LocationPatch): Promise<boolean> => {
+  const onUpdate = useCallback(async (id: string, patch: LocationPatch, seen?: SeenText): Promise<boolean> => {
     if (!env) return false;
     try {
-      await locationsMutations.update(env, id, patch);
+      await locationsMutations.update(env, id, patch, { seen });
       return true;
     } catch (e) {
       fail(e);

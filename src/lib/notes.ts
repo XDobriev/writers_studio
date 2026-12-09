@@ -1,6 +1,8 @@
 import { supabase } from './supabase';
 import { createRepository } from './repository';
 import type { Tables } from './database.types';
+import { updateKeepingForeignText } from './foreignText';
+import type { SeenText } from './longText';
 
 export type NoteKind = 'idea' | 'question' | 'todo' | 'important' | 'custom';
 
@@ -59,13 +61,14 @@ export function updateNote(
   text: string,
   customLabel?: string,
   customColor?: string,
+  seen?: SeenText,
 ): Promise<Note> {
-  return repo.update(id, {
+  return updateKeepingForeignText(repo, 'notes', id, {
     kind,
     text,
     custom_label: kind === 'custom' ? (customLabel ?? null) : null,
     custom_color: kind === 'custom' ? (customColor ?? null) : null,
-  });
+  }, seen);
 }
 
 export function deleteNote(id: string): Promise<void> {

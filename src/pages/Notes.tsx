@@ -275,6 +275,8 @@ export default function Notes() {
   const [modalEditCustomLabel, setModalEditCustomLabel] = useState('');
   const [modalEditCustomColor, setModalEditCustomColor] = useState<BaseKind>('idea');
   const modalPanelRef = useRef<HTMLDivElement>(null);
+  // Текст, с которого начали править: с ним сверяется сервер при сохранении (foreignText.ts).
+  const modalSeenTextRef = useRef('');
   const formTextRef = useAutoResize(formText);
   const modalEditTextRef = useAutoResize(modalEditText);
   useModalFocus(modalNote !== null, modalPanelRef);
@@ -340,7 +342,10 @@ export default function Notes() {
     setModalEditing(false);
   };
 
-  const startModalEdit = (n: Note) => {
+  const startModalEdit = (opened: Note) => {
+    // Окно держит снимок; список мог с тех пор обновиться.
+    const n = notes?.find((x) => x.id === opened.id) ?? opened;
+    modalSeenTextRef.current = n.text;
     setModalEditKind(n.kind);
     setModalEditText(n.text);
     setModalEditCustomLabel(n.custom_label ?? '');
@@ -354,6 +359,7 @@ export default function Notes() {
       modalNote.id, modalEditKind, modalEditText,
       modalEditKind === 'custom' ? modalEditCustomLabel : undefined,
       modalEditKind === 'custom' ? modalEditCustomColor : undefined,
+      { text: modalSeenTextRef.current },
     );
     if (updated) {
       setModalNote(updated);

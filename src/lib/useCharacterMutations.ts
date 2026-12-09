@@ -8,7 +8,8 @@ import { QUERY_KEYS } from './queries';
 import { relationshipEventsKey } from './useRelationshipHistory';
 import { invalidateCharacterDerived } from './chapterMutations';
 import { newClientUuid } from './offlineStore';
-import { charactersMutations } from './offlineAdapters';
+import { charactersAdapter, charactersMutations } from './offlineAdapters';
+import { seenBefore, type SeenText } from './longText';
 import type { MutationEnv } from './offlineMutations';
 
 interface UseCharacterMutationsOptions {
@@ -135,19 +136,24 @@ export function useCharacterMutations({
     }
   }, [characters, env, queryClient, cancelSave, onDeleted, onError, invalidateDerived, hasNextPage, namesOf, resyncMentions]);
 
-  /** Оптимистичный патч кэша на каждый ввод; запись уйдёт позже через `onUpdate` (debounce). */
-  const patchLocal = useCallback((id: string, patch: CharacterPatch) => {
-    if (!env) return;
+  /**
+   * Оптимистичный патч кэша на каждый ввод; запись уйдёт позже через `onUpdate` (debounce).
+   * Возвращает, что длинные поля показывали до этого ввода.
+   */
+  const patchLocal = useCallback((id: string, patch: CharacterPatch): SeenText | undefined => {
+    if (!env) return undefined;
     if (patch.name !== undefined || patch.aliases !== undefined) previousNamesRef.current.set(id, namesOf(id));
+    const before = charactersAdapter.cache.find(env.queryClient, charactersAdapter.key(env.bookId), id);
     charactersMutations.patchCache(env, id, patch);
+    return before && seenBefore('characters', before, patch);
   }, [env, namesOf]);
 
   // Настоящая ошибка не откатывает набранное: кэш остаётся оптимистичным, а вызывающий
   // useDebouncedSave вернёт патч в очередь и повторит запись. Сбой сети — в outbox.
-  const onUpdate = useCallback(async (id: string, patch: CharacterPatch): Promise<{ character?: Character; offline: boolean }> => {
+  const onUpdate = useCallback(async (id: string, patch: CharacterPatch, seen?: SeenText): Promise<{ character?: Character; offline: boolean }> => {
     if (!env) return { offline: false };
     const previous = namesOf(id);
-    const { row, offline } = await charactersMutations.update(env, id, patch, { optimistic: false });
+    const { row, offline } = await charactersMutations.update(env, id, patch, { optimistic: false, seen });
     if (offline || !row) return { offline: true };
     if (patch.name !== undefined || patch.aliases !== undefined || patch.role !== undefined) {
       invalidateDerived(env.bookId);

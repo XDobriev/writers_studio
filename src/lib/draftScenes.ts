@@ -25,6 +25,7 @@ import {
 import { offlineDrafts } from './offlineEntities';
 import { supabase } from './supabase';
 import { containsWhole } from './textContainment';
+import { derivedId } from './derivedId';
 
 export type DraftScene = Tables<'draft_scenes'>;
 export type DraftScenePatch = Partial<Pick<DraftScene, 'title' | 'content' | 'words' | 'position'>>;
@@ -117,17 +118,6 @@ export async function getDraftScene(id: string): Promise<DraftScene | null> {
   const { data, error } = await supabase.from('draft_scenes').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
   return data;
-}
-
-// Id копии выводится из того, что копируется: повтор после сбоя (или вторая вкладка)
-// не плодит одинаковые копии.
-async function derivedId(seed: string): Promise<string> {
-  const bytes = new TextEncoder().encode(seed);
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
-  hash[6] = (hash[6] & 0x0f) | 0x50;
-  hash[8] = (hash[8] & 0x3f) | 0x80;
-  const hex = Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 /** Сцена, чей текст спасают: сама строка сервера или то, что осталось от удалённой. */
