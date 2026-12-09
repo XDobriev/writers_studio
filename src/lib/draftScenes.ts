@@ -165,6 +165,8 @@ async function growCopy(source: SceneSource, prefix: string): Promise<DraftScene
 
 const FOREIGN_MARK = 'копия из другого окна';
 const GONE_MARK = 'спасённый текст';
+// Пока шёл перенос, дописать могли и в этом же окне: «из другого окна» тут было бы неправдой.
+const MOVE_MARK = 'дописано во время переноса';
 
 async function keepForeignText(
   source: SceneSource & Pick<DraftScene, 'updated_at'>,
@@ -254,16 +256,18 @@ export interface DeleteGuard {
   userId: string;
   /** Невиденный текст сохранён этой копией. */
   onKept?: (copy: DraftScene) => void;
+  /** Пометка в названии копии; не задана — «копия из другого окна». */
+  mark?: string;
 }
 
 // Копия и удаление не одно действие: удаляем только ту версию, что проверили.
-async function deleteAfterKeeping(id: string, { seen, userId, onKept }: DeleteGuard): Promise<void> {
+async function deleteAfterKeeping(id: string, { seen, userId, onKept, mark }: DeleteGuard): Promise<void> {
   const wiped = watchOfflineWipe();
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const server = await getDraftScene(id);
     if (!server) return;
     if (server.content && !seen.some((text) => containsWhole(text, server.content))) {
-      const copy = await keepForeignText(server, userId);
+      const copy = await keepForeignText(server, userId, mark);
       if (!wiped()) await recordOfflineConflict({
         bookId: server.book_id,
         kind: 'draft',
@@ -485,7 +489,7 @@ export async function convertDraftSceneToChapter(
     finalChapters = nextChapters.map((c) => (titleMap.has(c.id) ? { ...c, title: titleMap.get(c.id)! } : c));
   }
 
-  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept });
+  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept, mark: MOVE_MARK });
 
   const finalTitle = finalChapters.find((c) => c.id === created.id)?.title ?? created.title;
   return {
@@ -513,6 +517,6 @@ export async function insertDraftSceneIntoChapter(
     words,
   });
 
-  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept });
+  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept, mark: MOVE_MARK });
   return updated;
 }
