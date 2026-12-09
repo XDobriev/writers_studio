@@ -63,7 +63,6 @@ async function keepCopy(table: LongTextTable, row: ServerRow, field: string): Pr
     versionLabel: `заметка «Копия», ${time}`,
     createdAt: Date.now(),
   });
-  window.dispatchEvent(new CustomEvent(FOREIGN_TEXT_EVENT, { detail: { bookId: row.book_id } }));
 }
 
 /**
@@ -80,26 +79,37 @@ export async function updateKeepingForeignText<T>(
   const ours = longTextOf(table, patch);
   if (Object.keys(ours).length === 0) return repo.update(id, patch as Partial<T>);
 
-  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    const { data, error } = await db.from(table).select('*').eq('id', id).maybeSingle();
-    if (error) throw new DbError(error.message, error.code, table);
-    const server = data as ServerRow | null;
-    if (!server) throw new DbError('Строка не найдена', 'PGRST116', table);
+  const wiped = watchOfflineWipe();
+  let keptInBook: string | null = null;
+  try {
+    for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+      const { data, error } = await db.from(table).select('*').eq('id', id).maybeSingle();
+      if (error) throw new DbError(error.message, error.code, table);
+      const server = data as ServerRow | null;
+      if (!server) throw new DbError('Строка не найдена', 'PGRST116', table);
 
-    for (const [field, text] of Object.entries(ours)) {
-      const theirs = server[field];
-      if (typeof theirs !== 'string' || !theirs.trim()) continue;
-      if (theirs === seen[field] || containsWhole(text, theirs)) continue;
-      await keepCopy(table, server, field);
+      for (const [field, text] of Object.entries(ours)) {
+        const theirs = server[field];
+        if (typeof theirs !== 'string' || !theirs.trim()) continue;
+        if (theirs === seen[field] || containsWhole(text, theirs)) continue;
+        await keepCopy(table, server, field);
+        keptInBook = server.book_id;
+      }
+
+      // Условие по updated_at: пишем только поверх той строки, которую проверили.
+      // У заметок колонки может ещё не быть — тогда без условия.
+      let query = db.from(table).update(patch as Record<string, unknown>).eq('id', id);
+      if (server.updated_at) query = query.eq('updated_at', server.updated_at);
+      const written = await query.select('*').maybeSingle();
+      if (written.error) throw new DbError(written.error.message, written.error.code, table);
+      if (written.data) return written.data as T;
     }
-
-    // Условие по updated_at: пишем только поверх той строки, которую проверили.
-    // У заметок колонки может ещё не быть — тогда без условия.
-    let query = db.from(table).update(patch as Record<string, unknown>).eq('id', id);
-    if (server.updated_at) query = query.eq('updated_at', server.updated_at);
-    const written = await query.select('*').maybeSingle();
-    if (written.error) throw new DbError(written.error.message, written.error.code, table);
-    if (written.data) return written.data as T;
+    throw new DbError('Запись меняют одновременно, повторим позже', undefined, table);
+  } finally {
+    // После записи: по событию заметки перечитывают, и свой текст уже должен быть там.
+    // Запись не удалась — копия всё равно есть, о ней тоже сообщаем.
+    if (keptInBook && !wiped()) {
+      window.dispatchEvent(new CustomEvent(FOREIGN_TEXT_EVENT, { detail: { bookId: keptInBook } }));
+    }
   }
-  throw new DbError('Запись меняют одновременно, повторим позже', undefined, table);
 }

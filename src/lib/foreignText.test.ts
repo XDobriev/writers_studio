@@ -115,6 +115,18 @@ describe('чужой текст не затирается молча', () => {
     expect(await listOfflineConflicts('b1')).toMatchObject([{ kind: 'note', chapterId: 'ch1', chapterTitle: 'Персонаж «Анна»' }]);
   });
 
+  it('сообщают после записи своего текста: перечитывание по событию не вернёт чужой', async () => {
+    put('notes', { id: 'n1', book_id: 'b1', chapter_id: null, kind: 'idea', text: 'С телефона.', updated_at: 't0' });
+    let atEvent: unknown;
+    const listen = () => { atEvent = get('notes', 'n1')?.text; };
+    window.addEventListener(FOREIGN_TEXT_EVENT, listen);
+
+    await updateNote('n1', 'idea', 'С ноутбука.', undefined, undefined, { text: 'Было.' });
+
+    window.removeEventListener(FOREIGN_TEXT_EVENT, listen);
+    expect(atEvent).toBe('С ноутбука.');
+  });
+
   it('на сервере то, что форма и показывала: копии нет', async () => {
     put('characters', anna({ updated_at: 't9' }));
 
