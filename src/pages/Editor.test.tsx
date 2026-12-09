@@ -68,6 +68,8 @@ vi.mock('../lib/draftScenes', () => ({
   listDraftScenes: vi.fn(() => Promise.resolve([])),
   createDraftScene: vi.fn(),
   deleteDraftScene: vi.fn(),
+  // Сверка текста перед удалением главы проверяется в draftSceneConflict.
+  deleteChapterKeeping: (id: string) => deleteChapterMock(id),
   updateDraftScene: vi.fn(),
   convertDraftSceneToChapter: vi.fn(),
   insertDraftSceneIntoChapter: vi.fn(),

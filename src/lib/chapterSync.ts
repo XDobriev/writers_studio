@@ -150,15 +150,14 @@ async function writeChapterPatch({
   const meta = await updateChapterMeta(id, patch, guarded ? baseUpdatedAt : undefined);
   if (isCancelled()) return { status: 'cancelled' };
   if (meta) return { status: 'saved', meta, conflict: false };
-  if (!guarded) return { status: 'unsaved' };
-
-  // 0 строк при условии на updated_at: конфликт или удаление. RLS с ролью anon тоже даёт
+  // 0 строк: конфликт (только при условии на updated_at) или удаление. RLS с ролью anon тоже даёт
   // 0 строк, поэтому без сессии это ошибка для повтора, а не повод что-то решать.
   if (!(await hasActiveSession())) throw new Error('Auth session not ready');
   if (isCancelled()) return { status: 'cancelled' };
   const server = await getChapterState(id);
   if (isCancelled()) return { status: 'cancelled' };
   if (!server) return { status: 'gone' };
+  if (!guarded) return { status: 'unsaved' };
 
   // На сервере наш же текст: сдвинулся только updated_at. Пишем с условием на новый — если за
   // это время успели записать чужой текст, 0 строк и повтор разберёт.

@@ -2,7 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { stopAmbientSound } from './ambientSound';
-import { clearOfflineStore, ensureOfflineStoreOwner, hasUnsavedInMemory, listOutboxItems } from './offlineStore';
+import {
+  announceSignOut,
+  clearOfflineStore,
+  ensureOfflineStoreOwner,
+  hasUnsavedInMemory,
+  listOutboxItems,
+  onSignOutElsewhere,
+  otherTabsHaveUnsaved,
+} from './offlineStore';
 import { hasDrafts } from './chapterDrafts';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
@@ -60,6 +68,22 @@ function isNetworkAuthError(error: unknown): boolean {
   return msg.includes('fetch') || msg.includes('network') || msg.includes('offline') || msg.includes('timeout');
 }
 
+// Ключ формируется ИДЕНТИЧНО supabase-js: createClient передаёт в GoTrueClient
+// storageKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
+// (см. @supabase/supabase-js SupabaseClient.ts). Дефолт 'supabase.auth.token' из auth-js
+// читать нельзя — createClient его ВСЕГДА переопределяет, такого ключа в localStorage нет.
+function sessionStorageKey(): string | null {
+  const url = (import.meta.env.VITE_SUPABASE_URL ?? '') as string;
+  return url ? `sb-${new URL(url).hostname.split('.')[0]}-auth-token` : null;
+}
+
+function forgetStoredSession(): void {
+  try {
+    const key = sessionStorageKey();
+    if (key) localStorage.removeItem(key);
+  } catch { /* нет доступа к localStorage — сессии там и нет */ }
+}
+
 // Читаем сессию из localStorage синхронно — чтобы не блокировать первый рендер
 // на медленных соединениях (Россия, VPN) и при холодном старте без интернета.
 // session — валидная сессия (либо сохранённая сессия в офлайне, даже если JWT истёк).
@@ -71,14 +95,9 @@ function readLocalSession(): {
   hadToken: boolean;
   offlineFallback: boolean;
 } {
-  // Ключ формируется ИДЕНТИЧНО supabase-js: createClient передаёт в GoTrueClient
-  // storageKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
-  // (см. @supabase/supabase-js SupabaseClient.ts). Дефолт 'supabase.auth.token' из auth-js
-  // читать нельзя — createClient его ВСЕГДА переопределяет, такого ключа в localStorage нет.
   try {
-    const url = (import.meta.env.VITE_SUPABASE_URL ?? '') as string;
-    if (!url) return { session: null, staleSession: null, hadToken: false, offlineFallback: false };
-    const key = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+    const key = sessionStorageKey();
+    if (!key) return { session: null, staleSession: null, hadToken: false, offlineFallback: false };
     const raw = localStorage.getItem(key);
     if (!raw) return { session: null, staleSession: null, hadToken: false, offlineFallback: false };
     const data = JSON.parse(raw) as Record<string, unknown> | null;
@@ -209,6 +228,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(s);
     });
 
+    // Выход в другой вкладке: здесь тоже остановить очереди и стереть, не дожидаясь события supabase.
+    const stopListening = onSignOutElsewhere(() => {
+      hadSession.current = false;
+      staleSessionRef.current = null;
+      stopAmbientSound();
+      // Сначала стереть: размонтируясь, редактор иначе допишет свою очередь на устройство.
+      void clearOfflineStore().then(() => {
+        setIsOfflineSession(false);
+        setSession(null);
+      });
+    });
+
     // При возврате сети (или фокусе окна после каптив-портала) обновляем токен.
     // Передаём refresh_token явно: если GoTrue успел очистить storage на SIGNED_OUT
     // во время долгого офлайна, рефреш без аргументов упал бы с AuthSessionMissingError.
@@ -251,6 +282,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', tryRefreshOfflineSession);
       document.removeEventListener('visibilitychange', onVisibility);
       sub.subscription.unsubscribe();
+      stopListening();
     };
     // hadToken читается из localStorage один раз при монтировании — эффект mount-once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -287,19 +319,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     // Выход стирает локальные черновики и очередь (общее устройство): неотправленное пропадёт навсегда.
-    if (hasUnsavedInMemory() || hasDrafts() || (await listOutboxItems()).length > 0) {
+    if (hasUnsavedInMemory() || hasDrafts() || (await listOutboxItems()).length > 0 || await otherTabsHaveUnsaved()) {
       const leave = await new Promise<boolean>((resolve) => setAnswerExit(() => resolve));
       setAnswerExit(null);
       if (!leave) return;
     }
+    // С просроченным токеном supabase-js без связи долго пробует его обновить, а потом возвращает
+    // ошибку и оставляет сессию. Выясняем это до стирания: прерванный выход тогда ничего не теряет.
+    // Флаг — тоже заранее: на отозванный токен getSession сам пришлёт SIGNED_OUT.
+    deliberateSignOut.current = true;
+    const reachable = !isNavigatorOffline() && !(await supabase.auth.getSession()).error;
+    // Повторно: событие обновления токена флаг сбрасывает.
     deliberateSignOut.current = true;
     staleSessionRef.current = null;
     setIsOfflineSession(false);
     stopAmbientSound();
+    announceSignOut();
+    // Без связи сервер сессию всё равно не отзовёт, убираем её с устройства сами.
+    if (!reachable) forgetStoredSession();
     await clearOfflineStore();
     try {
       await supabase.auth.signOut();
     } finally {
+      // При ошибке supabase-js мог не удалить сессию и не прислать SIGNED_OUT.
+      forgetStoredSession();
+      setSession(null);
       // Повторная очистка после signOut закрывает зазор с возможной отложенной записью кэша.
       await clearOfflineStore();
       // Сбрасываем флаг здесь на случай если onAuthStateChange пропустил SIGNED_OUT
