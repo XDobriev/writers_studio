@@ -69,7 +69,12 @@ describe('sendChapterPatch', () => {
     expect(createVersion).not.toHaveBeenCalled();
   });
 
-  // После перезагрузки одну правку из очереди берут и фоновый синк, и открывшийся редактор.
+  it('переименование удалённой главы: gone, а не вечное ожидание в очереди', async () => {
+    updateChapterMeta.mockResolvedValue(null);
+    getChapterState.mockResolvedValue(null);
+    await expect(send({ patch: { title: 'Новое' } })).resolves.toEqual({ status: 'gone' });
+  });
+
   it('две отправки одной правки не сохраняют чужой текст дважды', async () => {
     let server = '<p>Чужой текст</p>';
     updateChapterMeta.mockImplementation(async (_id: string, patch: { content: string }, base?: string) => {
@@ -135,8 +140,9 @@ describe('sendChapterPatch', () => {
     expect(updateChapterMeta).not.toHaveBeenCalled();
   });
 
-  it('метаданные без текста пишет без блокировки', async () => {
+  it('метаданные без текста пишет без блокировки; глава на месте — правка остаётся в очереди', async () => {
     updateChapterMeta.mockResolvedValue(null);
+    getChapterState.mockResolvedValue({ content: '', updated_at: 't1' });
     await expect(send({ patch: { title: 'Новое' } })).resolves.toEqual({ status: 'unsaved' });
     expect(updateChapterMeta).toHaveBeenCalledWith('c1', { title: 'Новое' }, undefined);
   });

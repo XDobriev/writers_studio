@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+// Экспорт из Студии и обратный импорт дают те же главы и то же выравнивание (B-34).
+import { vi, describe, it, expect } from 'vitest';
+
+vi.mock('./supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
+
+import { Packer } from 'docx';
+import type { Book } from './supabase';
+import type { Chapter } from './chapters';
+import { type BuildOpts, buildMarkdownDoc, buildTextDoc } from './export';
+import { buildDocxDocument } from './exportDocx';
+import { buildEpubZip } from './exportEpub';
+import { parseManuscript } from './importManuscript';
+import { analyzeSplits, splitManuscript, type ImportedChapter } from './importSplit';
+
+const book = {
+  id: '3f1d2c4b-1111-4222-8333-444455556666', user_id: 'u1', title: 'Река & «берега»', author: 'Иван Петров',
+  genre: 'Фэнтези', genres: ['Фэнтези'], cover: null, series_id: null, series_order: null,
+} as unknown as Book;
+
+const chapter = (id: string, title: string, content: string, position: number) =>
+  ({ id, title, content, position, book_id: book.id, words: 3 }) as unknown as Chapter;
+
+const chapters = [
+  chapter('c1', 'Встреча у реки', '<p style="text-align: center">Эпиграф по центру</p><p>Обычный абзац.</p><p style="text-align: right">Подпись справа</p>', 0),
+  chapter('c2', 'Пролог', '<h2 style="text-align: center">Подзаголовок</h2><p style="text-align: justify">Абзац по ширине, довольно длинный.</p><hr><p>После разрыва.</p>', 1),
+  chapter('c3', 'Задуманная глава', '', 2),
+  chapter('c4', 'Дорога домой', '<p>Первый абзац.</p><p>Строка стиха<br>Вторая строка</p>', 3),
+];
+
+const opts: BuildOpts = {
+  includeChapterTitles: true, includeTitlePage: true, language: 'ru-RU',
+  includeNotes: false, notes: [], paragraphStyle: 'indent',
+};
+
+// Обложка попадает в экспорт по умолчанию, когда у книги есть картинка (1×1 PNG).
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+const cover = { data: PNG.buffer as ArrayBuffer, mime: 'image/png', ext: 'png' };
+
+const utf8 = (s: string) => new TextEncoder().encode(s).slice().buffer as ArrayBuffer;
+/** Имя, под которым браузер сохраняет файл: из названия и даты. */
+const fileName = (ext: string) => `река-берега-2026-12-08.${ext}`;
+
+const files: Record<string, (o: BuildOpts, b: Book, c: Chapter[]) => Promise<ArrayBuffer>> = {
+  docx: async (o, b, c) => new Uint8Array(await Packer.toBuffer(await buildDocxDocument(b, c, o))).buffer as ArrayBuffer,
+  epub: async (o, b, c) => buildEpubZip(b, c, o).generateAsync({ type: 'arraybuffer' }),
+  txt: async (o, b, c) => utf8(buildTextDoc(b, c, o)),
+  md: async (o, b, c) => utf8(buildMarkdownDoc(b, c, o)),
+};
+
+async function roundtrip(ext: string, o: Partial<BuildOpts> = {}, b: Book = book, source: Chapter[] = chapters) {
+  const parsed = await parseManuscript(await files[ext]({ ...opts, ...o }, b, source), fileName(ext));
+  const { defaultMode } = analyzeSplits(parsed.units, parsed.title);
+  return { parsed, chapters: splitManuscript(parsed.units, defaultMode, parsed.title) };
+}
+
+/** [тег, выравнивание, текст] всех выровненных блоков. */
+function aligned(list: { content?: string | null; html?: string }[]) {
+  return list.flatMap((c) => {
+    const doc = new DOMParser().parseFromString(c.html ?? c.content ?? '', 'text/html');
+    return Array.from(doc.body.querySelectorAll<HTMLElement>('p, h1, h2, h3'))
+      .filter((el) => el.style.textAlign)
+      .map((el) => `${el.style.textAlign}: ${el.textContent}`);
+  });
+}
+
+const titles = (list: ImportedChapter[] | Chapter[]) => list.map((c) => c.title);
+
+describe.each(['docx', 'epub', 'txt', 'md'])('%s: экспорт и обратный импорт', (ext) => {
+  it('даёт те же главы, включая пустую', async () => {
+    const result = await roundtrip(ext);
+    expect(titles(result.chapters)).toEqual(titles(chapters));
+    expect(result.chapters[0].html).not.toContain(book.title);
+    expect(result.chapters[0].html).not.toContain('Иван Петров');
+    expect(result.parsed.title).toBe(book.title);
+    expect(result.parsed.author).toBe(book.author);
+  });
+
+  it('без автора и жанра не добавляет главу из названия', async () => {
+    const bare = { ...book, author: null, genre: null } as Book;
+    const result = await roundtrip(ext, {}, bare);
+    expect(titles(result.chapters)).toEqual(titles(chapters));
+    expect(result.chapters[0].html).not.toContain('берега');
+    expect(result.parsed.author).toBeNull();
+  });
+
+  it('книга из одной главы сохраняет её название', async () => {
+    const result = await roundtrip(ext, {}, book, chapters.slice(0, 1));
+    expect(titles(result.chapters)).toEqual(['Встреча у реки']);
+  });
+});
+
+describe.each(['docx', 'epub'])('%s: оформление', (ext) => {
+  it('сохраняет выравнивание абзацев и заголовков', async () => {
+    const result = await roundtrip(ext);
+    expect(aligned(result.chapters)).toEqual(aligned(chapters));
+  });
+
+  it.each([true, false])('обложка не становится главой (титульный лист: %s)', async (includeTitlePage) => {
+    const result = await roundtrip(ext, { cover, includeTitlePage });
+    expect(titles(result.chapters)).toEqual(titles(chapters));
+  });
+});

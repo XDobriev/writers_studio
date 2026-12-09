@@ -140,6 +140,12 @@ describe('редакция согласия', () => {
     expect(render(Consent)).toContain(`Редакция от ${day} ${months[month - 1]} ${year} г.`);
   });
 
+  it('называет Яндекс.Спеллер среди целей и получателей, как политика', () => {
+    const text = render(Consent);
+    expect(text).toContain('проверка правописания в редакторе');
+    expect(text).toContain('Яндекс.Спеллер (ООО «Яндекс»)');
+  });
+
   it('политика называет сохраняемую отметку о согласии', () => {
     expect(render(Privacy)).toContain('дата и редакция согласия на обработку');
   });

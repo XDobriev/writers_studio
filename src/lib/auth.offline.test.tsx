@@ -231,3 +231,116 @@ describe('signOut при неотправленном тексте', () => {
     expect(readDraft('ch1')?.content).toBe('<p>черновик</p>');
   });
 });
+
+// Вторая вкладка — вторая копия offlineStore: память и счётчик стираний свои, хранилище общее.
+describe('выход и другие вкладки', () => {
+  const session = {
+    access_token: 'ok-jwt',
+    refresh_token: 'r1',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: 'u-tabs', email: 'a@b.c' },
+  } as unknown as Session;
+
+  async function openOtherTab() {
+    vi.resetModules();
+    return import('./offlineStore');
+  }
+
+  async function start() {
+    getSession.mockResolvedValue({ data: { session }, error: null });
+    await act(async () => {
+      root.render(createElement(AuthProvider, null, createElement(Probe)));
+    });
+  }
+
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('спрашивает о тексте, который есть только в памяти другой вкладки', async () => {
+    const other = await openOtherTab();
+    const unregister = other.registerUnsavedProbe(() => true);
+    await start();
+    let done: Promise<void> | undefined;
+    await act(async () => { done = latestAuth.signOut(); await wait(500); });
+
+    const cancel = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Отмена');
+    expect(cancel).toBeDefined();
+    await act(async () => { cancel!.click(); await done; });
+    expect(signOutMock).not.toHaveBeenCalled();
+    unregister();
+  });
+
+  it('после выхода другая вкладка стирает свои очереди и помечает начатые запросы', async () => {
+    const other = await openOtherTab();
+    const cancelQueue = vi.fn();
+    other.registerOfflineClearHook(cancelQueue);
+    const stopListening = other.onSignOutElsewhere(() => { void other.clearOfflineStore(); });
+    const wiped = other.watchOfflineWipe();
+    await start();
+
+    await act(async () => { await latestAuth.signOut(); await wait(50); });
+
+    expect(cancelQueue).toHaveBeenCalled();
+    expect(wiped()).toBe(true);
+    stopListening();
+  });
+
+  it('выход в другой вкладке выводит и эту и стирает её данные', async () => {
+    const other = await openOtherTab();
+    await start();
+    writeDraft('ch1', '<p>черновик</p>', null);
+
+    await act(async () => { other.announceSignOut(); await wait(50); });
+
+    expect(latestAuth.session).toBeNull();
+    expect(latestAuth.sessionExpired).toBe(false);
+    expect(readDraft('ch1')).toBeNull();
+  });
+});
+
+describe('выход, когда supabase-js не удаляет сессию', () => {
+  it('пока supabase-js пытается обновить токен, ничего не стёрто', async () => {
+    const key = seedExpiredLocalSession();
+    getSession.mockResolvedValue({ data: { session: null }, error: null });
+    await act(async () => {
+      root.render(createElement(AuthProvider, null, createElement(Probe)));
+    });
+    writeDraft('ch1', '<p>черновик</p>', null);
+    seedExpiredLocalSession();
+    let fail!: () => void;
+    getSession.mockReturnValue(new Promise((resolve) => {
+      fail = () => resolve({ data: { session: null }, error: { message: 'Failed to fetch', status: 0 } });
+    }));
+
+    let done: Promise<void> | undefined;
+    await act(async () => { done = latestAuth.signOut(); await new Promise((r) => setTimeout(r, 20)); });
+    const leave = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Выйти и удалить');
+    await act(async () => { leave!.click(); });
+
+    // Закрыть вкладку сейчас — и всё на месте.
+    expect(readDraft('ch1')).not.toBeNull();
+    expect(localStorage.getItem(key)).not.toBeNull();
+
+    await act(async () => { fail(); await done; });
+    expect(readDraft('ch1')).toBeNull();
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it.each([['без сети', false], ['сеть есть, сервер не отвечает', true]])('%s: выходит целиком', async (_name, online) => {
+    const key = seedExpiredLocalSession();
+    setOnline(false);
+    getSession.mockResolvedValue({ data: { session: null }, error: { message: 'Failed to fetch', status: 0 } });
+    await act(async () => {
+      root.render(createElement(AuthProvider, null, createElement(Probe)));
+    });
+    expect(latestAuth.isOfflineSession).toBe(true);
+
+    setOnline(online);
+    // Как auth-js с просроченным токеном без связи: ошибка, сессия на месте, события нет.
+    signOutMock.mockResolvedValue({ error: { message: 'Failed to fetch', status: 0 } });
+    await act(async () => { await latestAuth.signOut(); });
+
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(latestAuth.session).toBeNull();
+    expect(latestAuth.isOfflineSession).toBe(false);
+  });
+});

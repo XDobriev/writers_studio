@@ -3,10 +3,16 @@ import { isTelegramAuthData, TELEGRAM_AUTH_FIELDS, type TelegramAuthData } from 
 import { setPdConsent } from './pdConsent';
 
 const STATE_KEY = 'telegram_login_state';
+const RETURN_KEY = 'telegram_return_to';
 type Callback = { data: TelegramAuthData; error: null } | { data: null; error: string };
 let pendingCallback: Callback | null = null;
+let returnTo: string | null = null;
 
-export function createTelegramAuthUrl(): string {
+/**
+ * @param from куда вести после входа. Telegram уводит со страницы, и `location.state` пропадает,
+ * поэтому адрес ждёт в `sessionStorage`. В URL его класть нельзя: токен приглашения увидит Метрика.
+ */
+export function createTelegramAuthUrl(from?: string): string {
   const url = new URL('/login', window.location.origin);
   const params = new URLSearchParams(window.location.search);
   for (const key of ['tab', 'plan']) {
@@ -15,6 +21,8 @@ export function createTelegramAuthUrl(): string {
   }
   const state = crypto.randomUUID();
   sessionStorage.setItem(STATE_KEY, state);
+  if (from) sessionStorage.setItem(RETURN_KEY, from);
+  else sessionStorage.removeItem(RETURN_KEY);
   url.searchParams.set('tg_state', state);
   return url.href;
 }
@@ -36,6 +44,9 @@ export function captureTelegramCallback(): void {
 
   pendingCallback = { data: null, error: 'Не удалось подтвердить вход через Telegram. Попробуйте ещё раз в этой вкладке.' };
   try {
+    // До проверки state: после неудачного входа адрес нужен и для повторной попытки.
+    returnTo = sessionStorage.getItem(RETURN_KEY);
+    sessionStorage.removeItem(RETURN_KEY);
     const expectedState = sessionStorage.getItem(STATE_KEY);
     sessionStorage.removeItem(STATE_KEY);
     if (!expectedState || params.get('tg_state') !== expectedState
@@ -59,6 +70,16 @@ export function takeTelegramCallback(): Callback | null {
   const callback = pendingCallback;
   pendingCallback = null;
   return callback;
+}
+
+/** Адрес, ради которого уходили в Telegram. Не сбрасывается: нужен и повторной попытке. */
+export function telegramReturnTo(): string | undefined {
+  return returnTo ?? undefined;
+}
+
+/** Переход после входа состоялся: следующий вход не должен вести по старому адресу. */
+export function clearTelegramReturnTo(): void {
+  returnTo = null;
 }
 
 export function hasTelegramCallback(): boolean {

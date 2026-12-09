@@ -413,6 +413,8 @@ describe('свободная сцена: перенос в рукопись из
 describe('свободная сцена: правка во время переноса в рукопись', () => {
   const TYPED = '<p>Начало, ноутбук, набрано во время переноса</p>';
   const kept = () => scenes().map((d) => d.content);
+  // Дописать могли и в этом окне, поэтому копия не называется «из другого окна».
+  const MOVE_COPY = /^Сцена у костра \(дописано во время переноса, \d\d:\d\d\)$/;
 
   it('телефон дописал, пока создавалась глава: его текст остаётся копией', async () => {
     loadScenes();
@@ -423,6 +425,7 @@ describe('свободная сцена: правка во время перен
 
     expect(rows().has('s1')).toBe(false);
     expect(kept()).toEqual([PHONE]);
+    expect(scenes()[0].title).toMatch(MOVE_COPY);
     expect(autosave.notice).toMatch(/сохранён отдельной сценой/);
   });
 
@@ -436,6 +439,7 @@ describe('свободная сцена: правка во время перен
 
     expect(rows().has('s1')).toBe(false);
     expect(kept()).toEqual([PHONE]);
+    expect(scenes()[0].title).toMatch(MOVE_COPY);
   });
 
   it('набрано здесь, пока перенос читал сцену: набранное не пропадает', async () => {

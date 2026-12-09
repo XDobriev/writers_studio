@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { QUERY_KEYS, isBookScopedKey } from './queries';
 import type { Book } from './supabase';
+import { getCachedChapterContent, listOutboxItems, putCachedChapterContent, upsertOutboxItem } from './offlineStore';
+import { readDraft, writeDraft } from './chapterDrafts';
 
 const { updateBookMock, deleteBookMock } = vi.hoisted(() => ({ updateBookMock: vi.fn(), deleteBookMock: vi.fn() }));
 vi.mock('./books', () => ({ updateBook: updateBookMock, deleteBook: deleteBookMock }));
@@ -106,5 +108,27 @@ describe('isBookScopedKey', () => {
     expect(isBookScopedKey(QUERY_KEYS.chapterContent('b1'), 'b1')).toBe(false);
     expect(isBookScopedKey(QUERY_KEYS.books('b1'), 'b1')).toBe(false);
     expect(isBookScopedKey(QUERY_KEYS.draftScenes('b1'), 'b1')).toBe(true);
+  });
+});
+
+describe('useBookMutations.remove и устройство', () => {
+  it('не оставляет черновики, тексты и очередь удалённой книги, чужие не трогает', async () => {
+    deleteBookMock.mockResolvedValue(undefined);
+    for (const [ch, book] of [['c1', 'b1'], ['c9', 'b2']]) {
+      writeDraft(ch, '<p>текст</p>', null);
+      await putCachedChapterContent({ id: ch, bookId: book, content: '<p>текст</p>', updatedAt: null, cachedAt: 1 });
+      await upsertOutboxItem({
+        id: `chapter:${ch}`, kind: 'chapter_update', entityId: ch, bookId: book,
+        patch: { title: 'Новое' }, baseUpdatedAt: null, queuedAt: 1,
+      });
+    }
+    const { result } = renderHook();
+    await result.current.remove('b1');
+
+    expect(readDraft('c1')).toBeNull();
+    expect(await getCachedChapterContent('c1')).toBeNull();
+    expect((await listOutboxItems()).map((i) => i.bookId)).toEqual(['b2']);
+    expect(readDraft('c9')).not.toBeNull();
+    expect(await getCachedChapterContent('c9')).not.toBeNull();
   });
 });

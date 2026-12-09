@@ -14,7 +14,7 @@ import type { DraftScenePatch } from './draftScenes';
 import type { NoteKind } from './notes';
 import type { CharacterPatch, CharacterRole } from './characters';
 import type { TimelineEventPatch, TimelineEventType } from './timeline';
-import { clearAllDrafts } from './chapterDrafts';
+import { clearAllDrafts, clearDraft } from './chapterDrafts';
 import { longTextOf, mergeSeen, type SeenText } from './longText';
 
 const DB_NAME = 'avtorstudio-offline';
@@ -1140,6 +1140,46 @@ export function hasUnsavedInMemory(): boolean {
   return [...unsavedProbes].some((probe) => probe());
 }
 
+// ── Другие вкладки ─────────────────────────────────────────────────
+// Хранилище у вкладок общее, а очереди в памяти и счётчик стираний у каждой свои.
+const tabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('as-account');
+const signOutListeners = new Set<() => void>();
+tabs?.addEventListener('message', (e: MessageEvent) => {
+  if (e.data === 'unsaved?') {
+    if (hasUnsavedInMemory()) tabs.postMessage('unsaved');
+  } else if (e.data === 'signed-out') {
+    for (const cb of signOutListeners) cb();
+  }
+});
+
+// shortcut: молчание дольше этого значит «терять нечего». Браузер замораживает вкладку после минут
+// в фоне: главы к этому времени записаны на устройство, карточки отправлены (кроме отказа сервера).
+const TAB_ANSWER_MS = 1000;
+
+export function otherTabsHaveUnsaved(): Promise<boolean> {
+  if (!tabs) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const finish = (answer: boolean) => {
+      clearTimeout(timer);
+      tabs.removeEventListener('message', hear);
+      resolve(answer);
+    };
+    const hear = (e: MessageEvent) => { if (e.data === 'unsaved') finish(true); };
+    const timer = setTimeout(() => finish(false), TAB_ANSWER_MS);
+    tabs.addEventListener('message', hear);
+    tabs.postMessage('unsaved?');
+  });
+}
+
+export function announceSignOut(): void {
+  tabs?.postMessage('signed-out');
+}
+
+export function onSignOutElsewhere(cb: () => void): () => void {
+  signOutListeners.add(cb);
+  return () => { signOutListeners.delete(cb); };
+}
+
 export async function getOfflineMeta<T>(key: string): Promise<T | null> {
   await ownerBarrier;
   return getMetaRaw<T>(key);
@@ -1267,6 +1307,21 @@ async function restoreKeptScenesRaw(): Promise<void> {
     forgetKeptScene(item.entityId);
   }
   notifyOutboxChanged();
+}
+
+/** Книгу удалили: на устройстве не должно остаться ни её текста, ни неотправленных правок. */
+export async function forgetBookOnDevice(bookId: string, chapterIds: readonly string[]): Promise<void> {
+  const [items, cached] = await Promise.all([listOutboxItems(bookId), listCachedChaptersForBook(bookId)]);
+  // Черновики лежат по id главы, а не книги.
+  const ids = [...chapterIds, ...cached.map((c) => c.id), ...items.map((i) => i.entityId)];
+  for (const id of ids) clearDraft(id);
+  for (const scene of listKeptScenes()) if (scene.bookId === bookId) forgetKeptScene(scene.entityId);
+  await Promise.all([
+    ...items.map((i) => removeOutboxItem(i.id)),
+    ...cached.map((c) => deleteCachedChapterContent(c.id)),
+    deleteOfflineMeta(`book:${bookId}`),
+    clearBookOfflineConflicts(bookId),
+  ]);
 }
 
 /**

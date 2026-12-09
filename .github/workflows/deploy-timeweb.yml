@@ -84,6 +84,8 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          # Релиз в Sentry — собранный коммит. Без этого плагин берёт GITHUB_SHA, а в workflow_run это HEAD main.
+          SENTRY_RELEASE: ${{ github.event.workflow_run.head_sha || github.sha }}
           # Пререндер лендинга обязателен для SEO: без Chromium сборка падает, а не уходит пустой.
           PRERENDER_STRICT: '1'
 
