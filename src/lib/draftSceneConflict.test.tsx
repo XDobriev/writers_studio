@@ -90,7 +90,7 @@ vi.mock('./supabase', () => ({
     }),
     rpc: () => Promise.resolve({ error: null }),
     auth: {
-      getSession: () => Promise.resolve({ data: { session: { access_token: 't' } } }),
+      getSession: () => Promise.resolve({ data: { session: { access_token: 't', user: { id: 'u1' } } } }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
     },
   },
@@ -129,6 +129,8 @@ function Harness() {
     setError,
     onCancelDraftSave: autosave.cancelDraft,
     draftSeenTexts: autosave.seenDraftTexts,
+    onCancelChapterSave: autosave.cancelChapter,
+    chapterSeenTexts: autosave.seenChapterTexts,
     onDraftNotice: autosave.setNotice,
   });
   return null;
@@ -411,6 +413,8 @@ describe('свободная сцена: перенос в рукопись из
 describe('свободная сцена: правка во время переноса в рукопись', () => {
   const TYPED = '<p>Начало, ноутбук, набрано во время переноса</p>';
   const kept = () => scenes().map((d) => d.content);
+  // Дописать могли и в этом окне, поэтому копия не называется «из другого окна».
+  const MOVE_COPY = /^Сцена у костра \(дописано во время переноса, \d\d:\d\d\)$/;
 
   it('телефон дописал, пока создавалась глава: его текст остаётся копией', async () => {
     loadScenes();
@@ -421,6 +425,7 @@ describe('свободная сцена: правка во время перен
 
     expect(rows().has('s1')).toBe(false);
     expect(kept()).toEqual([PHONE]);
+    expect(scenes()[0].title).toMatch(MOVE_COPY);
     expect(autosave.notice).toMatch(/сохранён отдельной сценой/);
   });
 
@@ -434,6 +439,7 @@ describe('свободная сцена: правка во время перен
 
     expect(rows().has('s1')).toBe(false);
     expect(kept()).toEqual([PHONE]);
+    expect(scenes()[0].title).toMatch(MOVE_COPY);
   });
 
   it('набрано здесь, пока перенос читал сцену: набранное не пропадает', async () => {
@@ -654,5 +660,127 @@ describe('свободная сцена: открытие с неотправл�
 
     expect(autosave.outboxRestored).toBe(true);
     expect(qc.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes('b1'))![0].content).toBe(MINE);
+  });
+});
+
+// Главу открыли на ноутбуке, дописали с телефона и удалили из старой вкладки: вместе со строкой
+// каскадом уходят и версии, поэтому невиденный текст сохраняется свободной сценой.
+describe('удаление главы из устаревшего окна', () => {
+  const chapters = () => server.tables.chapters;
+
+  function loadChapter(content = LAPTOP) {
+    const row = {
+      id: 'c1', book_id: 'b1', user_id: 'u1', title: 'Глава 1', position: 0, content,
+      words: 2, status: 'draft', synopsis: '', created_at: bump(), updated_at: bump(),
+    };
+    chapters().set('c1', row);
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), [{ ...row }]);
+    qc.setQueryData(QUERY_KEYS.chapterContent('c1'), { id: 'c1', content, updatedAt: row.updated_at });
+    mount();
+  }
+
+  const showChapter = () => {
+    const shown = chapters().get('c1')!;
+    act(() => autosave.trackShownChapter('c1', { content: shown.content as string, updatedAt: shown.updated_at as string }));
+  };
+  const phoneWrites = (content = PHONE) => Object.assign(chapters().get('c1')!, { content, updated_at: bump() });
+  const remove = () => act(async () => { await mutations.deleteChapter('c1'); });
+
+  it('дописанное с телефона остаётся свободной сценой, автор видит уведомление', async () => {
+    loadChapter();
+    showChapter();
+    phoneWrites();
+    // Вкладка перечитала кэш под открытым редактором: на экране всё равно прежний текст.
+    qc.setQueryData(QUERY_KEYS.chapterContent('c1'), { id: 'c1', content: PHONE });
+
+    await remove();
+
+    expect(chapters().has('c1')).toBe(false);
+    expect(contents()).toContain(PHONE);
+    expect(autosave.notice).toContain('Глава 1 (из удалённой главы');
+    expect(await listOfflineConflicts('b1')).toMatchObject([{ kind: 'draft', deleted: 'chapter' }]);
+  });
+
+  it('чужого текста нет — глава удаляется без копии', async () => {
+    loadChapter();
+    showChapter();
+
+    await remove();
+
+    expect(chapters().has('c1')).toBe(false);
+    // Только свободная сцена из подготовки теста, копии нет.
+    expect(contents()).toEqual([LAPTOP]);
+    expect(await listOfflineConflicts('b1')).toEqual([]);
+  });
+
+  it('главу в этом окне не открывали: сверка идёт с тем, что было в кэше', async () => {
+    loadChapter();
+    phoneWrites();
+
+    await remove();
+
+    expect(contents()).toContain(PHONE);
+  });
+
+  it('пустая глава не оставляет пустую копию, даже если на устройстве её текста нет', async () => {
+    loadChapter('<p></p>');
+    qc.removeQueries({ queryKey: QUERY_KEYS.chapterContent('c1') });
+    const before = contents();
+
+    await remove();
+
+    expect(chapters().has('c1')).toBe(false);
+    expect(contents()).toEqual(before);
+  });
+
+  it('копию записать не удалось — глава не удаляется', async () => {
+    loadChapter();
+    showChapter();
+    phoneWrites();
+    server.failInserts = 1;
+
+    await remove();
+
+    expect(chapters().get('c1')!.content).toBe(PHONE);
+    expect(setError).toHaveBeenCalled();
+  });
+
+  it('дописали между проверкой и удалением — проверка повторяется', async () => {
+    loadChapter();
+    showChapter();
+    server.during = { table: 'chapters', op: 'delete', run: () => phoneWrites() };
+
+    await remove();
+
+    expect(chapters().has('c1')).toBe(false);
+    expect(contents()).toContain(PHONE);
+  });
+
+  it('вышли из аккаунта, пока шла копия: на устройстве о ней ничего не остаётся', async () => {
+    loadChapter();
+    showChapter();
+    phoneWrites();
+    let wiping: Promise<void> | undefined;
+    server.during = { table: 'draft_scenes', op: 'insert', run: () => { wiping = clearOfflineStore(); } };
+
+    await remove();
+    await act(async () => { await wiping; });
+
+    expect(contents()).toContain(PHONE);
+    expect(await listOfflineConflicts('b1')).toEqual([]);
+  });
+
+  it('удаление из офлайна проверяет текст при отправке очереди', async () => {
+    loadChapter();
+    showChapter();
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await remove();
+    phoneWrites();
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+
+    await act(replayQueue);
+
+    expect(chapters().has('c1')).toBe(false);
+    expect(contents()).toContain(PHONE);
   });
 });

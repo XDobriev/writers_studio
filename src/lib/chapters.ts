@@ -373,6 +373,11 @@ export async function getChapterState(id: string): Promise<{ content: string; up
 export async function deleteChapter(id: string): Promise<void> {
   const { error } = await supabase.from('chapters').delete().eq('id', id);
   if (error) throw error;
+  forgetDeletedChapter(id);
+}
+
+/** Всё, что устройство держит об удалённой главе. */
+export function forgetDeletedChapter(id: string): void {
   clearDraft(id);
   void deleteCachedChapterContent(id);
   void removeOutboxItem(offlineChapters.key(id));
