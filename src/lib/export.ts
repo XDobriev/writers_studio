@@ -6,7 +6,7 @@ import { type Note } from './notes';
 import { ROLE_LABELS, type Character } from './characters';
 import { TYPE_LABELS, type Location } from './locations';
 import { plural } from './i18n';
-import { parseHtmlBlocks, runsText, stripXmlInvalid, type Block, type Run } from './exportModel';
+import { OWN_EXPORT_MARK, parseHtmlBlocks, runsText, stripXmlInvalid, type Block, type Run } from './exportModel';
 
 export type Format = 'epub' | 'fb2' | 'docx' | 'html' | 'txt' | 'md' | 'pdf';
 export type ParagraphStyle = 'indent' | 'spacing' | 'both';
@@ -557,7 +557,7 @@ export function buildMarkdownDoc(book: Book, chapters: Chapter[], opts: BuildOpt
     const bn = notesMarkdown(bookNotes(opts.notes), BOOK_NOTES_TITLE);
     if (bn) parts.push(bn);
   }
-  return [header.trim(), ...parts].filter(Boolean).join('\n\n').trim() + '\n';
+  return [header.trim(), ...parts].filter(Boolean).join('\n\n').trim() + `\n\n<!-- ${OWN_EXPORT_MARK} -->\n`;
 }
 
 // ─── Size estimate ────────────────────────────────────────────────────────────

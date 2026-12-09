@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { IMPORT_IMAGE_ATTR, type ImportImages } from './importImages';
+import { OWN_EXPORT_MARK } from './exportModel';
 
 // DOCX → HTML через mammoth (грузится динамически — отдельный чанк, как docx в экспорте).
 // Стили Word «Заголовок 1/2/3» → h1–h3 (по ним режем на главы), «Название» → h1
@@ -10,6 +11,8 @@ export interface DocxResult {
   author: string | null;
   html: string;
   images: ImportImages;
+  /** Файл выгружен самой Студией. */
+  ownExport: boolean;
 }
 
 const STYLE_MAP = [
@@ -27,20 +30,46 @@ const STYLE_MAP = [
   'strike => s',
 ];
 
-/** Название и автор из docProps/core.xml — mammoth их не отдаёт. */
-async function readCoreProps(buf: ArrayBuffer): Promise<{ title: string | null; author: string | null }> {
+// mammoth читает выравнивание абзаца, но в HTML не переносит. Метка из области частного
+// использования переживает любые styleMap (в том числе заголовки) и меняется на style после.
+const ALIGN_MARK = '\uE000';
+const ALIGN_CODES: Record<string, string> = { center: 'c', right: 'r', end: 'r', both: 'j' };
+const ALIGN_NAMES: Record<string, string> = { c: 'center', r: 'right', j: 'justify' };
+const ALIGNED_BLOCK_RE = new RegExp(`<(p|h[1-6])>((?:<a id="[^"]*"></a>)*)${ALIGN_MARK}([crj])`, 'g');
+
+interface MammothParagraph { alignment?: string | null; numbering?: unknown; children: unknown[] }
+/** `mammoth.transforms` есть в пакете, но не в его типах. */
+interface MammothTransforms {
+  transforms: { paragraph: (fn: (p: MammothParagraph) => MammothParagraph) => (element: unknown) => unknown };
+}
+
+function markAlignment(p: MammothParagraph): MammothParagraph {
+  const code = p.numbering ? undefined : ALIGN_CODES[p.alignment ?? ''];
+  if (!code) return p;
+  const mark = { type: 'run', children: [{ type: 'text', value: ALIGN_MARK + code }] };
+  return { ...p, children: [mark, ...p.children] };
+}
+
+function applyAlignment(html: string): string {
+  return html
+    .replace(ALIGNED_BLOCK_RE, (_, tag: string, anchors: string, code: string) => `<${tag} style="text-align: ${ALIGN_NAMES[code]}">${anchors}`)
+    .replace(new RegExp(`${ALIGN_MARK}[crj]`, 'g'), '');
+}
+
+/** Название, автор и метка Студии из docProps/core.xml — mammoth их не отдаёт. */
+async function readCoreProps(buf: ArrayBuffer): Promise<{ title: string | null; author: string | null; ownExport: boolean }> {
   try {
     const zip = await JSZip.loadAsync(buf);
     const xml = await zip.file('docProps/core.xml')?.async('string');
-    if (!xml) return { title: null, author: null };
+    if (!xml) return { title: null, author: null, ownExport: false };
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     const get = (name: string) => {
       const el = Array.from(doc.getElementsByTagName('*')).find((e) => e.localName === name);
       return (el?.textContent ?? '').trim() || null;
     };
-    return { title: get('title'), author: get('creator') };
+    return { title: get('title'), author: get('creator'), ownExport: get('keywords') === OWN_EXPORT_MARK };
   } catch {
-    return { title: null, author: null };
+    return { title: null, author: null, ownExport: false };
   }
 }
 
@@ -60,6 +89,7 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxResult> {
       { arrayBuffer: buf, ...nodeBufferInput(buf) },
       {
         styleMap: STYLE_MAP,
+        transformDocument: (mammoth as unknown as MammothTransforms).transforms.paragraph(markAlignment),
         // Пустые абзацы нужны нам: подряд идущие — разрыв сцены (normalizeImportHtml решает сам).
         ignoreEmptyParagraphs: false,
         // Картинка — метка в HTML, байты — в images: в Storage они уйдут при создании книги.
@@ -77,5 +107,5 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxResult> {
       },
     ),
   ]);
-  return { title: props.title, author: props.author, html: result.value, images };
+  return { ...props, html: applyAlignment(result.value), images };
 }

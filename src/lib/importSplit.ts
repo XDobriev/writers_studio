@@ -1,6 +1,6 @@
 import { countWords } from './chapters';
 import { IMPORT_IMAGE_ATTR } from './importImages';
-import { finalizeChapterHtml } from './importSanitize';
+import { copyAlign, finalizeChapterHtml } from './importSanitize';
 
 // Разбивка импортированной рукописи на главы. Три способа:
 //  - headings: по заголовкам (h1/h2 в DOCX/MD/EPUB, секции FB2) и границам файлов EPUB;
@@ -12,6 +12,8 @@ export interface ImportUnit {
   html: string;
   /** Подсказка названия (пункт оглавления EPUB). */
   title?: string;
+  /** Выгружено самой Студией: пустая глава остаётся главой. */
+  ownExport?: boolean;
 }
 
 export interface ImportedChapter {
@@ -99,6 +101,7 @@ interface Chunk {
   /** Название взято из заголовка в тексте (а не из подсказки/номера). */
   fromHeading: boolean;
   nodes: HTMLElement[];
+  ownExport?: boolean;
 }
 
 function hasText(nodes: HTMLElement[]): boolean {
@@ -127,11 +130,33 @@ function chunkElements(
 }
 
 /**
+ * Титульный лист с оглавлением (так выгружает DOCX сама Студия): пара строк об авторе, «Оглавление»
+ * и только названия следующих глав. Всё до него — обложка и карта.
+ */
+function dropTitlePage(chunks: Chunk[], bookTitle: string): Chunk[] {
+  const at = chunks.findIndex((c) => hasText(c.nodes));
+  const page = chunks[at];
+  if (!page || (page.title && normalizeForCompare(page.title) !== normalizeForCompare(bookTitle))) return chunks;
+  const lines = page.nodes.map((n) => (n.textContent ?? '').trim()).filter(Boolean);
+  const toc = lines.findIndex((l) => /^(оглавление|содержание)$/i.test(l));
+  if (toc < 0 || toc > 2) return chunks;
+  const later = new Set(chunks.slice(at + 1).map((c) => normalizeForCompare(c.title ?? '')));
+  const entries = lines.slice(toc + 1);
+  const isToc = entries.length > 0 && entries.every((e) => later.has(normalizeForCompare(e)));
+  return isToc ? chunks.slice(at + 1) : chunks;
+}
+
+/**
  * Кусок без текста и иллюстраций не становится пустой главой: его заголовок
- * переезжает подзаголовком в начало следующей главы.
+ * переезжает подзаголовком в начало следующей главы. Свой экспорт — исключение: там пустая глава настоящая.
  * Кусок до первой границы без названия, совпадающий с названием книги, — титульный лист, выбрасываем.
  */
-function mergeChunks(chunks: Chunk[], bookTitle: string): Chunk[] {
+function mergeChunks(source: Chunk[], bookTitle: string): Chunk[] {
+  let chunks = dropTitlePage(source, bookTitle);
+  // Картинки перед первым заголовком своего файла — обложка и карта, а не глава.
+  if (chunks[0]?.ownExport && !chunks[0].title && !hasText(chunks[0].nodes) && chunks.some((c) => c.fromHeading)) {
+    chunks = chunks.slice(1);
+  }
   const out: Chunk[] = [];
   let carry: string[] = [];
   const doc = document.implementation.createHTMLDocument('');
@@ -141,8 +166,8 @@ function mergeChunks(chunks: Chunk[], bookTitle: string): Chunk[] {
     const hasImages = c.nodes.some((node) => node.matches(IMPORT_IMAGE) || node.querySelector(IMPORT_IMAGE));
     if (!hasImages && !hasText(c.nodes)) {
       if (c.fromHeading && c.title) {
-        if (isLast) {
-          // Последний заголовок без текста — всё равно текст автора, не теряем.
+        if (isLast || c.ownExport) {
+          // Пустая глава своего файла — настоящая; чужой последний заголовок без текста тоже не теряем.
           out.push({ ...c, nodes: carryNodes(doc, carry) });
           carry = [];
         } else carry.push(c.title);
@@ -195,7 +220,10 @@ export function splitManuscript(units: ImportUnit[], mode: SplitMode, bookTitle:
   const levels = new Set(chooseSplitLevels(units));
   const isBoundary = (el: HTMLElement) => levels.has(headingLevel(el));
   const chunks: Chunk[] = [];
-  for (const u of units) chunks.push(...chunkElements(unitElements(u.html), isBoundary, u.title ? cleanTitle(u.title) : undefined));
+  for (const u of units) {
+    const parts = chunkElements(unitElements(u.html), isBoundary, u.title ? cleanTitle(u.title) : undefined);
+    chunks.push(...parts.map((c) => ({ ...c, ownExport: u.ownExport })));
+  }
   // Файл EPUB/секция без заголовка, но начинается строкой «Глава 7» — это и есть название.
   for (const c of chunks) {
     if (c.fromHeading) continue;
@@ -220,7 +248,9 @@ export function analyzeSplits(units: ImportUnit[], bookTitle: string): { options
     mode,
     count: splitManuscript(units, mode, bookTitle).length,
   }));
-  const best = options.find((o) => o.mode !== 'single' && o.count > 1);
+  // В своём файле заголовок — это глава, даже единственная: иначе её название пропадёт.
+  const min = units.some((u) => u.ownExport) ? 1 : 2;
+  const best = options.find((o) => o.mode !== 'single' && o.count >= min);
   return { options, defaultMode: best?.mode ?? 'single' };
 }
 
@@ -394,11 +424,13 @@ export function splitChapterByCharOffset(
       if (textBefore) {
         const el1 = doc.createElement(tag);
         el1.textContent = textBefore;
+        copyAlign(el, el1);
         part1Els.push(el1);
       }
       if (textAfter) {
         const el2 = doc.createElement(tag);
         el2.textContent = textAfter;
+        copyAlign(el, el2);
         part2Els.push(el2);
       }
     }

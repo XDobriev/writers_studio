@@ -3,6 +3,8 @@
 // разделители): полноценный CommonMark (marked/markdown-it) тянет лишний вес ради
 // подмножества, которое реально встречается в рукописях.
 
+import { OWN_EXPORT_MARK } from './exportModel';
+
 /** UTF-8 (с BOM или без), UTF-16 по BOM, иначе windows-1251 — типичная кодировка старых русских TXT. */
 export function decodeText(buf: ArrayBuffer): string {
   const b = new Uint8Array(buf);
@@ -44,28 +46,85 @@ function isHardWrapped(lines: string[]): boolean {
   return multi / blocks.length > 0.5 && p90 <= 100;
 }
 
+/** Заголовок так, как его пишет TXT-экспорт Студии: строка и под ней черта «─» той же длины. */
+function isRuledTitle(lines: string[], i: number): boolean {
+  const title = lines[i] ?? '';
+  const rule = lines[i + 1] ?? '';
+  return !!title.trim() && rule.length === Math.max(3, title.length) && /^─+$/.test(rule)
+    && !lines[i - 1]?.trim() && !lines[i + 2]?.trim();
+}
+
 /** TXT → HTML: абзацы <p>, пустые строки сохраняются как пустой абзац (возможный разрыв сцены). */
 export function txtToHtml(text: string): string {
   const lines = splitLines(text);
+  const headings = new Set(lines.map((_, i) => i).filter((i) => isRuledTitle(lines, i)));
+  const heading = (i: number) => `<h2>${escapeText(lines[i].trim())}</h2>`;
   const out: string[] = [];
-  if (isHardWrapped(lines)) {
+  if (isHardWrapped(lines.map((l, i) => (headings.has(i) || headings.has(i - 1) ? '' : l)))) {
     let para: string[] = [];
     const flush = () => {
       if (para.length) out.push(`<p>${escapeText(para.join(' '))}</p>`);
       para = [];
     };
-    for (const l of lines) {
-      if (l.trim()) para.push(l.trim());
+    for (let i = 0; i < lines.length; i++) {
+      if (headings.has(i)) { flush(); out.push(heading(i++)); }
+      else if (lines[i].trim()) para.push(lines[i].trim());
       else flush();
     }
     flush();
     return out.join('');
   }
-  for (const l of lines) {
-    const t = l.trim();
+  for (let i = 0; i < lines.length; i++) {
+    if (headings.has(i)) { out.push(heading(i++)); continue; }
+    const t = lines[i].trim();
     out.push(t ? `<p>${escapeText(t)}</p>` : '<p></p>');
   }
   return out.join('');
+}
+
+export interface TextHeader {
+  title: string | null;
+  author: string | null;
+  /** Текст без шапки. */
+  body: string;
+  ownExport: boolean;
+}
+
+const MD_ESCAPE_RE = /\\([\\*_`[\]])/g;
+
+/**
+ * Шапка своего экспорта (название, «Автор:», «Жанр:») — это сведения о книге, а не глава.
+ * TXT узнаём по заголовкам с чертой, Markdown — по комментарию-метке.
+ */
+export function readOwnHeader(text: string, format: 'txt' | 'md'): TextHeader {
+  const lines = splitLines(text);
+  const plain: TextHeader = { title: null, author: null, body: text, ownExport: false };
+  let title: string | null = null;
+  let author: string | null = null;
+  let end = 0;
+  if (format === 'txt') {
+    const first = lines.findIndex((_, i) => isRuledTitle(lines, i));
+    if (first < 0) return plain;
+    const header = lines.slice(0, first).map((l) => l.trim()).filter(Boolean);
+    if (!header.length || header.length > 3 || !header.slice(1).every((l) => /^(Автор|Жанр): /.test(l))) {
+      return { ...plain, ownExport: true };
+    }
+    title = header[0];
+    author = header.find((l) => l.startsWith('Автор: '))?.slice('Автор: '.length) ?? null;
+    end = first;
+  } else {
+    if (!lines.some((l) => l.trim() === `<!-- ${OWN_EXPORT_MARK} -->`)) return plain;
+    const heading = lines[0]?.match(/^# (.+)$/);
+    if (!heading) return { ...plain, ownExport: true };
+    title = heading[1].replace(MD_ESCAPE_RE, '$1').trim();
+    for (end = 1; end < lines.length; end++) {
+      const line = lines[end].trim();
+      const meta = line.match(/^\*(Автор|Жанр): (.*)\*$/);
+      if (meta?.[1] === 'Автор') author = meta[2].replace(MD_ESCAPE_RE, '$1').trim();
+      if (line && !meta) break;
+    }
+  }
+  return { title, author, body: lines.slice(end).join('\n'), ownExport: true };
 }
 
 // ─── Markdown ─────────────────────────────────────────────────────────────────
@@ -117,6 +176,7 @@ function parseMdBlocks(st: MdState, stopIndent = -1): string {
     const trimmed = line.trim();
     if (stopIndent >= 0 && trimmed && (line.length - line.trimStart().length) <= stopIndent && !LIST_RE.test(line)) break;
     if (!trimmed) { flush(); st.i++; if (st.paragraphsByLine) out.push('<p></p>'); continue; }
+    if (/^<!--.*-->$/.test(trimmed)) { flush(); st.i++; continue; }
     if (/^```/.test(trimmed)) {
       flush();
       st.i++;

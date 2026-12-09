@@ -10,9 +10,15 @@ export type Run =
 
 export type Align = 'center' | 'right' | 'justify';
 
+/**
+ * Метка файла, выгруженного самой Студией (DOCX — keywords, EPUB — meta generator, Markdown —
+ * комментарий). По ней импорт не склеивает пустые главы и не принимает обложку за главу.
+ */
+export const OWN_EXPORT_MARK = 'avtorstudio';
+
 export type Block =
   | { kind: 'p'; runs: Run[]; align?: Align }
-  | { kind: 'heading'; level: number; runs: Run[] }
+  | { kind: 'heading'; level: number; runs: Run[]; align?: Align }
   | { kind: 'quote'; blocks: Block[] }
   | { kind: 'list'; ordered: boolean; start: number; items: Block[][] }
   | { kind: 'code'; lines: string[] }
@@ -72,7 +78,7 @@ function trimRuns(runs: Run[]): Run[] {
   return r.filter((x) => x.kind === 'br' || x.text !== '');
 }
 
-function alignOf(el: Element): Align | undefined {
+export function alignOf(el: Element): Align | undefined {
   const a = (el.getAttribute('style') ?? '').match(/text-align:\s*(center|right|justify)/i)?.[1];
   return a ? (a.toLowerCase() as Align) : undefined;
 }
@@ -104,7 +110,8 @@ function parseBlock(el: Element): Block[] {
     return [{ kind: 'p', runs: trimRuns(collectRuns(el.childNodes)), ...(align ? { align } : {}) }];
   }
   if (/^h[1-6]$/.test(tag)) {
-    return [{ kind: 'heading', level: Number(tag[1]), runs: trimRuns(collectRuns(el.childNodes)) }];
+    const align = alignOf(el);
+    return [{ kind: 'heading', level: Number(tag[1]), runs: trimRuns(collectRuns(el.childNodes)), ...(align ? { align } : {}) }];
   }
   if (tag === 'blockquote') return [{ kind: 'quote', blocks: parseChildren(el) }];
   if (tag === 'ul' || tag === 'ol') {

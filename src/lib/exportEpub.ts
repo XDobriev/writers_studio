@@ -16,7 +16,7 @@ import {
   appendixHtml,
   BOOK_NOTES_TITLE,
 } from './export';
-import { serializeXhtml } from './exportModel';
+import { OWN_EXPORT_MARK, serializeXhtml } from './exportModel';
 import { todayLocalISODate } from './dates';
 
 interface EpubChapterImage {
@@ -236,6 +236,7 @@ export function buildEpubZip(book: Book, chapters: Chapter[], opts: BuildOpts): 
   <dc:date>${today}</dc:date>
   <meta property="dcterms:modified">${today}T00:00:00Z</meta>
   ${seriesMeta}
+  <meta name="generator" content="${OWN_EXPORT_MARK}"/>
   ${hasCover ? `<meta name="cover" content="cover-image"/>` : ''}
 </metadata>
 <manifest>\n  ${manifestParts.join('\n  ')}\n</manifest>
