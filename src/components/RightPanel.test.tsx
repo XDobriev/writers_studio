@@ -84,6 +84,7 @@ const mockNotes: Note[] = [
     custom_color: null,
     custom_label: null,
     created_at: '',
+    updated_at: '',
   },
   {
     id: 'note-general',
@@ -96,6 +97,7 @@ const mockNotes: Note[] = [
     custom_color: null,
     custom_label: null,
     created_at: '',
+    updated_at: '',
   },
 ];
 

@@ -67,4 +67,16 @@ describe('OfflineBookCard: конфликт свободной сцены', () =
     expect(hrefs()).toContain('/books/b1/editor?chapter=c1');
     expect(container.textContent).toContain('«Версиях»');
   });
+
+  it('персонаж, событие, локация или заметка ведут в «Заметки», где лежит копия', async () => {
+    await recordOfflineConflict({ ...record, kind: 'note', chapterId: 'ch1', versionLabel: 'заметка «Копия», 14:32' });
+
+    await render();
+
+    expect(hrefs()).toContain('/books/b1/notes');
+    expect(container.textContent).toContain('копия сохранена в «Заметках»');
+    expect(container.textContent).toContain('Записан ваш текст · другой вариант: заметка «Копия», 14:32');
+    expect(container.textContent).not.toContain('«Версиях»');
+    expect(container.textContent).not.toContain('Открыть главу');
+  });
 });

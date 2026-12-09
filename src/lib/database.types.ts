@@ -862,6 +862,7 @@ export type Database = {
           kind: string
           position: number
           text: string
+          updated_at: string
           user_id: string
         }
         Insert: {
@@ -874,6 +875,7 @@ export type Database = {
           kind?: string
           position?: number
           text?: string
+          updated_at?: string
           user_id: string
         }
         Update: {
@@ -886,6 +888,7 @@ export type Database = {
           kind?: string
           position?: number
           text?: string
+          updated_at?: string
           user_id?: string
         }
         Relationships: [
