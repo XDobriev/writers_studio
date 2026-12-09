@@ -27,16 +27,17 @@ function mount() {
 }
 
 describe('Настройки → Интерфейс: проверка орфографии', () => {
-  it('по умолчанию включена и выключается галочкой', () => {
+  it('по умолчанию выключена и включается галочкой', () => {
+    localStorage.clear();
     const box = mount();
-    expect(box.checked).toBe(true);
+    expect(box.checked).toBe(false);
     expect(box.closest('label')?.textContent).toContain('Проверка орфографии');
     expect(box.closest('label')?.textContent).toContain('Текст главы отправляется в Яндекс');
 
     act(() => box.click());
 
-    expect(box.checked).toBe(false);
-    expect(isSpellcheckEnabled()).toBe(false);
+    expect(box.checked).toBe(true);
+    expect(isSpellcheckEnabled()).toBe(true);
   });
 
   it('показывает сохранённый выбор', () => {
