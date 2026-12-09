@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
 import { countWords } from './chapters';
 import { createVersion, createVersionKeepAlive } from './versions';
 import { isNavigatorOffline } from './useOnlineStatus';
+import { QUERY_KEYS } from './queries';
 
 const SNAPSHOT_KEEPALIVE_MAX = 24_000;
 
@@ -26,6 +28,12 @@ export function useChapterVersioning({
 
   const onVersionCreatedRef = useRef(onVersionCreated);
   onVersionCreatedRef.current = onVersionCreated;
+
+  const queryClient = useQueryClient();
+  const announceVersion = useCallback((id: string) => {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(id) });
+    onVersionCreatedRef.current?.();
+  }, [queryClient]);
 
   const sessionTokenRef = useRef<string | null>(null);
   const currentContentRef = useRef<string>('');
@@ -54,11 +62,11 @@ export function useChapterVersioning({
       if (lastVersionContentRef.current.get(cId) === content) return;
       lastVersionContentRef.current.set(cId, content);
       void createVersion(cId, uId, content, countWords(content), 'timer')
-        .then(() => onVersionCreatedRef.current?.())
+        .then(() => announceVersion(cId))
         .catch(() => { lastVersionContentRef.current.delete(cId); });
     }, intervalMs);
     return () => clearInterval(id);
-  }, [chapterId, userId, isPro]);
+  }, [chapterId, userId, isPro, announceVersion]);
 
   // Updates currentContentRef and sets snapshot baseline on first load for this chapter
   const onContentTracked = useCallback((content: string) => {
@@ -78,10 +86,10 @@ export function useChapterVersioning({
     if (lastVersionContentRef.current.get(prevChapterId) !== content) {
       lastVersionContentRef.current.set(prevChapterId, content);
       void createVersion(prevChapterId, uId, content, countWords(content), 'chapter_switch')
-        .then(() => onVersionCreatedRef.current?.())
+        .then(() => announceVersion(prevChapterId))
         .catch(() => { lastVersionContentRef.current.delete(prevChapterId); });
     }
-  }, []);
+  }, [announceVersion]);
 
   // Keepalive-снимок при закрытии вкладки. Лимит keepalive (64 КиБ) общий с сохранением
   // самой главы (useChapterAutosave), поэтому снимок шлём только для небольших глав —
