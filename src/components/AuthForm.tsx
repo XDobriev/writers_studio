@@ -150,7 +150,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
       {/* ── signin / signup ── */}
       {flow === 'auth' && (
         <>
-          <div role="tablist" aria-label="Режим входа" onKeyDown={onTablistKeyDown} style={{ display: 'flex', gap: 0, marginBottom: 28, borderBottom: '1px solid var(--border-soft)' }}>
+          <div role="tablist" aria-label="Режим входа" onKeyDown={onTablistKeyDown} style={{ display: 'flex', gap: 0, marginBottom: 18, borderBottom: '1px solid var(--border-soft)' }}>
             <button
               type="button"
               role="tab"
@@ -202,8 +202,8 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
               <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6 }}>
                 {tab === 'signin' ? 'С возвращением.' : 'Откройте студию.'}
               </h2>
-              <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 24 }}>
-                {tab === 'signin' ? 'Войдите по почте или через Telegram / VK.' : 'Минимальная регистрация — или один клик через Telegram / VK.'}
+              <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 16 }}>
+                {tab === 'signin' ? 'Войдите по почте или через Telegram / VK.' : 'По почте или в один клик через Telegram / VK.'}
               </p>
 
               {!supabaseConfigured && (
@@ -214,10 +214,10 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
 
               {tab === 'signup' && !consent && (
                 <p className="input-hint" style={{ margin: '0 0 8px' }}>
-                  Чтобы зарегистрироваться через Telegram или VK, сначала отметьте согласие ниже.
+                  Для Telegram и VK сначала отметьте согласие ниже.
                 </p>
               )}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
                 {TG_BOT_USERNAME && (
                   <div
                     className="auth-oauth-wrap"
@@ -270,7 +270,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
               </div>
 
               {tab === 'signup' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '4px 0 18px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '0 0 14px' }}>
                   <ConsentCheckbox checked={consent} onChange={handleConsentChange}>
                     Я даю{' '}
                     <a href="/consent" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
@@ -289,7 +289,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
                 </div>
               )}
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '4px 0 18px', color: 'var(--ink-4)', font: '400 var(--fs-label) var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 12px', color: 'var(--ink-4)', font: '400 var(--fs-label) var(--font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
                 <span style={{ flex: 1, height: 1, background: 'var(--border-soft)' }} />
                 <span>или по почте</span>
                 <span style={{ flex: 1, height: 1, background: 'var(--border-soft)' }} />
