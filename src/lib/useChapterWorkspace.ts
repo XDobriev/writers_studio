@@ -93,6 +93,8 @@ export function useChapterWorkspace({
   const activeDraftIdRef = useRef<string | null>(activeDraftId);
   activeDraftIdRef.current = activeDraftId;
   const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
+  // Глава, в которую сейчас вставляют сцену: её редактор снят, пока вставка не закончится.
+  const [insertingInto, setInsertingInto] = useState<string | null>(null);
   // Сцена, которую сейчас переносят в книгу. Из кэша она пропадает раньше, чем роутер применит
   // новый URL (кэш — срочное обновление, URL — переход React): без отметки «сцена пропала»
   // открыла бы первую главу поверх выбранной. Ref, а не state: снятие отметки через state
@@ -273,16 +275,23 @@ export function useChapterWorkspace({
     position: DraftInsertPosition,
   ) => (
     runMove(sceneId, async () => {
-      // Неотправленный текст главы лёг бы поверх вставки и стёр сцену, уже удалённую из черновиков.
-      if (!await sendChapters() || autosave.hasUnsaved()) {
-        setError(CHAPTER_NOT_SAVED);
-        return;
+      // Редактор целевой главы засеян прежним текстом: набранное в нём легло бы поверх вставки и
+      // стёрло сцену, уже удалённую из черновиков. Снимаем его — вернувшись, он возьмёт новый текст.
+      setInsertingInto(targetChapterId);
+      try {
+        // Неотправленный текст главы тоже лёг бы поверх вставки.
+        if (!await sendChapters() || autosave.hasUnsaved()) {
+          setError(CHAPTER_NOT_SAVED);
+          return;
+        }
+        if (!await sendScene(sceneId)) return;
+        await moveDraft(sceneId, async () => {
+          const updated = await structure.insertDraftToChapter(sceneId, targetChapterId, position);
+          return updated ? targetChapterId : null;
+        });
+      } finally {
+        setInsertingInto(null);
       }
-      if (!await sendScene(sceneId)) return;
-      await moveDraft(sceneId, async () => {
-        const updated = await structure.insertDraftToChapter(sceneId, targetChapterId, position);
-        return updated ? targetChapterId : null;
-      });
     })
   ), [runMove, sendChapters, autosave, setError, sendScene, moveDraft, structure]);
 
@@ -384,7 +393,7 @@ export function useChapterWorkspace({
     activeChapter,
     activeDraft,
     content: session.content,
-    contentReady: session.ready,
+    contentReady: session.ready && !(insertingInto && insertingInto === activeId),
     contentSeeded: session.onSeed,
     draftSeeded,
     saveState: activeDraft ? autosave.draftSaveState : autosave.saveState,
