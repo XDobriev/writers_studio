@@ -11,7 +11,7 @@ import {
   type SaveState,
 } from './chapters';
 import { invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
-import { clearDraft, decideDraft, readDraft, writeDraft, type DraftDecision } from './chapterDrafts';
+import { clearDraft, decideDraft, listLostTexts, readDraft, writeDraft, type DraftDecision } from './chapterDrafts';
 import { createVersion } from './versions';
 import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import type { DraftScene, DraftScenePatch } from './draftScenes';
@@ -224,6 +224,11 @@ export function useChapterAutosave({
     },
   }));
 
+  // Если текст отложен на устройстве, причину и его самого показывает LostTextNotice.
+  const noticeBookUnavailable = useCallback((id: string) => {
+    if (!listLostTexts().some((t) => t.id === id)) setNotice(BOOK_UNAVAILABLE_NOTICE);
+  }, []);
+
   const metaOf = useCallback((id: string): ChapterMeta | undefined => {
     const b = ctxRef.current.bookId;
     if (!b) return undefined;
@@ -383,7 +388,7 @@ export function useChapterAutosave({
         });
         setNotice(`Эту главу удалили в другом окне или на другом устройстве. Ваш текст сохранён свободной сценой «${rescued.title}»; всё, что допишете здесь, уйдёт в неё.`);
       } else if (result.bookUnavailable) {
-        setNotice(BOOK_UNAVAILABLE_NOTICE);
+        noticeBookUnavailable(id);
       } else if (!rescuedChapterRef.current.has(id)) {
         setNotice('Эту главу удалили в другом окне или на другом устройстве.');
       }
@@ -452,7 +457,7 @@ export function useChapterAutosave({
       });
     }
     return true;
-  }, [baseOf, metaOf, queryClient, mergeMetaFromServer, recordSavedProgress, runBacklinks, syncBookWordsCache, chapterQueue]);
+  }, [baseOf, metaOf, noticeBookUnavailable, queryClient, mergeMetaFromServer, recordSavedProgress, runBacklinks, syncBookWordsCache, chapterQueue]);
 
   const flush = chapterQueue.flush;
   const flushDraft = draftQueue.flush;
@@ -629,7 +634,7 @@ export function useChapterAutosave({
       void removeOutboxItem(offlineDrafts.key(id));
       draftBaseRef.current.delete(id);
       sentContentRef.current.delete(id);
-      if (result.bookUnavailable) setNotice(BOOK_UNAVAILABLE_NOTICE);
+      if (result.bookUnavailable) noticeBookUnavailable(target);
       return false;
     }
     // Ошибка возвращает патч в очередь: повтор заново разберёт конфликт.
@@ -690,7 +695,7 @@ export function useChapterAutosave({
       if (doc && updated.id === id) await recordSavedProgress(doc, patch, newWords);
     }
     return true;
-  }, [queryClient, recordSavedProgress, draftQueue]);
+  }, [noticeBookUnavailable, queryClient, recordSavedProgress, draftQueue]);
 
   handlersRef.current = { sendChapter: sendOne, sendDraft: sendDraftOne, persistDraft };
 

@@ -3082,6 +3082,24 @@ select.input {
 body:has(.dialog[aria-modal="true"]) .cookie-banner { z-index: calc(var(--z-modal) - 1); }
 .plan-limit-notice { z-index: calc(var(--z-system) + 6); }
 body:has(.dialog[aria-modal="true"]) .plan-limit-notice { z-index: calc(var(--z-modal) - 1); }
+/* Текст недоступной книги (LostTextNotice). Сверху: низ занят офлайн-плашкой и cookie. */
+.lost-text-notice {
+  position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  z-index: calc(var(--z-system) + 6);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px;
+  width: max-content; max-width: min(640px, calc(100vw - 24px)); box-sizing: border-box;
+  padding: 10px 14px; border-radius: var(--r-4);
+  background: var(--bg-deep); border: 1px solid var(--warn); color: var(--ink); box-shadow: var(--shadow-pop);
+  font: 500 var(--fs-sm)/1.4 var(--font-ui);
+}
+body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-modal) - 1); }
+.lost-text__area {
+  width: 100%; height: min(40vh, 320px); padding: 12px; box-sizing: border-box; resize: vertical;
+  background: var(--surface-2); color: var(--ink); border: 1px solid var(--border-soft); border-radius: var(--r-2);
+  font: 400 var(--fs-md)/1.6 var(--font-ui);
+}
+.lost-text__actions { flex-wrap: wrap; }
+.lost-text__status:empty { display: none; }
 .consent-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 .consent-control__state { color: var(--ink-2); }
 

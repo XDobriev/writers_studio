@@ -108,11 +108,19 @@ describe('книга больше недоступна', () => {
     act(() => api.scheduleContent('c1', '<p>важное</p>'));
     await wait();
 
-    expect(api.notice).toContain('недоступна');
-    expect(api.notice).not.toContain('Эту главу удалили');
+    // Причину и текст показывает плашка LostTextNotice: дублировать её в редакторе незачем.
+    expect(api.notice).toBeNull();
     expect(listLostTexts()).toEqual([expect.objectContaining({ id: 'c1', title: 'Глава', content: '<p>важное</p>' })]);
     expect(readDraft('c1')).toBeNull();
     expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
+  });
+
+  it('откладывать нечего (переименование): причину называет сам редактор', async () => {
+    act(() => api.schedule('c1', { title: 'Новое имя' }));
+    await wait();
+
+    expect(api.notice).toContain('недоступна');
+    expect(listLostTexts()).toEqual([]);
   });
 
   it('свободная сцена: отправка не повторяется вечно', async () => {
