@@ -32,6 +32,20 @@ describe('RichEditor: onSeed', () => {
     expect(onSeed).toHaveBeenCalledTimes(1);
   });
 
+  it('текст снова стал не готов (вставка сцены в эту главу): берёт новый и сообщает об этом', async () => {
+    const onSeed = vi.fn();
+    const host = document.createElement('div');
+    root = createRoot(host);
+    await render('<p>старый</p>', true, onSeed);
+    await vi.waitFor(() => expect(onSeed).toHaveBeenCalledTimes(1));
+
+    await render('<p>старый</p>', false, onSeed);
+    await render('<p>старый</p><p>вставленная сцена</p>', true, onSeed);
+
+    await vi.waitFor(() => expect(onSeed).toHaveBeenCalledTimes(2));
+    expect(host.querySelector('.ProseMirror')?.textContent?.replace(/­/g, '')).toContain('вставленная сцена');
+  });
+
   it('вызывается заново для другого документа', async () => {
     const onSeed = vi.fn();
     root = createRoot(document.createElement('div'));

@@ -4,6 +4,7 @@ import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { Icon } from './Icon';
 import { SpellerCredit } from './SpellerCredit';
+import { SpellcheckOffer } from './SpellcheckOffer';
 import { Skeleton } from './Skeleton';
 import StarterKit from '@tiptap/starter-kit';
 import { Extension, textInputRule } from '@tiptap/core';
@@ -232,9 +233,11 @@ export function RichEditor({
   }, [editor, onEditor]);
 
   // Посев реального контента главы ровно один раз на инстанс редактора.
-  // Сбрасывается при пересоздании редактора (смена главы через contentKey).
+  // Сбрасывается при пересоздании редактора (смена главы через contentKey) и когда
+  // contentReady снова false: текст переписали мимо редактора, его надо взять заново.
   const seededRef = useRef(false);
   useEffect(() => { seededRef.current = false; }, [editor]);
+  useEffect(() => { if (!contentReady) seededRef.current = false; }, [contentReady]);
   const onSeedRef = useRef(onSeed);
   onSeedRef.current = onSeed;
 
@@ -475,6 +478,7 @@ export function RichEditor({
           <Skeleton tone={loadingTone} lines={9} height={14} gap={18} widths={[96, 100, 100, 58, 96, 100, 100, 100, 42]} />
         </div>
       )}
+      {contentReady && <SpellcheckOffer />}
       <EditorContent editor={editor} className={className} style={contentReady ? style : { ...style, display: 'none' }} />
       {spellPopup && createPortal(
         <div

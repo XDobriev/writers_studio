@@ -16,6 +16,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  setSpellcheckEnabled(true);
   fetchMock = vi.fn(async () => new Response(JSON.stringify(ERRORS)));
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -53,7 +54,7 @@ const type = (editor: Editor, text: string) => act(() => { editor.view.dispatch(
 const underlined = () => host.querySelector('.lt-spell') !== null;
 const toggle = (on: boolean) => act(() => { setSpellcheckEnabled(on); });
 
-describe('проверка орфографии включена (по умолчанию)', () => {
+describe('проверка орфографии включена', () => {
   it('отправляет текст в Яндекс без куки и подчёркивает ошибку', async () => {
     await mount();
     await wait(2000);
@@ -135,6 +136,53 @@ describe('проверка орфографии выключена', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(underlined()).toBe(true);
+  });
+});
+
+describe('человек ещё не выбрал', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => window.history.pushState({}, '', '/'));
+
+  const offer = () => host.querySelector<HTMLElement>('.spell-offer');
+  const press = (label: string) => act(() => {
+    [...offer()!.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
+  });
+
+  it('в Яндекс ничего не уходит, а редактор спрашивает и предупреждает о передаче текста', async () => {
+    const editor = await mount();
+    await wait(5000);
+    type(editor, 'а');
+    await wait(5000);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(offer()?.textContent).toContain('Проверять орфографию?');
+    expect(offer()?.textContent).toContain('Яндекс');
+  });
+
+  it('«Включить»: проверка начинается сразу, вопрос исчезает', async () => {
+    await mount();
+    await press('Включить');
+    await wait(2000);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(offer()).toBeNull();
+  });
+
+  it('«Не надо»: запросов нет, вопрос исчезает и не возвращается', async () => {
+    await mount();
+    await press('Не надо');
+    await wait(5000);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(offer()).toBeNull();
+    expect(localStorage.getItem('as-spellcheck')).toBe('off');
+  });
+
+  it('в публичном демо не спрашивает', async () => {
+    window.history.pushState({}, '', '/demo');
+    await mount();
+
+    expect(offer()).toBeNull();
   });
 });
 
