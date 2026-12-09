@@ -1,4 +1,4 @@
-import { decodeText, markdownToHtml, txtToHtml } from './importText';
+import { decodeText, markdownToHtml, readOwnHeader, txtToHtml } from './importText';
 import { normalizeImportHtml } from './importSanitize';
 import type { ImportUnit } from './importSplit';
 import type { ImportImages } from './importImages';
@@ -105,7 +105,7 @@ export async function parseManuscript(data: ArrayBuffer, fileName: string): Prom
       throw new Error('Не удалось прочитать DOCX. Если файл изначально был в формате .doc — пересохраните его в Word или Google Документах как .docx.');
     }
     ({ title, author } = r);
-    units = [{ html: r.html }];
+    units = [{ html: r.html, ownExport: r.ownExport }];
     images = r.images;
   } else if (format === 'fb2') {
     const { parseFb2 } = await import('./importFb2');
@@ -116,8 +116,9 @@ export async function parseManuscript(data: ArrayBuffer, fileName: string): Prom
     const r = await parseEpub(data);
     ({ title, author, units, images } = r);
   } else {
-    const text = decodeText(data);
-    units = [{ html: format === 'md' ? markdownToHtml(text) : txtToHtml(text) }];
+    const header = readOwnHeader(decodeText(data), format);
+    ({ title, author } = header);
+    units = [{ html: format === 'md' ? markdownToHtml(header.body) : txtToHtml(header.body), ownExport: header.ownExport }];
   }
 
   await yieldToMain();

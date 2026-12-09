@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import type { ImportUnit } from './importSplit';
 import { IMPORT_IMAGE_ATTR, mimeFromFileName, type ImportImages } from './importImages';
+import { OWN_EXPORT_MARK } from './exportModel';
 
 // EPUB → куски по spine: каждый XHTML-файл — кандидат в главу, название — из оглавления
 // (nav.xhtml / toc.ncx), если в самом файле нет заголовка. Обложка, оглавление
@@ -155,6 +156,9 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
   const title = (byLocalName(opf, 'title')[0]?.textContent ?? '').trim() || null;
   const author = (byLocalName(opf, 'creator')[0]?.textContent ?? '').trim() || null;
 
+  const ownExport = byLocalName(opf, 'meta')
+    .some((m) => m.getAttribute('name') === 'generator' && m.getAttribute('content') === OWN_EXPORT_MARK);
+
   const manifest = new Map<string, { href: string; type: string; props: string }>();
   for (const it of byLocalName(opf, 'item')) {
     const id = it.getAttribute('id');
@@ -218,7 +222,7 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
     const imported = htmlDoc.importNode(body, true);
     const holder = htmlDoc.createElement('div');
     while (imported.firstChild) holder.appendChild(imported.firstChild);
-    units.push({ html: holder.innerHTML, title: toc.get(path) });
+    units.push({ html: holder.innerHTML, title: toc.get(path), ownExport });
     await yieldToMain();
   }
   return { title, author, units, images };

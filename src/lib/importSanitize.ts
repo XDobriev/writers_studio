@@ -1,10 +1,11 @@
 import DOMPurify from 'dompurify';
 import { IMPORT_IMAGE_ATTR } from './importImages';
+import { alignOf } from './exportModel';
 
 // Очистка импортированного HTML до подмножества, которое понимает наш TipTap
 // (StarterKit + Underline/Sub/Sup/Link): абзацы, заголовки, цитаты, списки,
-// разделитель, перенос строки, жирный/курсив/подчёркнутый/зачёркнутый, sub/sup, ссылки.
-// Стили, классы, шрифты Word, таблицы — выбрасываются, текст остаётся. Картинки остаются только
+// разделитель, перенос строки, жирный/курсив/подчёркнутый/зачёркнутый, sub/sup, ссылки,
+// выравнивание абзацев и заголовков. Остальные стили, классы, шрифты Word, таблицы — выбрасываются, текст остаётся. Картинки остаются только
 // с меткой `data-import-id` (их кладут парсеры, байты хранятся отдельно) — одним блоком, вне абзаца.
 
 const INLINE_TAGS = ['strong', 'b', 'em', 'i', 'u', 's', 'strike', 'del', 'sub', 'sup', 'a', 'br', 'span', 'code', 'small', 'big', 'font', 'mark', 'cite', 'q', 'abbr'];
@@ -80,6 +81,12 @@ function makeParagraph(doc: Document, inline: Node[]): HTMLElement {
   return p;
 }
 
+/** Выравнивание — единственный стиль, который хранит редактор. */
+export function copyAlign(from: Element, to: Element) {
+  const align = alignOf(from);
+  if (align) to.setAttribute('style', `text-align: ${align}`);
+}
+
 /** Плоская последовательность блоков верхнего уровня (контейнеры разворачиваются). */
 function flatten(doc: Document, parent: Node, out: HTMLElement[], inList = false) {
   let inline: Node[] = [];
@@ -109,8 +116,10 @@ function flatten(doc: Document, parent: Node, out: HTMLElement[], inList = false
       if (tag !== 'p') {
         const h = doc.createElement(tag);
         while (p.firstChild) h.appendChild(p.firstChild);
+        copyAlign(el, h);
         if (h.textContent?.trim()) out.push(h);
       } else if (hasText || !imgs.length) {
+        copyAlign(el, p);
         out.push(p);
       }
       out.push(...imgs);
@@ -164,6 +173,7 @@ function flatten(doc: Document, parent: Node, out: HTMLElement[], inList = false
       else {
         const imgs = imageBlocks(doc, el);
         const p = makeParagraph(doc, Array.from(el.childNodes));
+        copyAlign(el, p);
         if (p.textContent?.trim() || (!inList && !imgs.length)) out.push(p);
         out.push(...imgs);
       }
@@ -177,6 +187,7 @@ function toP(doc: Document, el: HTMLElement): HTMLElement {
   const strong = doc.createElement('strong');
   while (el.firstChild) strong.appendChild(el.firstChild);
   p.appendChild(strong);
+  copyAlign(el, p);
   return p;
 }
 
@@ -224,7 +235,8 @@ function collapseEmpty(blocks: HTMLElement[]): HTMLElement[] {
 export function normalizeImportHtml(html: string): string {
   const frag = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: [...INLINE_TAGS, ...BLOCK_TAGS, ...CONTAINER_TAGS, 'img'],
-    ALLOWED_ATTR: ['href', 'start', IMPORT_IMAGE_ATTR],
+    // style разбирается в copyAlign: блоки собираются заново, остальные стили в них не попадают.
+    ALLOWED_ATTR: ['href', 'start', 'style', IMPORT_IMAGE_ATTR],
     KEEP_CONTENT: true,
     RETURN_DOM_FRAGMENT: true,
   });
@@ -256,6 +268,7 @@ export function finalizeChapterHtml(html: string): string {
     const level = h.tagName.toLowerCase() === 'h1' ? 'h2' : 'h3';
     const n = doc.createElement(level);
     while (h.firstChild) n.appendChild(h.firstChild);
+    copyAlign(h, n);
     h.replaceWith(n);
   }
   const kids = Array.from(doc.body.children) as HTMLElement[];

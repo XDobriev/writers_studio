@@ -24,7 +24,7 @@ import {
   CHAPTER_NOTES_TITLE,
   BOOK_NOTES_TITLE,
 } from './export';
-import { parseHtmlBlocks, type Align, type Block, type Run } from './exportModel';
+import { OWN_EXPORT_MARK, parseHtmlBlocks, type Align, type Block, type Run } from './exportModel';
 
 const H_LEVELS = [
   HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3,
@@ -84,7 +84,8 @@ interface BlockCtx {
 
 function paragraphOpts(runs: Run[], ctx: BlockCtx, align?: Align, prefix?: string): IParagraphOptions {
   const hasIndent = ctx.paragraphStyle === 'indent' || ctx.paragraphStyle === 'both';
-  const useFirstLine = hasIndent && !ctx.indentLeft && ctx.firstParagraph.done && !align;
+  // Выключка по ширине — обычный книжный набор, красная строка ей не мешает.
+  const useFirstLine = hasIndent && !ctx.indentLeft && ctx.firstParagraph.done && (!align || align === 'justify');
   ctx.firstParagraph.done = true;
   const spacingAfter = ctx.paragraphStyle === 'spacing' ? 200 : ctx.paragraphStyle === 'both' ? 160 : 40;
   const children = [
@@ -117,7 +118,7 @@ function renderBlocks(b: DocBuilder, blocks: Block[], ctx: BlockCtx, images?: Ma
       b.push(paragraphOpts(bl.runs, ctx, bl.align));
     } else if (bl.kind === 'heading') {
       const level = Math.min(6, bl.level + ctx.headingShift);
-      b.push({ heading: H_LEVELS[level - 1], children: runsToDocx(bl.runs) });
+      b.push({ heading: H_LEVELS[level - 1], children: runsToDocx(bl.runs), ...(bl.align ? { alignment: ALIGN[bl.align] } : {}) });
     } else if (bl.kind === 'quote') {
       renderBlocks(b, bl.blocks, { ...ctx, indentLeft: ctx.indentLeft + 720, italics: true }, images);
     } else if (bl.kind === 'list') {
@@ -293,7 +294,9 @@ export async function buildDocxDocument(book: Book, chapters: Chapter[], opts: B
 
   return new Document({
     title: book.title,
-    creator: book.author ?? undefined,
+    // Без автора docx подставляет «Un-named» — и это имя вернулось бы при импорте.
+    creator: book.author ?? ' ',
+    keywords: OWN_EXPORT_MARK,
     description: book.genre ?? undefined,
     styles: {
       default: {
