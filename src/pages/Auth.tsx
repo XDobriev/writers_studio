@@ -59,7 +59,7 @@ export default function Auth() {
   }
 
   return (
-    <div className="as auth-page" style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.05fr 1fr', background: 'var(--bg)', position: 'relative' }}>
+    <div className="as auth-page" style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.05fr 1fr', gridTemplateRows: isMobile ? 'auto 1fr' : undefined, background: 'var(--bg)', position: 'relative' }}>
       <button
         type="button"
         onClick={toggleTheme}
@@ -88,20 +88,23 @@ export default function Auth() {
         <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
       </button>
 
-      <div style={{ position: 'relative', padding: isMobile ? '32px 24px' : 'clamp(36px, 4.5vw, 56px) clamp(28px, 4.5vw, 64px)', background: 'var(--bg-deep)', borderRight: isMobile ? 'none' : '1px solid var(--border-soft)', borderBottom: isMobile ? '1px solid var(--border-soft)' : 'none', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: isMobile ? 32 : 0 }}>
+      <div style={{ position: 'relative', padding: isMobile ? '16px 24px' : 'clamp(36px, 4.5vw, 56px) clamp(28px, 4.5vw, 64px)', background: 'var(--bg-deep)', borderRight: isMobile ? 'none' : '1px solid var(--border-soft)', borderBottom: isMobile ? '1px solid var(--border-soft)' : 'none', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: isMobile ? 8 : 0 }}>
         <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>
           <LogoMark size={20} />
           <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
         </Link>
 
         <div>
-          <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.2em', color: 'var(--accent)', textTransform: 'uppercase', marginBottom: 18 }}>Редактор для писателей · 2026</div>
-          <h1 style={{ font: `600 ${isMobile ? '32px' : 'clamp(36px, 3.8vw, 52px)'}/1.06 var(--font-serif)`, letterSpacing: '-0.02em', marginBottom: 24 }}>
+          {/* На телефоне только заголовок: иначе форма уезжает за первый экран */}
+          {!isMobile && <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.2em', color: 'var(--accent)', textTransform: 'uppercase', marginBottom: 18 }}>Редактор для писателей · 2026</div>}
+          <h1 style={{ font: `600 ${isMobile ? 'var(--fs-headline)' : 'clamp(36px, 3.8vw, 52px)'}/1.06 var(--font-serif)`, letterSpacing: '-0.02em', marginBottom: isMobile ? 0 : 24 }}>
             Здесь пишете{isMobile ? ' ' : <br />}<em style={{ fontStyle: 'italic', fontWeight: 500, color: 'var(--accent-2)' }}>только вы</em>.
           </h1>
-          <p style={{ font: '400 var(--fs-title)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480 }}>
-            Рукопись, картотека персонажей, карта мира и хронология — в одном чистом редакторе. Без нейросети, которая дописывает за вас.
-          </p>
+          {!isMobile && (
+            <p style={{ font: '400 var(--fs-title)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480 }}>
+              Рукопись, картотека персонажей, карта мира и хронология — в одном чистом редакторе. Без нейросети, которая дописывает за вас.
+            </p>
+          )}
         </div>
 
         {!isMobile && (
@@ -113,7 +116,7 @@ export default function Auth() {
         )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: isMobile ? '32px 24px' : 'clamp(32px, 4vw, 48px)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: isMobile ? '12px 24px 24px' : 'clamp(32px, 4vw, 48px)' }}>
         {pendingCheckout
           ? <PendingCheckoutPanel plan={pendingCheckout.plan} error={pendingCheckout.error} onConfirm={confirmCheckout} onCancel={cancelCheckout} />
           : <AuthForm telegramAuth={tgAuth} />}

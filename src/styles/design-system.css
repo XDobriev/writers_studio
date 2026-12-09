@@ -4015,3 +4015,16 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
     align-items: center;
   }
 }
+
+/* Разовый вопрос о проверке орфографии над текстом главы */
+.spell-offer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  margin: 0 0 18px; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  font: 400 var(--fs-sm)/1.45 var(--font-ui); color: var(--ink); text-align: left;
+}
+.spell-offer__text { flex: 1 1 240px; }
+.spell-offer__text a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.spell-offer__actions { display: flex; gap: 8px; }
+.spell-offer__actions .btn { min-height: 36px; font-size: var(--fs-sm); }
+@media (pointer: coarse) { .spell-offer__actions .btn { min-height: 44px; } }
