@@ -8,24 +8,18 @@ describe('corsHeaders', () => {
   it.each([
     'https://avtorstudio.com',
     'https://www.avtorstudio.com',
-    'https://avtorskaya-studiya.vercel.app',
     'http://localhost:5273',
     'http://127.0.0.1:5273',
   ])('origin из белого списка отражается: %s', (origin) => {
     expect(corsHeaders(req({ Origin: origin }))['Access-Control-Allow-Origin']).toBe(origin);
   });
 
-  it('превью Vercel проекта разрешено', () => {
-    const origin = 'https://avtorskaya-studiya-git-agent-x-khamza-s-projects.vercel.app';
-    expect(corsHeaders(req({ Origin: origin }))['Access-Control-Allow-Origin']).toBe(origin);
-  });
-
   it.each([
     'https://evil.example',
     'https://avtorstudio.com.evil.example',
-    'https://other-project.vercel.app',
     'http://avtorstudio.com',
-    'https://avtorskaya-studiya-x.vercel.app.evil.example',
+    'https://avtorskaya-studiya.vercel.app',
+    'https://avtorskaya-studiya-git-agent-x-khamza-s-projects.vercel.app',
   ])('чужой origin получает прод-origin, а не свой: %s', (origin) => {
     expect(corsHeaders(req({ Origin: origin }))['Access-Control-Allow-Origin']).toBe('https://avtorstudio.com');
   });

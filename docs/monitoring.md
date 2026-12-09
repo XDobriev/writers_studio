@@ -31,7 +31,7 @@
 
 ## Что делать при алерте
 
-1. **`avtorstudio.com/` недоступен.** Открыть сайт и `https://avtorskaya-studiya.vercel.app` (резерв на Vercel). Если Vercel жив, а VPS нет: Timeweb Cloud → сервер, состояние; `gh run list --workflow deploy-timeweb.yml --limit 3` (не упал ли последний деплой); на VPS `systemctl status nginx`, `nginx -t`. Откат nginx-конфига — `.bak`, его делает обёртка `deploy-nginx-conf.sh`.
+1. **`avtorstudio.com/` недоступен.** Открыть сайт. Если не открывается (резервного зеркала нет): Timeweb Cloud → сервер, состояние; `gh run list --workflow deploy-timeweb.yml --limit 3` (не упал ли последний деплой); на VPS `systemctl status nginx`, `nginx -t`. Откат nginx-конфига — `.bak`, его делает обёртка `deploy-nginx-conf.sh`.
 2. **`/sb-health` недоступен, сайт жив.** `curl -i https://avtorstudio.com/sb-health` и по коду ответа — таблица выше. Если 5xx/таймаут: Supabase Dashboard → проект, не на паузе ли он (Free засыпает после недели без активности — нажать Restore). Статус платформы — status.supabase.com.
 3. После починки монитор сам вернётся в Up; ручных действий в UptimeRobot не нужно.
 
