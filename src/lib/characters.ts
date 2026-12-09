@@ -39,12 +39,16 @@ export async function listCharactersPage(bookId: string, from: number, to: numbe
   return (data ?? []) as Character[];
 }
 
-/** Шаг «добавить персонажа» в онбординге: важен факт, а не список — отсюда limit(1). */
+/**
+ * Шаг «добавить персонажа» в онбординге: важен факт, а не список — отсюда limit(1).
+ * Персонажи демо-книги не в счёт.
+ */
 export async function hasAnyCharacter(userId: string): Promise<boolean> {
   const { data, error } = await supabase
     .from('characters')
-    .select('id')
+    .select('id, books!inner(is_sample)')
     .eq('user_id', userId)
+    .eq('books.is_sample', false)
     .limit(1);
   if (error) throw new DbError(error.message, error.code, 'characters');
   return (data ?? []).length > 0;

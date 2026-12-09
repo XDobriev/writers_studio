@@ -30,12 +30,16 @@ vi.mock('./books', () => ({
   deleteBook: vi.fn(),
 }));
 
-vi.mock('./chapters', () => ({
-  createChaptersBulk: vi.fn(),
+vi.mock('./chapters', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./chapters')>()),
+  createChaptersBulk: vi.fn(async (_bookId: string, _userId: string, items: { position?: number }[]) =>
+    items.map((it) => ({ id: `chapter-${it.position}`, position: it.position }))),
 }));
 
 import { createBook, createBookWithSeriesTransfer, deleteBook } from './books';
-import { createChaptersBulk } from './chapters';
+import { createChaptersBulk, countWords, type ChapterBulkItem } from './chapters';
+import { findMentionedCharacters } from './characterMatching';
+import { htmlToText } from './htmlUtils';
 
 describe('onboardingTemplates: LITERARY_FORMS', () => {
   it('содержит 4 литературные формы с корректными целями слов', () => {
@@ -219,5 +223,107 @@ describe('cloneSampleBook', () => {
 
     await expect(cloneSampleBook('user-1')).rejects.toThrow('Network error on chapters');
     expect(deleteBook).toHaveBeenCalledWith('mock-book-id');
+  });
+
+  async function cloned() {
+    vi.mocked(createBook).mockResolvedValueOnce({ id: 'mock-book-id' } as any);
+    await cloneSampleBook('user-1');
+    return {
+      book: vi.mocked(createBook).mock.calls[0][0],
+      chapters: vi.mocked(createChaptersBulk).mock.calls[0][2] as ChapterBulkItem[],
+      characters: inserted.characters as { id: string; name: string; aliases?: string[] }[],
+      links: inserted.chapter_characters as { chapter_id: string; character_id: string; is_pov: boolean; auto_detected: boolean }[],
+      relationships: inserted.character_relationships as { char_a_id: string; char_b_id: string; label_a: string; label_b: string }[],
+      notes: inserted.notes as { chapter_id: string; text: string; kind: string }[],
+    };
+  }
+
+  it('счётчик каждой главы равен числу слов в её тексте, а счётчик книги — их сумме', async () => {
+    const { book, chapters } = await cloned();
+
+    for (const chapter of chapters) expect(chapter.words).toBe(countWords(chapter.content ?? ''));
+    const total = chapters.reduce((sum, c) => sum + (c.words ?? 0), 0);
+    expect(book.words).toBe(total);
+    // Иначе текст примера засчитался бы автору как написанный им.
+    expect(book.imported_words).toBe(total);
+  });
+
+  it('в первых шести главах настоящий текст, остальные — пустой план с синопсисом', async () => {
+    const { chapters } = await cloned();
+
+    expect(chapters).toHaveLength(10);
+    for (const chapter of chapters.slice(0, 6)) expect(chapter.words).toBeGreaterThan(100);
+    for (const chapter of chapters.slice(6)) expect(chapter.content).toBe('');
+    for (const chapter of chapters) expect(chapter.synopsis).toBeTruthy();
+  });
+
+  it('в тексте нет разметки витрины: в редакторе она выглядела бы зачёркиванием', async () => {
+    const { chapters } = await cloned();
+
+    const all = chapters.map((c) => c.content).join('');
+    expect(all).not.toMatch(/<(del|ins|span)\b/);
+  });
+
+  it('статусы глав как в примере: готовые, в работе и план', async () => {
+    const { chapters } = await cloned();
+
+    expect(chapters.map((c) => c.status)).toEqual(
+      ['done', 'done', 'done', 'progress', 'progress', 'progress', 'draft', 'draft', 'draft', 'draft'],
+    );
+  });
+
+  it('первая глава начинается с текста: название главы редактор показывает сам', async () => {
+    const { chapters } = await cloned();
+
+    expect(chapters[0].content).not.toContain('<h2');
+    expect(chapters[0].content).not.toContain('Глава первая');
+    expect(chapters[0].content?.trimStart().startsWith('<p class="no-indent">Корна исчезла')).toBe(true);
+  });
+
+  it('персонажи связаны друг с другом, пара записана в каноническом порядке', async () => {
+    const { characters, relationships } = await cloned();
+
+    const ids = new Set(characters.map((c) => c.id));
+    expect(relationships).toHaveLength(3);
+    for (const r of relationships) {
+      expect(ids.has(r.char_a_id) && ids.has(r.char_b_id)).toBe(true);
+      expect(r.char_a_id < r.char_b_id).toBe(true);
+      expect(r.label_a).toBeTruthy();
+      expect(r.label_b).toBeTruthy();
+    }
+  });
+
+  it('подписи связи не меняются местами из-за случайного порядка id', async () => {
+    const { characters, relationships } = await cloned();
+
+    const id = (name: string) => characters.find((c) => c.name === name)!.id;
+    const [ineya, sten] = [id('Иней Ворон'), id('Стен Кальм')];
+    const pair = relationships.find((r) => [r.char_a_id, r.char_b_id].sort().join() === [ineya, sten].sort().join())!;
+    expect(pair.char_a_id === ineya ? pair.label_a : pair.label_b).toBe('Наставник');
+    expect(pair.char_a_id === sten ? pair.label_a : pair.label_b).toBe('Ученица');
+  });
+
+  it('персонажи привязаны к тем главам, где названы по имени; повествование — от лица Иней', async () => {
+    const { characters, chapters, links } = await cloned();
+
+    const matchable = characters.map((c) => ({ id: c.id, name: c.name, aliases: c.aliases ?? [] }));
+    const ineya = characters.find((c) => c.name === 'Иней Ворон')!.id;
+    for (const chapter of chapters.slice(0, 6)) {
+      const own = links.filter((l) => l.chapter_id === `chapter-${chapter.position}`);
+      const mentioned = findMentionedCharacters(htmlToText(chapter.content ?? ''), matchable);
+      expect(own.map((l) => l.character_id).sort()).toEqual([...mentioned].sort());
+      expect(own.filter((l) => l.is_pov).map((l) => l.character_id)).toEqual([ineya]);
+    }
+    expect(new Set(links.map((l) => l.character_id)).size).toBe(3);
+  });
+
+  it('в демо есть заметки на полях, привязанные к главам', async () => {
+    const { notes } = await cloned();
+
+    expect(notes.length).toBeGreaterThanOrEqual(4);
+    for (const note of notes) {
+      expect(note.text).toBeTruthy();
+      expect(note.chapter_id).toMatch(/^chapter-\d$/);
+    }
   });
 });

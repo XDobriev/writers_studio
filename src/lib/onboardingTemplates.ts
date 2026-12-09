@@ -1,9 +1,12 @@
 import { supabase, type Book } from './supabase';
 import { createBook, createBookWithSeriesTransfer, deleteBook } from './books';
-import { createChaptersBulk } from './chapters';
+import { countWords, createChaptersBulk } from './chapters';
+import { findMentionedCharacters } from './characterMatching';
+import { htmlToText } from './htmlUtils';
 import type { SeriesTransferState } from '../components/SeriesTransferPicker';
 import { COVERS } from '../components/CoverPicker';
-import { NOVEL, SAMPLE_PROSE } from '../data/sample';
+import { NOVEL } from '../data/sample';
+import { SAMPLE_CHAPTERS, SAMPLE_NOTE_CHAPTERS, SAMPLE_POV_NAME, SAMPLE_RELATIONSHIPS } from '../data/sampleChapters';
 
 export type LiteraryFormId = 'novel' | 'novella' | 'short_story' | 'free';
 
@@ -132,6 +135,15 @@ export function isSampleBook(book: Book | null | undefined): boolean {
  * При сбое любого шага созданная книга гарантированно откатывается.
  */
 export async function cloneSampleBook(userId: string): Promise<Book> {
+  const chaptersToCreate = NOVEL.chapters.map((c, i) => ({
+    title: c.title,
+    status: c.status,
+    ...SAMPLE_CHAPTERS[i],
+    words: countWords(SAMPLE_CHAPTERS[i].content),
+    position: i,
+  }));
+  const totalWords = chaptersToCreate.reduce((sum, c) => sum + c.words, 0);
+
   // 1. Создание книги с признаком демо и тегом жанра
   const book = await createBook({
     user_id: userId,
@@ -140,21 +152,15 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
     genre: NOVEL.genre,
     genres: [NOVEL.genre, SAMPLE_BOOK_TAG],
     goal: 90000,
-    words: NOVEL.chapters.reduce((sum, c) => sum + c.words, 0),
+    words: totalWords,
+    imported_words: totalWords,
     cover: COVERS[1] ?? COVERS[0],
     is_sample: true,
   });
 
   try {
-    // 2. Добавление 10 глав романа (1-я глава с полным текстом SAMPLE_PROSE)
-    const chaptersToCreate = NOVEL.chapters.map((c, i) => ({
-      title: c.title,
-      content: i === 0 ? SAMPLE_PROSE : '',
-      words: c.words,
-      position: i,
-      synopsis: i === 0 ? 'Картограф Иней Ворон узнаёт об исчезновении северного города Корны.' : '',
-    }));
-    await createChaptersBulk(book.id, userId, chaptersToCreate);
+    // 2. 10 глав: у первых шести есть текст, остальные — план
+    const chapters = await createChaptersBulk(book.id, userId, chaptersToCreate);
 
     // 3. Персонажи (3 ключевых персонажа — соблюдаем Free limit <= 3)
     const charactersToCreate = [
@@ -194,9 +200,52 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
         personality: 'Прагматичный, молчаливый, надёжный в бою.',
         position: 2,
       },
-    ];
+    ].map((c) => ({ ...c, id: crypto.randomUUID() }));
     const { error: charErr } = await supabase.from('characters').insert(charactersToCreate);
     if (charErr) throw charErr;
+    const characterId = new Map(charactersToCreate.map((c) => [c.name, c.id]));
+
+    // Персонажи в главах — тем же поиском по тексту, что и в редакторе.
+    const matchable = charactersToCreate.map(({ id, name }) => ({ id, name, aliases: [] }));
+    const links = chapters.flatMap((chapter) =>
+      findMentionedCharacters(htmlToText(SAMPLE_CHAPTERS[chapter.position].content), matchable).map((id) => ({
+        book_id: book.id,
+        user_id: userId,
+        chapter_id: chapter.id,
+        character_id: id,
+        is_pov: id === characterId.get(SAMPLE_POV_NAME),
+        auto_detected: true,
+      })));
+    const { error: linkErr } = await supabase.from('chapter_characters').insert(links);
+    if (linkErr) throw linkErr;
+
+    const relationships = SAMPLE_RELATIONSHIPS.map(({ from, to, fromSees, toSees }) => {
+      const a = characterId.get(from)!;
+      const b = characterId.get(to)!;
+      // В базе пара хранится с char_a_id < char_b_id, подписи переезжают вместе с id.
+      const swap = a > b;
+      return {
+        book_id: book.id,
+        user_id: userId,
+        char_a_id: swap ? b : a,
+        char_b_id: swap ? a : b,
+        label_a: swap ? toSees : fromSees,
+        label_b: swap ? fromSees : toSees,
+      };
+    });
+    const { error: relErr } = await supabase.from('character_relationships').insert(relationships);
+    if (relErr) throw relErr;
+
+    const notes = NOVEL.margins.map((note, position) => ({
+      book_id: book.id,
+      user_id: userId,
+      chapter_id: chapters.find((c) => c.position === SAMPLE_NOTE_CHAPTERS[note.id] - 1)!.id,
+      kind: note.kind,
+      text: note.text,
+      position,
+    }));
+    const { error: noteErr } = await supabase.from('notes').insert(notes);
+    if (noteErr) throw noteErr;
 
     // 4. Локации
     const locationsToCreate = NOVEL.locations.map((loc, i) => {
