@@ -176,6 +176,39 @@ describe('useChapterWorkspace', () => {
     expect(p.get('draft')).toBeNull();
   });
 
+  // L-26: редактор засеян старым текстом и без повторного посева записал бы его поверх вставки.
+  it('пока сцена вставляется в открытую главу, редактор снят, потом берёт текст заново', async () => {
+    let finish: (v: { id: string } | null) => void = () => {};
+    structure.insertDraftToChapter.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    mount('/books/b1/editor?chapter=c1', undefined, [draft('d1')]);
+    expect(ws.contentReady).toBe(true);
+
+    let done: Promise<unknown> = Promise.resolve();
+    await act(async () => { done = Promise.resolve(ws.draftActions.onInsertDraftIntoChapter('d1', 'c1', 'end')); });
+    expect(structure.insertDraftToChapter).toHaveBeenCalled();
+    expect(ws.contentReady).toBe(false);
+
+    await act(async () => { finish({ id: 'c1' }); await done; });
+    expect(ws.contentReady).toBe(true);
+  });
+
+  it('вставка не удалась: редактор возвращается', async () => {
+    structure.insertDraftToChapter.mockResolvedValue(null);
+    mount('/books/b1/editor?chapter=c1', undefined, [draft('d1')]);
+    await act(async () => { await ws.draftActions.onInsertDraftIntoChapter('d1', 'c1', 'end'); });
+    expect(ws.contentReady).toBe(true);
+  });
+
+  it('вставка в другую главу открытую не трогает', async () => {
+    let finish: (v: null) => void = () => {};
+    structure.insertDraftToChapter.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    mount('/books/b1/editor?chapter=c1', undefined, [draft('d1')]);
+    let done: Promise<unknown> = Promise.resolve();
+    await act(async () => { done = Promise.resolve(ws.draftActions.onInsertDraftIntoChapter('d1', 'c2', 'end')); });
+    expect(ws.contentReady).toBe(true);
+    await act(async () => { finish(null); await done; });
+  });
+
   it('удаление открытой главы переключает URL и lastChapter на оставшуюся; ошибка ничего не трогает', async () => {
     mount('/books/b1/editor?chapter=c1');
     structure.deleteChapter.mockResolvedValueOnce(false);

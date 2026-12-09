@@ -232,9 +232,11 @@ export function RichEditor({
   }, [editor, onEditor]);
 
   // Посев реального контента главы ровно один раз на инстанс редактора.
-  // Сбрасывается при пересоздании редактора (смена главы через contentKey).
+  // Сбрасывается при пересоздании редактора (смена главы через contentKey) и когда
+  // contentReady снова false: текст переписали мимо редактора, его надо взять заново.
   const seededRef = useRef(false);
   useEffect(() => { seededRef.current = false; }, [editor]);
+  useEffect(() => { if (!contentReady) seededRef.current = false; }, [contentReady]);
   const onSeedRef = useRef(onSeed);
   onSeedRef.current = onSeed;
 
