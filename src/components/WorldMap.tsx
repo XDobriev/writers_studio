@@ -25,7 +25,7 @@ interface WorldMapProps {
   template?: string | null;
   mode: MapMode;
   onUpdate: (id: string, patch: LocationPatch, seen?: SeenText) => Promise<boolean> | void;
-  onCreate:(x: number, y: number) => void;
+  onCreate: (x: number, y: number) => void;
   onDelete: (id: string) => void;
   onCreateConnection: (fromId: string, toId: string) => Promise<LocationConnection | undefined>;
   onDeleteConnection: (id: string) => void;
