@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { IMPORT_IMAGE_ATTR, type ImportImages } from './importImages';
 import { OWN_EXPORT_MARK } from './exportModel';
+import { FOOTNOTE_MARK } from './importSanitize';
 
 // DOCX → HTML через mammoth (грузится динамически — отдельный чанк, как docx в экспорте).
 // Стили Word «Заголовок 1/2/3» → h1–h3 (по ним режем на главы), «Название» → h1
@@ -56,6 +57,44 @@ function applyAlignment(html: string): string {
     .replace(new RegExp(`${ALIGN_MARK}[crj]`, 'g'), '');
 }
 
+const NOTE_REFS = 'a[id^="footnote-ref-"], a[id^="endnote-ref-"]';
+const NOTE_BACKLINKS = 'a[href^="#footnote-ref-"], a[href^="#endnote-ref-"]';
+
+/**
+ * Mammoth складывает все сноски списком в конец документа, и после разбивки они оказывались
+ * в последней главе. Переносим каждую сразу за абзац со ссылкой на неё.
+ */
+function placeFootnotes(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  for (const block of Array.from(doc.body.children)) {
+    let after: Element = block;
+    for (const ref of Array.from(block.querySelectorAll(NOTE_REFS))) {
+      const note = doc.getElementById((ref.getAttribute('href') ?? '').slice(1));
+      if (!note) continue;
+      for (const back of Array.from(note.querySelectorAll(NOTE_BACKLINKS))) back.remove();
+      let number: string | null = ref.textContent;
+      for (const part of Array.from(note.children).filter((c) => c.textContent?.trim())) {
+        const p = doc.createElement('p');
+        p.append(...(part.tagName === 'P' ? Array.from(part.childNodes) : [part.textContent ?? '']));
+        if (number) {
+          if (p.firstChild?.nodeType === Node.TEXT_NODE) p.firstChild.textContent = p.firstChild.textContent!.trimStart();
+          const sup = doc.createElement('sup');
+          sup.textContent = number;
+          p.prepend(sup, ' ');
+          number = null;
+        }
+        p.prepend(FOOTNOTE_MARK);
+        after.after(p);
+        after = p;
+      }
+      const list = note.parentElement;
+      note.remove();
+      if (list && !list.children.length) list.remove();
+    }
+  }
+  return doc.body.innerHTML;
+}
+
 /** Название, автор и метка Студии из docProps/core.xml — mammoth их не отдаёт. */
 async function readCoreProps(buf: ArrayBuffer): Promise<{ title: string | null; author: string | null; ownExport: boolean }> {
   try {
@@ -107,5 +146,5 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxResult> {
       },
     ),
   ]);
-  return { ...props, html: applyAlignment(result.value), images };
+  return { ...props, html: placeFootnotes(applyAlignment(result.value)), images };
 }

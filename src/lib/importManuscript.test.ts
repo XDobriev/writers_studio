@@ -4,7 +4,7 @@ import { vi, describe, it, expect } from 'vitest';
 vi.mock('./supabase', () => ({ supabase: {} }));
 
 import JSZip from 'jszip';
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
+import { Document, FootnoteReferenceRun, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
 import { decodeText, markdownToHtml, txtToHtml } from './importText';
 import { normalizeImportHtml } from './importSanitize';
 import { analyzeSplits, isChapterLine, joinChapters, splitManuscript } from './importSplit';
@@ -197,6 +197,43 @@ describe('DOCX (mammoth)', () => {
     expect(ch.map((c) => c.title)).toEqual(['Глава 1', 'Глава 2']);
     expect(ch[0].html).toBe('<p>Обычный <strong>жирный</strong><em> курсив</em></p><p></p><p>После пустых строк.</p>');
     expect(ch[1].html).toBe('<p><u>Подчёркнутый</u></p>');
+  }, 60_000);
+
+  it('сноски остаются в своей главе, в её конце под «Примечания»', async () => {
+    const chapter = (title: string) => new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun(title)] });
+    const doc = new Document({
+      footnotes: {
+        1: { children: [new Paragraph('Первая сноска.'), new Paragraph('Её второй абзац.')] },
+        2: { children: [new Paragraph('Вторая сноска.')] },
+        3: { children: [new Paragraph('Третья сноска.')] },
+      },
+      sections: [{
+        children: [
+          chapter('Глава 1'),
+          new Paragraph({ children: [new TextRun('Один'), new FootnoteReferenceRun(1), new TextRun(' два'), new FootnoteReferenceRun(2)] }),
+          new Paragraph('Ещё абзац первой главы.'),
+          chapter('Глава 2'),
+          new Paragraph({ children: [new TextRun('Три'), new FootnoteReferenceRun(3)] }),
+          chapter('Глава 3'),
+          new Paragraph('Без сносок.'),
+        ],
+      }],
+    });
+    const m = await parseManuscript(Uint8Array.from(await Packer.toBuffer(doc)).buffer, 'sn.docx');
+
+    for (const mode of ['headings', 'pattern'] as const) {
+      expect(splitManuscript(m.units, mode, m.title).map((c) => c.html), mode).toEqual([
+        '<p>Один<sup>[1]</sup> два<sup>[2]</sup></p><p>Ещё абзац первой главы.</p>'
+          + '<h3>Примечания</h3><p><sup>[1]</sup> Первая сноска.</p><p>Её второй абзац.</p><p><sup>[2]</sup> Вторая сноска.</p>',
+        '<p>Три<sup>[3]</sup></p><h3>Примечания</h3><p><sup>[3]</sup> Третья сноска.</p>',
+        '<p>Без сносок.</p>',
+      ]);
+    }
+    const [whole] = splitManuscript(m.units, 'single', m.title);
+    expect(whole.html.match(/Примечания/g)).toHaveLength(1);
+    expect(whole.html.endsWith('<p><sup>[3]</sup> Третья сноска.</p>')).toBe(true);
+    // Служебная метка в текст главы не попадает.
+    expect(whole.html).not.toMatch(/[-]/);
   }, 60_000);
 });
 
