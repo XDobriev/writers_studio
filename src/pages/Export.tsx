@@ -301,8 +301,8 @@ export default function Export() {
       <div className="export-dialog" style={{ maxWidth: 'min(1100px, calc(100vw - 32px))' }}>
 
         {/* Header */}
-        <div style={{ padding: '18px 24px 16px', borderBottom: '1px solid var(--border-soft)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="export-header">
+          <div className="export-header__title">
             <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 4 }}>Экспорт книги</div>
             <h2 style={{ font: '600 var(--fs-xl) var(--font-serif)', letterSpacing: '-0.01em', color: 'var(--ink)', overflowWrap: 'anywhere' }}>
               {book.title} · {totalWords.toLocaleString('ru-RU')} {plural(totalWords, 'слово', 'слова', 'слов')}
