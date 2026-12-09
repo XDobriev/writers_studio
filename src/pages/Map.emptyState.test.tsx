@@ -93,6 +93,10 @@ describe('Пустая карта мира', () => {
     expect(canvas.textContent).not.toContain('Локаций пока нет');
   });
 
+  it('фон карточки — токен темы, а не затемнённый --bg-void (в светлой теме контраст текста был ниже 4,5:1)', () => {
+    expect(parts().card.style.background).toBe('var(--bg)');
+  });
+
   it('нажатие на карточку не создаёт локацию, нажатие мимо неё — создаёт', () => {
     const { card, layer, canvas } = parts();
 

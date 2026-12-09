@@ -272,7 +272,7 @@ export default function MapScreen() {
                     style={{
                       pointerEvents: 'auto',
                       cursor: 'default',
-                      background: 'oklch(from var(--bg-void) l c h / 0.9)',
+                      background: 'var(--bg)',
                       border: '1px solid var(--border)',
                       borderRadius: 'var(--r-4)',
                       padding: isMobile ? '24px 20px' : '32px 40px',
