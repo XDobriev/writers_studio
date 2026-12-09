@@ -22,6 +22,7 @@ import {
   type TimelineEventPatch,
   type TypeFilter,
 } from '../lib/timeline';
+import type { SeenText } from '../lib/longText';
 import { useTimelineMutations } from '../lib/useTimelineMutations';
 import { TimelineEventCard } from '../components/TimelineEventCard';
 import { TimelineEventSummary } from '../components/TimelineEventSummary';
@@ -129,7 +130,7 @@ export default function Timeline() {
   useCreateOnMount(handleCreate);
 
   const handleUpdate = useCallback(
-    (id: string, patch: TimelineEventPatch) => updateEvent(id, patch),
+    (id: string, patch: TimelineEventPatch, seen?: SeenText) => updateEvent(id, patch, seen),
     [updateEvent],
   );
 
@@ -328,7 +329,7 @@ export default function Timeline() {
                         key={ev.id}
                         event={ev}
                         chapters={chapters}
-                        onUpdate={(patch) => handleUpdate(ev.id, patch)}
+                        onUpdate={(patch, seen) => handleUpdate(ev.id, patch, seen)}
                         onDelete={() => handleDelete(ev.id)}
                         focusOnMount={ev.id === justCreatedId}
                       />
@@ -345,7 +346,7 @@ export default function Timeline() {
         <EventDetailPanel
           event={activeEvent}
           chapters={chapters}
-          onUpdate={(patch) => handleUpdate(activeEvent.id, patch)}
+          onUpdate={(patch, seen) => handleUpdate(activeEvent.id, patch, seen)}
           onDelete={() => handleDelete(activeEvent.id)}
           onClose={handleCloseDetail}
           autoFocusTitle={isMobile && activeEvent.id === justCreatedId}

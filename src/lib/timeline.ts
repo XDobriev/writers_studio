@@ -3,6 +3,8 @@ import { createRepository, DbError, isAlreadyCreated } from './repository';
 import { removeOutboxItem } from './offlineStore';
 import type { Tables } from './database.types';
 import { offlineTimeline } from './offlineEntities';
+import { updateKeepingForeignText } from './foreignText';
+import type { SeenText } from './longText';
 
 export type TimelineEventType = 'plot' | 'character' | 'world' | 'other';
 
@@ -47,7 +49,7 @@ export async function createTimelineEvent(
     // Идемпотентный повтор после офлайн-создания (запись уже создана с этим client UUID).
     if (patch.id && await isAlreadyCreated('timeline_events', patch.id, err)) {
       const { id, ...rest } = patch;
-      if (Object.keys(rest).length > 0) return repo.update(id, rest);
+      if (Object.keys(rest).length > 0) return updateTimelineEvent(id, rest);
       const { data, error } = await supabase
         .from('timeline_events')
         .select('*')
@@ -60,8 +62,8 @@ export async function createTimelineEvent(
   }
 }
 
-export function updateTimelineEvent(id: string, patch: TimelineEventPatch): Promise<TimelineEvent> {
-  return repo.update(id, patch);
+export function updateTimelineEvent(id: string, patch: TimelineEventPatch, seen?: SeenText): Promise<TimelineEvent> {
+  return updateKeepingForeignText(repo, 'timeline_events', id, patch, seen);
 }
 
 export async function deleteTimelineEvent(id: string): Promise<void> {

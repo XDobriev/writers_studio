@@ -70,7 +70,7 @@ const chapters = [chapter('c1', 'Глава 1 <первая>', NASTY, 0), chapte
 
 const note = (id: string, chapterId: string | null, text: string): Note => ({
   id, book_id: book.id, user_id: 'u1', chapter_id: chapterId, kind: 'idea', text, position: 0,
-  custom_color: null, custom_label: null, created_at: '2026-01-01T00:00:00Z',
+  custom_color: null, custom_label: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
 });
 
 const characters = [{

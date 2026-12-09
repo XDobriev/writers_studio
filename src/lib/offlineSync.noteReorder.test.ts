@@ -39,7 +39,7 @@ describe('note_update с позицией', () => {
     await offlineNotes.queueUpdate('b1', 'n1', { patch: { kind: 'idea', text: 'Т', custom_label: null, custom_color: null } });
     const [item] = await listOutboxItems('b1');
     await replayOutboxItem(item, ctx());
-    expect(net.updateNote).toHaveBeenCalledWith('n1', 'idea', 'Т', undefined, undefined);
+    expect(net.updateNote).toHaveBeenCalledWith('n1', 'idea', 'Т', undefined, undefined, undefined);
     expect(net.reorderNotes).not.toHaveBeenCalled();
   });
 

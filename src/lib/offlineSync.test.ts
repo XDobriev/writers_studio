@@ -117,7 +117,7 @@ describe('replayOutboxItem', () => {
     net.updateTimelineEvent.mockRejectedValueOnce(pgError('23503')).mockResolvedValueOnce({});
 
     await expect(replayOutboxItem(item, ctx())).resolves.toBe('timeline');
-    expect(net.updateTimelineEvent).toHaveBeenLastCalledWith('e1', { chapter_id: null, title: 'T' });
+    expect(net.updateTimelineEvent).toHaveBeenLastCalledWith('e1', { chapter_id: null, title: 'T' }, undefined);
   });
 
   it('сетевая ошибка оставляет запись в очереди', async () => {
