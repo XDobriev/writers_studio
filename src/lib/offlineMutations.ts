@@ -22,6 +22,7 @@ import { isNavigatorOffline, isNetworkFailure } from './useOnlineStatus';
 import type { OfflineEntity, OfflineEntityName } from './offlineEntities';
 import { watchOfflineWipe } from './offlineStore';
 import type { DeleteGuard } from './draftScenes';
+import type { SeenText } from './longText';
 
 // ─── Кэш: форма списка ──────────────────────────────────────────────────────
 
@@ -96,8 +97,8 @@ export function infinitePages<Row extends { id: string }>(): ListCache<Row> {
 export interface OfflineQueue<Row extends { id: string }, Payload, Patch> {
   isQueued(id: string): Promise<boolean>;
   queueCreate(bookId: string, payload: Payload): Promise<void>;
-  /** `prev` — строка до правки (для `baseUpdatedAt` глав). */
-  queueUpdate(bookId: string, id: string, patch: Patch, prev: Row | undefined): Promise<void>;
+  /** `prev` — строка до правки (для `baseUpdatedAt` глав); `seen` — см. `UpdateOptions.seen`. */
+  queueUpdate(bookId: string, id: string, patch: Patch, prev: Row | undefined, seen?: SeenText): Promise<void>;
   queueDelete(bookId: string, id: string, guard?: DeleteGuard): Promise<void>;
   toRow(payload: Payload, ctx: { bookId: string; userId: string; createdAt: string }): Row;
 }
@@ -113,8 +114,10 @@ export function queueFor<E extends OfflineEntityName, Row extends { id: string }
   return {
     isQueued: (id) => entity.isQueued(id),
     queueCreate: (bookId, payload) => entity.queueCreate(bookId, payload),
-    queueUpdate: (bookId, id, patch, prev) =>
-      entity.queueUpdate(bookId, id, toFields ? toFields(patch, prev) : ({ patch } as unknown as UpdateArg<E, Row>)),
+    queueUpdate: (bookId, id, patch, prev, seen) =>
+      entity.queueUpdate(bookId, id, toFields
+        ? toFields(patch, prev)
+        : ({ patch, ...(seen && { seen }) } as unknown as UpdateArg<E, Row>)),
     // Из проверки удаления в очередь идёт только то, что переживает перезагрузку.
     queueDelete: (bookId, id, guard) => entity.queueDelete(bookId, id, guard && { seen: guard.seen }),
     toRow: (payload, ctx) => entity.toRow(payload, ctx),
@@ -132,7 +135,7 @@ export interface EntityAdapter<Row extends { id: string }, Patch extends object,
   queue: OfflineQueue<Row, Payload, Patch> | null;
   remote: {
     create?(bookId: string, userId: string, payload: Payload): Promise<Row>;
-    update?(id: string, patch: Patch): Promise<Row>;
+    update?(id: string, patch: Patch, seen?: SeenText): Promise<Row>;
     remove?(id: string, guard?: DeleteGuard): Promise<void>;
     reorder?(updates: { id: string; position: number }[]): Promise<void>;
   };
@@ -189,6 +192,8 @@ interface CreateInput<Row, Payload> {
 interface UpdateOptions {
   /** `false`, если кэш уже обновлён вызывающим (персонажи патчатся на каждый ввод). */
   optimistic?: boolean;
+  /** Что длинные поля показывали до правки: чужой текст не затирается молча (foreignText.ts). */
+  seen?: SeenText;
 }
 
 interface BatchOptions<Row, Patch> {
@@ -260,18 +265,19 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       const wiped = watchOfflineWipe();
       if (options?.optimistic !== false) cache.update(qc, key, id, patch as Partial<Row>);
 
+      const seen = options?.seen;
       if (queue && await shouldQueue(env, queue, [id])) {
-        await queue.queueUpdate(bookId, id, patch, prev);
+        await queue.queueUpdate(bookId, id, patch, prev, seen);
         return { offline: true };
       }
       let row: Row;
       try {
-        row = await need(remote.update, 'update')(id, patch);
+        row = await need(remote.update, 'update')(id, patch, seen);
       } catch (e) {
         // Вышли из аккаунта, пока шёл запрос: ни в очередь, ни обратно в кэш.
         if (wiped()) return { offline: true };
         if (queue && failedForNetwork(env, e)) {
-          await queue.queueUpdate(bookId, id, patch, prev);
+          await queue.queueUpdate(bookId, id, patch, prev, seen);
           return { offline: true };
         }
         failed(env);

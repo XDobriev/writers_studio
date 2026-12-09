@@ -265,7 +265,7 @@ const REPLAY: ReplayTable = {
     await sendOrDrop(async () => {
       // Записи старых версий несут вид и текст целиком; перестановка приходит только с position.
       if (p.kind !== undefined && p.text !== undefined) {
-        await updateNote(item.entityId, p.kind, p.text, p.custom_label ?? undefined, p.custom_color ?? undefined);
+        await updateNote(item.entityId, p.kind, p.text, p.custom_label ?? undefined, p.custom_color ?? undefined, item.seen);
       }
       if (p.position !== undefined) await reorderNotes([{ id: item.entityId, position: p.position }]);
     }, 'PGRST116', null);
@@ -285,7 +285,7 @@ const REPLAY: ReplayTable = {
     return 'sent';
   },
   async character_update(item) {
-    await sendOrDrop(() => updateCharacter(item.entityId, item.patch), 'PGRST116', null);
+    await sendOrDrop(() => updateCharacter(item.entityId, item.patch, item.seen), 'PGRST116', null);
     return 'sent';
   },
   async character_delete(item) {
@@ -305,7 +305,7 @@ const REPLAY: ReplayTable = {
     const chapterId = item.patch.chapter_id ?? null;
     if (chapterId && pendingChapterCreateIds.has(chapterId)) return 'skip';
     await sendOrDrop(
-      (detach) => updateTimelineEvent(item.entityId, detach ? { ...item.patch, chapter_id: null } : item.patch),
+      (detach) => updateTimelineEvent(item.entityId, detach ? { ...item.patch, chapter_id: null } : item.patch, item.seen),
       'PGRST116',
       chapterId,
     );

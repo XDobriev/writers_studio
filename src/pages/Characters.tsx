@@ -36,6 +36,7 @@ import { CharacterRelationshipsSection } from '../components/CharacterRelationsB
 import { CharacterChaptersTab } from '../components/CharacterChaptersTab';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { useOutboxBookItems } from '../lib/offlineStore';
+import type { SeenText } from '../lib/longText';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
 type DetailTab = 'info' | 'chapters' | 'relationships';
@@ -123,12 +124,12 @@ export default function Characters() {
   );
 
   // Хук мутаций объявлен ниже (ему нужны обработчики страницы), поэтому патч кэша берём через ref.
-  const patchLocalRef = useRef<(id: string, patch: CharacterPatch) => void>(() => {});
+  const patchLocalRef = useRef<(id: string, patch: CharacterPatch) => SeenText | undefined>(() => undefined);
   const { scheduleSave: debouncedSave, flush, cancel: cancelSave } = useDebouncedSave<CharacterPatch>(
-    async (id, patch) => {
+    async (id, patch, seen) => {
       setSaveState('saving');
       try {
-        const res = await onUpdate(id, patch);
+        const res = await onUpdate(id, patch, seen);
         setSaveState(res.offline ? 'offline' : 'saved');
       } catch (e) {
         setSaveState('error');
@@ -140,9 +141,9 @@ export default function Characters() {
   );
 
   const scheduleSave = useCallback((id: string, patch: CharacterPatch) => {
-    patchLocalRef.current(id, patch);
+    const seen = patchLocalRef.current(id, patch);
     setSaveState('saving');
-    debouncedSave(id, patch);
+    debouncedSave(id, patch, seen);
   }, [debouncedSave]);
 
 

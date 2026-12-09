@@ -24,12 +24,15 @@ function formatBytes(bytes: number): string {
   return `${(kb / 1024).toFixed(1)} МБ`;
 }
 
-// Копия главы лежит в её версиях, копия свободной сцены — отдельной сценой в черновиках.
+// Копия главы лежит в её версиях, копия свободной сцены — отдельной сценой в черновиках,
+// копия текста персонажа, события, локации или заметки — заметкой.
 function conflictsHeading(conflicts: OfflineConflictRecord[]): string {
-  const scenes = conflicts.filter((c) => c.kind === 'draft').length;
-  const where = scenes === 0
-    ? '«Версиях»'
-    : scenes === conflicts.length ? '«Черновиках»' : '«Версиях» и «Черновиках»';
+  const places = [
+    conflicts.some((c) => c.kind === undefined) && '«Версиях»',
+    conflicts.some((c) => c.kind === 'draft') && '«Черновиках»',
+    conflicts.some((c) => c.kind === 'note') && '«Заметках»',
+  ].filter(Boolean) as string[];
+  const where = places.length > 1 ? `${places.slice(0, -1).join(', ')} и ${places.at(-1)}` : places[0];
   return conflicts.length > 1
     ? `Конфликты правок (${conflicts.length}): копии сохранены в ${where}`
     : `Конфликт правок: копия сохранена в ${where}`;
@@ -40,7 +43,18 @@ function conflictSummary(c: OfflineConflictRecord): string {
   if (c.deleted === 'here') return `Вы убрали сцену, а в ней был ещё текст · он здесь: ${c.versionLabel}`;
   if (c.deleted === 'chapter-elsewhere') return `Главу удалили в другом месте · ваш текст: ${c.versionLabel}`;
   if (c.deleted === 'elsewhere') return `Сцену удалили или перенесли · ваш текст: ${c.versionLabel}`;
+  if (c.kind === 'note') return `Записан ваш текст · другой вариант: ${c.versionLabel}`;
   return `${c.kind === 'draft' ? 'В сцене' : 'В главе'} ваш текст · копия: ${c.versionLabel}`;
+}
+
+function conflictTarget(bookId: string, c: OfflineConflictRecord): { to: string; action: string; label: string } {
+  if (c.kind === 'note') return { to: `/books/${bookId}/notes`, action: 'Открыть заметки', label: `Открыть заметки: «${c.chapterTitle}»` };
+  const scene = c.kind === 'draft';
+  return {
+    to: `/books/${bookId}/editor?${scene ? 'draft' : 'chapter'}=${c.chapterId}`,
+    action: scene ? 'Открыть сцену' : 'Открыть главу',
+    label: `Открыть ${scene ? 'сцену' : 'главу'} «${c.chapterTitle}»`,
+  };
 }
 
 export function OfflineBookCard({
@@ -272,12 +286,12 @@ export function OfflineBookCard({
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                   <Link
-                    to={`/books/${bookId}/editor?${c.kind === 'draft' ? 'draft' : 'chapter'}=${c.chapterId}`}
+                    to={conflictTarget(bookId, c).to}
                     className="btn btn--ghost"
                     style={{ textDecoration: 'none', fontSize: 'var(--fs-sm)', padding: '6px 12px', minHeight: 34, border: '1px solid var(--border-soft)' }}
-                    aria-label={`Открыть ${c.kind === 'draft' ? 'сцену' : 'главу'} «${c.chapterTitle}»`}
+                    aria-label={conflictTarget(bookId, c).label}
                   >
-                    {c.kind === 'draft' ? 'Открыть сцену' : 'Открыть главу'}
+                    {conflictTarget(bookId, c).action}
                   </Link>
                   <button
                     type="button"

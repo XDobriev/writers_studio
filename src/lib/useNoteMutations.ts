@@ -8,6 +8,7 @@ import { newClientUuid } from './offlineStore';
 import { notesMutations } from './offlineAdapters';
 import type { MutationEnv } from './offlineMutations';
 import { useIsOfflineSession } from './auth';
+import type { SeenText } from './longText';
 
 interface UseNoteMutationsOptions {
   bookId: string | undefined;
@@ -68,6 +69,7 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
     text: string,
     customLabel?: string,
     customColor?: string,
+    seen?: SeenText,
   ): Promise<Note | undefined> => {
     const trimmed = text.trim();
     if (updatingRef.current.has(id) || !env || !trimmed) return;
@@ -79,7 +81,7 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
         text: trimmed,
         custom_label: kind === 'custom' ? (customLabel ?? null) : null,
         custom_color: kind === 'custom' ? (customColor ?? null) : null,
-      });
+      }, { seen });
       return row ?? queryClient.getQueryData<Note[]>(QUERY_KEYS.notes(env.bookId))?.find((n) => n.id === id);
     } catch (e) {
       setError(message(e));

@@ -8,6 +8,7 @@ import {
 } from '../lib/timeline';
 import type { ChapterMeta } from '../lib/chapters';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
+import type { SeenText } from '../lib/longText';
 
 export function TimelineEventCard({
   event,
@@ -18,7 +19,7 @@ export function TimelineEventCard({
 }: {
   event: TimelineEvent;
   chapters: ChapterMeta[];
-  onUpdate: (patch: TimelineEventPatch) => Promise<void> | void;
+  onUpdate: (patch: TimelineEventPatch, seen?: SeenText) => Promise<void> | void;
   onDelete: () => void;
   focusOnMount?: boolean;
 }) {
@@ -30,7 +31,7 @@ export function TimelineEventCard({
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
   const { scheduleSave, flush } = useDebouncedSave<TimelineEventPatch>(
-    async (_id, patch) => { await onUpdateRef.current(patch); },
+    async (_id, patch, seen) => { await (seen ? onUpdateRef.current(patch, seen) : onUpdateRef.current(patch)); },
     700,
   );
   const containerRef = useRef<HTMLDivElement>(null);
@@ -51,7 +52,7 @@ export function TimelineEventCard({
     titleRef.current?.select();
   }, [focusOnMount]);
 
-  const schedule = (patch: TimelineEventPatch) => scheduleSave(event.id, patch);
+  const schedule = (patch: TimelineEventPatch, seen?: SeenText) => scheduleSave(event.id, patch, seen);
 
   const onEraChange = (e: ChangeEvent<HTMLInputElement>) => {
     setEra(e.target.value);
@@ -64,7 +65,7 @@ export function TimelineEventCard({
   };
   const onDescChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     setDescription(e.target.value);
-    schedule({ description: e.target.value });
+    schedule({ description: e.target.value }, { description });
   };
   // Выбор из списка — без задержки, но через ту же очередь (порядок и повтор при ошибке).
   const onTypeChange = (type: TimelineEventType) => { schedule({ type }); void flush(); };

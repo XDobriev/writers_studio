@@ -44,7 +44,7 @@ export const timelineAdapter: EntityAdapter<TimelineEvent, TimelineEventPatch, P
   queue: timelineQueue,
   remote: {
     create: (b, u, payload) => createTimelineEvent(b, u, payload),
-    update: (id, patch) => updateTimelineEvent(id, patch),
+    update: (id, patch, seen) => updateTimelineEvent(id, patch, seen),
     remove: (id) => deleteTimelineEvent(id),
     reorder: (updates) => reorderTimelineEvents(updates),
   },
@@ -73,11 +73,11 @@ export const notesAdapter: EntityAdapter<Note, NotePatch, Parameters<typeof note
       p.chapter_id ?? undefined,
       { id: p.id, userId: u, position: p.position },
     ),
-    update: (id, patch) => {
+    update: (id, patch, seen) => {
       if (patch.kind === undefined || patch.text === undefined) {
         throw new Error('Правка заметки без вида и текста');
       }
-      return updateNote(id, patch.kind, patch.text, patch.custom_label ?? undefined, patch.custom_color ?? undefined);
+      return updateNote(id, patch.kind, patch.text, patch.custom_label ?? undefined, patch.custom_color ?? undefined, seen);
     },
     remove: (id) => deleteNote(id),
     reorder: (updates) => reorderNotes(updates),
@@ -96,7 +96,7 @@ export const charactersAdapter: EntityAdapter<Character, CharacterPatch, Paramet
   queue: characterQueue,
   remote: {
     create: (b, u, payload) => createCharacter(b, u, payload),
-    update: (id, patch) => updateCharacter(id, patch),
+    update: (id, patch, seen) => updateCharacter(id, patch, seen),
     remove: (id) => deleteCharacter(id),
   },
   onError: 'keep',
@@ -151,7 +151,7 @@ export const locationsAdapter: EntityAdapter<Location, LocationPatch, { position
   queue: null,
   remote: {
     create: (b, u, payload) => createLocation(b, u, payload),
-    update: (id, patch) => updateLocation(id, patch),
+    update: (id, patch, seen) => updateLocation(id, patch, seen),
     remove: (id) => deleteLocation(id),
   },
   onError: 'keep',

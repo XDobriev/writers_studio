@@ -3,6 +3,7 @@ import { useResponsive } from '../lib/useResponsive';
 import { TYPE_GLYPHS, TYPE_LABELS, type Location, type LocationPatch, type LocationType } from '../lib/locations';
 import { CONNECTION_STYLES, type LocationConnection, type ConnectionPatch } from '../lib/connections';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
+import type { SeenText } from '../lib/longText';
 import { getMapTemplate, type MapTemplateId } from '../lib/mapTemplates';
 import { connectionGeometry, pinLabel, PIN_LABEL_MAX } from '../lib/mapGeometry';
 import type { MapMode } from '../pages/Map';
@@ -23,7 +24,7 @@ interface WorldMapProps {
   bgUrl: string | null;
   template?: string | null;
   mode: MapMode;
-  onUpdate: (id: string, patch: LocationPatch) => Promise<boolean> | void;
+  onUpdate: (id: string, patch: LocationPatch, seen?: SeenText) => Promise<boolean> | void;
   onCreate: (x: number, y: number) => void;
   onDelete: (id: string) => void;
   onCreateConnection: (fromId: string, toId: string) => Promise<LocationConnection | undefined>;
@@ -347,8 +348,9 @@ export function WorldMap({
   onUpdateRef.current = onUpdate;
   const onUpdateConnRef = useRef(onUpdateConnection);
   onUpdateConnRef.current = onUpdateConnection;
-  const { scheduleSave: scheduleUpdate } = useDebouncedSave<LocationPatch>(async (id, p) => {
-    if ((await onUpdateRef.current(id, p)) === false) throw new Error('location save failed');
+  const { scheduleSave: scheduleUpdate } = useDebouncedSave<LocationPatch>(async (id, p, seen) => {
+    const saved = await (seen ? onUpdateRef.current(id, p, seen) : onUpdateRef.current(id, p));
+    if (saved === false) throw new Error('location save failed');
   }, 500);
   const { scheduleSave: scheduleConnUpdate } = useDebouncedSave<ConnectionPatch>(async (id, p) => {
     if ((await onUpdateConnRef.current(id, p)) === false) throw new Error('connection save failed');
@@ -763,7 +765,7 @@ export function WorldMap({
               value={editDesc}
               onChange={e => {
                 setEditDesc(e.target.value);
-                scheduleUpdate(selected.id, { description: e.target.value });
+                scheduleUpdate(selected.id, { description: e.target.value }, { description: editDesc });
                 autoResize(e.target);
               }}
               ref={el => { if (el) autoResize(el); }}
@@ -939,7 +941,7 @@ export function WorldMap({
             value={editDesc}
             onChange={e => {
               setEditDesc(e.target.value);
-              scheduleUpdate(selected.id, { description: e.target.value });
+              scheduleUpdate(selected.id, { description: e.target.value }, { description: editDesc });
               autoResize(e.target);
             }}
             ref={el => { if (el) autoResize(el); }}
