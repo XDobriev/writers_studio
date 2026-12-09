@@ -1,28 +1,39 @@
-// Выбор «проверять орфографию» — в этом браузере. Пока проверка выключена,
-// текст рукописи не уходит в Яндекс.Спеллер (расширение LanguageTool).
+// Выбор «проверять орфографию» — в этом браузере. Проверка включается только по согласию:
+// пока человек не выбрал или отказался, текст рукописи не уходит в Яндекс.Спеллер (расширение LanguageTool).
 const STORAGE_KEY = 'as-spellcheck';
 const SPELLCHECK_EVENT = 'as-spellcheck';
 
-// Запасной вариант на случай, когда localStorage не принимает запись:
-// выключение всё равно должно действовать до перезагрузки вкладки.
-let offInMemory = false;
+type Choice = 'on' | 'off';
 
-export function isSpellcheckEnabled(): boolean {
-  if (offInMemory) return false;
+// Запасной вариант на случай, когда localStorage не принимает запись:
+// выбор всё равно должен действовать до перезагрузки вкладки.
+let inMemory: Choice | null = null;
+
+function readChoice(): Choice | null {
+  if (inMemory) return inMemory;
   try {
-    return localStorage.getItem(STORAGE_KEY) !== 'off';
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === 'on' || stored === 'off' ? stored : null;
   } catch {
-    return true;
+    return null;
   }
 }
 
+export function isSpellcheckEnabled(): boolean {
+  return readChoice() === 'on';
+}
+
+export function isSpellcheckUndecided(): boolean {
+  return readChoice() === null;
+}
+
 export function setSpellcheckEnabled(enabled: boolean): void {
-  offInMemory = false;
+  const choice: Choice = enabled ? 'on' : 'off';
+  inMemory = null;
   try {
-    if (enabled) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, 'off');
+    localStorage.setItem(STORAGE_KEY, choice);
   } catch {
-    offInMemory = !enabled;
+    inMemory = choice;
   }
   window.dispatchEvent(new Event(SPELLCHECK_EVENT));
 }
