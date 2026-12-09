@@ -282,6 +282,8 @@ html, body, #root {
 .as :where(svg) { display: block; }
 .as :where(h1, h2, h3, h4, p, ul, ol) { margin: 0; padding: 0; }
 .as :where(ul, ol) { list-style: none; }
+/* Юридические тексты: без маркеров перенесённая строка пункта неотличима от следующего. */
+.as .legal-body ul { list-style: disc; padding-left: 20px; }
 .as :where(a) { color: inherit; text-decoration: none; }
 
 /* shared chrome */
