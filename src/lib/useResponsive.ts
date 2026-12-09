@@ -4,6 +4,8 @@ const BREAKPOINTS = {
   NARROW: 480,
   MOBILE: 768,
   TABLET: 1024,
+  // Не из общей шкалы (design.md, §10): две боковые колонки редактора 260 + 320 px и лист 680 px
+  // дают около 1260 px. Уже этого правая панель «Студии» выезжает по кнопке (useEditorLayout).
   WIDE: 1200,
 } as const;
 

@@ -11,16 +11,17 @@ export interface MobileDrawers {
   right: DrawerControls;
 }
 
-export function useMobileDrawers(isMobile: boolean): MobileDrawers {
+/** Правая панель выезжает и на телефоне, и там, где ей нет места в ряду (`rightAsDrawer`, B-17). */
+export function useMobileDrawers(isMobile: boolean, rightAsDrawer = false): MobileDrawers {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
 
   useEffect(() => {
-    if (!isMobile) {
-      setSidebarOpen(false);
-      setRightOpen(false);
-    }
+    if (!isMobile) setSidebarOpen(false);
   }, [isMobile]);
+  useEffect(() => {
+    if (!isMobile && !rightAsDrawer) setRightOpen(false);
+  }, [isMobile, rightAsDrawer]);
 
   return {
     sidebar: {

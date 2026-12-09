@@ -18,11 +18,21 @@ interface ToolbarProps {
   variant?: 'studio' | 'pill';
   showModes?: boolean;
   isMobile?: boolean;
+  /** Правая панель не помещается в ряд (планшет): кнопка в тулбаре выдвигает её (B-17). */
+  onToggleRight?: () => void;
+  rightOpen?: boolean;
 }
 
-export function ModeSegment({ mode, setMode }: { mode: EditorMode; setMode: (m: EditorMode) => void }) {
+const STUDIO_TIP = 'Студия — обе боковые панели рядом с текстом';
+const STUDIO_TIP_DRAWER = 'Студия — главы рядом с текстом, заметки и версии по кнопке';
+
+export function ModeSegment({ mode, setMode, rightAsDrawer = false }: {
+  mode: EditorMode;
+  setMode: (m: EditorMode) => void;
+  rightAsDrawer?: boolean;
+}) {
   const opts: Array<[EditorMode, Parameters<typeof Icon>[0]['name'], string]> = [
-    ['studio', 'layout', 'Студия — обе боковые панели рядом с текстом'],
+    ['studio', 'layout', rightAsDrawer ? STUDIO_TIP_DRAWER : STUDIO_TIP],
     ['left', 'panel', 'Рукопись — оглавление глав, без правой панели'],
     ['right', 'note', 'Сплит — редактор и заметки рядом'],
     ['page', 'focus', 'Фокус — чистый лист, без боковых панелей'],
@@ -470,7 +480,7 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
   );
 }
 
-export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showModes = true, isMobile = false }: ToolbarProps) {
+export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showModes = true, isMobile = false, onToggleRight, rightOpen = false }: ToolbarProps) {
   const can = editor !== null;
   const run = (fn: (e: Editor) => void) => (ev: React.MouseEvent) => {
     ev.preventDefault();
@@ -646,7 +656,19 @@ export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showM
         </div>
         {showModes && mode && setMode && (
           <div className="editor-toolbar__modes">
-            <ModeSegment mode={mode} setMode={setMode} />
+            {onToggleRight && (
+              <button
+                type="button"
+                className={'tb-btn' + (rightOpen ? ' tb-btn--on' : '')}
+                onClick={onToggleRight}
+                aria-pressed={rightOpen}
+                title="Заметки и версии"
+                aria-label="Заметки и версии"
+              >
+                <Icon name="note" size={16} />
+              </button>
+            )}
+            <ModeSegment mode={mode} setMode={setMode} rightAsDrawer={Boolean(onToggleRight)} />
           </div>
         )}
       </div>

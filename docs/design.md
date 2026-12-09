@@ -524,4 +524,4 @@ One scale, shared by CSS and `src/lib/useResponsive.ts`: **480 / 640 / 768 / 102
 
 **The Touch Target Exception.** Rules that enlarge controls to 44×44px use `max-width: 768px`, inclusive: a tablet in portrait (exactly 768px) keeps the desktop layout but is operated by finger. Layout changes use `767px`. The e2e test `section-toolbar.spec.ts` checks both sides of this edge.
 
-A component may use its own breakpoint only when its content dictates it, with a comment saying why (the export preview at `959px`).
+A component may use its own breakpoint only when its content dictates it, with a comment saying why (the export preview at `959px`; the editor's right panel at `1200px`: two 260/320px side columns plus the 680px sheet need about 1260px, so below that the panel slides in from a toolbar button instead of sitting in the row).

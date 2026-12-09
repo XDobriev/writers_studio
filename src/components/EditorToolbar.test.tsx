@@ -31,6 +31,34 @@ afterEach(() => { act(() => root?.unmount()); calls.length = 0; document.body.in
 
 const byLabel = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
 
+describe('кнопка правой панели на планшете (B-17)', () => {
+  const mountWith = (props: Partial<Parameters<typeof EditorToolbar>[0]>) => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    root = createRoot(el);
+    act(() => root!.render(createElement(EditorToolbar, { editor: fakeEditor(), mode: 'studio', setMode: () => {}, ...props })));
+  };
+
+  it('без обработчика кнопки нет', () => {
+    mountWith({});
+    expect(byLabel('Заметки и версии')).toBeNull();
+  });
+
+  it('есть, отражает «открыта» и вызывает обработчик', () => {
+    let clicks = 0;
+    mountWith({ onToggleRight: () => { clicks += 1; }, rightOpen: true });
+    const button = byLabel('Заметки и версии');
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    act(() => { button.click(); });
+    expect(clicks).toBe(1);
+  });
+
+  it('подсказка «Студии» не обещает обе панели рядом', () => {
+    mountWith({ onToggleRight: () => {} });
+    expect(byLabel('Студия — главы рядом с текстом, заметки и версии по кнопке')).not.toBeNull();
+  });
+});
+
 describe('EditorToolbar с клавиатуры', () => {
   it('click (Enter/Space на кнопке) выполняет действие', () => {
     mount();
