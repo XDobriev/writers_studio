@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { Sidebar, RailNav } from './Chrome';
 import { StatusBar } from './StatusBar';
 import { RightPanel } from './RightPanel';
-import { DEMO_DICTIONARY, SAMPLE_PROSE } from '../data/sample';
+import { SAMPLE_PROSE, withDemoDictionary } from '../data/sample';
 import { RichEditor, stripSoftHyphensFromHtml, type Editor } from './RichEditor';
 import { EditorToolbar, ModeSegment } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
@@ -537,7 +537,7 @@ export function EditorHybrid({
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { data: profile } = useProfile(user?.id);
-  const userDictionary = demo ? DEMO_DICTIONARY : profile?.user_dictionary ?? [];
+  const userDictionary = withDemoDictionary(profile?.user_dictionary ?? [], demo || !!book?.is_sample);
 
   const handleAddWord = useCallback(async (word: string) => {
     if (!user) return;

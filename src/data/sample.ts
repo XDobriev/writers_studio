@@ -144,6 +144,11 @@ export const DEMO_DICTIONARY = [
   'сольва', 'сольвы', 'сольву', 'сольве',
 ];
 
+/** Личный словарь автора; в демо и демо-книге — вместе со словами мира. */
+export function withDemoDictionary(own: string[], isSample: boolean): string[] {
+  return isSample ? [...DEMO_DICTIONARY, ...own] : own;
+}
+
 export const SAMPLE_PROSE = `
 <p class="no-indent" style="font-variant: small-caps; letter-spacing: 0.06em; color: var(--paper-ink-2); font-size: 13px; margin-bottom: 32px;">Глава первая</p>
 <h2 class="ch-title" style="font-family: var(--font-serif); font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -0.012em; margin-bottom: 24px;">Город, которого нет</h2>
