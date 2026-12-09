@@ -27,6 +27,14 @@ export function reloadOnceForChunkError(): boolean {
   return true;
 }
 
+/**
+ * Vite не смог подгрузить чанк или CSS динамического import() — один релоад. Событие не отменять:
+ * после `preventDefault()` Vite отдаёт из import() undefined, и React.lazy падает на `.default`.
+ */
+export function listenForPreloadError(): void {
+  window.addEventListener('vite:preloadError', () => { reloadOnceForChunkError(); });
+}
+
 export function resetChunkReloadGuard(): void {
   try { sessionStorage.removeItem(RELOAD_KEY); } catch { /* приватный режим */ }
 }
