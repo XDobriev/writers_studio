@@ -159,7 +159,7 @@ export function OnboardingChecklist({
               {done ? '✓' : '○'}
             </span>
             <span style={{ flex: 1 }}>{step.label}</span>
-            {!done && (step.path || (step.key === 'bookCreated' && !!onCreateBook)) && (
+            {canClick && (
               <span style={{ fontSize: 'var(--fs-sm)', color: isCurrent ? 'var(--accent)' : 'var(--ink-4)' }}>→</span>
             )}
           </div>

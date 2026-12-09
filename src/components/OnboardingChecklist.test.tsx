@@ -33,10 +33,9 @@ function mount(books: Book[]) {
 }
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; });
 
-const done = (label: string) => {
-  const text = [...document.querySelectorAll('span')].find((s) => s.textContent === label)!;
-  return text.parentElement!.textContent!.includes('✓');
-};
+const row = (label: string) =>
+  [...document.querySelectorAll('span')].find((s) => s.textContent === label)!.parentElement!.textContent!;
+const done = (label: string) => row(label).includes('✓');
 
 describe('OnboardingChecklist', () => {
   it('демо-книга не засчитывается за свою: ни «создать книгу», ни «первые слова»', () => {
@@ -44,6 +43,14 @@ describe('OnboardingChecklist', () => {
 
     expect(done('Создать первую книгу')).toBe(false);
     expect(done('Написать первые слова')).toBe(false);
+  });
+
+  it('без своей книги стрелка есть только у «создать книгу»: остальным шагам некуда вести', () => {
+    mount([demo]);
+
+    expect(row('Создать первую книгу')).toContain('→');
+    expect(row('Написать первые слова')).not.toContain('→');
+    expect(row('Попробовать экспорт')).not.toContain('→');
   });
 
   it('своя книга с текстом засчитывается и при демо-книге на полке', () => {
