@@ -1,6 +1,6 @@
 import { countWords } from './chapters';
 import { IMPORT_IMAGE_ATTR } from './importImages';
-import { copyAlign, finalizeChapterHtml } from './importSanitize';
+import { copyAlign, finalizeChapterHtml, FOOTNOTE_MARK } from './importSanitize';
 
 // Разбивка импортированной рукописи на главы. Три способа:
 //  - headings: по заголовкам (h1/h2 в DOCX/MD/EPUB, секции FB2) и границам файлов EPUB;
@@ -192,10 +192,19 @@ function carryNodes(doc: Document, titles: string[]): HTMLElement[] {
   });
 }
 
+/** Текст главы, за ним — её сноски (абзацы с меткой, см. FOOTNOTE_MARK). */
+function chapterHtml(nodes: HTMLElement[]): string {
+  const isNote = (n: HTMLElement) => !!n.textContent?.startsWith(FOOTNOTE_MARK);
+  const html = (list: HTMLElement[]) => list.map((n) => n.outerHTML).join('');
+  const text = finalizeChapterHtml(html(nodes.filter((n) => !isNote(n))));
+  const notes = nodes.filter(isNote);
+  return notes.length ? `${text}<h3>Примечания</h3>${html(notes).replaceAll(FOOTNOTE_MARK, '')}` : text;
+}
+
 function toChapters(chunks: Chunk[]): ImportedChapter[] {
   const anyTitled = chunks.some((c) => c.title);
   return chunks.map((c, i) => {
-    const html = finalizeChapterHtml(c.nodes.map((n) => n.outerHTML).join(''));
+    const html = chapterHtml(c.nodes);
     return {
       title: c.title || (anyTitled && chunks.length > 1 ? 'Без названия' : `Глава ${i + 1}`),
       html,

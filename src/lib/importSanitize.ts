@@ -17,6 +17,12 @@ const BLOCKISH = new Set([...BLOCK_TAGS, ...CONTAINER_TAGS]);
 const RENAME: Record<string, string> = { b: 'strong', i: 'em', strike: 's', del: 's', cite: 'em' };
 const KEEP_INLINE = new Set(['strong', 'em', 'u', 's', 'sub', 'sup', 'a', 'br']);
 
+/**
+ * Метка абзаца сноски (область частного использования): парсер ставит такой абзац сразу за
+ * местом ссылки, а importSplit уносит его в конец своей главы и метку убирает.
+ */
+export const FOOTNOTE_MARK = '';
+
 /** Строка-разделитель сцен: «***», «* * *», «---», «###», «⁂», «•••», «~~~». */
 const SCENE_BREAK_RE = /^\s*(?:[*✱✳⁂•·~#=_—–-]\s*){1,7}\s*$/;
 
