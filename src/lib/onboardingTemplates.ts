@@ -137,6 +137,7 @@ export function isSampleBook(book: Book | null | undefined): boolean {
 export async function cloneSampleBook(userId: string): Promise<Book> {
   const chaptersToCreate = NOVEL.chapters.map((c, i) => ({
     title: c.title,
+    status: c.status,
     ...SAMPLE_CHAPTERS[i],
     words: countWords(SAMPLE_CHAPTERS[i].content),
     position: i,

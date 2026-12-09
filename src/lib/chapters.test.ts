@@ -160,6 +160,15 @@ describe('createChaptersBulk', () => {
     expect(result[1].title).toBe('Глава 2');
   });
 
+  it('статус задан хотя бы у одной главы — он есть в каждой строке: PostgREST иначе пишет null', async () => {
+    insertMock.mockClear();
+
+    await createChaptersBulk('book-123', 'user-456', [{ title: 'Глава 1', status: 'done' }, { title: 'Глава 2' }]);
+
+    const rows = (insertMock.mock.calls as unknown[][])[0][0] as { status?: string }[];
+    expect(rows.map((r) => r.status)).toEqual(['done', 'draft']);
+  });
+
   it('при пустом списке элементов не обращается к БД и возвращает пустой массив', async () => {
     insertMock.mockClear();
     const result = await createChaptersBulk('book-123', 'user-456', []);

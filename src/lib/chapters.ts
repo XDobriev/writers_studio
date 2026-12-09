@@ -291,6 +291,7 @@ export interface ChapterBulkItem {
   words?: number;
   synopsis?: string;
   position?: number;
+  status?: ChapterStatus;
 }
 
 /**
@@ -302,7 +303,10 @@ export async function createChaptersBulk(
   userId: string,
   items: ChapterBulkItem[],
 ): Promise<ChapterMeta[]> {
+  // В пакетной вставке колонка нужна либо всем строкам, либо никому.
+  const withStatus = items.some((it) => it.status);
   const rows = items.map((it, i) => ({
+    ...(withStatus && { status: it.status ?? 'draft' }),
     book_id: bookId,
     user_id: userId,
     title: it.title,

@@ -264,6 +264,22 @@ describe('cloneSampleBook', () => {
     expect(all).not.toMatch(/<(del|ins|span)\b/);
   });
 
+  it('статусы глав как в примере: готовые, в работе и план', async () => {
+    const { chapters } = await cloned();
+
+    expect(chapters.map((c) => c.status)).toEqual(
+      ['done', 'done', 'done', 'progress', 'progress', 'progress', 'draft', 'draft', 'draft', 'draft'],
+    );
+  });
+
+  it('первая глава начинается с текста: название главы редактор показывает сам', async () => {
+    const { chapters } = await cloned();
+
+    expect(chapters[0].content).not.toContain('<h2');
+    expect(chapters[0].content).not.toContain('Глава первая');
+    expect(chapters[0].content?.trimStart().startsWith('<p class="no-indent">Корна исчезла')).toBe(true);
+  });
+
   it('персонажи связаны друг с другом, пара записана в каноническом порядке', async () => {
     const { characters, relationships } = await cloned();
 
