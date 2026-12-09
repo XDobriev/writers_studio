@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { FOREIGN_TEXT_EVENT } from '../lib/foreignText';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { OFFLINE_OUTBOX_EVENT, listOutboxItems, useOfflinePendingCount } from '../lib/offlineStore';
 import { charactersMutations, timelineMutations } from '../lib/offlineAdapters';
@@ -63,6 +65,32 @@ function PlanLimitNotice({ item, more, onOpen, onHide }: {
       <span>{what}: лимит бесплатного тарифа{more > 0 ? ` · и ещё ${more}` : ''}</span>
       <button type="button" className="btn btn--ghost" disabled={!book} onClick={() => onOpen('upgrade')}>Расширить лимит</button>
       <button type="button" className="btn btn--danger-ghost" onClick={() => onOpen('delete')}>Удалить</button>
+      <button type="button" className="btn btn--ghost" aria-label="Скрыть уведомление" onClick={onHide}>×</button>
+    </div>
+  );
+}
+
+function ForeignTextNotice({ bookId, onHide }: { bookId: string; onHide: () => void }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="plan-limit-notice"
+      style={{
+        ...PILL,
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        background: 'var(--bg-deep)',
+        border: '1px solid var(--warn)',
+        color: 'var(--ink)',
+        boxShadow: 'var(--shadow-pop)',
+        font: '500 var(--fs-sm)/1.35 var(--font-ui)',
+      }}
+    >
+      <span>Этот текст изменили в другом окне. Тот вариант сохранён в «Заметках».</span>
+      <Link className="btn btn--ghost" style={{ textDecoration: 'none' }} to={`/books/${bookId}/notes`} onClick={onHide}>
+        Открыть заметки
+      </Link>
       <button type="button" className="btn btn--ghost" aria-label="Скрыть уведомление" onClick={onHide}>×</button>
     </div>
   );
@@ -134,9 +162,24 @@ export function OfflineBanner() {
   const visible = isOnline ? rejected.filter((it) => !hidden.has(it.id)) : [];
   const stuck = visible[0];
 
+  // Чужой вариант текста только что ушёл копией в «Заметки» (foreignText.ts).
+  const queryClient = useQueryClient();
+  const [keptBookId, setKeptBookId] = useState<string | null>(null);
+  useEffect(() => {
+    const onKept = (e: Event) => {
+      const { bookId } = (e as CustomEvent<{ bookId: string }>).detail;
+      setKeptBookId(bookId);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notes(bookId) });
+    };
+    window.addEventListener(FOREIGN_TEXT_EVENT, onKept);
+    return () => window.removeEventListener(FOREIGN_TEXT_EVENT, onKept);
+  }, [queryClient]);
+
   return (
     <>
-      {stuck ? (
+      {keptBookId ? (
+        <ForeignTextNotice bookId={keptBookId} onHide={() => setKeptBookId(null)} />
+      ) : stuck ? (
         <PlanLimitNotice
           item={stuck}
           more={visible.length - 1}

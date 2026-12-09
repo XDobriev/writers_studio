@@ -15,6 +15,7 @@ import type { NoteKind } from './notes';
 import type { CharacterPatch, CharacterRole } from './characters';
 import type { TimelineEventPatch, TimelineEventType } from './timeline';
 import { clearAllDrafts, clearDraft } from './chapterDrafts';
+import { longTextOf, mergeSeen, type SeenText } from './longText';
 
 const DB_NAME = 'avtorstudio-offline';
 const DB_VERSION = 1;
@@ -107,8 +108,11 @@ interface TimelineCreatePayload {
 export interface OfflineConflictRecord {
   id: string;
   bookId: string;
-  /** Не задан — глава. Для сцены `chapterId` и `chapterTitle` — это сама сцена. */
-  kind?: 'draft';
+  /**
+   * Не задан — глава. Для сцены `chapterId` и `chapterTitle` — это сама сцена. `note` — персонаж,
+   * событие, локация или заметка (foreignText.ts): `chapterId` — её id, копия лежит в «Заметках».
+   */
+  kind?: 'draft' | 'note';
   /**
    * Сцену удалили: `here` — мы, а невиденный чужой текст сохранён копией; `elsewhere` — в
    * другом месте, а наш текст сохранён копией. `chapterId` тогда — id копии.
@@ -204,6 +208,8 @@ export type OutboxItem = (
       entityId: string;
       bookId: string;
       patch: NoteUpdatePatch;
+      /** Что длинные поля показывали до первой правки в очереди (foreignText.ts). */
+      seen?: SeenText;
       queuedAt: number;
     }
   | {
@@ -227,6 +233,7 @@ export type OutboxItem = (
       entityId: string;
       bookId: string;
       patch: CharacterPatch;
+      seen?: SeenText;
       queuedAt: number;
     }
   | {
@@ -250,6 +257,7 @@ export type OutboxItem = (
       entityId: string;
       bookId: string;
       patch: TimelineEventPatch;
+      seen?: SeenText;
       queuedAt: number;
     }
   | {
@@ -660,6 +668,7 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
     return {
       ...next,
       patch: { ...existing.patch, ...next.patch },
+      seen: mergeSeen(existing.seen, next.seen),
       queuedAt: existing.queuedAt,
     };
   }
@@ -667,6 +676,7 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
     return {
       ...next,
       patch: { ...existing.patch, ...next.patch },
+      seen: mergeSeen(existing.seen, next.seen),
       queuedAt: existing.queuedAt,
     };
   }
@@ -674,6 +684,7 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
     return {
       ...next,
       patch: { ...existing.patch, ...next.patch },
+      seen: mergeSeen(existing.seen, next.seen),
       queuedAt: existing.queuedAt,
     };
   }
@@ -893,10 +904,19 @@ export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
       if (next.kind === 'draft_update' && sentItem.kind === 'draft_create') {
         next.sentContent = sentItem.payload.content;
       }
-      return { put: next };
+      return { put: rebaseSeen(next, sentItem) };
     }
-    return { put: existing };
+    return { put: rebaseSeen(existing, sentItem) };
   });
+}
+
+/** Отправленный текст теперь на сервере: для оставшегося в очереди он и есть точка отсчёта. */
+function rebaseSeen(item: OutboxItem, sent: OutboxItem): OutboxItem {
+  if (item.kind !== 'note_update' && item.kind !== 'character_update' && item.kind !== 'timeline_update') return item;
+  const data = 'payload' in sent ? sent.payload : 'patch' in sent ? sent.patch : {};
+  const table = item.kind === 'note_update' ? 'notes' : item.kind === 'character_update' ? 'characters' : 'timeline_events';
+  const delivered = longTextOf(table, data);
+  return Object.keys(delivered).length ? { ...item, seen: { ...item.seen, ...delivered } } : item;
 }
 
 export function replaceOutboxItem(item: OutboxItem): Promise<void> {

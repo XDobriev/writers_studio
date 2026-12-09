@@ -202,6 +202,7 @@ export const offlineNotes = defineOfflineEntity<'note', Note>('note', {
     custom_color: p.custom_color,
     position: p.position,
     created_at: createdAt,
+    updated_at: createdAt,
   }),
 });
 

@@ -92,7 +92,7 @@ describe('удачная отправка сохраняет привязку к
     await replayOutboxItem(await onlyItem(), ctx());
 
     expect(net.updateTimelineEvent).toHaveBeenCalledTimes(1);
-    expect(net.updateTimelineEvent).toHaveBeenCalledWith('e1', { chapter_id: 'c1', title: 'T' });
+    expect(net.updateTimelineEvent).toHaveBeenCalledWith('e1', { chapter_id: 'c1', title: 'T' }, undefined);
   });
 });
 

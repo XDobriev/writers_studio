@@ -191,6 +191,9 @@ export function RightPanel({
   const [editKind, setEditKind] = useState<NoteKind>('idea');
   const [editText, setEditText] = useState('');
   const [editCustomLabel, setEditCustomLabel] = useState('');
+  // Заметка, какой её начали править: цвет своего типа не должен теряться, а текст сверяется
+  // с сервером при сохранении (foreignText.ts).
+  const editedNoteRef = useRef<Note | null>(null);
   const formTextRef = useAutoResize(formText);
   const editTextRef = useAutoResize(editText);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; text: string } | null>(null);
@@ -218,6 +221,7 @@ export function RightPanel({
   };
 
   const startEdit = (n: Note) => {
+    editedNoteRef.current = n;
     setEditingId(n.id);
     setEditKind(n.kind);
     setEditText(n.text);
@@ -226,8 +230,11 @@ export function RightPanel({
 
   const handleUpdate = async () => {
     if (!editingId) return;
+    const edited = editedNoteRef.current;
     const updated = await onUpdate(editingId, editKind, editText,
-      editKind === 'custom' ? editCustomLabel || undefined : undefined);
+      editKind === 'custom' ? editCustomLabel || undefined : undefined,
+      editKind === 'custom' ? edited?.custom_color ?? undefined : undefined,
+      edited ? { text: edited.text } : undefined);
     if (updated) setEditingId(null);
   };
 

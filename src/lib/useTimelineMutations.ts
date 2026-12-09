@@ -4,6 +4,7 @@ import { DEFAULT_EVENT_TITLE, type TimelineEvent, type TimelineEventPatch } from
 import { newClientUuid } from './offlineStore';
 import { timelineMutations } from './offlineAdapters';
 import type { MutationEnv } from './offlineMutations';
+import type { SeenText } from './longText';
 
 interface UseTimelineMutationsOptions {
   bookId: string | undefined;
@@ -44,10 +45,10 @@ export function useTimelineMutations({ bookId, userId, isOfflineSession = false,
     return row;
   }, [env, userId]);
 
-  const updateEvent = useCallback(async (id: string, patch: TimelineEventPatch): Promise<void> => {
+  const updateEvent = useCallback(async (id: string, patch: TimelineEventPatch, seen?: SeenText): Promise<void> => {
     if (!env || deletedIdsRef.current.has(id)) return;
     try {
-      await timelineMutations.update(env, id, patch);
+      await timelineMutations.update(env, id, patch, { seen });
     } catch (e) {
       // Набранное не откатываем: карточка вернёт патч в очередь и повторит запись.
       setError(message(e));

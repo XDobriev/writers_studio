@@ -1,5 +1,7 @@
 import { createRepository } from './repository';
 import type { Tables } from './database.types';
+import { updateKeepingForeignText } from './foreignText';
+import type { SeenText } from './longText';
 
 export type LocationType = 'city' | 'village' | 'forest' | 'sea' | 'castle' | 'other';
 
@@ -28,8 +30,8 @@ export function createLocation(
   return repo.create(bookId, userId, patch);
 }
 
-export function updateLocation(id: string, patch: LocationPatch): Promise<Location> {
-  return repo.update(id, patch);
+export function updateLocation(id: string, patch: LocationPatch, seen?: SeenText): Promise<Location> {
+  return updateKeepingForeignText(repo, 'locations', id, patch, seen);
 }
 
 export function deleteLocation(id: string): Promise<void> {

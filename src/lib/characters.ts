@@ -4,6 +4,8 @@ import { optimizeImage, AVATAR_OPTS } from './imageOptimize';
 import { removeOutboxItem } from './offlineStore';
 import type { Tables } from './database.types';
 import { offlineCharacters } from './offlineEntities';
+import { updateKeepingForeignText } from './foreignText';
+import type { SeenText } from './longText';
 
 export type CharacterRole = 'protagonist' | 'secondary' | 'minor';
 
@@ -72,7 +74,7 @@ export async function createCharacter(
     // Идемпотентный повтор после офлайн-создания (запись уже создана с этим client UUID).
     if (patch.id && await isAlreadyCreated('characters', patch.id, err)) {
       const { id, ...rest } = patch;
-      if (Object.keys(rest).length > 0) return repo.update(id, rest);
+      if (Object.keys(rest).length > 0) return updateCharacter(id, rest);
       const { data, error } = await supabase
         .from('characters')
         .select('*')
@@ -85,8 +87,8 @@ export async function createCharacter(
   }
 }
 
-export function updateCharacter(id: string, patch: CharacterPatch): Promise<Character> {
-  return repo.update(id, patch);
+export function updateCharacter(id: string, patch: CharacterPatch, seen?: SeenText): Promise<Character> {
+  return updateKeepingForeignText(repo, 'characters', id, patch, seen);
 }
 
 export async function deleteCharacter(id: string): Promise<void> {

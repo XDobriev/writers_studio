@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { registerOfflineClearHook, registerUnsavedProbe } from './offlineStore';
+import { mergeSeen, type SeenText } from './longText';
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
+
+/** `seen` — что длинные поля показывали до первой несохранённой правки (foreignText.ts). */
+type Entry<P> = { patch: P; seen?: SeenText };
 
 // Отложенное сохранение сущностей (персонажи, локации, связи, события, замысел).
 // Очередь по id: смена сущности не выбрасывает незаписанный патч предыдущей.
@@ -9,13 +13,13 @@ const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 // Ошибка — патч возвращается в очередь, повтор с нарастающей паузой.
 // pendingPatchRef/targetIdRef — патч и id последней правки, для keepalive (Plan).
 export function useDebouncedSave<P extends object>(
-  onFlush: (id: string, patch: P) => Promise<void>,
+  onFlush: (id: string, patch: P, seen?: SeenText) => Promise<void>,
   delay = 700,
 ) {
   const onFlushRef = useRef(onFlush);
   onFlushRef.current = onFlush;
 
-  const queueRef = useRef(new Map<string, P>());
+  const queueRef = useRef(new Map<string, Entry<P>>());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loopRef = useRef<Promise<void> | null>(null);
   const failuresRef = useRef(0);
@@ -27,25 +31,33 @@ export function useDebouncedSave<P extends object>(
 
   const syncMirror = useCallback(() => {
     const id = targetIdRef.current;
-    pendingPatchRef.current = id ? queueRef.current.get(id) ?? null : null;
+    pendingPatchRef.current = id ? queueRef.current.get(id)?.patch ?? null : null;
+  }, []);
+
+  /** Кладёт в очередь более позднюю правку поверх более ранней. */
+  const put = useCallback((id: string, older: Entry<P> | undefined, newer: Entry<P> | undefined) => {
+    queueRef.current.set(id, {
+      patch: { ...older?.patch, ...newer?.patch } as P,
+      seen: mergeSeen(older?.seen, newer?.seen),
+    });
   }, []);
 
   const drain = useCallback(async () => {
     while (queueRef.current.size > 0) {
-      const [id, patch] = queueRef.current.entries().next().value as [string, P];
+      const [id, entry] = queueRef.current.entries().next().value as [string, Entry<P>];
       queueRef.current.delete(id);
       syncMirror();
       const generation = generationRef.current;
       try {
-        await onFlushRef.current(id, patch);
+        await (entry.seen ? onFlushRef.current(id, entry.patch, entry.seen) : onFlushRef.current(id, entry.patch));
       } catch (e) {
         if (generation !== generationRef.current) return;
-        queueRef.current.set(id, { ...patch, ...(queueRef.current.get(id) ?? {}) });
+        put(id, entry, queueRef.current.get(id));
         syncMirror();
         throw e;
       }
     }
-  }, [syncMirror]);
+  }, [put, syncMirror]);
 
   const flush = useCallback(async (): Promise<void> => {
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
@@ -86,18 +98,18 @@ export function useDebouncedSave<P extends object>(
     targetIdRef.current = null;
   }, [syncMirror]);
 
-  const scheduleSave = useCallback((id: string, patch: P) => {
+  const scheduleSave = useCallback((id: string, patch: P, seen?: SeenText) => {
     // Смена сущности: незаписанный патч прежней отправляется сразу, а не ждёт таймер.
     const switched = targetIdRef.current !== null && targetIdRef.current !== id && queueRef.current.has(targetIdRef.current);
     targetIdRef.current = id;
-    queueRef.current.set(id, { ...(queueRef.current.get(id) ?? {}), ...patch } as P);
+    put(id, queueRef.current.get(id), { patch, seen });
     syncMirror();
     if (timerRef.current) clearTimeout(timerRef.current);
     const wait = failuresRef.current > 0
       ? RETRY_DELAYS_MS[Math.min(failuresRef.current - 1, RETRY_DELAYS_MS.length - 1)]
       : delay;
     timerRef.current = setTimeout(() => { void flush(); }, switched ? 0 : wait);
-  }, [flush, delay, syncMirror]);
+  }, [flush, delay, put, syncMirror]);
 
   useEffect(() => {
     mountedRef.current = true;
