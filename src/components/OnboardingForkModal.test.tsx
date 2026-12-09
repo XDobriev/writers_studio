@@ -138,7 +138,8 @@ describe('OnboardingForkModal', () => {
     expect(dialog?.textContent).toContain('Свободный объём');
     expect(dialog?.textContent).toContain('Жанры');
     expect(dialog?.textContent).toContain('Обложка');
-    expect(dialog?.textContent).toContain('Драматургические схемы');
+    // Сюжетных схем в «Структуре» пока нет — мастер их не обещает.
+    expect(dialog?.textContent).not.toMatch(/Драматургические схемы|Save the Cat/);
 
     // Кнопка «Назад к вариантам» возвращает на шаг 1
     const backBtn = dialog?.querySelector('button');

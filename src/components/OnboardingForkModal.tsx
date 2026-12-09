@@ -701,29 +701,6 @@ export function OnboardingForkModal({
                   disabled={loading}
                 />
               </div>
-
-              {/* Подсказка про драматургические схемы */}
-              <div
-                style={{
-                  marginTop: 12,
-                  padding: '12px 16px',
-                  borderRadius: 'var(--r-2)',
-                  background: 'var(--surface)',
-                  border: '1px solid var(--border-soft)',
-                  font: '400 var(--fs-ui)/1.5 var(--font-ui)',
-                  color: 'var(--ink-2)',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                }}
-              >
-                <span style={{ color: 'var(--accent-2)', marginTop: 2, flexShrink: 0 }}>
-                  <Icon name="sparkles" size={14} />
-                </span>
-                <span>
-                  Драматургические схемы (Save the Cat, Трёхактная арка, 7 точек) доступны внутри книги в разделе «Структура» — их можно подключить в любой момент как ориентиры для сцен.
-                </span>
-              </div>
             </div>
 
             {/* 3. Жанры */}
