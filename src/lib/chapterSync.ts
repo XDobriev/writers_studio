@@ -90,8 +90,8 @@ export type ChapterSendResult =
   /** Записано. `conflict` — главу меняли в другом месте, их текст сохранён версией. */
   | { status: 'saved'; meta: ChapterMeta; conflict: boolean }
   /**
-   * Писать в главу некуда: её удалили (escued — сцена с набранным здесь текстом, null — нового
-   * в нём не было) или книга недоступна (ookUnavailable, текст оставлен на устройстве).
+   * Писать в главу некуда: её удалили (`rescued` — сцена с набранным здесь текстом, null — нового
+   * в нём не было) или книга недоступна (`bookUnavailable`, текст оставлен на устройстве).
    */
   | { status: 'gone'; bookUnavailable: boolean; rescued: DraftScene | null }
   /** Вызывающий отменил отправку, пока ждал ответа. */
@@ -267,7 +267,7 @@ export type DraftSendResult =
   /**
    * Сцены на сервере больше нет (для правки без текста — ошибка PGRST116). `rescued` — сцена,
    * в которую сохранён набранный здесь текст; null — нового в нём не было или книга недоступна
-   * (ookUnavailable, текст оставлен на устройстве).
+   * (`bookUnavailable`, текст оставлен на устройстве).
    */
   | { status: 'gone'; rescued: DraftScene | null; bookUnavailable?: boolean }
   /** Сцену успели изменить, пока разбирали конфликт — повторить. */
