@@ -33,6 +33,8 @@ vi.mock('./chapters', async (orig) => ({
 vi.mock('./draftScenes', () => ({
   createDraftScene: (...args: unknown[]) => createDraftSceneMock(...args),
   deleteDraftScene: (...args: unknown[]) => deleteDraftSceneMock(...args),
+  // Сверка текста перед удалением главы проверяется в draftSceneConflict.
+  deleteChapterKeeping: (id: string) => deleteChapterMock(id),
   convertDraftSceneToChapter: (...args: unknown[]) => convertDraftSceneToChapterMock(...args),
   insertDraftSceneIntoChapter: (...args: unknown[]) => insertDraftSceneIntoChapterMock(...args),
   // Перечитывание сцены с сервера перед переносом проверяется в draftSceneConflict.

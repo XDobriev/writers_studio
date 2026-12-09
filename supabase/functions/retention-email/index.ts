@@ -8,7 +8,7 @@
 // обрезаются здесь и экранируются в retentionEmail, иначе письмо от studio@avtorstudio.com можно было
 // превратить в фишинг. Адреса *.local (Telegram/VK) не получают писем — их отсекает и
 // get_inactive_users_for_retention (20261022000300), и проверка здесь.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { clip, timingSafeEqual } from '../_shared/crypto.ts';
 import { bearer, json } from '../_shared/http.ts';
 import { isDeliverableEmail, sendEmail } from '../_shared/email.ts';
@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
   return json(200, { sent, failed_count: failed });
 });
 
-async function sendTest(db: ReturnType<typeof createClient>, supabaseUrl: string, userId: string, dryRun: boolean) {
+async function sendTest(db: SupabaseClient, supabaseUrl: string, userId: string, dryRun: boolean) {
   const to = await testRecipient(db, userId);
   if (to instanceof Response) return to;
 

@@ -88,8 +88,8 @@ OEBPS/ch001.xhtml   ← каждая глава отдельным файлом
 ## Качество форматов (аудит 2026-10-22)
 
 - **Единая модель.** DOCX, FB2, MD и TXT строятся из одного обхода HTML главы (`exportModel.ts`: блоки + раны) — код-блоки, вложенные списки и несколько абзацев в пункте списка не теряются.
-- **EPUB:** главы — валидный XHTML (`serializeXhtml`: `<br/>`, литерал U+00A0, без task-list `input`), архив DEFLATE (mimetype — первым и STORE), `dc:identifier` = `urn:uuid:<book.id>` (читалки обновляют книгу, а не дублируют), WebP-обложка → JPEG.
-- **FB2:** порядок `title-info` по XSD, полный `document-info` (author/date/id/version), жанры книги → коды FB2 (запасной `prose_contemporary`), `<sequence>` для серии, стихи построчно, `sup/sub`.
+- **EPUB:** главы — валидный XHTML (`serializeXhtml`: `<br/>`, литерал U+00A0, без task-list `input`), архив DEFLATE (mimetype — первым и STORE), `dc:identifier` = `urn:uuid:<book.id>` (читалки обновляют книгу, а не дублируют), WebP-обложка → JPEG. Глава без названия подписана в оглавлении «Без названия», пустого заголовка в тексте нет.
+- **FB2:** порядок `title-info` по XSD, полный `document-info` (author/date/id/version), жанры книги → коды FB2 (только из перечня схемы FictionBook 2.0, запасной `russian_contemporary`), `<sequence>` для серии, стихи построчно, `sup/sub`.
 - **DOCX:** без пустой страницы после оглавления (`pageBreakBefore`), метаданные документа, заголовки в тексте ниже заголовка главы.
 - **PDF:** окно печати закрывается при ошибке, `lang` из выбранного языка. Имя файла — локальная дата.
 - **Картинки глав в экспорте:** `loadChapterImages` (Export.tsx) скачивает их до сборки; DOCX/EPUB/FB2 — перекодирование не-JPEG/PNG в JPEG, файл в `OEBPS/images/ch-N` / `<binary id="chimg-N">` / `word/media`; HTML — data URI; Markdown — `![](url)`; PDF — по URL; TXT — без картинок. Блок `image` в `exportModel`.

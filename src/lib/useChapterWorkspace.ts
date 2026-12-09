@@ -160,6 +160,7 @@ export function useChapterWorkspace({
     onCancelDraftSave: cancelDraft,
     onRebaseChapter: autosave.rebase,
     draftSeenTexts: autosave.seenDraftTexts,
+    chapterSeenTexts: autosave.seenChapterTexts,
     onDraftNotice: autosave.setNotice,
   });
 

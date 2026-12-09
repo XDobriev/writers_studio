@@ -14,7 +14,7 @@ import type { DraftScenePatch } from './draftScenes';
 import type { NoteKind } from './notes';
 import type { CharacterPatch, CharacterRole } from './characters';
 import type { TimelineEventPatch, TimelineEventType } from './timeline';
-import { clearAllDrafts } from './chapterDrafts';
+import { clearAllDrafts, clearDraft } from './chapterDrafts';
 
 const DB_NAME = 'avtorstudio-offline';
 const DB_VERSION = 1;
@@ -113,7 +113,7 @@ export interface OfflineConflictRecord {
    * Сцену удалили: `here` — мы, а невиденный чужой текст сохранён копией; `elsewhere` — в
    * другом месте, а наш текст сохранён копией. `chapterId` тогда — id копии.
    */
-  deleted?: 'here' | 'elsewhere';
+  deleted?: 'here' | 'elsewhere' | 'chapter';
   chapterId: string;
   chapterTitle: string;
   versionLabel: string;
@@ -157,6 +157,8 @@ export type OutboxItem = (
       kind: 'chapter_delete';
       entityId: string;
       bookId: string;
+      /** Что удаляющий видел (см. DeleteGuard); не задано — удалять без проверки. */
+      seen?: string[];
       queuedAt: number;
     }
   | {
@@ -287,6 +289,9 @@ const memOutbox = new Map<string, OutboxItem>();
 const memMeta = new Map<string, unknown>();
 
 const knownOutboxKeys = new Set<string>();
+// Ключи, удаление которых запрошено, но ещё не дошло до хранилища. Для остального кода записи уже
+// нет: ни доделывающаяся прежняя запись, ни чтение не должны вернуть ключ в knownOutboxKeys.
+const pendingRemovals = new Map<string, symbol>();
 // Ключи *_create, которые прямо сейчас отправляются на сервер (чтобы удаление во время полёта ставило tombstone).
 const inFlightCreateKeys = new Set<string>();
 const keyChains = new Map<string, Promise<void>>();
@@ -773,8 +778,14 @@ function applyDecisionToMemory(id: string, decision: OutboxDecision): void {
     knownOutboxKeys.delete(id);
   } else {
     memOutbox.set(id, decision.put);
-    knownOutboxKeys.add(id);
+    if (!pendingRemovals.has(id)) knownOutboxKeys.add(id);
   }
+}
+
+/** Новая запись по ключу: сразу «в очереди», прежний запрос на удаление её не касается. */
+function claimOutboxKey(id: string): void {
+  pendingRemovals.delete(id);
+  knownOutboxKeys.add(id);
 }
 
 function decideInIndexedDb(
@@ -832,7 +843,7 @@ function mutateOutboxKey(
 }
 
 export function upsertOutboxItem(item: OutboxItem): Promise<void> {
-  knownOutboxKeys.add(item.id);
+  claimOutboxKey(item.id);
   return mutateOutboxKey(item.id, (existing) => ({ put: mergeOutboxItem(existing, item) }));
 }
 
@@ -889,7 +900,7 @@ export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
 }
 
 export function replaceOutboxItem(item: OutboxItem): Promise<void> {
-  knownOutboxKeys.add(item.id);
+  claimOutboxKey(item.id);
   // Всегда уведомляем подписчиков (например, смена chapter_create → chapter_update разблокирует note_create).
   return mutateOutboxKey(item.id, (existing) => ({ put: withNextRev(existing, item) }));
 }
@@ -949,27 +960,38 @@ export async function detachOutboxTimelineFromChapter(bookId: string, chapterId:
 
 export function removeOutboxItem(id: string): Promise<void> {
   const hadKey = knownOutboxKeys.delete(id);
+  const removal = Symbol();
+  pendingRemovals.set(id, removal);
   // Правка сцены больше не нужна — не нужна и её синхронная копия.
   if (id.startsWith('draft:')) forgetKeptScene(id.slice('draft:'.length));
 
   return enqueueByKey(id, async () => {
-    await ownerBarrier;
-    const hadMem = memOutbox.delete(id);
-    const db = await openDb();
-    if (!db) {
-      if (hadKey || hadMem) notifyOutboxChanged();
-      return;
-    }
     try {
-      const tx = db.transaction(STORE_OUTBOX, 'readwrite');
-      tx.objectStore(STORE_OUTBOX).delete(id);
-      await txDone(tx);
-    } catch { /* noop */ }
-    notifyOutboxChanged();
+      await ownerBarrier;
+      const hadMem = memOutbox.delete(id);
+      const db = await openDb();
+      if (!db) {
+        if (hadKey || hadMem) notifyOutboxChanged();
+        return;
+      }
+      try {
+        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
+        tx.objectStore(STORE_OUTBOX).delete(id);
+        await txDone(tx);
+      } catch { /* noop */ }
+      notifyOutboxChanged();
+    } finally {
+      if (pendingRemovals.get(id) === removal) pendingRemovals.delete(id);
+    }
   });
 }
 
 export async function getOutboxItem(id: string): Promise<OutboxItem | null> {
+  const item = await readOutboxItem(id);
+  return pendingRemovals.has(id) ? null : item;
+}
+
+async function readOutboxItem(id: string): Promise<OutboxItem | null> {
   await ownerBarrier;
   if (idbWriteFailed) return memOutbox.get(id) ?? null;
   const db = await openDb();
@@ -977,7 +999,7 @@ export async function getOutboxItem(id: string): Promise<OutboxItem | null> {
   try {
     const tx = db.transaction(STORE_OUTBOX, 'readonly');
     const row = await txRequest<OutboxItem | undefined>(tx.objectStore(STORE_OUTBOX).get(id));
-    if (row) knownOutboxKeys.add(row.id);
+    if (row && !pendingRemovals.has(id)) knownOutboxKeys.add(row.id);
     return row ?? memOutbox.get(id) ?? null;
   } catch {
     return memOutbox.get(id) ?? null;
@@ -997,12 +1019,12 @@ export async function listOutboxItems(bookId?: string): Promise<OutboxItem[]> {
       rows = bookId
         ? await txRequest<OutboxItem[]>(store.index('byBook').getAll(bookId))
         : await txRequest<OutboxItem[]>(store.getAll());
-      for (const r of rows) knownOutboxKeys.add(r.id);
+      for (const r of rows) if (!pendingRemovals.has(r.id)) knownOutboxKeys.add(r.id);
     } catch {
       rows = Array.from(memOutbox.values()).filter((r) => !bookId || r.bookId === bookId);
     }
   }
-  return rows.sort((a, b) => a.queuedAt - b.queuedAt);
+  return rows.filter((r) => !pendingRemovals.has(r.id)).sort((a, b) => a.queuedAt - b.queuedAt);
 }
 
 async function countOutboxItems(bookId?: string): Promise<number> {
@@ -1096,6 +1118,46 @@ export function registerUnsavedProbe(probe: () => boolean): () => void {
 
 export function hasUnsavedInMemory(): boolean {
   return [...unsavedProbes].some((probe) => probe());
+}
+
+// ── Другие вкладки ─────────────────────────────────────────────────
+// Хранилище у вкладок общее, а очереди в памяти и счётчик стираний у каждой свои.
+const tabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('as-account');
+const signOutListeners = new Set<() => void>();
+tabs?.addEventListener('message', (e: MessageEvent) => {
+  if (e.data === 'unsaved?') {
+    if (hasUnsavedInMemory()) tabs.postMessage('unsaved');
+  } else if (e.data === 'signed-out') {
+    for (const cb of signOutListeners) cb();
+  }
+});
+
+// shortcut: молчание дольше этого значит «терять нечего». Браузер замораживает вкладку после минут
+// в фоне: главы к этому времени записаны на устройство, карточки отправлены (кроме отказа сервера).
+const TAB_ANSWER_MS = 1000;
+
+export function otherTabsHaveUnsaved(): Promise<boolean> {
+  if (!tabs) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const finish = (answer: boolean) => {
+      clearTimeout(timer);
+      tabs.removeEventListener('message', hear);
+      resolve(answer);
+    };
+    const hear = (e: MessageEvent) => { if (e.data === 'unsaved') finish(true); };
+    const timer = setTimeout(() => finish(false), TAB_ANSWER_MS);
+    tabs.addEventListener('message', hear);
+    tabs.postMessage('unsaved?');
+  });
+}
+
+export function announceSignOut(): void {
+  tabs?.postMessage('signed-out');
+}
+
+export function onSignOutElsewhere(cb: () => void): () => void {
+  signOutListeners.add(cb);
+  return () => { signOutListeners.delete(cb); };
 }
 
 export async function getOfflineMeta<T>(key: string): Promise<T | null> {
@@ -1225,6 +1287,21 @@ async function restoreKeptScenesRaw(): Promise<void> {
     forgetKeptScene(item.entityId);
   }
   notifyOutboxChanged();
+}
+
+/** Книгу удалили: на устройстве не должно остаться ни её текста, ни неотправленных правок. */
+export async function forgetBookOnDevice(bookId: string, chapterIds: readonly string[]): Promise<void> {
+  const [items, cached] = await Promise.all([listOutboxItems(bookId), listCachedChaptersForBook(bookId)]);
+  // Черновики лежат по id главы, а не книги.
+  const ids = [...chapterIds, ...cached.map((c) => c.id), ...items.map((i) => i.entityId)];
+  for (const id of ids) clearDraft(id);
+  for (const scene of listKeptScenes()) if (scene.bookId === bookId) forgetKeptScene(scene.entityId);
+  await Promise.all([
+    ...items.map((i) => removeOutboxItem(i.id)),
+    ...cached.map((c) => deleteCachedChapterContent(c.id)),
+    deleteOfflineMeta(`book:${bookId}`),
+    clearBookOfflineConflicts(bookId),
+  ]);
 }
 
 /**

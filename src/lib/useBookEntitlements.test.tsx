@@ -87,6 +87,18 @@ describe('useBookEntitlements', () => {
     expect(r).toMatchObject({ isPro: false, ownerPlan: 'unknown' });
   });
 
+  it('профиль ещё грузится: кнопки «создать» не уводят в покупку Pro, экспорт закрыт', async () => {
+    client.setQueryData(QUERY_KEYS.book('b1'), { id: 'b1', user_id: 'me' });
+    // Запрос профиля не отвечает.
+    client.setQueryDefaults(QUERY_KEYS.profile('me'), { queryFn: () => new Promise(() => {}) });
+    client.prefetchQuery({ queryKey: QUERY_KEYS.profile('me') });
+    const r = await read('b1');
+    expect(r.limits.maxCharacters).toBe(Infinity);
+    expect(r.limits.maxTimelineEvents).toBe(Infinity);
+    expect(r.limits.maxBooks).toBe(Infinity);
+    expect(r).toMatchObject({ isPro: false, limits: { canExportRich: false } });
+  });
+
   it('без книги (демо): свой тариф', async () => {
     client.setQueryData(QUERY_KEYS.profile('me'), { user_id: 'me', plan: 'lifetime', plan_expires_at: null });
     const r = await read(undefined);
