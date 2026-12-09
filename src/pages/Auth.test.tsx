@@ -38,8 +38,10 @@ vi.mock('../lib/queries', () => ({
   useRegistrationOpen: () => ({ data: true }),
 }));
 
+let mockIsMobile = false;
+
 vi.mock('../lib/useResponsive', () => ({
-  useResponsive: () => ({ isMobile: false, isTablet: false, isDesktop: true }),
+  useResponsive: () => ({ isMobile: mockIsMobile, isTablet: false, isDesktop: true }),
   useMediaQuery: () => false,
 }));
 
@@ -49,6 +51,7 @@ let root: Root | null = null;
 let queryClient: QueryClient;
 
 beforeEach(() => {
+  mockIsMobile = false;
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
 });
@@ -112,5 +115,19 @@ describe('Auth page (тема)', () => {
     });
 
     expect(themeBtn.getAttribute('aria-label')).toBe('Переключить на тёмную тему');
+  });
+});
+
+describe('Auth page (телефон)', () => {
+  it('перед формой только заголовок, без описания продукта', () => {
+    mockIsMobile = true;
+    const container = mount();
+    expect(container.querySelector('h1')?.textContent).toContain('только вы');
+    expect(container.textContent).not.toContain('картотека персонажей');
+    expect(container.querySelector('#auth-email')).not.toBeNull();
+  });
+
+  it('на широком экране описание остаётся', () => {
+    expect(mount().textContent).toContain('картотека персонажей');
   });
 });
