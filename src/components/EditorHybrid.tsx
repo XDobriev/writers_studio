@@ -527,7 +527,8 @@ export function EditorHybrid({
     setFocusedChar({ id: charId, ts: Date.now() });
   }, [isMobile, right, showRight, setMode]);
 
-  const editorDom = editor ? (editor.view.dom as HTMLElement) : null;
+  // У уничтоженного редактора чтение view.dom бросает исключение и роняет всю страницу.
+  const editorDom = editor && !editor.isDestroyed ? (editor.view.dom as HTMLElement) : null;
   const { shown: hoveredChar, onCardEnter, onCardLeave } = useCharacterHover(
     focusMode || isPage ? null : editorDom,
     characters,

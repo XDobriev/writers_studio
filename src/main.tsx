@@ -30,7 +30,7 @@ import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'framer-motion';
 
 import { startMonitoring } from './lib/monitoring';
-import { reloadOnceForChunkError } from './lib/chunkReload';
+import { listenForPreloadError } from './lib/chunkReload';
 import { initAnalyticsIfConsented } from './lib/analytics';
 import { captureTelegramCallback } from './lib/telegramCallback';
 import { registerServiceWorker } from './lib/swRegister';
@@ -39,12 +39,8 @@ captureTelegramCallback();
 startMonitoring();
 registerServiceWorker();
 
-// Vite не смог подгрузить чанк/CSS динамического import() (обычно — вкладка открыта
-// до деплоя). Один релоад с той же защитой от петли, что в ErrorBoundary; если релоад
-// уже был — ошибка идёт дальше, до ErrorBoundary или обработчика вызывающего кода.
-window.addEventListener('vite:preloadError', (event) => {
-  if (reloadOnceForChunkError()) event.preventDefault();
-});
+// Обычно это вкладка, открытая до деплоя. Ошибка идёт дальше, до ErrorBoundary.
+listenForPreloadError();
 
 initAnalyticsIfConsented();
 
