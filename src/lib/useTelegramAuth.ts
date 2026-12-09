@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth, translateAuthError } from './auth';
-import { createTelegramAuthUrl, hasTelegramCallback, takeTelegramCallback } from './telegramCallback';
+import { createTelegramAuthUrl, hasTelegramCallback, takeTelegramCallback, telegramReturnTo } from './telegramCallback';
 
 const TG_BOT_USERNAME = import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined;
 
-export function useTelegramAuth() {
+export function useTelegramAuth(from?: string) {
   const { signInWithTelegram } = useAuth();
   const tgSlotRef = useRef<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(hasTelegramCallback);
@@ -34,7 +34,7 @@ export function useTelegramAuth() {
     if (!TG_BOT_USERNAME || !tgSlotRef.current) return;
     let authUrl: string;
     try {
-      authUrl = createTelegramAuthUrl();
+      authUrl = createTelegramAuthUrl(from ?? telegramReturnTo());
     } catch {
       setError('Для входа через Telegram разрешите хранилище сайта и попробуйте ещё раз.');
       return;
@@ -75,7 +75,7 @@ export function useTelegramAuth() {
       slot.innerHTML = '';
       restoreUrl();
     };
-  }, [signInWithTelegram]);
+  }, [signInWithTelegram, from]);
 
   return { tgSlotRef, busy, error, clearError: () => setError(null) };
 }

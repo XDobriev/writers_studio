@@ -6,6 +6,7 @@ import {
   checkCheckoutPlan, PENDING_CONSENT_KEY, isCheckoutPlan, isRecurringPlan, startCheckout,
   type CheckoutPlan,
 } from './checkout';
+import { clearTelegramReturnTo, telegramReturnTo } from './telegramCallback';
 
 /** Оплата, ожидающая действия пользователя: согласие на рекуррент или повтор после ошибки. */
 interface PendingCheckout {
@@ -67,7 +68,8 @@ export function usePostAuthRedirect(waitingForTelegram = false) {
       void pay(plan, isRecurringPlan(plan));
       return;
     }
-    const rawFrom = (location.state as { from?: string } | null)?.from ?? '/books';
+    const rawFrom = (location.state as { from?: string } | null)?.from ?? telegramReturnTo() ?? '/books';
+    clearTelegramReturnTo();
     // Срезаем до /books если from указывает на конкретную книгу —
     // после смены аккаунта (VK/Telegram → email и наоборот) та книга недоступна.
     const from = rawFrom.startsWith('/books/') ? '/books' : rawFrom;

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useResponsive } from '../lib/useResponsive';
 import { usePostAuthRedirect } from '../lib/usePostAuthRedirect';
 import { useTelegramAuth } from '../lib/useTelegramAuth';
@@ -12,7 +12,8 @@ import { applyTheme, getStoredTheme, THEME_EVENT, type Theme } from '../lib/them
 
 export default function Auth() {
   const [theme, setTheme] = useState<Theme>(getStoredTheme);
-  const tgAuth = useTelegramAuth();
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const tgAuth = useTelegramAuth(from);
   const { redirectingToPay, pendingCheckout, confirmCheckout, cancelCheckout } = usePostAuthRedirect(tgAuth.busy);
   const { isMobile } = useResponsive();
 
