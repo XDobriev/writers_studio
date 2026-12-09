@@ -469,8 +469,10 @@ export function EditorHybrid({
   const restoreContent = useCallback((content: string) => {
     editor?.commands.setContent(stripSoftHyphensFromHtml(content), { emitUpdate: false });
   }, [editor]);
-  const { isMobile, showLeft, showRight, isPage, cols, sheetWidth, sheetPad, wrapPad } = useEditorLayout(mode);
-  const { sidebar, right } = useMobileDrawers(isMobile);
+  const { isMobile, showLeft, showRight, rightAsDrawer, isPage, cols, sheetWidth, sheetPad, wrapPad } = useEditorLayout(mode);
+  // «Студия» на планшете: правая панель выезжает по кнопке. «Фокус» (page) панелей не знает.
+  const { sidebar, right } = useMobileDrawers(isMobile, rightAsDrawer);
+  const rightIsDrawer = isMobile || rightAsDrawer;
   const mobileSidebarPanelRef = useRef<HTMLDivElement>(null);
   const mobileRightPanelRef = useRef<HTMLDivElement>(null);
 
@@ -519,13 +521,13 @@ export function EditorHybrid({
   const [focusedChar, setFocusedChar] = useState<{ id: string; ts: number } | null>(null);
 
   const handleFocusCharacter = useCallback((charId: string) => {
-    if (isMobile) {
+    if (rightIsDrawer) {
       right.open();
     } else if (!showRight) {
       setMode('right');
     }
     setFocusedChar({ id: charId, ts: Date.now() });
-  }, [isMobile, right, showRight, setMode]);
+  }, [rightIsDrawer, right, showRight, setMode]);
 
   // У уничтоженного редактора чтение view.dom бросает исключение и роняет всю страницу.
   const editorDom = editor && !editor.isDestroyed ? (editor.view.dom as HTMLElement) : null;
@@ -670,7 +672,16 @@ export function EditorHybrid({
             </div>
           )
         ) : (
-          <EditorToolbar editor={editor} mode={mode} setMode={setMode} variant="studio" showModes={!isMobile} isMobile={isMobile} />
+          <EditorToolbar
+            editor={editor}
+            mode={mode}
+            setMode={setMode}
+            variant="studio"
+            showModes={!isMobile}
+            isMobile={isMobile}
+            onToggleRight={rightAsDrawer && isReal ? () => (right.isOpen ? right.close() : right.open()) : undefined}
+            rightOpen={right.isOpen}
+          />
         )}
 
         {notices}
@@ -846,7 +857,7 @@ export function EditorHybrid({
         </>
       )}
 
-      {isMobile && right.isOpen && (
+      {rightIsDrawer && right.isOpen && (
         <>
           <div
             role="presentation"

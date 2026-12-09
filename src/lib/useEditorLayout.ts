@@ -8,6 +8,11 @@ interface EditorLayout {
   isTablet: boolean;
   showLeft: boolean;
   showRight: boolean;
+  /**
+   * «Студия» на экране уже 1200 px: панель не помещается в ряд с текстом, поэтому открывается
+   * выезжающей, как на телефоне (B-17). Раньше на таком экране её не было совсем.
+   */
+  rightAsDrawer: boolean;
   isPage: boolean;
   cols: string;
   sheetWidth: number | string;
@@ -19,6 +24,7 @@ export function useEditorLayout(mode: Mode): EditorLayout {
   const { isMobile, isNarrow, isTablet, isWide } = useResponsive();
   const showLeft = !isMobile && (mode === 'studio' || mode === 'left');
   const showRight = !isMobile && ((mode === 'studio' && isWide) || mode === 'right');
+  const rightAsDrawer = !isMobile && mode === 'studio' && !isWide;
   const isPage = mode === 'page';
 
   const cols = isPage
@@ -43,5 +49,5 @@ export function useEditorLayout(mode: Mode): EditorLayout {
     ? (isPage ? '32px 24px 0' : '24px 20px 0')
     : (isPage ? '48px 56px 0' : '36px 32px 0');
 
-  return { isMobile, isNarrow, isTablet, showLeft, showRight, isPage, cols, sheetWidth, sheetPad, wrapPad };
+  return { isMobile, isNarrow, isTablet, showLeft, showRight, rightAsDrawer, isPage, cols, sheetWidth, sheetPad, wrapPad };
 }
