@@ -35,6 +35,49 @@ test('desktop formatting is centered above the manuscript in each editing mode',
   }
 });
 
+test('demo explains a closed section and keeps the draft until the visitor chooses signup', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/demo');
+  const editor = page.locator('.tiptap');
+  await editor.press('End');
+  await page.keyboard.insertText('Локальный черновик');
+  await expect(editor).toContainText('Локальный черновик');
+
+  const characters = page.getByRole('navigation', { name: 'Разделы книги' }).getByRole('link', { name: 'Персонажи' });
+  await characters.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Раздел доступен в студии' });
+  await expect(page).toHaveURL(/\/demo$/);
+  await expect(dialog).toHaveAccessibleDescription(/Войдите или создайте аккаунт/);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(characters).toBeFocused();
+
+  await characters.click();
+  await dialog.getByRole('button', { name: 'Продолжить в демо' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(editor).toContainText('Локальный черновик');
+
+  await characters.click();
+  await dialog.getByRole('link', { name: 'Зарегистрироваться' }).click();
+  await expect(page).toHaveURL(/\/login\?tab=signup$/);
+});
+
+test('demo explains a closed section above the mobile navigation drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo');
+  await page.getByRole('button', { name: 'Главы', exact: true }).click();
+  const navigation = page.getByRole('dialog', { name: 'Навигация' });
+  await navigation.getByRole('link', { name: 'Карта мира' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Раздел доступен в студии' });
+  await expect(page).toHaveURL(/\/demo$/);
+  await dialog.getByRole('button', { name: 'Продолжить в демо' }).click({ trial: true });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(navigation).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Карта мира' })).toBeFocused();
+});
+
 const viewports = [
   [320, 568], [360, 640], [375, 667], [390, 844], [412, 915],
   [479, 800], [480, 800], [568, 320], [639, 800], [640, 800],
