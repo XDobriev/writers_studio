@@ -11,6 +11,7 @@ import { isBookScopedKey, QUERY_KEYS } from './queries';
 import type { Book } from './supabase';
 import type { ChapterMeta } from './chapters';
 import { forgetBookOnDevice } from './offlineStore';
+import { captureException } from './monitoring';
 
 type ListSnapshot = Array<[readonly unknown[], Book[] | undefined]>;
 
@@ -57,7 +58,6 @@ export function useBookMutations(): BookMutations {
     // Ключи данных глав зависят от id главы, а не книги: берём их из кэша до очистки.
     const chapterIds = (qc.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId)) ?? []).map((c) => c.id);
     await deleteBook(bookId);
-    await forgetBookOnDevice(bookId, chapterIds);
     qc.setQueriesData<Book[]>({ queryKey: QUERY_KEYS.booksAll() }, (prev) =>
       Array.isArray(prev) ? prev.filter((b) => b.id !== bookId) : prev,
     );
@@ -68,6 +68,11 @@ export function useBookMutations(): BookMutations {
       qc.removeQueries({ queryKey: QUERY_KEYS.chapterMembers(id) });
     }
     void qc.invalidateQueries({ queryKey: QUERY_KEYS.seriesAll() });
+    try {
+      await forgetBookOnDevice(bookId, chapterIds);
+    } catch (error) {
+      captureException(error, { tags: { op: 'delete-book-offline-cleanup' } });
+    }
   }, [qc]);
 
   return useMemo(() => ({ update, remove }), [update, remove]);

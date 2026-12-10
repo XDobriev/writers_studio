@@ -112,6 +112,25 @@ describe('isBookScopedKey', () => {
 });
 
 describe('useBookMutations.remove и устройство', () => {
+  it('после удаления с сервера чистит кэш даже при сбое очистки устройства', async () => {
+    deleteBookMock.mockResolvedValue(undefined);
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), [{ id: 'c1' }]);
+    qc.setQueryData(QUERY_KEYS.chapterContent('c1'), { id: 'c1', content: '' });
+    const cleanup = vi.spyOn(await import('./offlineStore'), 'forgetBookOnDevice');
+    cleanup.mockRejectedValueOnce(new Error('IndexedDB недоступна'));
+    try {
+      const { result } = renderHook();
+      await expect(result.current.remove('b1')).resolves.toBeUndefined();
+
+      expect(cleanup).toHaveBeenCalledWith('b1', ['c1']);
+      expect(qc.getQueryData<Book[]>(QUERY_KEYS.books('u1'))?.map((book) => book.id)).toEqual(['b2']);
+      expect(qc.getQueryData(QUERY_KEYS.book('b1'))).toBeUndefined();
+      expect(qc.getQueryData(QUERY_KEYS.chapterContent('c1'))).toBeUndefined();
+    } finally {
+      cleanup.mockRestore();
+    }
+  });
+
   it('не оставляет черновики, тексты и очередь удалённой книги, чужие не трогает', async () => {
     deleteBookMock.mockResolvedValue(undefined);
     for (const [ch, book] of [['c1', 'b1'], ['c9', 'b2']]) {
