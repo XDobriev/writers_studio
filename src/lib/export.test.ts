@@ -14,6 +14,7 @@ import {
   type BuildOpts,
   buildCharactersAppendix,
   buildLocationsAppendix,
+  buildHtmlDoc,
   buildMarkdownDoc,
   buildTextDoc,
   sniffImageMime,
@@ -21,6 +22,7 @@ import {
 import { buildFb2Doc, fb2Genres } from './exportFb2';
 import { buildEpubZip } from './exportEpub';
 import { buildDocxDocument } from './exportDocx';
+import { openPrintPdf } from './exportPdf';
 
 const book: Book = {
   id: '3f1d2c4b-1111-4222-8333-444455556666',
@@ -150,6 +152,26 @@ describe('EPUB', () => {
     expect(ch).toContain('<title>Без названия</title>');
     expect(ch).not.toContain('<h2');
   });
+});
+
+it('подписывает главы без названия в HTML и PDF, когда заголовки включены', () => {
+  const source = [chapter('c1', '', '<p>Начало</p>', 0), chapter('c2', '  ', '<p>Конец</p>', 1)];
+  const headingsOpts = { ...opts, appendices: [], includeNotes: false };
+  const printHtml = (includeChapterTitles: boolean) => {
+    const write = vi.fn<(html: string) => void>();
+    const popup = { document: { write, close: vi.fn() } } as unknown as Window;
+    openPrintPdf(popup, book, source, {
+      ...headingsOpts, pageSize: 'a5', authorName: '', includeChapterTitles,
+    });
+    return write.mock.calls[0][0];
+  };
+  for (const html of [buildHtmlDoc(book, source, headingsOpts), printHtml(true)]) {
+    const { doc } = parseXml(html, 'text/html');
+    expect([...doc.querySelectorAll('h2.chapter-title')].map((heading) => heading.textContent))
+      .toEqual(['Без названия', 'Без названия']);
+  }
+  expect(buildHtmlDoc(book, source, { ...headingsOpts, includeChapterTitles: false })).not.toContain('Без названия');
+  expect(printHtml(false)).not.toContain('Без названия');
 });
 
 describe('FB2', () => {

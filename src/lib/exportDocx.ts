@@ -18,6 +18,7 @@ import {
   type ChapterImage,
   type ParagraphStyle,
   scaleToFit,
+  exportChapterTitle,
   chapterNotes,
   bookNotes,
   noteLabel,
@@ -262,7 +263,7 @@ export async function buildDocxDocument(book: Book, chapters: Chapter[], opts: B
     b.pageBreak();
     b.push({ children: [new TextRun({ text: 'Оглавление', bold: true, size: 32 })], spacing: { after: 240 } });
     for (const ch of chapters) {
-      b.push({ children: [new TextRun(ch.title)], indent: { left: 360 }, spacing: { after: 60 } });
+      b.push({ children: [new TextRun(exportChapterTitle(ch.title))], indent: { left: 360 }, spacing: { after: 60 } });
     }
     for (const a of opts.appendices ?? []) {
       b.push({ children: [new TextRun(a.title)], indent: { left: 360 }, spacing: { after: 60 } });
@@ -273,7 +274,7 @@ export async function buildDocxDocument(book: Book, chapters: Chapter[], opts: B
   for (const ch of chapters) {
     b.pageBreak();
     if (opts.includeChapterTitles) {
-      b.push({ heading: HeadingLevel.HEADING_1, children: [new TextRun(ch.title)] });
+      b.push({ heading: HeadingLevel.HEADING_1, children: [new TextRun(exportChapterTitle(ch.title))] });
     }
     const ctx: BlockCtx = { paragraphStyle: opts.paragraphStyle, headingShift, indentLeft: 0, firstParagraph: { done: false } };
     const blocks = parseHtmlBlocks(ch.content ?? '');

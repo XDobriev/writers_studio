@@ -7,6 +7,7 @@ import {
   type ChapterImage,
   type ParagraphStyle,
   escapeHtml,
+  exportChapterTitle,
   escapeXml,
   addNoIndentToFirst,
   scaleToFit,
@@ -139,7 +140,7 @@ export function buildEpubZip(book: Book, chapters: Chapter[], opts: BuildOpts): 
     id: `ch${String(i + 1).padStart(3, '0')}`,
     href: `ch${String(i + 1).padStart(3, '0')}.xhtml`,
     // Пустая подпись в оглавлении и пустой <title> нарушают стандарт EPUB.
-    title: ch.title.trim() || 'Без названия',
+    title: exportChapterTitle(ch.title.trim()),
     untitled: !ch.title.trim(),
     content: ch.content ?? '',
     chapterId: ch.id,

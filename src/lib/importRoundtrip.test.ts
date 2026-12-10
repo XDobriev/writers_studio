@@ -10,6 +10,7 @@ import type { Chapter } from './chapters';
 import { type BuildOpts, buildMarkdownDoc, buildTextDoc } from './export';
 import { buildDocxDocument } from './exportDocx';
 import { buildEpubZip } from './exportEpub';
+import { buildFb2Doc } from './exportFb2';
 import { parseManuscript } from './importManuscript';
 import { analyzeSplits, splitManuscript, type ImportedChapter } from './importSplit';
 
@@ -44,6 +45,7 @@ const fileName = (ext: string) => `река-берега-2026-12-08.${ext}`;
 const files: Record<string, (o: BuildOpts, b: Book, c: Chapter[]) => Promise<ArrayBuffer>> = {
   docx: async (o, b, c) => new Uint8Array(await Packer.toBuffer(await buildDocxDocument(b, c, o))).buffer as ArrayBuffer,
   epub: async (o, b, c) => buildEpubZip(b, c, o).generateAsync({ type: 'arraybuffer' }),
+  fb2: async (o, b, c) => utf8(buildFb2Doc(b, c, o)),
   txt: async (o, b, c) => utf8(buildTextDoc(b, c, o)),
   md: async (o, b, c) => utf8(buildMarkdownDoc(b, c, o)),
 };
@@ -88,6 +90,44 @@ describe.each(['docx', 'epub', 'txt', 'md'])('%s: экспорт и обратн
     const result = await roundtrip(ext, {}, book, chapters.slice(0, 1));
     expect(titles(result.chapters)).toEqual(['Встреча у реки']);
   });
+});
+
+it.each(['docx', 'epub', 'fb2', 'txt', 'md'])('%s: сохраняет границы глав без названия', async (ext) => {
+  const source = [
+    chapter('c1', 'Первая', '<p>Только первая.</p>', 0),
+    chapter('c2', '', '<p>Chapter 2 tells a short story.</p>', 1),
+    chapter('c3', '  ', '<p>Только третья.</p>', 2),
+    chapter('c4', '', '<p></p>', 3),
+    chapter('c5', 'Последняя', '<p>Только последняя.</p>', 4),
+  ];
+  const result = await roundtrip(ext, {}, book, source);
+
+  expect(titles(result.chapters)).toEqual(['Первая', 'Без названия', 'Без названия', 'Без названия', 'Последняя']);
+  expect(result.chapters.map(({ html }) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim()))
+    .toEqual(['Только первая.', 'Chapter 2 tells a short story.', 'Только третья.', '', 'Только последняя.']);
+});
+
+it('epub: подзаголовки внутри безымянных глав остаются в тексте', async () => {
+  const source = [
+    chapter('c1', '', `<h2>Первый подзаголовок</h2><p>На вывеске было написано «${book.title}».</p>`, 0),
+    chapter('c2', '', '<h2>Второй подзаголовок</h2><p>Второй абзац.</p>', 1),
+  ];
+  const result = await roundtrip('epub', {}, book, source);
+
+  expect(titles(result.chapters)).toEqual(['Без названия', 'Без названия']);
+  expect(result.chapters[0].html).toContain('<h3>Первый подзаголовок</h3>');
+  const firstChapter = new DOMParser().parseFromString(result.chapters[0].html, 'text/html');
+  expect(firstChapter.body.textContent).toContain(`На вывеске было написано «${book.title}».`);
+  expect(result.chapters[1].html).toContain('<h3>Второй подзаголовок</h3>');
+});
+
+it('fb2: без заголовков сохраняет первый абзац единственной главы', async () => {
+  const text = 'Chapter 2 tells a short story.';
+  const source = [chapter('c1', 'Без названия', `<p>${text}</p><p>Продолжение главы.</p>`, 0)];
+  const result = await roundtrip('fb2', { includeChapterTitles: false }, book, source);
+
+  expect(result.chapters).toHaveLength(1);
+  expect(result.chapters[0].html).toContain(text);
 });
 
 describe.each(['docx', 'epub'])('%s: оформление', (ext) => {

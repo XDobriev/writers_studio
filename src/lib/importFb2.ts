@@ -158,7 +158,9 @@ export async function parseFb2(buf: ArrayBuffer): Promise<Fb2Result> {
   const doc = parseXml(decodeXmlBytes(buf));
   const root = doc.documentElement;
   if (root.localName !== 'FictionBook') throw new Error('Это не FB2: нет корневого элемента FictionBook.');
-  const ti = first(first(root, 'description'), 'title-info');
+  const description = first(root, 'description');
+  const ti = first(description, 'title-info');
+  const ownExport = text(first(first(description, 'document-info'), 'program-used')) === 'Авторская студия';
   const title = text(first(ti, 'book-title')) || null;
   const author = authorName(first(ti, 'author'));
   const units: ImportUnit[] = [];
@@ -178,7 +180,8 @@ export async function parseFb2(buf: ArrayBuffer): Promise<Fb2Result> {
       if (html) units.push({ html });
     }
     for (const sec of kids(body, 'section')) {
-      units.push({ html: sectionHtml(sec, 1) });
+      const hasTitle = !!titleText(first(sec, 'title'));
+      units.push({ html: sectionHtml(sec, 1), ownExport: ownExport && hasTitle });
       await yieldToMain();
     }
   }

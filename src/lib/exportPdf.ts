@@ -5,6 +5,7 @@ import { type Note } from './notes';
 import {
   type Appendix,
   escapeHtml,
+  exportChapterTitle,
   addNoIndentToFirst,
   appendixHtml,
   chapterNotes,
@@ -99,7 +100,7 @@ function buildPrintHtml(book: Book, chapters: Chapter[], opts: PdfBuildOpts): st
   const body = chapters.map((ch, i) => {
     const isFirst = i === 0;
     const titleHtml = opts.includeChapterTitles
-      ? `<h2 class="chapter-title">${escapeHtml(ch.title)}</h2>`
+      ? `<h2 class="chapter-title">${escapeHtml(exportChapterTitle(ch.title))}</h2>`
       : (!isFirst ? '<div style="break-before:page"></div>' : '');
     const sanitized = DOMPurify.sanitize(ch.content || '', { FORBID_TAGS: ['input', 'label'] });
     const content = opts.pageSize === 'a5'

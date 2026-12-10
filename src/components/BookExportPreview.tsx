@@ -5,7 +5,7 @@ import { type ChapterMeta } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
 import { type Character, ROLE_LABELS } from '../lib/characters';
 import { type Location, TYPE_LABELS } from '../lib/locations';
-import { type Format, type ParagraphStyle, LAYOUT_FORMATS } from '../lib/export';
+import { type Format, type ParagraphStyle, exportChapterTitle, LAYOUT_FORMATS } from '../lib/export';
 import { type PdfPageSize } from '../lib/exportPdf';
 import { useChapterContent } from '../lib/queries';
 import { isImageUrl } from './CoverPicker';
@@ -231,7 +231,7 @@ export function BookExportPreview({
                       title="Перейти к предпросмотру главы"
                     >
                       <span className="book-preview-toc-num">{chapterRanks.get(ch.id)?.tocNumber ?? `${idx + 1}.`}</span>
-                      <span className="book-preview-toc-name">{ch.title}</span>
+                      <span className="book-preview-toc-name">{exportChapterTitle(ch.title)}</span>
                       <span className="book-preview-toc-dots" />
                       <span className="book-preview-toc-meta">
                         {ch.words.toLocaleString('ru-RU')} {plural(ch.words, 'слово', 'слова', 'слов')}
@@ -322,8 +322,8 @@ export function BookExportPreview({
                   </div>
                 )}
 
-                {includeChapterTitles && activeChapter && (
-                  <h2 className="book-preview-chapter-title">{activeChapter.title}</h2>
+                {includeChapterTitles && activeChapter && (format !== 'epub' || activeChapter.title.trim() !== '') && (
+                  <h2 className="book-preview-chapter-title">{exportChapterTitle(activeChapter.title)}</h2>
                 )}
 
                 {/* Prose content */}
