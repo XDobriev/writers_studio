@@ -3,11 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, parsePath } from 'react-router-dom';
 
 const mockStartLogin = vi.fn();
 let mockVkBusy = false;
 let mockVkError: string | null = null;
+let registrationOpen = true;
 const mockSignUp = vi.fn(async () => ({ error: null }));
 
 vi.mock('../lib/useVkAuth', () => ({
@@ -29,7 +30,7 @@ vi.mock('../lib/auth', () => ({
 }));
 
 vi.mock('../lib/queries', () => ({
-  useRegistrationOpen: () => ({ data: true }),
+  useRegistrationOpen: () => ({ data: registrationOpen }),
 }));
 
 import { AuthForm } from './AuthForm';
@@ -52,6 +53,7 @@ beforeEach(() => {
   mockStartLogin.mockReset();
   mockVkBusy = false;
   mockVkError = null;
+  registrationOpen = true;
 });
 
 afterEach(() => {
@@ -59,17 +61,39 @@ afterEach(() => {
   container.remove();
 });
 
-function renderForm(initialEntry = '/login') {
+function renderForm(initialEntry = '/login', from?: string) {
   act(() => {
     root.render(
       createElement(
         MemoryRouter,
-        { initialEntries: [initialEntry] },
+        { initialEntries: [{ ...parsePath(initialEntry), state: { from } }] },
         createElement(AuthForm, { telegramAuth: fakeTgAuth })
       )
     );
   });
 }
+
+describe('AuthForm — приглашение в книгу', () => {
+  it.each(['/login', '/login?tab=signup'])('показывает контекст приглашения на %s', (entry) => {
+    renderForm(entry, '/invite/local-token');
+
+    expect(container.querySelector('h2')?.textContent).toBe('Приглашение в книгу');
+    expect(container.textContent).toContain('После входа вы сможете принять приглашение.');
+    expect(container.textContent).not.toContain('local-token');
+  });
+
+  it('показывает контекст при закрытой регистрации', () => {
+    registrationOpen = false;
+    renderForm('/login?tab=signup', '/invite/local-token');
+    expect(container.querySelector('h2')?.textContent).toBe('Приглашение в книгу');
+    expect(container.textContent).toContain('Регистрация временно закрыта');
+  });
+
+  it('оставляет обычное приветствие при прямом входе', () => {
+    renderForm('/login');
+    expect(container.querySelector('h2')?.textContent).toBe('С возвращением.');
+  });
+});
 
 describe('AuthForm with VK ID button', () => {
   it('always renders the VK ID button on the signin tab', () => {
