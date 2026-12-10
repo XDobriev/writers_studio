@@ -58,6 +58,7 @@ export function useBookMutations(): BookMutations {
     // Ключи данных глав зависят от id главы, а не книги: берём их из кэша до очистки.
     const chapterIds = (qc.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId)) ?? []).map((c) => c.id);
     await deleteBook(bookId);
+    await qc.cancelQueries({ queryKey: QUERY_KEYS.booksAll() });
     qc.setQueriesData<Book[]>({ queryKey: QUERY_KEYS.booksAll() }, (prev) =>
       Array.isArray(prev) ? prev.filter((b) => b.id !== bookId) : prev,
     );

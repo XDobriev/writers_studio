@@ -94,6 +94,40 @@ describe('useBookMutations.remove', () => {
     expect(qc.getQueryData(QUERY_KEYS.profile('u1'))).toBeDefined();
   });
 
+  it('запоздавший список не возвращает книгу после подтверждённого удаления', async () => {
+    deleteBookMock.mockResolvedValue(undefined);
+    const listKey = QUERY_KEYS.books('u1');
+    let resolveList!: (books: Book[]) => void;
+    const staleList = qc.fetchQuery({
+      queryKey: listKey,
+      queryFn: () => new Promise<Book[]>((resolve) => { resolveList = resolve; }),
+    }).catch(() => undefined);
+
+    let finishCleanup!: () => void;
+    const pendingCleanup = new Promise<void>((resolve) => { finishCleanup = resolve; });
+    let notifyCleanup!: () => void;
+    const cleanupStarted = new Promise<void>((resolve) => { notifyCleanup = resolve; });
+    const cleanup = vi.spyOn(await import('./offlineStore'), 'forgetBookOnDevice');
+    cleanup.mockImplementationOnce(() => {
+      notifyCleanup();
+      return pendingCleanup;
+    });
+    try {
+      const { result } = renderHook();
+      const removing = result.current.remove('b1');
+      await cleanupStarted;
+      resolveList([b('b1'), b('b2')]);
+      await staleList;
+
+      expect(qc.getQueryData<Book[]>(listKey)?.map((book) => book.id)).toEqual(['b2']);
+      finishCleanup();
+      await removing;
+    } finally {
+      finishCleanup();
+      cleanup.mockRestore();
+    }
+  });
+
   it('при ошибке удаления кэш не меняется', async () => {
     deleteBookMock.mockRejectedValue(new Error('fail'));
     const { result } = renderHook();
