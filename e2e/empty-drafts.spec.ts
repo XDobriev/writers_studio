@@ -63,7 +63,7 @@ test.describe('Пустые черновики', () => {
   test('хронология: создано и оставлено без ввода — событие удалено при уходе со страницы', async ({ page }) => {
     const bookHref = await loginAndGetBookHref(page);
     await page.goto(bookHref + '/timeline');
-    const titles = page.getByPlaceholder('Название события');
+    const titles = page.getByRole('textbox', { name: 'Название события', exact: true });
     const addBtn = page.getByRole('button', { name: 'Событие', exact: true });
     await expect(addBtn).toBeVisible({ timeout: 15_000 });
     const before = await titles.count();
@@ -83,7 +83,7 @@ test.describe('Пустые черновики', () => {
   test('хронология: введён заголовок — событие остаётся', async ({ page }) => {
     const bookHref = await loginAndGetBookHref(page);
     await page.goto(bookHref + '/timeline');
-    const titles = page.getByPlaceholder('Название события');
+    const titles = page.getByRole('textbox', { name: 'Название события', exact: true });
     const addBtn = page.getByRole('button', { name: 'Событие', exact: true });
     await expect(addBtn).toBeVisible({ timeout: 15_000 });
     const before = await titles.count();

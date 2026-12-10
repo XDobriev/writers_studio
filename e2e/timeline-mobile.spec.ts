@@ -17,15 +17,17 @@ test('timeline на телефоне: новое событие открывае
   const cardsBefore = await page.locator('button.tl-summary').count();
 
   // В списке на телефоне нет полей ввода.
-  await expect(page.getByPlaceholder('Название события')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Название события', exact: true })).toHaveCount(0);
 
   await addBtn.click();
   const panel = page.getByRole('dialog', { name: 'Детали события' });
   await expect(panel).toBeVisible({ timeout: 10_000 });
 
   // Фокус сразу в названии нового события.
-  const title = panel.getByPlaceholder('Название события');
+  const title = panel.getByRole('textbox', { name: 'Название события', exact: true });
   await expect(title).toBeFocused();
+  await expect(title).toHaveValue('');
+  await expect(title).toHaveAttribute('placeholder', 'Событие');
 
   const name = `Мобильное событие ${Date.now()}`;
   await title.fill(name);
@@ -37,7 +39,7 @@ test('timeline на телефоне: новое событие открывае
   await expect(card).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('button.tl-summary')).toHaveCount(cardsBefore + 1);
   await card.click();
-  await expect(panel.getByPlaceholder('Название события')).toHaveValue(name);
+  await expect(panel.getByRole('textbox', { name: 'Название события', exact: true })).toHaveValue(name);
 });
 
 test('timeline на телефоне: пустое событие уходит при закрытии панели', async ({ page }) => {
