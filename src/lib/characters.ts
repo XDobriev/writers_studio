@@ -148,7 +148,11 @@ export async function searchCharactersServer(
     .order('created_at', { ascending: true })
     .limit(200);
   if (role !== 'all') q = q.eq('role', role);
-  if (query.trim()) q = q.ilike('name', `%${query.trim()}%`);
+  const term = query.trim();
+  if (term) {
+    const literal = term.replace(/[\\%_]/g, '\\$&');
+    q = q.ilike('name', `%${literal}%`);
+  }
   const { data, error } = await q;
   if (error) throw new DbError(error.message, error.code, 'characters');
   return (data ?? []) as Character[];
