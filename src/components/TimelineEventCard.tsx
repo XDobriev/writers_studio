@@ -137,7 +137,7 @@ export function TimelineEventCard({
           ref={titleRef}
           value={title}
           onChange={onTitleChange}
-          placeholder="Название события"
+          placeholder="Событие"
           aria-label="Название события"
           style={{
             width: '100%',

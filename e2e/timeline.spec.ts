@@ -9,10 +9,16 @@ test('timeline: добавить событие', async ({ page }) => {
   const addBtn = page.getByRole('button', { name: 'Событие', exact: true });
   await expect(addBtn).toBeVisible({ timeout: 15_000 });
 
-  // EventCard рендерит название как <input>, не как текст — считаем по placeholder
-  const inputsBefore = await page.getByPlaceholder('Название события').count();
+  const titles = page.getByRole('textbox', { name: 'Название события', exact: true });
+  const inputsBefore = await titles.count();
   await addBtn.click();
 
-  // Новая карточка события появляется в списке
-  await expect(page.getByPlaceholder('Название события')).toHaveCount(inputsBefore + 1, { timeout: 10_000 });
+  await expect(titles).toHaveCount(inputsBefore + 1, { timeout: 10_000 });
+  const title = titles.and(page.locator(':focus'));
+  await expect(title).toHaveValue('');
+  await expect(title).toHaveAttribute('placeholder', 'Событие');
+
+  const name = 'Встреча в архиве';
+  await title.pressSequentially(name);
+  await expect(title).toHaveValue(name);
 });

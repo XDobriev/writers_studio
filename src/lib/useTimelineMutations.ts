@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { DEFAULT_EVENT_TITLE, type TimelineEvent, type TimelineEventPatch } from './timeline';
+import type { TimelineEvent, TimelineEventPatch } from './timeline';
 import { newClientUuid } from './offlineStore';
 import { timelineMutations } from './offlineAdapters';
 import type { MutationEnv } from './offlineMutations';
@@ -35,7 +35,7 @@ export function useTimelineMutations({ bookId, userId, isOfflineSession = false,
       payload: {
         id: newClientUuid(),
         era: '',
-        title: DEFAULT_EVENT_TITLE,
+        title: '',
         description: '',
         type: 'plot',
         chapter_id: null,

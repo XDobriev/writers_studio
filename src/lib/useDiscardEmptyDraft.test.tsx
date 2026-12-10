@@ -116,7 +116,7 @@ describe('isBlankCharacter', () => {
 
 const event = (patch: Partial<TimelineEvent> = {}): TimelineEvent => ({
   book_id: 'b', chapter_id: null, created_at: '', description: '', era: '', id: 'e',
-  position: 0, title: 'Событие', type: 'plot', updated_at: '', user_id: 'u',
+  position: 0, title: '', type: 'plot', updated_at: '', user_id: 'u',
   ...patch,
 });
 
@@ -127,6 +127,7 @@ describe('isBlankTimelineEvent', () => {
 
   it.each([
     ['заголовок', { title: 'Падение Ворны' }],
+    ['сохранённое название «Событие»', { title: 'Событие' }],
     ['эпоха', { era: 'III эра' }],
     ['описание', { description: 'x' }],
     ['тип', { type: 'world' as const }],
