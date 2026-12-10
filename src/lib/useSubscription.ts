@@ -10,7 +10,22 @@ export type Plan = 'free' | 'pro' | 'lifetime';
 
 export type AnnualRenewalTerms = { date: string; amount: number };
 type LastPayment = { id: string; confirmed_at: string | null };
-type RefundState = { payment: LastPayment | null; pending: boolean };
+/** Незавершённый возврат: для какого периода и карты его запросили. */
+type PendingRefund = { refund_claimed_expiry: string | null; refund_claimed_mandate: string | null };
+type RefundState = { payment: LastPayment | null; pending: PendingRefund[] };
+
+const instant = (value: string | null) => (value ? Date.parse(value) : null);
+
+/**
+ * Касается ли незавершённый возврат текущей подписки — то же условие, что на сервере
+ * (claim_customer_refund, claim_billing_attempt). Возврат прошлой подписки, зависший на разборе
+ * или отмеченный вручную, автосписаний не останавливает и новый возврат не запрещает.
+ */
+function hasCurrentRefund(pending: PendingRefund[], profile: Profile | null | undefined): boolean {
+  if (!profile) return false;
+  return pending.some(refund => refund.refund_claimed_mandate === profile.recurring_inv_id
+    && instant(refund.refund_claimed_expiry) === instant(profile.plan_expires_at));
+}
 
 export interface UseSubscriptionResult {
   plan: Plan;
@@ -30,7 +45,7 @@ export interface UseSubscriptionResult {
   cancelAtPeriodEnd: boolean;
   planLoaded: boolean;
   lastProPayment: LastPayment | null;
-  /** По одному из платежей возврат запрошен, но ещё не завершён: новый возврат не предлагаем. */
+  /** По текущей подписке возврат запрошен, но ещё не завершён: списаний не будет, новый возврат не предлагаем. */
   refundInProgress: boolean;
   refundLoading: boolean;
   refundError: string | null;
@@ -66,8 +81,12 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   }, [queryClient, profileKey]);
   const [annualRenewalLoading, setAnnualRenewalLoading] = useState(false);
   const [annualRenewalError, setAnnualRenewalError] = useState<string | null>(null);
-  const [lastProPayment, setLastProPayment] = useState<LastPayment | null>(null);
-  const [refundInProgress, setRefundInProgress] = useState(false);
+  const [refundState, setRefundState] = useState<RefundState>({ payment: null, pending: [] });
+  // Сервер только что принял заявку: статус нужен сразу, не дожидаясь повторного чтения.
+  const [refundStarted, setRefundStarted] = useState(false);
+  const refundInProgress = refundStarted || hasCurrentRefund(refundState.pending, profile);
+  const lastProPayment = refundInProgress ? null : refundState.payment;
+  const forgetPayment = () => setRefundState(state => ({ ...state, payment: null }));
 
   const [refundLoading, setRefundLoading] = useState(false);
   const [refundError, setRefundError] = useState<string | null>(null);
@@ -80,21 +99,19 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
   /**
-   * Что показать в блоке возврата. Пока возврат по платежу не завершён (refunded_at есть,
+   * Что показать в блоке возврата. Пока возврат по текущей подписке не завершён (refunded_at есть,
    * refund_finalized_at нет), сервер отклоняет любой другой возврат (refund_payment_changed),
    * поэтому кнопку для следующего, более старого платежа не показываем.
    */
   const fetchRefundState = useCallback(async (): Promise<RefundState> => {
-    if (!userId) return { payment: null, pending: false };
+    if (!userId) return { payment: null, pending: [] };
     const [{ data: pending }, { data: payment }] = await Promise.all([
       supabase.from('payments')
-        .select('id, confirmed_at')
+        .select('refund_claimed_expiry, refund_claimed_mandate')
         .eq('user_id', userId)
         .not('refunded_at', 'is', null)
         .is('refund_finalized_at', null)
-        .is('duplicate_reason', null)
-        .limit(1)
-        .maybeSingle(),
+        .is('duplicate_reason', null),
       supabase.from('payments')
         .select('id, confirmed_at')
         .eq('user_id', userId)
@@ -107,20 +124,15 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
         .limit(1)
         .maybeSingle(),
     ]);
-    return pending ? { payment: null, pending: true } : { payment, pending: false };
+    return { payment, pending: pending ?? [] };
   }, [userId]);
-
-  const applyRefundState = useCallback((state: RefundState) => {
-    setLastProPayment(state.payment);
-    setRefundInProgress(state.pending);
-  }, []);
 
   useEffect(() => {
     if (!fetchPayments) return;
     let mounted = true;
-    void fetchRefundState().then(state => { if (mounted) applyRefundState(state); });
+    void fetchRefundState().then(state => { if (mounted) setRefundState(state); });
     return () => { mounted = false; };
-  }, [fetchPayments, fetchRefundState, applyRefundState]);
+  }, [fetchPayments, fetchRefundState]);
 
   const handleRefund = async () => {
     if (!userId || !refundPayment || refundLoading) return;
@@ -141,21 +153,23 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
         const errCode = detail.error;
         if (errCode === 'op_key_missing') throw new Error('Возврат временно недоступен. Попробуйте через несколько минут.');
         if (errCode === 'refund_payment_changed') {
-          const state = await fetchRefundState();
-          applyRefundState(state);
+          const [state] = await Promise.all([fetchRefundState(), refreshProfile()]);
+          setRefundState(state);
           // Пока идёт прежний возврат, вместо ошибки покажем статус «Возврат обрабатывается».
-          if (state.pending) return;
+          // Вместе с платежом мог измениться и профиль (прошло продление), сверяем со свежим.
+          const fresh = profileKey ? queryClient.getQueryData<Profile>(profileKey) : undefined;
+          if (hasCurrentRefund(state.pending, fresh ?? profile)) return;
           throw new Error('Доступный для возврата платёж изменился. Откройте подтверждение ещё раз.');
         }
         if (errCode === 'refund_not_eligible') throw new Error('Срок для возврата истёк.');
         if (errCode === 'lifetime_non_refundable') throw new Error('Lifetime-тариф не возвращается.');
         if (errCode === 'refund_balance_insufficient') throw new Error('Сейчас оформить возврат не получилось по техническим причинам. Мы уже получили уведомление и всё исправим. Попробуйте ещё раз завтра или напишите в поддержку.');
         if (errCode === 'refund_already_processing') {
-          setRefundInProgress(true);
+          setRefundStarted(true);
           throw new Error('Возврат по этому платежу уже обрабатывается.');
         }
         if (errCode === 'refund_already_created' || errCode === 'refund_needs_review') {
-          setLastProPayment(null);
+          forgetPayment();
           if (detail.renewal_stopped) patchProfile({ cancel_at_period_end: true });
           await refreshProfile();
           const renewal = detail.renewal_stopped ? ' Автопродление отключено.' : '';
@@ -165,7 +179,7 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
       }
       if (!data?.success) throw new Error('Не удалось подтвердить запрос возврата.');
       // Пока Робокасса не завершила возврат, экран показывает статус «Возврат обрабатывается».
-      if (data.status === 'processing') setRefundInProgress(true);
+      if (data.status === 'processing') setRefundStarted(true);
       else if (data.profile_updated === false) setRefundNotice('Возврат подтверждён. Остаток подписки проверяется.');
 
       if (data.plan && data.profile_updated !== false) {
@@ -178,7 +192,7 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
         });
       }
       if (data.renewal_stopped) patchProfile({ cancel_at_period_end: true });
-      setLastProPayment(null);
+      forgetPayment();
       setRefundDone(true);
       await refreshProfile();
     } catch (e) {
