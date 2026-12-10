@@ -36,25 +36,26 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   const avatarBusy = avatarUploading || avatarDeleting;
   const quoteRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const aliasTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latestAliasesRef = useRef<string[]>(character.aliases ?? []);
+  const previousAliasPropsRef = useRef({ id: character.id, aliases: character.aliases ?? [] });
 
   const autoResize = (el: HTMLTextAreaElement) => {
     el.style.height = 'auto';
     el.style.height = el.scrollHeight + 'px';
   };
 
-  latestAliasesRef.current = aliases;
-
   useEffect(() => { setName(character.name); }, [character.id, character.name]);
   useEffect(() => { setQuote(character.quote); }, [character.id, character.quote]);
-  useEffect(() => { setAliases(character.aliases ?? []); setAliasInput(''); }, [character.id, character.aliases]);
-  useEffect(() => () => {
-    if (aliasTimerRef.current) {
-      clearTimeout(aliasTimerRef.current);
-      aliasTimerRef.current = null;
-    }
-  }, [character.id]);
+  useEffect(() => {
+    const previous = previousAliasPropsRef.current;
+    const incoming = character.aliases ?? [];
+    const switched = previous.id !== character.id;
+    // Повтор прежнего списка от сервера не должен вытеснять локальную правку.
+    const listChanged = incoming.length !== previous.aliases.length
+      || incoming.some((alias, i) => alias !== previous.aliases[i]);
+    if (switched || listChanged) setAliases(incoming);
+    if (switched) setAliasInput('');
+    previousAliasPropsRef.current = { id: character.id, aliases: incoming };
+  }, [character.id, character.aliases]);
   useEffect(() => { setAvatarLoadFailed(false); }, [character.id, character.avatar_url]);
   useEffect(() => {
     if (editingQuote && quoteRef.current) {
@@ -94,11 +95,9 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   };
 
   const removeAlias = (alias: string) => {
-    const next = latestAliasesRef.current.filter((a) => a !== alias);
-    latestAliasesRef.current = next;
+    const next = aliases.filter((a) => a !== alias);
     setAliases(next);
-    if (aliasTimerRef.current) clearTimeout(aliasTimerRef.current);
-    aliasTimerRef.current = setTimeout(() => onChange({ aliases: latestAliasesRef.current }), 300);
+    onChange({ aliases: next });
   };
 
   const onAliasKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

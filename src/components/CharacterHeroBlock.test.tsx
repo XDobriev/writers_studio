@@ -55,10 +55,10 @@ async function mount(overrides: Partial<Character> = {}) {
   const onChange = vi.fn();
   const onError = vi.fn();
 
-  await act(async () => {
+  const rerender = (next: Character) => act(async () => {
     root?.render(
       <CharacterHeroBlock
-        character={character}
+        character={next}
         bookId="book-1"
         onChange={onChange}
         onError={onError}
@@ -66,7 +66,8 @@ async function mount(overrides: Partial<Character> = {}) {
     );
   });
 
-  return { character, onChange, onError };
+  await rerender(character);
+  return { character, onChange, onError, rerender };
 }
 
 afterEach(() => {
@@ -74,6 +75,55 @@ afterEach(() => {
   root = null;
   el = null;
   document.body.innerHTML = '';
+});
+
+describe('CharacterHeroBlock — псевдонимы', () => {
+  async function typeAlias(value: string) {
+    const input = el!.querySelector<HTMLInputElement>('[aria-label="Псевдонимы персонажа"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return input;
+  }
+
+  it('ответ о сохранении не стирает следующее имя', async () => {
+    const { character, onChange, rerender } = await mount({ aliases: ['Лис'] });
+    const input = await typeAlias('Сокол');
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ aliases: ['Лис', 'Сокол'] });
+    await rerender({ ...character, aliases: ['Лис', 'Сокол'] });
+
+    await typeAlias('След');
+    await rerender({ ...character, aliases: ['Лис', 'Сокол'] });
+    expect(input.value).toBe('След');
+  });
+
+  it('применяет изменившийся список и сбрасывает ввод при смене персонажа', async () => {
+    const { character, rerender } = await mount({ aliases: ['Лис'] });
+    const input = await typeAlias('След');
+    await rerender({ ...character, aliases: ['Лис', 'Сокол'] });
+
+    expect(el!.querySelector('[aria-label="Удалить псевдоним Сокол"]')).not.toBeNull();
+    expect(input.value).toBe('След');
+
+    await rerender({ ...character, id: 'char-2', aliases: ['Ветер'] });
+    expect(input.value).toBe('');
+    expect(el!.querySelector('[aria-label="Удалить псевдоним Сокол"]')).toBeNull();
+    expect(el!.querySelector('[aria-label="Удалить псевдоним Ветер"]')).not.toBeNull();
+  });
+
+  it('повтор прежнего списка не возвращает удалённый псевдоним', async () => {
+    const { character, onChange, rerender } = await mount({ aliases: ['Лис', 'Сокол'] });
+    const remove = '[aria-label="Удалить псевдоним Лис"]';
+    await act(async () => { el!.querySelector<HTMLButtonElement>(remove)!.click(); });
+    await rerender({ ...character, aliases: ['Лис', 'Сокол'] });
+
+    expect(el!.querySelector(remove)).toBeNull();
+    expect(onChange).toHaveBeenLastCalledWith({ aliases: ['Сокол'] });
+  });
 });
 
 describe('CharacterHeroBlock — аватар и заглушка персонажа', () => {
