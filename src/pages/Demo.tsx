@@ -1,7 +1,8 @@
-import { useState, type MouseEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useRef, useState, type MouseEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { EditorHybrid } from '../components/EditorHybrid';
 import { DemoBanner } from '../components/DemoBanner';
+import { Dialog } from '../components/Dialog';
 import { NOVEL, SAMPLE_PROSE } from '../data/sample';
 import { SAMPLE_CHAPTERS } from '../data/sampleChapters';
 import { usePageMeta } from '../lib/usePageMeta';
@@ -59,8 +60,7 @@ const INITIAL_CONTENT: Record<string, string> = Object.fromEntries(
   NOVEL.chapters.map((c, i) => [demoChapterId(c.num), DEMO_TEXTS[i]]),
 );
 
-// Ссылки в chrome редактора ведут на защищённые /books/:id/* — в демо перехватываем
-// клик и уводим на регистрацию вместо редиректа AuthGuard на страницу входа.
+// Защищённые ссылки демо открывают объяснение, пока посетитель сам не выберет вход.
 const GUARDED_PREFIXES = ['/books', '/dictionary', '/admin'];
 
 export default function Demo() {
@@ -71,7 +71,8 @@ export default function Demo() {
     noindex: true,
   });
 
-  const navigate = useNavigate();
+  const [showSectionAccess, setShowSectionAccess] = useState(false);
+  const blockedLink = useRef<HTMLAnchorElement | null>(null);
   const [chapters, setChapters] = useState<ChapterMeta[]>(INITIAL_CHAPTERS);
   const [contentMap, setContentMap] = useState<Record<string, string>>(INITIAL_CONTENT);
   const [activeId, setActiveId] = useState<string>(demoChapterId(1));
@@ -128,8 +129,15 @@ export default function Demo() {
     if (GUARDED_PREFIXES.some((p) => href.startsWith(p))) {
       e.preventDefault();
       e.stopPropagation();
-      navigate('/login?tab=signup');
+      blockedLink.current = anchor;
+      setShowSectionAccess(true);
     }
+  };
+
+  const closeSectionAccess = () => {
+    setShowSectionAccess(false);
+    // Мобильная панель при перерисовке фокусируется сама. Возвращаем фокус на ссылку после неё.
+    requestAnimationFrame(() => blockedLink.current?.focus());
   };
 
   return (
@@ -150,6 +158,23 @@ export default function Demo() {
           onTitleChange={handleTitleChange}
         />
       </div>
+      <Dialog
+        open={showSectionAccess}
+        onClose={closeSectionAccess}
+        labelledBy="demo-section-access-title"
+        describedBy="demo-section-access-description"
+      >
+        <div>
+          <h2 id="demo-section-access-title" className="dialog__title">Раздел доступен в студии</h2>
+          <p id="demo-section-access-description" className="dialog__desc">
+            В демо можно попробовать редактор. Войдите или создайте аккаунт, чтобы открыть этот раздел для своей книги.
+          </p>
+        </div>
+        <div className="dialog__actions" style={{ flexWrap: 'wrap' }}>
+          <button type="button" className="btn" onClick={closeSectionAccess}>Продолжить в демо</button>
+          <Link className="btn btn--primary" to="/login?tab=signup">Зарегистрироваться</Link>
+        </div>
+      </Dialog>
     </div>
   );
 }
