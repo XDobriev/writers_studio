@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { useLocation } from 'react-router-dom';
+import { matchPath, useLocation } from 'react-router-dom';
 import { useAuth, translateAuthError } from '../lib/auth';
 import { useErrorState } from '../lib/useErrorState';
 import { useRegistrationOpen } from '../lib/queries';
@@ -16,6 +16,8 @@ type Flow = 'auth' | 'reset-request' | 'reset-sent';
 
 export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<typeof useTelegramAuth> }) {
   const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from;
+  const isInvitation = typeof from === 'string' && matchPath('/invite/:token', from) !== null;
   const { signIn, signUp, resetPasswordForEmail } = useAuth();
   const { data: registrationOpen = true } = useRegistrationOpen();
   const { error: formErr, setError: setFormErr, clearError: clearFormErr } = useErrorState();
@@ -179,6 +181,19 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
             >Регистрация</button>
           </div>
 
+          {(isInvitation || tab === 'signin' || registrationOpen) && (
+            <>
+              <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6 }}>
+                {isInvitation ? 'Приглашение в книгу' : tab === 'signin' ? 'С возвращением.' : 'Откройте студию.'}
+              </h2>
+              <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 16 }}>
+                {isInvitation
+                  ? 'После входа вы сможете принять приглашение.'
+                  : tab === 'signin' ? 'Войдите по почте или через Telegram / VK.' : 'По почте или в один клик через Telegram / VK.'}
+              </p>
+            </>
+          )}
+
           {tab === 'signup' && !registrationOpen ? (
             <div style={{ paddingTop: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, padding: '12px 14px', borderRadius: 'var(--r-2)', border: '1px solid var(--border)', background: 'var(--surface)' }}>
@@ -199,13 +214,6 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
             </div>
           ) : (
             <>
-              <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6 }}>
-                {tab === 'signin' ? 'С возвращением.' : 'Откройте студию.'}
-              </h2>
-              <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 16 }}>
-                {tab === 'signin' ? 'Войдите по почте или через Telegram / VK.' : 'По почте или в один клик через Telegram / VK.'}
-              </p>
-
               {!supabaseConfigured && (
                 <div style={{ marginBottom: 16, padding: '10px 12px', borderRadius: 'var(--r-2)', border: '1px solid var(--danger-border)', background: 'var(--danger-bg)', color: 'var(--ink-2)', fontSize: 'var(--fs-ui)', lineHeight: 1.5 }}>
                   Supabase не сконфигурирован. Скопируйте <code style={{ font: '400 var(--fs-meta) var(--font-mono)' }}>.env.example</code> в <code style={{ font: '400 var(--fs-meta) var(--font-mono)' }}>.env</code> и заполните значения из Supabase → Project Settings → API.
