@@ -180,7 +180,7 @@ async function salvageChapter(
     if (result.status === 'unsaved') return { status: 'unsaved' };
     const scene = result.status === 'saved' ? result.scene : result.rescued;
     // Без сцены sendDraftPatch уже оставил текст на устройстве.
-    return gone(!scene, scene);
+    return gone(result.status === 'gone' && !!result.bookUnavailable, scene);
   }
   if (!bookUnavailable) {
     if (!userId) throw new Error('Auth user not ready');

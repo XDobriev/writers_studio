@@ -491,7 +491,8 @@ export function EditorHybrid({
     const prevFocus = document.activeElement as HTMLElement | null;
     panel?.focus();
     return () => { prevFocus?.focus(); };
-  }, [sidebar.isOpen, right.isOpen, sidebar, right]);
+    // Только isOpen: объекты sidebar/right новые на каждом рендере, и фокус прыгал бы из поля на панель.
+  }, [sidebar.isOpen, right.isOpen]);
   useEscapeToClose(sidebar.isOpen || right.isOpen, () => {
     if (sidebar.isOpen) sidebar.close();
     if (right.isOpen) right.close();

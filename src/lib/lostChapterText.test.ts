@@ -102,6 +102,13 @@ describe('удалённая глава', () => {
     expect(updateDraftSceneIfUnchanged).toHaveBeenCalledWith('s1', expect.objectContaining({ content: '<p>Мой</p>' }), 'v1');
     expect(rescueDeletedScene).not.toHaveBeenCalled();
   });
+
+  it('спасённую сцену тоже удалили, а нового текста нет — книга не объявляется недоступной', async () => {
+    updateDraftSceneIfUnchanged.mockResolvedValue(null);
+
+    await expect(send({ rescuedInto: scene as never }))
+      .resolves.toEqual({ status: 'gone', bookUnavailable: false, rescued: null });
+  });
 });
 
 describe('книга больше недоступна', () => {
