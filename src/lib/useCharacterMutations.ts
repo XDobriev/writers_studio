@@ -142,8 +142,11 @@ export function useCharacterMutations({
    */
   const patchLocal = useCallback((id: string, patch: CharacterPatch): SeenText | undefined => {
     if (!env) return undefined;
+    const key = charactersAdapter.key(env.bookId);
+    // Уже начатый запрос списка может вернуть удалённый псевдоним.
+    if (patch.aliases !== undefined) void env.queryClient.cancelQueries({ queryKey: key, exact: true });
     if (patch.name !== undefined || patch.aliases !== undefined) previousNamesRef.current.set(id, namesOf(id));
-    const before = charactersAdapter.cache.find(env.queryClient, charactersAdapter.key(env.bookId), id);
+    const before = charactersAdapter.cache.find(env.queryClient, key, id);
     charactersMutations.patchCache(env, id, patch);
     return before && seenBefore('characters', before, patch);
   }, [env, namesOf]);
