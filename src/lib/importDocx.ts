@@ -14,11 +14,14 @@ export interface DocxResult {
   images: ImportImages;
   /** Файл выгружен самой Студией. */
   ownExport: boolean;
+  hasTitlePage: boolean;
 }
 
+const TITLE_CLASS = 'import-docx-title';
+
 const STYLE_MAP = [
-  "p[style-name='Title'] => h1:fresh",
-  "p[style-name='Название'] => h1:fresh",
+  `p[style-name='Title'] => h1.${TITLE_CLASS}:fresh`,
+  `p[style-name='Название'] => h1.${TITLE_CLASS}:fresh`,
   "p[style-name='Subtitle'] => h3:fresh",
   "p[style-name='Подзаголовок'] => h3:fresh",
   "p[style-name='heading 1'] => h1:fresh",
@@ -146,5 +149,8 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxResult> {
       },
     ),
   ]);
-  return { ...props, html: placeFootnotes(applyAlignment(result.value)), images };
+  const titleTag = `<h1 class="${TITLE_CLASS}">`;
+  const hasTitlePage = result.value.includes(titleTag);
+  const html = result.value.replaceAll(titleTag, '<h1>');
+  return { ...props, hasTitlePage, html: placeFootnotes(applyAlignment(html)), images };
 }

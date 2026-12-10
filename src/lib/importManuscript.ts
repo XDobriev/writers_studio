@@ -105,7 +105,7 @@ export async function parseManuscript(data: ArrayBuffer, fileName: string): Prom
       throw new Error('Не удалось прочитать DOCX. Если файл изначально был в формате .doc — пересохраните его в Word или Google Документах как .docx.');
     }
     ({ title, author } = r);
-    units = [{ html: r.html, ownExport: r.ownExport }];
+    units = [{ html: r.html, ownExport: r.ownExport, ownDocxTitlePage: r.ownExport ? r.hasTitlePage : undefined }];
     images = r.images;
   } else if (format === 'fb2') {
     const { parseFb2 } = await import('./importFb2');
