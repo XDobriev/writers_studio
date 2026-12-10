@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // L-17: правке некуда писаться — главу удалили или книга больше недоступна.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { QueryClient } from '@tanstack/react-query';
 
 let bookVisible = true;
@@ -41,7 +41,7 @@ vi.mock('./draftScenes', async (orig) => ({
 
 import { sendChapterPatch, sendDraftPatch } from './chapterSync';
 import { hasDrafts, listLostTexts, readDraft, writeDraft } from './chapterDrafts';
-import { clearOfflineStore, forgetBookOnDevice, type OutboxItem } from './offlineStore';
+import { clearOfflineStore, forgetBookOnDevice, listOutboxItems, upsertOutboxItem, type OutboxItem } from './offlineStore';
 import { replayOutboxItem } from './offlineSync';
 
 const scene = { id: 's1', book_id: 'b1', title: 'Глава 1 (спасённый текст)', content: '<p>Мой текст</p>', updated_at: 'v1' };
@@ -113,6 +113,36 @@ describe('удалённая глава', () => {
 
 describe('книга больше недоступна', () => {
   beforeEach(() => { bookVisible = false; });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  // Копию в памяти вкладки перезагрузка сотрёт: пока на диск не записалось, остальное не трогаем.
+  const fillStorage = () => {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key.startsWith('as-draft:lost:')) throw new DOMException('full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    });
+  };
+
+  it.each([
+    ['правка главы', { kind: 'chapter_update', patch: { content: '<p>Мой текст</p>' }, baseUpdatedAt: 't0' }],
+    ['новая глава', { kind: 'chapter_create', payload: { title: 'Глава 1', content: '<p>Мой текст</p>' } }],
+    ['свободная сцена', { kind: 'draft_update', patch: { content: '<p>Мой текст</p>' }, baseUpdatedAt: 't0' }],
+  ])('хранилище переполнено, %s: запись остаётся в очереди, черновик цел', async (_name, fields) => {
+    createChapter.mockRejectedValue(forbidden);
+    updateDraftSceneIfUnchanged.mockResolvedValue(null);
+    writeDraft('c1', '<p>Мой текст</p>', 't0');
+    const item = { id: 'k1', entityId: 'c1', bookId: 'b1', queuedAt: 1, ...fields } as unknown as OutboxItem;
+    await upsertOutboxItem(item);
+    fillStorage();
+
+    await expect(replay(item)).rejects.toThrow('full');
+
+    expect(await listOutboxItems()).toHaveLength(1);
+    expect(readDraft('c1')?.content).toBe('<p>Мой текст</p>');
+    // Пока вкладка открыта, автор всё равно видит текст и может его скопировать.
+    expect(listLostTexts()).toEqual([expect.objectContaining({ content: '<p>Мой текст</p>' })]);
+  });
 
   it('текст главы остаётся на устройстве, и о нём помнит выход из аккаунта', async () => {
     await expect(send()).resolves.toEqual({ status: 'gone', bookUnavailable: true, rescued: null });

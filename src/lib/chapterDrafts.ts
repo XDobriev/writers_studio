@@ -77,15 +77,21 @@ const lostInMemory = new Map<string, LostText>();
 
 const notifyLostChanged = () => window.dispatchEvent(new Event(LOST_TEXT_EVENT));
 
+/**
+ * Бросает, если на диск записать не удалось: вызывающий не должен удалять запись outbox и
+ * черновик — это единственные копии, которые переживут перезагрузку.
+ */
 export function keepLostText(text: Omit<LostText, 'savedAt'>): void {
   const record: LostText = { ...text, savedAt: Date.now() };
   try {
     localStorage.setItem(LOST_PREFIX + text.id, JSON.stringify(record));
     lostInMemory.delete(text.id);
-  } catch {
+  } catch (e) {
     lostInMemory.set(text.id, record);
+    throw e;
+  } finally {
+    notifyLostChanged();
   }
-  notifyLostChanged();
 }
 
 export function listLostTexts(): LostText[] {

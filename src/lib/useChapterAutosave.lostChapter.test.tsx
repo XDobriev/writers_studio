@@ -115,6 +115,23 @@ describe('книга больше недоступна', () => {
     expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
   });
 
+  it('хранилище переполнено: редактор не считает текст сохранённым и не убирает копии', async () => {
+    const setItem = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key.startsWith('as-draft:lost:')) throw new DOMException('full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    });
+
+    act(() => api.scheduleContent('c1', '<p>важное</p>'));
+    await wait();
+
+    expect(api.saveState).toBe('error');
+    expect(api.hasUnsaved()).toBe(true);
+    expect(readDraft('c1')?.content).toBe('<p>важное</p>');
+    expect(await getOutboxItem(offlineChapters.key('c1'))).not.toBeNull();
+    full.mockRestore();
+  });
+
   it('откладывать нечего (переименование): причину называет сам редактор', async () => {
     act(() => api.schedule('c1', { title: 'Новое имя' }));
     await wait();
