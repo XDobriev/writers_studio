@@ -14,6 +14,8 @@ export interface ImportUnit {
   title?: string;
   /** Выгружено самой Студией: пустая глава остаётся главой. */
   ownExport?: boolean;
+  /** Наличие титульного листа в DOCX Студии; у остальных форматов не задано. */
+  ownDocxTitlePage?: boolean;
 }
 
 export interface ImportedChapter {
@@ -86,6 +88,8 @@ function chooseSplitLevels(units: ImportUnit[]): number[] {
     }
   }
   const [, c1, c2, c3] = counts;
+  const ownDocxTitlePage = units[0]?.ownDocxTitlePage;
+  if (ownDocxTitlePage !== undefined && c1 === (ownDocxTitlePage ? 2 : 1)) return [1];
   const h2Chapters = h2Texts.filter(isChapterLine).length;
   // «Часть» — h1, «Глава» — h2: режем по обоим (пустая часть станет подзаголовком первой главы).
   if (c1 >= 2 && c2 >= 2 && h2Chapters >= c2 / 2) return [1, 2];
@@ -249,17 +253,19 @@ export function splitManuscript(units: ImportUnit[], mode: SplitMode, bookTitle:
 export interface SplitOption {
   mode: SplitMode;
   count: number;
+  available: boolean;
 }
 
 /** Сколько глав даёт каждый способ; по умолчанию — первый, давший больше одной главы. */
 export function analyzeSplits(units: ImportUnit[], bookTitle: string): { options: SplitOption[]; defaultMode: SplitMode } {
-  const options: SplitOption[] = (['headings', 'pattern', 'single'] as const).map((mode) => ({
-    mode,
-    count: splitManuscript(units, mode, bookTitle).length,
-  }));
   // В своём файле заголовок — это глава, даже единственная: иначе её название пропадёт.
-  const min = units.some((u) => u.ownExport) ? 1 : 2;
-  const best = options.find((o) => o.mode !== 'single' && o.count >= min);
+  const ownExport = units.some((u) => u.ownExport);
+  const options: SplitOption[] = (['headings', 'pattern', 'single'] as const).map((mode) => {
+    const count = splitManuscript(units, mode, bookTitle).length;
+    const min = mode === 'headings' && ownExport ? 1 : 2;
+    return { mode, count, available: mode === 'single' || count >= min };
+  });
+  const best = options.find((o) => o.mode !== 'single' && o.available);
   return { options, defaultMode: best?.mode ?? 'single' };
 }
 

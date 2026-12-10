@@ -92,6 +92,32 @@ describe.each(['docx', 'epub', 'txt', 'md'])('%s: экспорт и обратн
   });
 });
 
+it.each(['h1', 'h2'])('docx: подзаголовки %s остаются внутри единственной главы', async (heading) => {
+  const source = [chapter('c1', 'Одна',
+    '<' + heading + '>Первый подзаголовок</' + heading + '><p>Первый абзац.</p>'
+    + '<' + heading + '>Второй подзаголовок</' + heading + '><p>Второй абзац.</p>', 0)];
+  const result = await roundtrip('docx', { includeTitlePage: false }, book, source);
+
+  expect(titles(result.chapters)).toEqual(['Одна']);
+  expect(analyzeSplits(result.parsed.units, result.parsed.title).options)
+    .toContainEqual({ mode: 'headings', count: 1, available: true });
+  const doc = new DOMParser().parseFromString(result.chapters[0].html, 'text/html');
+  expect(Array.from(doc.body.querySelectorAll('h2, h3'), (el) => el.textContent))
+    .toEqual(['Первый подзаголовок', 'Второй подзаголовок']);
+  expect(Array.from(doc.body.querySelectorAll('p'), (el) => el.textContent))
+    .toEqual(['Первый абзац.', 'Второй абзац.']);
+});
+
+it('docx: титульный лист не превращает внутренние «Пролог» и «Эпилог» в главы', async () => {
+  const source = [chapter('c1', 'Одна', '<h1>Пролог</h1><p>Первый абзац.</p><h1>Эпилог</h1><p>Второй абзац.</p>', 0)];
+  const result = await roundtrip('docx', { includeTitlePage: true }, book, source);
+
+  expect(titles(result.chapters)).toEqual(['Одна']);
+  const doc = new DOMParser().parseFromString(result.chapters[0].html, 'text/html');
+  expect(Array.from(doc.body.children, (el) => el.textContent))
+    .toEqual(['Пролог', 'Первый абзац.', 'Эпилог', 'Второй абзац.']);
+});
+
 it.each(['docx', 'epub', 'fb2', 'txt', 'md'])('%s: сохраняет границы глав без названия', async (ext) => {
   const source = [
     chapter('c1', 'Первая', '<p>Только первая.</p>', 0),

@@ -65,9 +65,9 @@ describe('splitManuscript and analyzeSplits', () => {
   it('analyzeSplits выдает доступные варианты разбивки', () => {
     const analysis = analyzeSplits(units, 'Тестовая книга');
     expect(analysis.options).toEqual([
-      { mode: 'headings', count: 2 },
-      { mode: 'pattern', count: 2 },
-      { mode: 'single', count: 1 },
+      { mode: 'headings', count: 2, available: true },
+      { mode: 'pattern', count: 2, available: true },
+      { mode: 'single', count: 1, available: true },
     ]);
     expect(analysis.defaultMode).toBe('headings');
   });

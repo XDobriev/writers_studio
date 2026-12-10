@@ -113,12 +113,12 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, o
                   role="radio"
                   aria-checked={state.mode === o.mode}
                   className="import-mode"
-                  disabled={state.kind === 'creating' || (o.mode !== 'single' && o.count < 2)}
+                  disabled={state.kind === 'creating' || !o.available}
                   onClick={() => imp.setMode(o.mode)}
                 >
                   {MODE_LABELS[o.mode]}
                   <span className="import-mode__count">
-                    {o.mode !== 'single' && o.count < 2 ? 'не найдено' : o.count}
+                    {o.available ? o.count : 'не найдено'}
                   </span>
                 </button>
               ))}
