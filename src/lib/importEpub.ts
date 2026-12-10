@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import type { ImportUnit } from './importSplit';
 import { IMPORT_IMAGE_ATTR, mimeFromFileName, type ImportImages } from './importImages';
-import { OWN_EXPORT_MARK } from './exportModel';
+import { OWN_EXPORT_MARK, UNTITLED_CHAPTER_TITLE } from './exportModel';
 
 // EPUB → куски по spine: каждый XHTML-файл — кандидат в главу, название — из оглавления
 // (nav.xhtml / toc.ncx), если в самом файле нет заголовка. Обложка, оглавление
@@ -192,7 +192,8 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
   const imageIdByPath = new Map<string, string>();
   const htmlDoc = document.implementation.createHTMLDocument('');
   for (const ref of spine ? byLocalName(spine, 'itemref') : []) {
-    const item = manifest.get(ref.getAttribute('idref') ?? '');
+    const itemId = ref.getAttribute('idref') ?? '';
+    const item = manifest.get(itemId);
     if (!item || item.props.split(/\s+/).includes('nav')) continue;
     if (!/x?html|xml/i.test(item.type)) continue;
     const path = resolvePath(opfDir, item.href);
@@ -216,13 +217,26 @@ export async function parseEpub(buf: ArrayBuffer): Promise<EpubResult> {
     if (!hasText && coverPages.has(path)) continue;
     if (units.length === 0 && !hasText && pageImages.length === 1 &&
       coverImages.has(resolvePath(dirOf(path), stripFragment(pageImages[0].getAttribute('src') ?? '')))) continue;
-    if (pageImages.length === 0 && (!hasText || (units.length === 0 && isTitlePage(body, title)))) continue;
+    const chapterTitle = toc.get(path);
+    const ownChapterTitle = ownExport && /^ch\d{3,}$/.test(itemId) ? chapterTitle : undefined;
+    if (pageImages.length === 0) {
+      if (!hasText && !ownChapterTitle) continue;
+      if (!ownChapterTitle && units.length === 0 && isTitlePage(body, title)) continue;
+    }
     await extractImages(zip, body, path, images, imageIdByPath);
     // Импорт XHTML-узлов в HTML-документ: innerHTML даёт обычный HTML без xmlns.
     const imported = htmlDoc.importNode(body, true);
     const holder = htmlDoc.createElement('div');
     while (imported.firstChild) holder.appendChild(imported.firstChild);
-    units.push({ html: holder.innerHTML, title: toc.get(path), ownExport });
+    // У безымянной главы своего EPUB граница есть в оглавлении, но заголовок в тексте скрыт.
+    const firstBlock = body.firstElementChild?.firstElementChild;
+    const hasChapterHeading = firstBlock?.localName === 'h2' && firstBlock.textContent?.trim() === chapterTitle;
+    if (ownChapterTitle && (!hasText || (ownChapterTitle === UNTITLED_CHAPTER_TITLE && !hasChapterHeading))) {
+      const heading = htmlDoc.createElement('h2');
+      heading.textContent = ownChapterTitle;
+      holder.prepend(heading);
+    }
+    units.push({ html: holder.innerHTML, title: chapterTitle, ownExport });
     await yieldToMain();
   }
   return { title, author, units, images };

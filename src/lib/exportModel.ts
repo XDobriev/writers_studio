@@ -15,6 +15,7 @@ export type Align = 'center' | 'right' | 'justify';
  * комментарий). По ней импорт не склеивает пустые главы и не принимает обложку за главу.
  */
 export const OWN_EXPORT_MARK = 'avtorstudio';
+export const UNTITLED_CHAPTER_TITLE = 'Без названия';
 
 export type Block =
   | { kind: 'p'; runs: Run[]; align?: Align }

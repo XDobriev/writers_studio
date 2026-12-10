@@ -6,6 +6,7 @@ import {
   type BuildOpts,
   type ChapterImage,
   escapeXml,
+  exportChapterTitle,
   escapeXmlAttr,
   arrayBufferToBase64,
   chapterNotes,
@@ -178,7 +179,7 @@ export function buildFb2Doc(book: Book, chapters: Chapter[], opts: BuildOpts): s
   const today = todayLocalISODate();
   const images = new Fb2Images(opts.chapterImages);
   const sections = chapters.map((ch) => {
-    const title = opts.includeChapterTitles ? `<title><p>${escapeXml(ch.title)}</p></title>\n` : '';
+    const title = opts.includeChapterTitles ? `<title><p>${escapeXml(exportChapterTitle(ch.title))}</p></title>\n` : '';
     // Примечания — <cite> в конце главы: секция не может смешивать абзацы и вложенные <section>.
     const notesBlock = opts.includeNotes ? notesBlockFb2(chapterNotes(opts.notes, ch.id)) : '';
     return `<section>\n${title}${htmlToFb2Content(ch.content ?? '', images)}${notesBlock ? '\n' + notesBlock : ''}\n</section>`;

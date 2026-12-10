@@ -6,10 +6,14 @@ import { type Note } from './notes';
 import { ROLE_LABELS, type Character } from './characters';
 import { TYPE_LABELS, type Location } from './locations';
 import { plural } from './i18n';
-import { OWN_EXPORT_MARK, parseHtmlBlocks, runsText, stripXmlInvalid, type Block, type Run } from './exportModel';
+import { OWN_EXPORT_MARK, UNTITLED_CHAPTER_TITLE, parseHtmlBlocks, runsText, stripXmlInvalid, type Block, type Run } from './exportModel';
 
 export type Format = 'epub' | 'fb2' | 'docx' | 'html' | 'txt' | 'md' | 'pdf';
 export type ParagraphStyle = 'indent' | 'spacing' | 'both';
+
+export function exportChapterTitle(title: string): string {
+  return title.trim() ? title : UNTITLED_CHAPTER_TITLE;
+}
 
 export const LANGUAGES = [
   { value: 'ru-RU', label: 'Русский' },
@@ -412,7 +416,7 @@ export function buildHtmlDoc(book: Book, chapters: Chapter[], opts: BuildOpts): 
     ? `<div style="margin:2em 0;text-align:center"><img src="data:image/png;base64,${arrayBufferToBase64(opts.mapImage)}" alt="Карта мира" style="max-width:100%;border-radius:6px"/></div>`
     : '';
   const body = chapters.map((ch) => {
-    const title = opts.includeChapterTitles ? `<h2 class="chapter-title">${escapeHtml(ch.title)}</h2>` : '';
+    const title = opts.includeChapterTitles ? `<h2 class="chapter-title">${escapeHtml(exportChapterTitle(ch.title))}</h2>` : '';
     const notesHtml = opts.includeNotes ? notesBlockHtml(chapterNotes(opts.notes, ch.id)) : '';
     const sanitized = DOMPurify.sanitize(ch.content || '', { FORBID_TAGS: ['input', 'label'] });
     const content = inlineChapterImages(opts.paragraphStyle !== 'spacing' ? addNoIndentToFirst(sanitized) : sanitized, opts.chapterImages);
@@ -529,7 +533,8 @@ export function buildTextDoc(book: Book, chapters: Chapter[], opts: BuildOpts): 
     const notes = opts.includeNotes ? notesPlain(chapterNotes(opts.notes, ch.id)) : '';
     const body = [text, notes].filter(Boolean).join('\n\n');
     if (!opts.includeChapterTitles) return body;
-    return `${ch.title}\n${'─'.repeat(Math.max(3, ch.title.length))}\n\n${body}`;
+    const title = exportChapterTitle(ch.title);
+    return `${title}\n${'─'.repeat(Math.max(3, title.length))}\n\n${body}`;
   });
   for (const a of opts.appendices ?? []) parts.push(`${a.title}\n${'─'.repeat(a.title.length)}\n\n${appendixPlain(a)}`);
   if (opts.includeNotes) {
@@ -550,7 +555,7 @@ export function buildMarkdownDoc(book: Book, chapters: Chapter[], opts: BuildOpt
     const notes = opts.includeNotes ? notesMarkdown(chapterNotes(opts.notes, ch.id)) : '';
     const body = [md, notes].filter(Boolean).join('\n\n');
     if (!opts.includeChapterTitles) return body;
-    return `## ${mdEscape(ch.title)}\n\n${body}`;
+    return `## ${mdEscape(exportChapterTitle(ch.title))}\n\n${body}`;
   });
   for (const a of opts.appendices ?? []) parts.push(`## ${mdEscape(a.title)}\n\n${appendixMarkdown(a)}`);
   if (opts.includeNotes) {
