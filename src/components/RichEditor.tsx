@@ -253,7 +253,8 @@ export function RichEditor({
     seededRef.current = true;
     const clean = stripSoftHyphensFromHtml(value || '');
     if (clean !== editor.getHTML()) {
-      editor.commands.setContent(clean, { emitUpdate: false });
+      // Посев — не правка автора: из истории отмены исключён, иначе Ctrl+Z стирает загруженный текст.
+      editor.chain().setMeta('addToHistory', false).setContent(clean, { emitUpdate: false }).run();
     }
     if (highlightCharacters !== false) {
       const decos = findCharacterDecorations(editor.state.doc, charsRef.current);
