@@ -15,12 +15,14 @@ export function TimelineEventCard({
   chapters,
   onUpdate,
   onDelete,
+  onEdit,
   focusOnMount = false,
 }: {
   event: TimelineEvent;
   chapters: ChapterMeta[];
   onUpdate: (patch: TimelineEventPatch, seen?: SeenText) => Promise<void> | void;
   onDelete: () => void;
+  onEdit?: () => void;
   focusOnMount?: boolean;
 }) {
   const [era, setEra] = useState(event.era);
@@ -52,7 +54,10 @@ export function TimelineEventCard({
     titleRef.current?.select();
   }, [focusOnMount]);
 
-  const schedule = (patch: TimelineEventPatch, seen?: SeenText) => scheduleSave(event.id, patch, seen);
+  const schedule = (patch: TimelineEventPatch, seen?: SeenText) => {
+    onEdit?.();
+    scheduleSave(event.id, patch, seen);
+  };
 
   const onEraChange = (e: ChangeEvent<HTMLInputElement>) => {
     setEra(e.target.value);
@@ -68,7 +73,11 @@ export function TimelineEventCard({
     schedule({ description: e.target.value }, { description });
   };
   // Выбор из списка — без задержки, но через ту же очередь (порядок и повтор при ошибке).
-  const onTypeChange = (type: TimelineEventType) => { schedule({ type }); void flush(); };
+  const onTypeChange = (type: TimelineEventType) => {
+    if (type === event.type) return;
+    schedule({ type });
+    void flush();
+  };
   const onChapterChange = (e: ChangeEvent<HTMLSelectElement>) => {
     schedule({ chapter_id: e.target.value === '' ? null : e.target.value });
     void flush();

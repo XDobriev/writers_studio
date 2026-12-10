@@ -53,6 +53,9 @@ export default function Timeline() {
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
 
   const { isMobile } = useResponsive();
+  const inlineMode = !isMobile && view === 'list';
+  const presentationRef = useRef({ inlineMode, filter });
+  presentationRef.current = { inlineMode, filter };
   const [sbOpen, setSbOpen] = useState(false);
 
   const activeEvent = useMemo(
@@ -65,9 +68,11 @@ export default function Timeline() {
     localStorage.setItem('timeline-view', v);
   };
 
-  // Ввод в карточках живёт в их локальном состоянии и доходит до кэша с задержкой, поэтому
-  // «тронута ли» запись узнаём по самому факту ввода на странице (после создания).
-  const typedSinceCreateRef = useRef(false);
+  // Правки попадают в кэш с задержкой. Помним, какой черновик редактировали до автосохранения.
+  const editedDraftIdsRef = useRef(new Set<string>());
+  const markEdited = (id: string) => {
+    if (id === justCreatedId) editedDraftIdsRef.current.add(id);
+  };
 
   const { createEvent, updateEvent, removeEvent, reorderEvents } = useTimelineMutations({
     bookId,
@@ -77,12 +82,12 @@ export default function Timeline() {
   });
 
   const { markDraft } = useDiscardEmptyDraft({
-    // На телефоне новое событие правят в панели: закрыли её, ничего не введя, — черновик уходит.
-    // На десктопе карточка остаётся в списке, поэтому черновик живёт до следующего создания.
-    isViewing: (id) => !isMobile || activeEventId === id,
+    isViewing: (id) => activeEventId === id || (inlineMode
+      && (filter === 'all' || !!events?.some((event) => event.id === id && event.type === filter))),
     isEmpty: (id) => {
-      const ev = events?.find((e) => e.id === id);
-      return !!ev && isBlankTimelineEvent(ev) && !typedSinceCreateRef.current;
+      const edited = editedDraftIdsRef.current.delete(id);
+      const event = events?.find((entry) => entry.id === id);
+      return !edited && !!event && isBlankTimelineEvent(event);
     },
     discard: async (id) => {
       if (!bookId) return;
@@ -103,11 +108,12 @@ export default function Timeline() {
     try {
       const created = await createEvent(position);
       if (!created) return;
-      typedSinceCreateRef.current = false;
       markDraft(created.id);
       setJustCreatedId(created.id);
-      // Список на телефоне только для чтения: новое событие сразу открываем в панели.
-      if (isMobile) setActiveEventId(created.id);
+      // Пока создание сохранялось, пользователь мог переключить вид или слой.
+      const current = presentationRef.current;
+      const visibleInline = current.inlineMode && (current.filter === 'all' || current.filter === created.type);
+      setActiveEventId(visibleInline ? null : created.id);
     } catch (e) {
       if (isPlanLimitError(e)) {
         setShowUpgrade(true);
@@ -117,7 +123,7 @@ export default function Timeline() {
     } finally {
       creatingRef.current = false;
     }
-  }, [bookId, user, events, createEvent, setError, markDraft, isMobile]);
+  }, [bookId, user, events, createEvent, setError, markDraft]);
 
   const handleCreate = useCallback(() => {
     if ((events?.length ?? 0) >= limits.maxTimelineEvents) {
@@ -222,7 +228,7 @@ export default function Timeline() {
   const showLane = view === 'lane' && !isMobile;
 
   return (
-    <motion.div onInputCapture={() => { typedSinceCreateRef.current = true; }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }} style={{ height: '100%' }}>
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }} style={{ height: '100%' }}>
     <WithMode>
       <div
         className="as as-app as-app--no-right"
@@ -331,7 +337,8 @@ export default function Timeline() {
                         chapters={chapters}
                         onUpdate={(patch, seen) => handleUpdate(ev.id, patch, seen)}
                         onDelete={() => handleDelete(ev.id)}
-                        focusOnMount={ev.id === justCreatedId}
+                        onEdit={() => markEdited(ev.id)}
+                        focusOnMount={ev.id === justCreatedId && ev.id !== activeEventId}
                       />
                     ),
                   )}
@@ -344,12 +351,14 @@ export default function Timeline() {
 
       {activeEvent && (
         <EventDetailPanel
+          key={activeEvent.id}
           event={activeEvent}
           chapters={chapters}
           onUpdate={(patch, seen) => handleUpdate(activeEvent.id, patch, seen)}
           onDelete={() => handleDelete(activeEvent.id)}
           onClose={handleCloseDetail}
-          autoFocusTitle={isMobile && activeEvent.id === justCreatedId}
+          onEdit={() => markEdited(activeEvent.id)}
+          autoFocusTitle={activeEvent.id === justCreatedId}
         />
       )}
 

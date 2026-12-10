@@ -12,6 +12,7 @@ export function EventDetailPanel({
   onUpdate,
   onDelete,
   onClose,
+  onEdit,
   autoFocusTitle = false,
 }: {
   event: TimelineEvent;
@@ -19,6 +20,7 @@ export function EventDetailPanel({
   onUpdate: (patch: TimelineEventPatch, seen?: SeenText) => Promise<void> | void;
   onDelete: () => void;
   onClose: () => void;
+  onEdit?: () => void;
   /** Только что созданное событие: фокус сразу в название, а не на саму панель. */
   autoFocusTitle?: boolean;
 }) {
@@ -110,6 +112,7 @@ export function EventDetailPanel({
             chapters={chapters}
             onUpdate={onUpdate}
             onDelete={onDelete}
+            onEdit={onEdit}
           />
         </div>
       </div>
