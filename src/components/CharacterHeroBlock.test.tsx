@@ -94,6 +94,7 @@ describe('CharacterHeroBlock — псевдонимы', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
     expect(onChange).toHaveBeenLastCalledWith({ aliases: ['Лис', 'Сокол'] });
+    // Список в кэше обновляется до ответа сервера.
     await rerender({ ...character, aliases: ['Лис', 'Сокол'] });
 
     await typeAlias('След');

@@ -46,6 +46,40 @@ it('удаление на неполном списке не превращае�
   act(() => root.unmount()); client.clear();
 });
 
+it('запоздавший список не отменяет локальное удаление псевдонима', async () => {
+  const client = new QueryClient();
+  const character = { id: 'c', name: 'Мира', aliases: ['Лис', 'Ворон'] } as Character;
+  const key = ['characters', 'book'];
+  const staleData = { pages: [[character]], pageParams: [0] };
+  client.setQueryData<InfiniteData<Character[]>>(key, staleData);
+  let deliver!: (data: InfiniteData<Character[]>) => void;
+  const staleFetch = client.fetchQuery({
+    queryKey: key,
+    queryFn: () => new Promise<InfiniteData<Character[]>>((resolve) => { deliver = resolve; }),
+  }).catch(() => undefined);
+
+  let api!: ReturnType<typeof useCharacterMutations>;
+  function Harness() {
+    api = useCharacterMutations({
+      bookId: 'book', userId: 'user', characters: [character],
+      cancelSave: vi.fn(), onError: vi.fn(), onCreated: vi.fn(), onDeleted: vi.fn(),
+    });
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Harness))));
+  try {
+    act(() => api.patchLocal('c', { aliases: ['Ворон'] }));
+    deliver(staleData);
+    await staleFetch;
+
+    expect(client.getQueryData<InfiniteData<Character[]>>(key)?.pages[0][0].aliases).toEqual(['Ворон']);
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});
+
 it('в офлайне создаёт, редактирует и удаляет персонажа локально через outbox без сетевых вызовов', async () => {
   await clearOfflineStore();
   createCharacter.mockClear();
