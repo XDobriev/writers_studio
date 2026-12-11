@@ -229,26 +229,68 @@ export function removeMapBackgroundFile(userId: string, bookId: string): void {
     .then(({ error }) => { if (error) Sentry.captureException(error, { tags: { op: 'remove-map-bg' } }); });
 }
 
-const CHAPTER_IMAGES_BUCKET = 'chapter-images';
-const LIST_PAGE = 100;
+const CLEANUP_BATCH_SIZE = 100;
+const CLEANUP_PAGE_SIZE = 500;
+const MAX_CLEANUP_ROUNDS = 20;
 
-// Картинки глав лежат в <user_id>/<book_id>/*, списка путей в БД нет — перечисляем папку.
-// Фоново, как и фон карты: сирота в Storage — мусор, а не ошибка для пользователя.
-function removeChapterImageFiles(userId: string, bookId: string): void {
-  const folder = `${userId}/${bookId}`;
-  const bucket = supabase.storage.from(CHAPTER_IMAGES_BUCKET);
-  void (async () => {
-    // remove() сдвигает листинг, поэтому каждый раз читаем с начала, пока папка не опустеет.
-    for (;;) {
-      const { data, error } = await bucket.list(folder, { limit: LIST_PAGE });
-      if (error) throw error;
-      const files = (data ?? []).filter((f) => f.id);
-      if (files.length === 0) return;
-      const { data: removed, error: removeError } = await bucket.remove(files.map((f) => `${folder}/${f.name}`));
-      if (removeError) throw removeError;
-      if (!removed?.length) return;
+// BEFORE DELETE ON public.books складывает в очередь все файлы книги (главы, фон карты,
+// аватары персонажей, обложку — включая загруженные текущими и убранными соавторами),
+// кроме тех, на которые ссылаются другие книги. Здесь удаляем их через Storage API.
+// Фоново: сбой очистки не должен ломать удаление книги.
+async function cleanupDeletedBookFiles(bookId: string): Promise<void> {
+  try {
+    await ensureAuthReady();
+    const attempted = new Set<string>();
+
+    for (let round = 0; round < MAX_CLEANUP_ROUNDS; round++) {
+      const { data, error } = await supabase.rpc('list_book_storage_cleanup', { p_book: bookId });
+      if (error) {
+        Sentry.captureException(error, { tags: { op: 'cleanup-book-files' } });
+        return;
+      }
+
+      const rows = data ?? [];
+      const pending = rows.filter((r) => {
+        const key = `${r.bucket_id}:${r.object_name}`;
+        if (attempted.has(key)) return false;
+        attempted.add(key);
+        return true;
+      });
+      if (pending.length === 0) return;
+
+      const byBucket = new Map<string, string[]>();
+      for (const row of pending) {
+        const list = byBucket.get(row.bucket_id);
+        if (list) list.push(row.object_name);
+        else byBucket.set(row.bucket_id, [row.object_name]);
+      }
+
+      for (const [bucketId, names] of byBucket) {
+        const bucket = supabase.storage.from(bucketId);
+        for (let i = 0; i < names.length; i += CLEANUP_BATCH_SIZE) {
+          const batch = names.slice(i, i + CLEANUP_BATCH_SIZE);
+          const { error: removeError } = await bucket.remove(batch);
+          if (removeError) {
+            Sentry.captureException(removeError, { tags: { op: 'cleanup-book-files', bucket: bucketId } });
+            continue;
+          }
+          // Серверный ack удаляет из очереди только строки, которых уже нет в storage.objects.
+          const { error: ackError } = await supabase.rpc('ack_book_storage_cleanup', {
+            p_book: bookId,
+            p_bucket: bucketId,
+            p_names: batch,
+          });
+          if (ackError) {
+            Sentry.captureException(ackError, { tags: { op: 'cleanup-book-files-ack', bucket: bucketId } });
+          }
+        }
+      }
+
+      if (rows.length < CLEANUP_PAGE_SIZE) return;
     }
-  })().catch((e) => Sentry.captureException(e, { tags: { op: 'remove-chapter-images' } }));
+  } catch (e) {
+    Sentry.captureException(e, { tags: { op: 'cleanup-book-files' } });
+  }
 }
 
 // RPC копирует ссылку на фон карты, а не файл. Путь фона привязан к книге и
@@ -296,12 +338,7 @@ export async function uploadBookCover(userId: string, file: File): Promise<strin
 export async function deleteBook(id: string): Promise<void> {
   const { error } = await supabase.from('books').delete().eq('id', id);
   if (error) throw error;
-  const { data } = await supabase.auth.getSession();
-  const userId = data.session?.user.id;
-  if (userId) {
-    removeMapBackgroundFile(userId, id);
-    removeChapterImageFiles(userId, id);
-  }
+  void cleanupDeletedBookFiles(id);
 }
 
 export type WritingSnapshot = Pick<Tables<'writing_snapshots'>, 'date' | 'words' | 'written_words'>;

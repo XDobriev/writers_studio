@@ -1,0 +1,454 @@
+-- Проверка 20261211000000_book_storage_cleanup.sql (T-35).
+-- Запускать в изолированном окружении (npm run db:replay).
+begin;
+
+create or replace function pg_temp.act(p_uid uuid, p_email text default null) returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_uid, 'role', 'authenticated', 'email', p_email)::text, true);
+  execute 'set local role authenticated';
+end $$;
+
+create or replace function pg_temp.fails(p_sql text) returns boolean
+language plpgsql as $$
+begin
+  execute p_sql;
+  return false;
+exception when others then
+  return true;
+end $$;
+
+do $$
+declare
+  o         uuid := gen_random_uuid(); -- владелец
+  e_act     uuid := gen_random_uuid(); -- активный редактор
+  e_rem     uuid := gen_random_uuid(); -- редактор, которого уберут до удаления книги
+  v         uuid := gen_random_uuid(); -- читатель
+  s         uuid := gen_random_uuid(); -- посторонний
+  o2        uuid := gen_random_uuid(); -- владелец чужой книги
+  o_del     uuid := gen_random_uuid(); -- аккаунт, который удалим целиком
+
+  book_main    uuid;
+  book_seq     uuid;
+  book_other   uuid;
+  book_foreign uuid;
+  book_del     uuid;
+  ch_seq       uuid;
+
+  c_own    uuid;
+  c_ed     uuid;
+  c_rem    uuid;
+  c_shared uuid;
+
+  tok_act text;
+  tok_rem text;
+  tok_v   text;
+
+  p_ch_own     text;
+  p_ch_ed      text;
+  p_ch_rem     text;
+  p_ch_sh_ch   text;
+  p_ch_sh_dr   text;
+  p_ch_sh_ver  text;
+  p_ch_foreign text;
+  p_map_shared text;
+  p_map_free   text;
+  p_av_own     text;
+  p_av_ed      text;
+  p_av_rem     text;
+  p_av_shared  text;
+  p_cov_free   text;
+  p_cov_shared text;
+
+  n int;
+  r record;
+  listed text[];
+  expected text[];
+begin
+  insert into auth.users (id, email) values
+    (o,     'o-'     || o     || '@example.test'),
+    (e_act, 'eact-'  || e_act || '@example.test'),
+    (e_rem, 'erem-'  || e_rem || '@example.test'),
+    (v,     'v-'     || v     || '@example.test'),
+    (s,     's-'     || s     || '@example.test'),
+    (o2,    'o2-'    || o2    || '@example.test'),
+    (o_del, 'odel-'  || o_del || '@example.test');
+  insert into public.profiles (user_id, plan, plan_expires_at) values
+    (o,     'lifetime', null),
+    (e_act, 'free',     null),
+    (e_rem, 'free',     null),
+    (v,     'free',     null),
+    (s,     'free',     null),
+    (o2,    'free',     null),
+    (o_del, 'free',     null)
+  on conflict (user_id) do update set plan = excluded.plan;
+
+  -- Владелец создаёт основную книгу, продолжение и вторую свою книгу.
+  perform pg_temp.act(o);
+  p_cov_free := o::text || '/cover-free.webp';
+  p_cov_shared := o::text || '/cover-shared.webp';
+  insert into storage.objects (bucket_id, name, owner) values
+    ('book-covers', p_cov_free, o),
+    ('book-covers', p_cov_shared, o);
+
+  insert into public.books (user_id, title, cover)
+  values (o, 'Основная', 'https://x.test/storage/v1/object/public/book-covers/' || p_cov_free)
+  returning id into book_main;
+
+  insert into public.books (user_id, title, cover)
+  values (o, 'Продолжение', 'https://x.test/storage/v1/object/public/book-covers/' || p_cov_shared)
+  returning id into book_seq;
+
+  insert into public.books (user_id, title, cover)
+  values (o, 'Другая своя', 'https://x.test/storage/v1/object/public/book-covers/' || p_cov_shared)
+  returning id into book_other;
+
+  insert into public.characters (book_id, user_id, name) values (book_main, o, 'Герой владельца') returning id into c_own;
+  insert into public.characters (book_id, user_id, name) values (book_main, o, 'Герой редактора') returning id into c_ed;
+  insert into public.characters (book_id, user_id, name) values (book_main, o, 'Герой убранного') returning id into c_rem;
+  insert into public.characters (book_id, user_id, name) values (book_main, o, 'Общий герой') returning id into c_shared;
+
+  tok_act := public.create_book_invitation(book_main, null, 'editor');
+  tok_rem := public.create_book_invitation(book_main, null, 'editor');
+  tok_v   := public.create_book_invitation(book_main, null, 'viewer');
+
+  perform pg_temp.act(e_act);
+  perform public.accept_book_invitation(tok_act);
+  perform pg_temp.act(e_rem);
+  perform public.accept_book_invitation(tok_rem);
+  perform pg_temp.act(v);
+  perform public.accept_book_invitation(tok_v);
+
+  -- Чужой владелец создаёт свою книгу и файл в ней.
+  perform pg_temp.act(o2);
+  insert into public.books (user_id, title) values (o2, 'Чужая книга') returning id into book_foreign;
+  p_ch_foreign := o2::text || '/' || book_foreign::text || '/foreign.webp';
+  insert into storage.objects (bucket_id, name, owner) values ('chapter-images', p_ch_foreign, o2);
+
+  -- Пути файлов основной книги.
+  p_ch_own    := o::text     || '/' || book_main::text || '/owner.webp';
+  p_ch_ed     := e_act::text || '/' || book_main::text || '/active-ed.webp';
+  p_ch_rem    := e_rem::text || '/' || book_main::text || '/removed-ed.webp';
+  p_ch_sh_ch  := e_act::text || '/' || book_main::text || '/shared-ch.webp';
+  p_ch_sh_dr  := e_rem::text || '/' || book_main::text || '/shared-draft.webp';
+  p_ch_sh_ver := o::text     || '/' || book_main::text || '/shared-ver.webp';
+  p_map_shared := o::text    || '/' || book_main::text  || '/background';
+  p_map_free   := o::text    || '/' || book_other::text || '/background';
+  p_av_own    := o::text     || '/' || c_own::text    || '.webp';
+  p_av_ed     := e_act::text || '/' || c_ed::text     || '.webp';
+  p_av_rem    := e_rem::text || '/' || c_rem::text    || '.webp';
+  p_av_shared := e_act::text || '/' || c_shared::text || '.webp';
+
+  -- Загрузка от имени владельца.
+  perform pg_temp.act(o);
+  insert into storage.objects (bucket_id, name, owner) values
+    ('chapter-images',    p_ch_own,     o),
+    ('chapter-images',    p_ch_sh_ver,  o),
+    ('map-backgrounds',   p_map_shared, o),
+    ('map-backgrounds',   p_map_free,   o),
+    ('character-avatars', p_av_own,     o);
+
+  -- Загрузка от имени активного редактора.
+  perform pg_temp.act(e_act);
+  insert into storage.objects (bucket_id, name, owner) values
+    ('chapter-images',    p_ch_ed,     e_act),
+    ('chapter-images',    p_ch_sh_ch,  e_act),
+    ('character-avatars', p_av_ed,     e_act),
+    ('character-avatars', p_av_shared, e_act);
+
+  -- Загрузка от имени редактора, которого позже уберут.
+  perform pg_temp.act(e_rem);
+  insert into storage.objects (bucket_id, name, owner) values
+    ('chapter-images',    p_ch_rem,   e_rem),
+    ('chapter-images',    p_ch_sh_dr, e_rem),
+    ('character-avatars', p_av_rem,   e_rem);
+
+  -- Проверка ограничений на INSERT.
+  perform pg_temp.act(s);
+  if not pg_temp.fails(format(
+    $q$ insert into storage.objects (bucket_id, name, owner) values ('chapter-images', %L, %L) $q$,
+    s::text || '/' || book_main::text || '/intruder.webp', s
+  )) then
+    raise exception 'stranger uploaded into chapter-images for foreign book';
+  end if;
+
+  perform pg_temp.act(v);
+  if not pg_temp.fails(format(
+    $q$ insert into storage.objects (bucket_id, name, owner) values ('chapter-images', %L, %L) $q$,
+    v::text || '/' || book_main::text || '/viewer.webp', v
+  )) then
+    raise exception 'viewer uploaded into chapter-images';
+  end if;
+
+  perform pg_temp.act(e_act);
+  if not pg_temp.fails(format(
+    $q$ insert into storage.objects (bucket_id, name, owner) values ('chapter-images', %L, %L) $q$,
+    o::text || '/' || book_main::text || '/spoof.webp', e_act
+  )) then
+    raise exception 'editor uploaded into owner folder';
+  end if;
+  if not pg_temp.fails(format(
+    $q$ insert into storage.objects (bucket_id, name, owner) values ('map-backgrounds', %L, %L) $q$,
+    e_act::text || '/' || book_main::text || '/background', e_act
+  )) then
+    raise exception 'editor uploaded map background';
+  end if;
+
+  -- Продолжение ссылается на часть файлов основной книги (глава, свободная сцена,
+  -- версия главы, фон карты, портрет персонажа).
+  perform pg_temp.act(o);
+  update public.books
+     set map_bg_url = 'https://x.test/storage/v1/object/public/map-backgrounds/' || p_map_shared || '?t=1'
+   where id = book_seq;
+  insert into public.chapters (book_id, user_id, title, content)
+  values (book_seq, o, 'Глава копии',
+    '<p><img src="https://x.test/storage/v1/object/public/chapter-images/' || p_ch_sh_ch || '"></p>')
+  returning id into ch_seq;
+  insert into public.draft_scenes (book_id, user_id, title, content)
+  values (book_seq, o, 'Сцена копии',
+    '<p><img src="https://x.test/storage/v1/object/public/chapter-images/' || p_ch_sh_dr || '"></p>');
+  insert into public.chapter_versions (chapter_id, user_id, content, trigger)
+  values (ch_seq, o,
+    '<p><img src="https://x.test/storage/v1/object/public/chapter-images/' || p_ch_sh_ver || '"></p>',
+    'manual');
+  insert into public.characters (book_id, user_id, name, avatar_url)
+  values (book_seq, o, 'Скопированный герой',
+    'https://x.test/storage/v1/object/public/character-avatars/' || p_av_shared || '?t=9');
+
+  -- Убираем второго соавтора ДО удаления книги.
+  perform public.remove_book_collaborator(book_main, e_rem);
+
+  -- Убранный соавтор больше не может ни загружать, ни видеть, ни удалять даже свои файлы этой книги.
+  perform pg_temp.act(e_rem);
+  if not pg_temp.fails(format(
+    $q$ insert into storage.objects (bucket_id, name, owner) values ('chapter-images', %L, %L) $q$,
+    e_rem::text || '/' || book_main::text || '/after-removal.webp', e_rem
+  )) then
+    raise exception 'removed collaborator uploaded into chapter-images';
+  end if;
+
+  -- Разрешаем SQL DELETE в текущей транзакции так же, как это делает Supabase Storage API,
+  -- чтобы протестировать именно RLS-политики на storage.objects.
+  perform set_config('storage.allow_delete_query', 'true', true);
+
+  -- 1) Убранный соавтор не может удалить даже загруженные им самим файлы книги.
+  perform pg_temp.act(e_rem);
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_rem, p_ch_own, p_ch_ed);
+  delete from storage.objects where bucket_id = 'character-avatars' and name in (p_av_rem, p_av_own);
+
+  -- 2) Посторонний не может удалить файлы книги.
+  perform pg_temp.act(s);
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
+  delete from storage.objects where bucket_id = 'character-avatars' and name in (p_av_own, p_av_ed, p_av_rem);
+  delete from storage.objects where bucket_id = 'map-backgrounds' and name in (p_map_shared, p_map_free);
+
+  -- 3) Читатель и даже активный редактор не могут удалять файлы чужой книги.
+  perform pg_temp.act(v);
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed);
+  perform pg_temp.act(e_act);
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
+  delete from storage.objects where bucket_id = 'character-avatars' and name in (p_av_own, p_av_ed);
+
+  -- 4) Владелец другой книги не может удалить файлы чужой книги, и владелец o не может удалить чужую книгу o2.
+  perform pg_temp.act(o2);
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
+  perform pg_temp.act(o);
+  delete from storage.objects where bucket_id = 'chapter-images' and name = p_ch_foreign;
+
+  -- 5) Даже владелец o не может удалить файлы, на которые ссылается book_seq.
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_sh_ch, p_ch_sh_dr, p_ch_sh_ver);
+  delete from storage.objects where bucket_id = 'map-backgrounds' and name = p_map_shared;
+  delete from storage.objects where bucket_id = 'character-avatars' and name = p_av_shared;
+  delete from storage.objects where bucket_id = 'book-covers' and name = p_cov_shared;
+
+  -- Проверяем под ролью суперпользователя, что ни один файл не пропал.
+  reset role;
+  select count(*) into n from storage.objects
+   where (bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem, p_ch_sh_ch, p_ch_sh_dr, p_ch_sh_ver, p_ch_foreign))
+      or (bucket_id = 'map-backgrounds' and name in (p_map_shared, p_map_free))
+      or (bucket_id = 'character-avatars' and name in (p_av_own, p_av_ed, p_av_rem, p_av_shared))
+      or (bucket_id = 'book-covers' and name in (p_cov_free, p_cov_shared));
+  if n <> 15 then
+    raise exception 'unauthorized delete succeeded: expected 15 objects, found %', n;
+  end if;
+
+  -- Прямой доступ к private.book_storage_cleanup и is_storage_object_referenced закрыт.
+  perform pg_temp.act(o);
+  if not pg_temp.fails('select 1 from private.book_storage_cleanup') then
+    raise exception 'authenticated can read private.book_storage_cleanup';
+  end if;
+  if not pg_temp.fails(format($q$ select private.is_storage_object_referenced('chapter-images', %L, null) $q$, p_ch_own)) then
+    raise exception 'authenticated can call private.is_storage_object_referenced';
+  end if;
+
+  -- ============================================================
+  -- Удаляем основную книгу от имени владельца.
+  -- ============================================================
+  perform pg_temp.act(o);
+  delete from public.books where id = book_main;
+
+  -- Посторонний, убранный и бывший активный соавтор, а также o2 получают пустой список очистки
+  -- и не могут удалить поставленные в очередь файлы.
+  perform pg_temp.act(s);
+  if exists (select 1 from public.list_book_storage_cleanup(book_main)) then
+    raise exception 'stranger sees cleanup queue';
+  end if;
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
+
+  perform pg_temp.act(e_rem);
+  if exists (select 1 from public.list_book_storage_cleanup(book_main)) then
+    raise exception 'removed collaborator sees cleanup queue';
+  end if;
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
+  delete from storage.objects where bucket_id = 'character-avatars' and name = p_av_rem;
+
+  perform pg_temp.act(e_act);
+  if exists (select 1 from public.list_book_storage_cleanup(book_main)) then
+    raise exception 'former active collaborator sees cleanup queue';
+  end if;
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
+  delete from storage.objects where bucket_id = 'character-avatars' and name = p_av_ed;
+
+  perform pg_temp.act(o2);
+  if exists (select 1 from public.list_book_storage_cleanup(book_main)) then
+    raise exception 'other owner sees cleanup queue';
+  end if;
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
+
+  -- Владелец получает ровно 7 неиспользуемых файлов книги (включая файлы активного и убранного соавторов)
+  -- и НЕ получает ни одного файла, на который ссылается book_seq.
+  perform pg_temp.act(o);
+  select array_agg(bucket_id || ':' || object_name order by bucket_id, object_name)
+    into listed
+    from public.list_book_storage_cleanup(book_main);
+
+  expected := array[
+    'book-covers:'       || p_cov_free,
+    'chapter-images:'    || p_ch_own,
+    'chapter-images:'    || p_ch_ed,
+    'chapter-images:'    || p_ch_rem,
+    'character-avatars:' || p_av_own,
+    'character-avatars:' || p_av_ed,
+    'character-avatars:' || p_av_rem
+  ];
+  select array_agg(x order by x) into expected from unnest(expected) as x;
+
+  if listed is distinct from expected then
+    raise exception 'unexpected cleanup list: got %, expected %', listed, expected;
+  end if;
+
+  -- Даже после удаления book_main владелец НЕ может удалить файлы, используемые в book_seq.
+  delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_sh_ch, p_ch_sh_dr, p_ch_sh_ver);
+  delete from storage.objects where bucket_id = 'map-backgrounds' and name = p_map_shared;
+  delete from storage.objects where bucket_id = 'character-avatars' and name = p_av_shared;
+
+  -- Владелец удаляет каждый файл из списка очистки (и проверяет SELECT + DELETE через RLS).
+  for r in select bucket_id, object_name from public.list_book_storage_cleanup(book_main) loop
+    if not exists (
+      select 1 from storage.objects o_obj
+       where o_obj.bucket_id = r.bucket_id and o_obj.name = r.object_name
+    ) then
+      raise exception 'owner cannot SELECT queued object %/%', r.bucket_id, r.object_name;
+    end if;
+    delete from storage.objects
+     where bucket_id = r.bucket_id and name = r.object_name;
+    perform public.ack_book_storage_cleanup(book_main, r.bucket_id, array[r.object_name]);
+  end loop;
+
+  if exists (select 1 from public.list_book_storage_cleanup(book_main)) then
+    raise exception 'cleanup list not empty after deletion';
+  end if;
+
+  -- Проверяем в storage.objects: все 7 удалены, 5 используемых продолжением + 1 чужой + 2 от book_other на месте.
+  reset role;
+  if exists (
+    select 1 from storage.objects
+     where (bucket_id = 'chapter-images'    and name in (p_ch_own, p_ch_ed, p_ch_rem))
+        or (bucket_id = 'character-avatars' and name in (p_av_own, p_av_ed, p_av_rem))
+        or (bucket_id = 'book-covers'       and name = p_cov_free)
+  ) then
+    raise exception 'some unreferenced files of deleted book survived in storage.objects';
+  end if;
+
+  select count(*) into n from storage.objects
+   where (bucket_id = 'chapter-images'    and name in (p_ch_sh_ch, p_ch_sh_dr, p_ch_sh_ver, p_ch_foreign))
+      or (bucket_id = 'map-backgrounds'   and name in (p_map_shared, p_map_free))
+      or (bucket_id = 'character-avatars' and name = p_av_shared)
+      or (bucket_id = 'book-covers'       and name = p_cov_shared);
+  if n <> 8 then
+    raise exception 'referenced or foreign files were lost: expected 8, found %', n;
+  end if;
+
+  if exists (select 1 from private.book_storage_cleanup where book_id = book_main) then
+    raise exception 'acknowledged cleanup rows remained in private.book_storage_cleanup';
+  end if;
+
+  -- После удаления book_main владелец по-прежнему может SELECT унаследованные book_seq
+  -- фон карты и портрет героя (для копирования в следующее продолжение), а бывший редактор — нет.
+  perform pg_temp.act(o);
+  if not exists (select 1 from storage.objects where bucket_id = 'map-backgrounds' and name = p_map_shared) then
+    raise exception 'owner lost SELECT on inherited map background';
+  end if;
+  if not exists (select 1 from storage.objects where bucket_id = 'character-avatars' and name = p_av_shared) then
+    raise exception 'owner lost SELECT on inherited character avatar';
+  end if;
+  perform pg_temp.act(e_act);
+  if exists (select 1 from storage.objects where bucket_id = 'character-avatars' and name = p_av_shared) then
+    raise exception 'former editor still has SELECT on inherited character avatar';
+  end if;
+
+  -- ============================================================
+  -- Удаляем book_other: свободный фон карты удаляется, общая обложка сохраняется.
+  -- ============================================================
+  perform pg_temp.act(o);
+  delete from public.books where id = book_other;
+
+  select array_agg(bucket_id || ':' || object_name order by bucket_id, object_name)
+    into listed
+    from public.list_book_storage_cleanup(book_other);
+  if listed is distinct from array['map-backgrounds:' || p_map_free] then
+    raise exception 'unexpected cleanup list for book_other: %', listed;
+  end if;
+
+  delete from storage.objects where bucket_id = 'map-backgrounds' and name = p_map_free;
+  perform public.ack_book_storage_cleanup(book_other, 'map-backgrounds', array[p_map_free]);
+
+  reset role;
+  if exists (select 1 from storage.objects where bucket_id = 'map-backgrounds' and name = p_map_free) then
+    raise exception 'unreferenced map background survived';
+  end if;
+  if not exists (select 1 from storage.objects where bucket_id = 'book-covers' and name = p_cov_shared) then
+    raise exception 'shared book cover was deleted';
+  end if;
+
+  -- ============================================================
+  -- Удаление аккаунта пользователя с книгой и файлами не падает на FK.
+  -- ============================================================
+  perform pg_temp.act(o_del);
+  insert into public.books (user_id, title) values (o_del, 'Книга удаляемого') returning id into book_del;
+  insert into storage.objects (bucket_id, name, owner)
+  values ('chapter-images', o_del::text || '/' || book_del::text || '/a.webp', o_del);
+  reset role;
+
+  set local role supabase_auth_admin;
+  delete from auth.users where id = o_del;
+  reset role;
+  if exists (select 1 from public.books where id = book_del) then
+    raise exception 'account deletion failed to delete book';
+  end if;
+
+  -- ============================================================
+  -- Анонимный доступ к RPC закрыт.
+  -- ============================================================
+  perform set_config('request.jwt.claims', '', true);
+  set local role anon;
+  if not pg_temp.fails(format($q$ select * from public.list_book_storage_cleanup(%L) $q$, book_seq)) then
+    raise exception 'anon called list_book_storage_cleanup';
+  end if;
+  if not pg_temp.fails(format($q$ select public.ack_book_storage_cleanup(%L, 'chapter-images', array['x']) $q$, book_seq)) then
+    raise exception 'anon called ack_book_storage_cleanup';
+  end if;
+end $$;
+
+rollback;
