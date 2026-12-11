@@ -30,26 +30,28 @@
 --   вернуть политики storage.objects из 20261027000300_chapter_images_bucket.sql,
 --   20261022000000_baseline_drift.sql, 20261023000000_map_backgrounds_delete_policy.sql,
 --   202607271_storage_upsert_missing_select_policy.sql и 0012_character_avatar.sql;
+--   drop index if exists public.chapters_with_chapter_images_idx,
+--     public.draft_scenes_with_chapter_images_idx,
+--     public.chapter_versions_with_chapter_images_idx,
+--     public.books_map_bg_path_idx,
+--     public.books_cover_path_idx,
+--     public.characters_avatar_path_idx;
 --   drop function if exists private.enqueue_book_storage_cleanup();
 --   drop function if exists private.can_select_chapter_image(text),
 --     private.can_insert_chapter_image(text), private.can_delete_chapter_image(text),
 --     private.can_select_map_background(text), private.can_insert_map_background(text),
---     private.can_delete_map_background(text), private.can_select_character_avatar(text),
---     private.can_insert_character_avatar(text), private.can_delete_character_avatar(text),
---     private.can_delete_book_cover(text), private.is_storage_object_referenced(text, text, uuid),
+--     private.can_update_map_background(text), private.can_delete_map_background(text),
+--     private.can_select_character_avatar(text), private.can_insert_character_avatar(text),
+--     private.can_update_character_avatar(text), private.can_delete_character_avatar(text),
+--     private.can_update_book_cover(text), private.can_delete_book_cover(text),
+--     private.is_storage_object_referenced(text, text, uuid),
 --     private.html_references_chapter_image(text, text),
 --     private.storage_path_book_id(text), private.storage_path_character_id(text),
 --     private.storage_path_from_url(text, text), private.url_decode(text);
---   drop index if exists public.chapters_with_chapter_images_idx,
---     public.draft_scenes_with_chapter_images_idx,
---     public.chapter_versions_with_chapter_images_idx,
---     public.books_map_bg_url_idx,
---     public.books_cover_idx,
---     public.characters_avatar_url_idx;
 --   drop table if exists private.book_storage_cleanup;
 
 create schema if not exists private;
-grant usage on schema private to authenticated;
+grant usage on schema private to authenticated, service_role;
 
 -- ============================================================
 -- 1. Очередь очистки файлов удалённых книг (только в private)
@@ -76,27 +78,15 @@ revoke all on table private.book_storage_cleanup from public, anon, authenticate
 -- Частичные индексы для быстрой проверки ссылок из других книг без полного скана текстов.
 create index if not exists chapters_with_chapter_images_idx
   on public.chapters (book_id)
-  where content is not null and strpos(content, '/chapter-images/') > 0;
+  where content is not null and pg_catalog.strpos(content, '/chapter-images/') > 0;
 
 create index if not exists draft_scenes_with_chapter_images_idx
   on public.draft_scenes (book_id)
-  where content is not null and strpos(content, '/chapter-images/') > 0;
+  where content is not null and pg_catalog.strpos(content, '/chapter-images/') > 0;
 
 create index if not exists chapter_versions_with_chapter_images_idx
   on public.chapter_versions (chapter_id)
-  where content is not null and strpos(content, '/chapter-images/') > 0;
-
-create index if not exists books_map_bg_url_idx
-  on public.books (id)
-  where map_bg_url is not null and map_bg_url <> '';
-
-create index if not exists books_cover_idx
-  on public.books (id)
-  where cover is not null and cover <> '';
-
-create index if not exists characters_avatar_url_idx
-  on public.characters (book_id)
-  where avatar_url is not null and avatar_url <> '';
+  where content is not null and pg_catalog.strpos(content, '/chapter-images/') > 0;
 
 -- ============================================================
 -- 2. Разбор путей Storage и проверка ссылок из других книг
@@ -116,7 +106,7 @@ declare
   v_hex   text;
   v_bytes bytea := ''::bytea;
 begin
-  if p_input is null or pg_catalog.strpos(p_input, '%') = 0 then
+  if p_input is null or pg_catalog.strpos(p_input, '%') = 0 or pg_catalog.char_length(p_input) > 4096 then
     return p_input;
   end if;
 
@@ -154,14 +144,15 @@ set search_path = ''
 as $$
   select case
     when p_name is not null
-     and pg_catalog.array_length(pg_catalog.string_to_array(p_name, '/'), 1) >= 3
-     and not ('' = any(pg_catalog.string_to_array(p_name, '/')))
-     and not ('..' = any(pg_catalog.string_to_array(p_name, '/')))
-     and not ('.' = any(pg_catalog.string_to_array(p_name, '/')))
-     and (pg_catalog.string_to_array(p_name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    then ((pg_catalog.string_to_array(p_name, '/'))[2])::uuid
+     and pg_catalog.array_length(s.parts, 1) >= 3
+     and not ('' = any(s.parts))
+     and not ('..' = any(s.parts))
+     and not ('.' = any(s.parts))
+     and s.parts[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    then s.parts[2]::uuid
     else null
   end
+  from (select pg_catalog.string_to_array(p_name, '/') as parts) s
 $$;
 
 create or replace function private.storage_path_character_id(p_name text)
@@ -171,20 +162,26 @@ set search_path = ''
 as $$
   select case
     when p_name is not null
-     and pg_catalog.array_length(pg_catalog.string_to_array(p_name, '/'), 1) = 2
-     and (pg_catalog.string_to_array(p_name, '/'))[1] <> ''
-     and (pg_catalog.string_to_array(p_name, '/'))[1] not in ('.', '..')
-     and pg_catalog.strpos((pg_catalog.string_to_array(p_name, '/'))[2], '.') > 1
-     and pg_catalog.split_part((pg_catalog.string_to_array(p_name, '/'))[2], '.', 2) <> ''
-     and pg_catalog.split_part((pg_catalog.string_to_array(p_name, '/'))[2], '.', 1) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    then pg_catalog.split_part((pg_catalog.string_to_array(p_name, '/'))[2], '.', 1)::uuid
+     and pg_catalog.array_length(s.parts, 1) = 2
+     and s.parts[1] <> ''
+     and s.parts[1] not in ('.', '..')
+     and pg_catalog.strpos(s.parts[2], '.') > 1
+     and pg_catalog.split_part(s.parts[2], '.', 2) <> ''
+     and pg_catalog.split_part(s.parts[2], '.', 1) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    then pg_catalog.split_part(s.parts[2], '.', 1)::uuid
     else null
   end
+  from (select pg_catalog.string_to_array(p_name, '/') as parts) s
 $$;
 
+-- Используется в expression-индексах на public.books и public.characters:
+-- SECURITY DEFINER + EXECUTE для authenticated/service_role позволяют Postgres
+-- вычислять индекс при INSERT/UPDATE, не открывая private.url_decode напрямую.
 create or replace function private.storage_path_from_url(p_url text, p_bucket text)
 returns text
-language sql immutable
+language sql
+immutable
+security definer
 set search_path = ''
 as $$
   select case
@@ -195,7 +192,10 @@ as $$
       nullif(
         pg_catalog.split_part(
           pg_catalog.split_part(
-            pg_catalog.split_part(p_url, '/' || p_bucket || '/', 2),
+            pg_catalog.substr(
+              p_url,
+              pg_catalog.strpos(p_url, '/' || p_bucket || '/') + pg_catalog.char_length(p_bucket) + 2
+            ),
             '?', 1
           ),
           '#', 1
@@ -206,6 +206,19 @@ as $$
     else null
   end
 $$;
+
+-- Частичные expression-индексы для O(log N) проверки ссылок по путям Storage.
+create index if not exists books_map_bg_path_idx
+  on public.books (private.storage_path_from_url(map_bg_url, 'map-backgrounds'))
+  where map_bg_url is not null and map_bg_url <> '';
+
+create index if not exists books_cover_path_idx
+  on public.books (private.storage_path_from_url(cover, 'book-covers'))
+  where cover is not null and cover <> '';
+
+create index if not exists characters_avatar_path_idx
+  on public.characters (private.storage_path_from_url(avatar_url, 'character-avatars'))
+  where avatar_url is not null and avatar_url <> '';
 
 -- Точная проверка ссылки на конкретный объект chapter-images в HTML-тексте:
 -- без ложных префиксных совпадений (1.webp vs 1.webp.bak) и с поддержкой %XX-кодирования.
@@ -218,9 +231,12 @@ immutable
 set search_path = ''
 as $$
 declare
-  v_prefix text;
-  v_m      text[];
-  v_cand   text;
+  v_prefix       text;
+  v_name_chars   int;
+  v_max_cand_len int;
+  v_cand_chars   int;
+  v_m            text[];
+  v_cand         text;
 begin
   if p_content is null or p_name is null or p_name = '' then
     return false;
@@ -232,16 +248,27 @@ begin
   -- Быстрый отсев по ASCII-префиксу <user_id>/<book_id>/ (UUID в URL не percent-кодируются).
   v_prefix := pg_catalog.split_part(p_name, '/', 1) || '/' || pg_catalog.split_part(p_name, '/', 2) || '/';
   if v_prefix ~ '^[0-9A-Za-z_-]+/[0-9A-Za-z_-]+/$'
-     and pg_catalog.strpos(pg_catalog.lower(p_content), pg_catalog.lower(v_prefix)) = 0 then
+     and pg_catalog.strpos(p_content, v_prefix) = 0 then
     return false;
   end if;
+
+  v_name_chars := pg_catalog.char_length(p_name);
+  v_max_cand_len := pg_catalog.octet_length(p_name) * 3;
 
   for v_m in
     select pg_catalog.regexp_matches(p_content, '/chapter-images/([^"''<>?#&\s]+)', 'g')
   loop
     v_cand := v_m[1];
-    if v_cand = p_name or private.url_decode(v_cand) = p_name then
+    if v_cand = p_name then
       return true;
+    end if;
+    if pg_catalog.strpos(v_cand, '%') > 0 then
+      v_cand_chars := pg_catalog.char_length(v_cand);
+      if v_cand_chars >= v_name_chars
+         and v_cand_chars <= v_max_cand_len
+         and private.url_decode(v_cand) = p_name then
+        return true;
+      end if;
     end if;
   end loop;
 
@@ -250,8 +277,16 @@ begin
       select pg_catalog.regexp_matches(p_content, '/chapter-images/([^"''<>?#&\n\r\t]+)', 'g')
     loop
       v_cand := pg_catalog.btrim(v_m[1]);
-      if v_cand = p_name or private.url_decode(v_cand) = p_name then
+      if v_cand = p_name then
         return true;
+      end if;
+      if pg_catalog.strpos(v_cand, '%') > 0 then
+        v_cand_chars := pg_catalog.char_length(v_cand);
+        if v_cand_chars >= v_name_chars
+           and v_cand_chars <= v_max_cand_len
+           and private.url_decode(v_cand) = p_name then
+          return true;
+        end if;
       end if;
     end loop;
   end if;
@@ -333,10 +368,12 @@ revoke all on function
   private.url_decode(text),
   private.storage_path_book_id(text),
   private.storage_path_character_id(text),
-  private.storage_path_from_url(text, text),
   private.html_references_chapter_image(text, text),
   private.is_storage_object_referenced(text, text, uuid)
 from public, anon, authenticated;
+
+revoke all on function private.storage_path_from_url(text, text) from public, anon;
+grant execute on function private.storage_path_from_url(text, text) to authenticated, service_role;
 
 -- ============================================================
 -- 3. Триггер постановки файлов в очередь при удалении книги
@@ -351,103 +388,120 @@ as $$
 declare
   v_has_ext_ch_refs boolean := false;
   v_book_seg        text := '/' || old.id::text || '/';
+  v_ch_names        text[];
+  v_char_ids        uuid[];
   v_cover_path      text;
 begin
-  -- Подчищаем устаревшие незабранные записи владельца.
-  delete from private.book_storage_cleanup
-   where owner_id = old.user_id
-     and created_at < now() - interval '30 days';
+  begin
+    -- Подчищаем устаревшие незабранные записи владельца.
+    delete from private.book_storage_cleanup
+     where owner_id = old.user_id
+       and created_at < pg_catalog.now() - interval '30 days';
 
-  -- 1) chapter-images: файлы любого автора (<user_id>/<book_id>/…),
-  -- включая текущих и ранее убранных соавторов.
-  if exists (
-    select 1 from storage.objects o
-     where o.bucket_id = 'chapter-images'
-       and private.storage_path_book_id(o.name) = old.id
-  ) then
-    -- Быстрая предпроверка: упоминается ли book_id вместе с /chapter-images/ в других книгах.
-    v_has_ext_ch_refs :=
-      exists (
-        select 1 from public.chapters c
-         where c.book_id <> old.id
-           and c.content is not null
-           and strpos(c.content, '/chapter-images/') > 0
-           and strpos(lower(c.content), v_book_seg) > 0
-      )
-      or exists (
-        select 1 from public.draft_scenes d
-         where d.book_id <> old.id
-           and d.content is not null
-           and strpos(d.content, '/chapter-images/') > 0
-           and strpos(lower(d.content), v_book_seg) > 0
-      )
-      or exists (
-        select 1
-          from public.chapter_versions v
-          join public.chapters c on c.id = v.chapter_id
-         where c.book_id <> old.id
-           and v.content is not null
-           and strpos(v.content, '/chapter-images/') > 0
-           and strpos(lower(v.content), v_book_seg) > 0
-      );
-
-    insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
-    select old.id, old.user_id, 'chapter-images', o.name
+    -- 1) chapter-images: файлы любого автора (<user_id>/<book_id>/…),
+    -- включая текущих и ранее убранных соавторов. Один проход по storage.objects.
+    select pg_catalog.array_agg(o.name)
+      into v_ch_names
       from storage.objects o
      where o.bucket_id = 'chapter-images'
-       and private.storage_path_book_id(o.name) = old.id
-       and (not v_has_ext_ch_refs
-            or not private.is_storage_object_referenced('chapter-images', o.name, old.id))
-    on conflict (bucket_id, object_name) do update
-      set book_id    = excluded.book_id,
-          owner_id   = excluded.owner_id,
-          created_at = now();
-  end if;
+       and pg_catalog.strpos(pg_catalog.lower(o.name), v_book_seg) > 0
+       and private.storage_path_book_id(o.name) = old.id;
 
-  -- 2) map-backgrounds: собственный фон карты книги, если на него не ссылается продолжение.
-  insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
-  select old.id, old.user_id, 'map-backgrounds', o.name
-    from storage.objects o
-   where o.bucket_id = 'map-backgrounds'
-     and private.storage_path_book_id(o.name) = old.id
-     and not private.is_storage_object_referenced('map-backgrounds', o.name, old.id)
-  on conflict (bucket_id, object_name) do update
-    set book_id    = excluded.book_id,
-        owner_id   = excluded.owner_id,
-        created_at = now();
+    if coalesce(pg_catalog.array_length(v_ch_names, 1), 0) > 0 then
+      -- Быстрая предпроверка: упоминается ли book_id вместе с /chapter-images/ в других книгах.
+      v_has_ext_ch_refs :=
+        exists (
+          select 1 from public.chapters c
+           where c.book_id <> old.id
+             and c.content is not null
+             and pg_catalog.strpos(c.content, '/chapter-images/') > 0
+             and pg_catalog.strpos(pg_catalog.lower(c.content), v_book_seg) > 0
+        )
+        or exists (
+          select 1 from public.draft_scenes d
+           where d.book_id <> old.id
+             and d.content is not null
+             and pg_catalog.strpos(d.content, '/chapter-images/') > 0
+             and pg_catalog.strpos(pg_catalog.lower(d.content), v_book_seg) > 0
+        )
+        or exists (
+          select 1
+            from public.chapter_versions v
+            join public.chapters c on c.id = v.chapter_id
+           where c.book_id <> old.id
+             and v.content is not null
+             and pg_catalog.strpos(v.content, '/chapter-images/') > 0
+             and pg_catalog.strpos(pg_catalog.lower(v.content), v_book_seg) > 0
+        );
 
-  -- 3) character-avatars: портреты персонажей именно этой книги (загруженные владельцем
-  -- или соавтором), если на них не ссылаются копии персонажей в других книгах.
-  insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
-  select old.id, old.user_id, 'character-avatars', o.name
-    from storage.objects o
-   where o.bucket_id = 'character-avatars'
-     and private.storage_path_character_id(o.name) in (
-       select c.id from public.characters c where c.book_id = old.id
-     )
-     and not private.is_storage_object_referenced('character-avatars', o.name, old.id)
-  on conflict (bucket_id, object_name) do update
-    set book_id    = excluded.book_id,
-        owner_id   = excluded.owner_id,
-        created_at = now();
+      insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
+      select old.id, old.user_id, 'chapter-images', u.name
+        from pg_catalog.unnest(v_ch_names) as u(name)
+       where not v_has_ext_ch_refs
+          or not private.is_storage_object_referenced('chapter-images', u.name, old.id)
+      on conflict (bucket_id, object_name) do update
+        set book_id    = excluded.book_id,
+            owner_id   = excluded.owner_id,
+            created_at = pg_catalog.now()
+       where private.book_storage_cleanup.owner_id = excluded.owner_id;
+    end if;
 
-  -- 4) book-covers: обложка из папки владельца, если не используется другой книгой.
-  v_cover_path := private.storage_path_from_url(old.cover, 'book-covers');
-  if v_cover_path is not null
-     and (string_to_array(v_cover_path, '/'))[1] = old.user_id::text
-     and exists (
-       select 1 from storage.objects o
-        where o.bucket_id = 'book-covers' and o.name = v_cover_path
-     )
-     and not private.is_storage_object_referenced('book-covers', v_cover_path, old.id)
-  then
+    -- 2) map-backgrounds: собственный фон карты книги, если на него не ссылается продолжение.
     insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
-    values (old.id, old.user_id, 'book-covers', v_cover_path)
+    select old.id, old.user_id, 'map-backgrounds', o.name
+      from storage.objects o
+     where o.bucket_id = 'map-backgrounds'
+       and pg_catalog.strpos(pg_catalog.lower(o.name), v_book_seg) > 0
+       and private.storage_path_book_id(o.name) = old.id
+       and not private.is_storage_object_referenced('map-backgrounds', o.name, old.id)
     on conflict (bucket_id, object_name) do update
       set book_id    = excluded.book_id,
           owner_id   = excluded.owner_id,
-          created_at = now();
-  end if;
+          created_at = pg_catalog.now()
+     where private.book_storage_cleanup.owner_id = excluded.owner_id;
+
+    -- 3) character-avatars: портреты персонажей именно этой книги (загруженные владельцем
+    -- или соавтором), если на них не ссылаются копии персонажей в других книгах.
+    select pg_catalog.array_agg(c.id)
+      into v_char_ids
+      from public.characters c
+     where c.book_id = old.id;
+
+    if coalesce(pg_catalog.array_length(v_char_ids, 1), 0) > 0 then
+      insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
+      select old.id, old.user_id, 'character-avatars', o.name
+        from storage.objects o
+       where o.bucket_id = 'character-avatars'
+         and private.storage_path_character_id(o.name) = any(v_char_ids)
+         and not private.is_storage_object_referenced('character-avatars', o.name, old.id)
+      on conflict (bucket_id, object_name) do update
+        set book_id    = excluded.book_id,
+            owner_id   = excluded.owner_id,
+            created_at = pg_catalog.now()
+       where private.book_storage_cleanup.owner_id = excluded.owner_id;
+    end if;
+
+    -- 4) book-covers: обложка из папки владельца, если не используется другой книгой.
+    v_cover_path := private.storage_path_from_url(old.cover, 'book-covers');
+    if v_cover_path is not null
+       and (pg_catalog.string_to_array(v_cover_path, '/'))[1] = old.user_id::text
+       and exists (
+         select 1 from storage.objects o
+          where o.bucket_id = 'book-covers' and o.name = v_cover_path
+       )
+       and not private.is_storage_object_referenced('book-covers', v_cover_path, old.id)
+    then
+      insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
+      values (old.id, old.user_id, 'book-covers', v_cover_path)
+      on conflict (bucket_id, object_name) do update
+        set book_id    = excluded.book_id,
+            owner_id   = excluded.owner_id,
+            created_at = pg_catalog.now()
+       where private.book_storage_cleanup.owner_id = excluded.owner_id;
+    end if;
+  exception when others then
+    raise warning 'enqueue_book_storage_cleanup failed for book %: % (%)', old.id, sqlerrm, sqlstate;
+  end;
 
   return old;
 end;
@@ -490,10 +544,18 @@ begin
   if v_book is null then
     return false;
   end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'chapter-images'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
+    return false;
+  end if;
   if exists (select 1 from public.books b where b.id = v_book and b.user_id = v_uid) then
     return true;
   end if;
-  return (string_to_array(p_name, '/'))[1] = v_uid::text
+  return (pg_catalog.string_to_array(p_name, '/'))[1] = v_uid::text
      and private.can_edit_book(v_book);
 end;
 $$;
@@ -512,7 +574,15 @@ begin
   if v_uid is null or v_book is null then
     return false;
   end if;
-  if (string_to_array(p_name, '/'))[1] <> v_uid::text then
+  if (pg_catalog.string_to_array(p_name, '/'))[1] <> v_uid::text then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'chapter-images'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
     return false;
   end if;
   return private.can_edit_book(v_book);
@@ -541,7 +611,18 @@ begin
   ) then
     return not private.is_storage_object_referenced('chapter-images', p_name, null);
   end if;
-  if v_book is not null and exists (
+  if v_book is null then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'chapter-images'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
+    return false;
+  end if;
+  if exists (
     select 1 from public.books b where b.id = v_book and b.user_id = v_uid
   ) then
     return not private.is_storage_object_referenced('chapter-images', p_name, v_book);
@@ -559,10 +640,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid  uuid := (select auth.uid());
-  v_book uuid := private.storage_path_book_id(p_name);
+  v_uid   uuid := (select auth.uid());
+  v_book  uuid := private.storage_path_book_id(p_name);
+  v_first text;
 begin
-  if v_uid is null then
+  if v_uid is null or p_name is null then
     return false;
   end if;
   if exists (
@@ -573,6 +655,18 @@ begin
   ) then
     return true;
   end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'map-backgrounds'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
+    return false;
+  end if;
+  v_first := (pg_catalog.string_to_array(p_name, '/'))[1];
+  if v_first <> v_uid::text then
+    return false;
+  end if;
   if v_book is not null and exists (
     select 1 from public.books b where b.id = v_book and b.user_id = v_uid
   ) then
@@ -580,14 +674,13 @@ begin
   end if;
   -- Продолжение, унаследовавшее фон уже удалённой книги-источника, должно иметь
   -- право прочитать исходный файл при копировании в следующую книгу серии.
-  return (string_to_array(p_name, '/'))[1] = v_uid::text
-     and exists (
-       select 1 from public.books b
-        where b.user_id = v_uid
-          and b.map_bg_url is not null
-          and b.map_bg_url <> ''
-          and private.storage_path_from_url(b.map_bg_url, 'map-backgrounds') = p_name
-     );
+  return exists (
+    select 1 from public.books b
+     where b.user_id = v_uid
+       and b.map_bg_url is not null
+       and b.map_bg_url <> ''
+       and private.storage_path_from_url(b.map_bg_url, 'map-backgrounds') = p_name
+  );
 end;
 $$;
 
@@ -605,10 +698,50 @@ begin
   if v_uid is null or v_book is null then
     return false;
   end if;
-  if (string_to_array(p_name, '/'))[1] <> v_uid::text then
+  if (pg_catalog.string_to_array(p_name, '/'))[1] <> v_uid::text then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'map-backgrounds'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
     return false;
   end if;
   return exists (select 1 from public.books b where b.id = v_book and b.user_id = v_uid);
+end;
+$$;
+
+create or replace function private.can_update_map_background(p_name text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := (select auth.uid());
+  v_book uuid := private.storage_path_book_id(p_name);
+begin
+  if v_uid is null or v_book is null then
+    return false;
+  end if;
+  if (pg_catalog.string_to_array(p_name, '/'))[1] <> v_uid::text then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'map-backgrounds'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
+    return false;
+  end if;
+  if not exists (select 1 from public.books b where b.id = v_book and b.user_id = v_uid) then
+    return false;
+  end if;
+  return not private.is_storage_object_referenced('map-backgrounds', p_name, v_book);
 end;
 $$;
 
@@ -623,7 +756,7 @@ declare
   v_uid  uuid := (select auth.uid());
   v_book uuid := private.storage_path_book_id(p_name);
 begin
-  if v_uid is null then
+  if v_uid is null or p_name is null then
     return false;
   end if;
   if exists (
@@ -634,7 +767,21 @@ begin
   ) then
     return not private.is_storage_object_referenced('map-backgrounds', p_name, null);
   end if;
-  if v_book is not null and exists (
+  if v_book is null then
+    return false;
+  end if;
+  if (pg_catalog.string_to_array(p_name, '/'))[1] <> v_uid::text then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'map-backgrounds'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
+    return false;
+  end if;
+  if exists (
     select 1 from public.books b where b.id = v_book and b.user_id = v_uid
   ) then
     return not private.is_storage_object_referenced('map-backgrounds', p_name, v_book);
@@ -671,6 +818,14 @@ begin
   if v_char is null then
     return false;
   end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'character-avatars'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
+    return false;
+  end if;
   select c.book_id, b.user_id
     into v_book, v_own
     from public.characters c
@@ -680,7 +835,7 @@ begin
     if v_own = v_uid then
       return true;
     end if;
-    return split_part(p_name, '/', 1) = v_uid::text
+    return pg_catalog.split_part(p_name, '/', 1) = v_uid::text
        and private.can_edit_book(v_book);
   end if;
   -- Продолжение, унаследовавшее портрет героя из уже удалённой книги-источника,
@@ -711,13 +866,58 @@ begin
   if v_uid is null or v_char is null then
     return false;
   end if;
-  if split_part(p_name, '/', 1) <> v_uid::text then
+  if pg_catalog.split_part(p_name, '/', 1) <> v_uid::text then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'character-avatars'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
     return false;
   end if;
   return exists (
     select 1 from public.characters c
      where c.id = v_char and private.can_edit_book(c.book_id)
   );
+end;
+$$;
+
+create or replace function private.can_update_character_avatar(p_name text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := (select auth.uid());
+  v_char uuid := private.storage_path_character_id(p_name);
+  v_book uuid;
+begin
+  if v_uid is null or v_char is null then
+    return false;
+  end if;
+  if pg_catalog.split_part(p_name, '/', 1) <> v_uid::text then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'character-avatars'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
+    return false;
+  end if;
+  select c.book_id into v_book
+    from public.characters c
+   where c.id = v_char
+     and private.can_edit_book(c.book_id);
+  if not found then
+    return false;
+  end if;
+  return not private.is_storage_object_referenced('character-avatars', p_name, v_book);
 end;
 $$;
 
@@ -744,20 +944,63 @@ begin
   ) then
     return not private.is_storage_object_referenced('character-avatars', p_name, null);
   end if;
-  if v_char is not null then
-    select c.book_id into v_book
-      from public.characters c
-      join public.books b on b.id = c.book_id
-     where c.id = v_char and b.user_id = v_uid;
-    if found then
-      return not private.is_storage_object_referenced('character-avatars', p_name, v_book);
-    end if;
+  if v_char is null then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'character-avatars'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
+    return false;
+  end if;
+  select c.book_id into v_book
+    from public.characters c
+    join public.books b on b.id = c.book_id
+   where c.id = v_char and b.user_id = v_uid;
+  if found then
+    return not private.is_storage_object_referenced('character-avatars', p_name, v_book);
   end if;
   return false;
 end;
 $$;
 
 -- book-covers
+create or replace function private.can_update_book_cover(p_name text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid   uuid := (select auth.uid());
+  v_parts text[];
+begin
+  if v_uid is null or p_name is null then
+    return false;
+  end if;
+  v_parts := pg_catalog.string_to_array(p_name, '/');
+  if pg_catalog.array_length(v_parts, 1) < 2
+     or '' = any(v_parts)
+     or '..' = any(v_parts)
+     or '.' = any(v_parts)
+     or v_parts[1] <> v_uid::text then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'book-covers'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
+    return false;
+  end if;
+  return not private.is_storage_object_referenced('book-covers', p_name, null);
+end;
+$$;
+
 create or replace function private.can_delete_book_cover(p_name text)
 returns boolean
 language plpgsql
@@ -766,17 +1009,26 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := (select auth.uid());
+  v_uid   uuid := (select auth.uid());
+  v_parts text[];
 begin
-  if v_uid is null then
+  if v_uid is null or p_name is null then
     return false;
   end if;
-  if p_name is null
-     or array_length(string_to_array(p_name, '/'), 1) < 2
-     or '' = any(string_to_array(p_name, '/'))
-     or '..' = any(string_to_array(p_name, '/'))
-     or '.' = any(string_to_array(p_name, '/'))
-     or (string_to_array(p_name, '/'))[1] <> v_uid::text then
+  v_parts := pg_catalog.string_to_array(p_name, '/');
+  if pg_catalog.array_length(v_parts, 1) < 2
+     or '' = any(v_parts)
+     or '..' = any(v_parts)
+     or '.' = any(v_parts)
+     or v_parts[1] <> v_uid::text then
+    return false;
+  end if;
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.bucket_id = 'book-covers'
+       and q.object_name = p_name
+       and q.owner_id <> v_uid
+  ) then
     return false;
   end if;
   return not private.is_storage_object_referenced('book-covers', p_name, null);
@@ -789,10 +1041,13 @@ revoke all on function
   private.can_delete_chapter_image(text),
   private.can_select_map_background(text),
   private.can_insert_map_background(text),
+  private.can_update_map_background(text),
   private.can_delete_map_background(text),
   private.can_select_character_avatar(text),
   private.can_insert_character_avatar(text),
+  private.can_update_character_avatar(text),
   private.can_delete_character_avatar(text),
+  private.can_update_book_cover(text),
   private.can_delete_book_cover(text)
 from public, anon;
 
@@ -802,10 +1057,13 @@ grant execute on function
   private.can_delete_chapter_image(text),
   private.can_select_map_background(text),
   private.can_insert_map_background(text),
+  private.can_update_map_background(text),
   private.can_delete_map_background(text),
   private.can_select_character_avatar(text),
   private.can_insert_character_avatar(text),
+  private.can_update_character_avatar(text),
   private.can_delete_character_avatar(text),
+  private.can_update_book_cover(text),
   private.can_delete_book_cover(text)
 to authenticated;
 
@@ -860,7 +1118,7 @@ create policy "Users update own map bg"
   on storage.objects for update to authenticated
   using (
     bucket_id = 'map-backgrounds'
-    and private.can_insert_map_background(name)
+    and private.can_update_map_background(name)
   )
   with check (
     bucket_id = 'map-backgrounds'
@@ -897,7 +1155,7 @@ create policy "character_avatars_update"
   on storage.objects for update to authenticated
   using (
     bucket_id = 'character-avatars'
-    and private.can_insert_character_avatar(name)
+    and private.can_update_character_avatar(name)
   )
   with check (
     bucket_id = 'character-avatars'
@@ -912,7 +1170,20 @@ create policy "character_avatars_delete"
     and private.can_delete_character_avatar(name)
   );
 
--- book-covers (insert/update/select без изменений: обложка грузится до создания книги)
+-- book-covers (insert/select без изменений: обложка грузится до создания книги;
+-- update/delete запрещают подмену, перенос и удаление используемых обложек)
+drop policy if exists "Users update own covers" on storage.objects;
+create policy "Users update own covers"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'book-covers'
+    and private.can_update_book_cover(name)
+  )
+  with check (
+    bucket_id = 'book-covers'
+    and private.can_update_book_cover(name)
+  );
+
 drop policy if exists "Users delete own covers" on storage.objects;
 create policy "Users delete own covers"
   on storage.objects for delete to authenticated

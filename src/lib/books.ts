@@ -229,7 +229,7 @@ export function removeMapBackgroundFile(userId: string, bookId: string): void {
     .then(({ error }) => { if (error) Sentry.captureException(error, { tags: { op: 'remove-map-bg' } }); });
 }
 
-const CLEANUP_BATCH_SIZE = 100;
+const CLEANUP_BATCH_SIZE = 25;
 const CLEANUP_PAGE_SIZE = 500;
 const MAX_CLEANUP_ROUNDS = 20;
 

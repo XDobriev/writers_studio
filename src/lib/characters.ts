@@ -129,6 +129,8 @@ function ownAvatarPath(characterId: string, avatarUrl: string): string | null {
   return file.startsWith(`${characterId}.`) ? path : null;
 }
 
+// Для активного редактора storage.remove намеренно отклоняется RLS — удалять файлы
+// из Storage может только владелец книги.
 export async function deleteCharacterAvatar(characterId: string, avatarUrl: string): Promise<void> {
   const path = ownAvatarPath(characterId, avatarUrl);
   if (path) void supabase.storage.from('character-avatars').remove([path]);

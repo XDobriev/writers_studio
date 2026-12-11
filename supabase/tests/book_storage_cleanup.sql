@@ -236,12 +236,14 @@ begin
   perform pg_temp.act(e_rem);
   delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_rem, p_ch_own, p_ch_ed);
   delete from storage.objects where bucket_id = 'character-avatars' and name in (p_av_rem, p_av_own);
+  delete from storage.objects where bucket_id = 'map-backgrounds' and name in (p_map_shared, p_map_free);
 
-  -- 2) Посторонний не может удалить файлы книги.
+  -- 2) Посторонний не может удалить файлы книги (включая обложки).
   perform pg_temp.act(s);
   delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
   delete from storage.objects where bucket_id = 'character-avatars' and name in (p_av_own, p_av_ed, p_av_rem);
   delete from storage.objects where bucket_id = 'map-backgrounds' and name in (p_map_shared, p_map_free);
+  delete from storage.objects where bucket_id = 'book-covers' and name in (p_cov_free, p_cov_shared);
 
   -- 3) Читатель и даже активный редактор не могут удалять файлы чужой книги.
   perform pg_temp.act(v);
@@ -249,10 +251,14 @@ begin
   perform pg_temp.act(e_act);
   delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
   delete from storage.objects where bucket_id = 'character-avatars' and name in (p_av_own, p_av_ed);
+  delete from storage.objects where bucket_id = 'map-backgrounds' and name in (p_map_shared, p_map_free);
+  delete from storage.objects where bucket_id = 'book-covers' and name in (p_cov_free, p_cov_shared);
 
   -- 4) Владелец другой книги не может удалить файлы чужой книги, и владелец o не может удалить чужую книгу o2.
   perform pg_temp.act(o2);
   delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
+  delete from storage.objects where bucket_id = 'map-backgrounds' and name in (p_map_shared, p_map_free);
+  delete from storage.objects where bucket_id = 'book-covers' and name in (p_cov_free, p_cov_shared);
   perform pg_temp.act(o);
   delete from storage.objects where bucket_id = 'chapter-images' and name = p_ch_foreign;
 
@@ -262,7 +268,104 @@ begin
   delete from storage.objects where bucket_id = 'character-avatars' and name = p_av_shared;
   delete from storage.objects where bucket_id = 'book-covers' and name = p_cov_shared;
 
-  -- Проверяем под ролью суперпользователя, что ни один файл не пропал.
+  -- 6) Проверка UPDATE (upsert и storage.move) для character-avatars, map-backgrounds, book-covers.
+  -- Позитивные upsert незащищённых файлов: активный редактор и владелец могут обновлять свои.
+  perform pg_temp.act(e_act);
+  update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_ed;
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'active editor cannot upsert own unreferenced character avatar';
+  end if;
+
+  perform pg_temp.act(o);
+  update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_own;
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'owner cannot upsert own unreferenced character avatar';
+  end if;
+
+  update storage.objects set metadata = metadata where bucket_id = 'map-backgrounds' and name = p_map_free;
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'owner cannot upsert own unreferenced map background';
+  end if;
+
+  -- Неиспользуемую обложку владелец может обновить, но не может перенести по невалидному пути.
+  declare
+    p_cov_unused text := o::text || '/cover-unused.webp';
+  begin
+    insert into storage.objects (bucket_id, name, owner) values ('book-covers', p_cov_unused, o);
+    update storage.objects set metadata = metadata where bucket_id = 'book-covers' and name = p_cov_unused;
+    get diagnostics n = row_count;
+    if n <> 1 then
+      raise exception 'owner cannot upsert unreferenced book cover';
+    end if;
+    if not pg_temp.fails(format(
+      $q$ update storage.objects set name = %L where bucket_id = 'book-covers' and name = %L $q$,
+      o::text || '/../escape.webp', p_cov_unused
+    )) then
+      raise exception 'owner moved book cover to path traversal target';
+    end if;
+    if not pg_temp.fails(format(
+      $q$ update storage.objects set name = %L where bucket_id = 'book-covers' and name = %L $q$,
+      o2::text || '/stolen.webp', p_cov_unused
+    )) then
+      raise exception 'owner moved book cover into foreign folder';
+    end if;
+    delete from storage.objects where bucket_id = 'book-covers' and name = p_cov_unused;
+  end;
+
+  -- Негативные upsert и move для защищённых и чужих файлов: 0 строк обновлено.
+  perform pg_temp.act(e_act);
+  update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_shared;
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'active editor upserted shared character avatar';
+  end if;
+  update storage.objects set name = e_act::text || '/' || c_ed::text || '.jpg'
+   where bucket_id = 'character-avatars' and name = p_av_shared;
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'active editor moved shared character avatar';
+  end if;
+  update storage.objects set metadata = metadata where bucket_id = 'map-backgrounds' and name in (p_map_free, p_map_shared);
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'active editor updated map background';
+  end if;
+
+  perform pg_temp.act(e_rem);
+  update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_rem;
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'removed collaborator updated character avatar';
+  end if;
+
+  perform pg_temp.act(o);
+  update storage.objects set metadata = metadata where bucket_id = 'map-backgrounds' and name = p_map_shared;
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'owner upserted shared map background';
+  end if;
+  update storage.objects set name = o::text || '/' || book_other::text || '/moved-bg'
+   where bucket_id = 'map-backgrounds' and name = p_map_shared;
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'owner moved shared map background';
+  end if;
+  update storage.objects set metadata = metadata where bucket_id = 'book-covers' and name in (p_cov_shared, p_cov_free);
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'owner upserted referenced book cover';
+  end if;
+  update storage.objects set name = o::text || '/moved-cover.webp'
+   where bucket_id = 'book-covers' and name in (p_cov_shared, p_cov_free);
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'owner moved referenced book cover';
+  end if;
+
+  -- Проверяем под ролью суперпользователя, что ни один файл не пропал и не переименовался.
   reset role;
   select count(*) into n from storage.objects
    where (bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem, p_ch_sh_ch, p_ch_sh_dr, p_ch_sh_ver, p_ch_foreign))
@@ -270,7 +373,7 @@ begin
       or (bucket_id = 'character-avatars' and name in (p_av_own, p_av_ed, p_av_rem, p_av_shared))
       or (bucket_id = 'book-covers' and name in (p_cov_free, p_cov_shared));
   if n <> 15 then
-    raise exception 'unauthorized delete succeeded: expected 15 objects, found %', n;
+    raise exception 'unauthorized delete or move succeeded: expected 15 objects, found %', n;
   end if;
 
   -- Прямой доступ к private.book_storage_cleanup и внутренним helper-функциям закрыт.
@@ -335,6 +438,66 @@ begin
     raise exception 'other owner sees cleanup queue';
   end if;
   delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_own, p_ch_ed, p_ch_rem);
+
+  -- Атака через переиспользование UUID удалённой книги и персонажей после удаления book_main:
+  -- бывший соавтор создаёт книгу с id = book_main и персонажей с id = c_ed / c_shared,
+  -- но не может получить доступ к файлам в очереди o, подменить/перенести/удалить p_av_shared,
+  -- прочитать чужой map-background p_map_shared или перехватить owner_id в очереди очистки.
+  declare
+    c_evil_dst uuid;
+  begin
+    perform pg_temp.act(e_act);
+    insert into public.books (id, user_id, title) values (book_main, e_act, 'Подмена UUID');
+    insert into public.characters (id, book_id, user_id, name) values (c_ed, book_main, e_act, 'Подмена c_ed');
+    insert into public.characters (id, book_id, user_id, name) values (c_shared, book_main, e_act, 'Подмена c_shared');
+    insert into public.characters (book_id, user_id, name) values (book_main, e_act, 'Цель move') returning id into c_evil_dst;
+
+    -- Файлы из очереди o (p_ch_ed, p_av_ed) полностью закрыты для e_act.
+    if exists (select 1 from storage.objects where bucket_id = 'chapter-images' and name = p_ch_ed) then
+      raise exception 'UUID reuse granted SELECT on queued chapter image';
+    end if;
+    if private.can_insert_chapter_image(p_ch_ed) then
+      raise exception 'UUID reuse granted INSERT on queued chapter image';
+    end if;
+    if exists (select 1 from storage.objects where bucket_id = 'character-avatars' and name = p_av_ed) then
+      raise exception 'UUID reuse granted SELECT on queued character avatar';
+    end if;
+    if private.can_insert_character_avatar(p_av_ed) then
+      raise exception 'UUID reuse granted INSERT on queued character avatar';
+    end if;
+    if exists (select 1 from storage.objects where bucket_id = 'map-backgrounds' and name = p_map_shared) then
+      raise exception 'UUID reuse granted SELECT on foreign map background';
+    end if;
+    update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_ed;
+    get diagnostics n = row_count;
+    if n <> 0 then
+      raise exception 'UUID reuse allowed UPDATE on queued character avatar';
+    end if;
+    delete from storage.objects where bucket_id = 'character-avatars' and name = p_av_ed;
+    delete from storage.objects where bucket_id = 'chapter-images' and name = p_ch_ed;
+
+    -- Защищённые общие файлы (p_av_shared, p_ch_sh_ch, p_map_shared) нельзя подменить, перенести или удалить.
+    update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_shared;
+    get diagnostics n = row_count;
+    if n <> 0 then
+      raise exception 'UUID reuse allowed upsert on shared character avatar';
+    end if;
+    update storage.objects set name = e_act::text || '/' || c_evil_dst::text || '.webp'
+     where bucket_id = 'character-avatars' and name = p_av_shared;
+    get diagnostics n = row_count;
+    if n <> 0 then
+      raise exception 'UUID reuse allowed move on shared character avatar';
+    end if;
+    delete from storage.objects where bucket_id = 'character-avatars' and name = p_av_shared;
+    delete from storage.objects where bucket_id = 'chapter-images' and name = p_ch_sh_ch;
+    delete from storage.objects where bucket_id = 'map-backgrounds' and name = p_map_shared;
+
+    -- Удаление книги-подделки не перехватывает owner_id в private.book_storage_cleanup.
+    delete from public.books where id = book_main;
+    if exists (select 1 from public.list_book_storage_cleanup(book_main)) then
+      raise exception 'UUID reuse hijacked book_storage_cleanup owner_id';
+    end if;
+  end;
 
   -- Владелец получает ровно 7 неиспользуемых файлов книги (включая файлы активного и убранного соавторов)
   -- и НЕ получает ни одного файла, на который ссылается book_seq.
@@ -558,6 +721,60 @@ begin
     if listed is distinct from array['book-covers:' || p_cov_re] then
       raise exception 'requeued cover missing from second book cleanup: %', listed;
     end if;
+
+    -- storage_path_from_url совпадает с JS storagePathFromPublicUrl даже при повторении имени бакета в пути.
+    reset role;
+    if private.storage_path_from_url(
+      'https://x.test/storage/v1/object/public/book-covers/' || o::text || '/book-covers/nested.webp?t=1#h',
+      'book-covers'
+    ) is distinct from (o::text || '/book-covers/nested.webp') then
+      raise exception 'storage_path_from_url failed on repeated bucket segment';
+    end if;
+
+    -- Защита от длинного %XX-кандидата в html_references_chapter_image (не падает и не даёт ложного совпадения).
+    if private.html_references_chapter_image(
+      '<img src="https://x.test/storage/v1/object/public/chapter-images/' || p_pref || repeat('%20', 5000) || '">',
+      p_pref
+    ) then
+      raise exception 'html_references_chapter_image falsely matched oversized percent-encoded URL';
+    end if;
+
+    -- Сбой внутри триггера enqueue_book_storage_cleanup не ломает DELETE FROM public.books.
+    declare
+      b_trig_fail uuid;
+    begin
+      perform pg_temp.act(o);
+      insert into public.books (user_id, title) values (o, 'TriggerFail') returning id into b_trig_fail;
+      insert into storage.objects (bucket_id, name, owner)
+      values ('chapter-images', o::text || '/' || b_trig_fail::text || '/fail.webp', o);
+
+      reset role;
+      execute format($fn$
+        create or replace function private._test_fail_cleanup_insert()
+        returns trigger language plpgsql as $t$
+        begin
+          if new.book_id = %L::uuid then
+            raise exception 'simulated cleanup queue failure';
+          end if;
+          return new;
+        end;
+        $t$;
+      $fn$, b_trig_fail);
+      create trigger _test_fail_cleanup_insert
+        before insert on private.book_storage_cleanup
+        for each row execute function private._test_fail_cleanup_insert();
+
+      perform pg_temp.act(o);
+      delete from public.books where id = b_trig_fail;
+
+      reset role;
+      drop trigger if exists _test_fail_cleanup_insert on private.book_storage_cleanup;
+      drop function if exists private._test_fail_cleanup_insert();
+
+      if exists (select 1 from public.books where id = b_trig_fail) then
+        raise exception 'book deletion was blocked by cleanup trigger error';
+      end if;
+    end;
   end;
 
   -- ============================================================

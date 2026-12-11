@@ -205,7 +205,7 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
     expect(captureException).not.toHaveBeenCalled();
   });
 
-  it('режет удаление больше 100 файлов на батчи и забирает следующую страницу по курсору p_after_id', async () => {
+  it('режет удаление больше 25 файлов на батчи и забирает следующую страницу по курсору p_after_id', async () => {
     const page1 = Array.from({ length: 500 }, (_, i) => ({
       id: i + 1,
       bucket_id: 'chapter-images',
@@ -217,10 +217,10 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
     await deleteBook('b9');
 
     await vi.waitFor(() => {
-      expect(calls.remove).toHaveLength(6);
+      expect(calls.remove).toHaveLength(21);
     });
-    expect(calls.remove.slice(0, 5).every(([bucket, paths]) => bucket === 'chapter-images' && paths.length === 100)).toBe(true);
-    expect(calls.remove[5]).toEqual(['chapter-images', ['e1/b9/last.webp']]);
+    expect(calls.remove.slice(0, 20).every(([bucket, paths]) => bucket === 'chapter-images' && paths.length === 25)).toBe(true);
+    expect(calls.remove[20]).toEqual(['chapter-images', ['e1/b9/last.webp']]);
     expect(calls.rpc.filter(([name]) => name === 'list_book_storage_cleanup')).toEqual([
       ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 0 }],
       ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 500 }],
