@@ -33,6 +33,7 @@ const MAX_ATTEMPTS = 4;
 const RECONCILIATION_BUDGET_MS = 45_000;
 const MAX_CHARGES_PER_RUN = 20;
 const CHARGE_BUDGET_MS = 60_000;
+const TOTAL_BUDGET_MS = 115_000;
 
 type DueRow = {
   user_id: string;
@@ -91,6 +92,7 @@ Deno.serve(async (req) => {
   const token = bearer(req);
   if (!token || !timingSafeEqual(token, schedulerSecret)) return json(401, { error: 'unauthorized' });
 
+  const functionStartedAt = Date.now();
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const audit = async (action: string, userId: string, payload: Record<string, unknown>) => {
     const { error } = await db.from('admin_audit_log').insert({
@@ -236,7 +238,11 @@ Deno.serve(async (req) => {
       continue;
     }
 
-    if (attempted >= MAX_CHARGES_PER_RUN || Date.now() - chargeStartedAt >= CHARGE_BUDGET_MS) {
+    if (
+      attempted >= MAX_CHARGES_PER_RUN ||
+      Date.now() - chargeStartedAt >= CHARGE_BUDGET_MS ||
+      Date.now() - functionStartedAt >= TOTAL_BUDGET_MS
+    ) {
       counts.deferred++;
       continue;
     }

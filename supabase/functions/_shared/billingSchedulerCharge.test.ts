@@ -155,7 +155,10 @@ describe('ограничение запуска и добор остатка (T-
     users: SimUser[],
     options: {
       onRobokassa?: (userId: string, invId: string) => Response | Promise<Response>;
+      onReconcilePage?: () => void;
       failClaimFor?: Set<string>;
+      failPaymentsInsertFor?: Set<string>;
+      nullClaimFor?: Set<string>;
     } = {},
   ) {
     const chargedUserIds: string[] = [];
@@ -187,10 +190,16 @@ describe('ограничение запуска и добор остатка (T-
             audit.push({ action: body.action, user_id: body.target_user_id });
             return new Response(null, { status: 201 });
           case 'payments': {
+            if (options.failPaymentsInsertFor?.has(body.user_id)) {
+              return Response.json({ message: 'insert failed' }, { status: 500 });
+            }
             const u = users.find((x) => x.user_id === body.user_id);
             if (u) u.pending_inv_id = body.inv_id;
             return new Response(null, { status: 201 });
           }
+          case 'rpc/claim_recurring_reconciliation_page':
+            options.onReconcilePage?.();
+            return Response.json([]);
           case 'rpc/get_billing_due':
             // Зеркалит SQL get_billing_due в пределах 20 часов после claim:
             // строки, где last_billed_expiry = plan_expires_at и last_billed_at < 20ч назад, не возвращаются.
@@ -207,6 +216,9 @@ describe('ограничение запуска и добор остатка (T-
           case 'rpc/claim_billing_attempt': {
             if (options.failClaimFor?.has(body.p_user_id)) {
               return Response.json({ message: 'claim error' }, { status: 500 });
+            }
+            if (options.nullClaimFor?.has(body.p_user_id)) {
+              return Response.json(null);
             }
             const u = users.find((x) => x.user_id === body.p_user_id);
             if (!u || u.last_billed_expiry === u.plan_expires_at) {
@@ -316,5 +328,49 @@ describe('ограничение запуска и добор остатка (T-
     const run1 = await sim.runOnce();
     expect(run1).toMatchObject({ due: 3, failed: 1, charged: 2, deferred: 0, skipped: 0 });
     expect(sim.chargedUserIds).toEqual(['u2', 'u3']);
+  });
+
+  it('учитывает общий wall-clock бюджет с начала запуска (115 с) после долгой сверки', async () => {
+    const users = makeUsers(4);
+    let nowMs = 1_700_000_000_000;
+    let reconcileDelay = 100_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
+
+    const sim = createStatefulEnv(users, {
+      onReconcilePage: () => {
+        nowMs += reconcileDelay; // На 1-м запуске сверка заняла 100 с до начала списаний
+        reconcileDelay = 0;
+      },
+      onRobokassa: (_userId, invId) => {
+        nowMs += 20_000; // После 1-го списания total = 120 с >= 115 с, хотя charge-бюджет только 20 с
+        return new Response(`OK${invId}`);
+      },
+    });
+
+    const run1 = await sim.runOnce();
+    expect(run1).toMatchObject({ due: 4, charged: 1, deferred: 3, skipped: 0, failed: 0 });
+
+    nowMs += 60_000;
+    const run2 = await sim.runOnce();
+    expect(run2).toMatchObject({ due: 3, charged: 3, deferred: 0, skipped: 0, failed: 0 });
+    expect(new Set(sim.chargedUserIds).size).toBe(4);
+  });
+
+  it('claim_billing_attempt === null (конкурентный захват) не расходует лимит MAX_CHARGES_PER_RUN', async () => {
+    const users = makeUsers(22);
+    const sim = createStatefulEnv(users, { nullClaimFor: new Set(['u1', 'u2']) });
+
+    const run1 = await sim.runOnce();
+    expect(run1).toMatchObject({ due: 22, skipped: 2, charged: 20, deferred: 0, failed: 0 });
+  });
+
+  it('ошибка payments.insert фиксируется в audit и не блокирует следующих подписчиков', async () => {
+    const users = makeUsers(3);
+    const sim = createStatefulEnv(users, { failPaymentsInsertFor: new Set(['u1']) });
+
+    const run1 = await sim.runOnce();
+    expect(run1).toMatchObject({ due: 3, failed: 1, charged: 2, deferred: 0, skipped: 0 });
+    expect(sim.chargedUserIds).toEqual(['u2', 'u3']);
+    expect(sim.audit[0]).toEqual({ action: 'recurring_charge_failed', user_id: 'u1' });
   });
 });
