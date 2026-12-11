@@ -4,7 +4,7 @@ import { vi, describe, it, expect } from 'vitest';
 vi.mock('./supabase', () => ({ supabase: {} }));
 
 import JSZip from 'jszip';
-import { Document, FootnoteReferenceRun, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
+import { Document, FootnoteReferenceRun, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun } from 'docx';
 import { decodeText, markdownToHtml, txtToHtml } from './importText';
 import { normalizeImportHtml } from './importSanitize';
 import { analyzeSplits, isChapterLine, joinChapters, splitManuscript } from './importSplit';
@@ -234,6 +234,31 @@ describe('DOCX (mammoth)', () => {
     expect(whole.html.endsWith('<p><sup>[3]</sup> Третья сноска.</p>')).toBe(true);
     // Служебная метка в текст главы не попадает.
     expect(whole.html).not.toMatch(/[-]/);
+  }, 60_000);
+
+  it('список, таблица и картинка в сноске: строки не слипаются, картинка не пропадает', async () => {
+    const cell = (text: string) => new TableCell({ children: [new Paragraph(text)] });
+    const row = (a: string, b: string) => new TableRow({ children: [cell(a), cell(b)] });
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const doc = new Document({
+      footnotes: {
+        1: {
+          children: [
+            new Paragraph('Смотрите:'),
+            new Paragraph({ text: 'первое', bullet: { level: 0 } }),
+            new Paragraph({ text: 'второе', bullet: { level: 0 } }),
+            new Table({ rows: [row('Год', 'Событие'), row('1812', 'Пожар')] }) as unknown as Paragraph,
+            new Paragraph({ children: [new ImageRun({ type: 'png', data: png, transformation: { width: 10, height: 10 } })] }),
+          ],
+        },
+      },
+      sections: [{ children: [new Paragraph({ children: [new TextRun('Один'), new FootnoteReferenceRun(1)] })] }],
+    });
+    const m = await parseManuscript(Uint8Array.from(await Packer.toBuffer(doc)).buffer, 'sn.docx');
+    const [{ html }] = splitManuscript(m.units, 'single', m.title);
+
+    expect(html).toContain('<h3>Примечания</h3><p><sup>[1]</sup> Смотрите:</p><p>• первое</p><p>• второе</p><p>Год | Событие</p><p>1812 | Пожар</p>');
+    expect(html).toContain('<img ');
   }, 60_000);
 });
 
