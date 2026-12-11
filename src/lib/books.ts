@@ -269,19 +269,23 @@ async function cleanupDeletedBookFiles(bookId: string): Promise<void> {
         const bucket = supabase.storage.from(bucketId);
         for (let i = 0; i < names.length; i += CLEANUP_BATCH_SIZE) {
           const batch = names.slice(i, i + CLEANUP_BATCH_SIZE);
-          const { error: removeError } = await bucket.remove(batch);
-          if (removeError) {
-            Sentry.captureException(removeError, { tags: { op: 'cleanup-book-files', bucket: bucketId } });
-            continue;
-          }
-          // Серверный ack удаляет из очереди только строки, которых уже нет в storage.objects.
-          const { error: ackError } = await supabase.rpc('ack_book_storage_cleanup', {
-            p_book: bookId,
-            p_bucket: bucketId,
-            p_names: batch,
-          });
-          if (ackError) {
-            Sentry.captureException(ackError, { tags: { op: 'cleanup-book-files-ack', bucket: bucketId } });
+          try {
+            const { error: removeError } = await bucket.remove(batch);
+            if (removeError) {
+              Sentry.captureException(removeError, { tags: { op: 'cleanup-book-files', bucket: bucketId } });
+              continue;
+            }
+            // Серверный ack удаляет из очереди только строки, которых уже нет в storage.objects.
+            const { error: ackError } = await supabase.rpc('ack_book_storage_cleanup', {
+              p_book: bookId,
+              p_bucket: bucketId,
+              p_names: batch,
+            });
+            if (ackError) {
+              Sentry.captureException(ackError, { tags: { op: 'cleanup-book-files-ack', bucket: bucketId } });
+            }
+          } catch (e) {
+            Sentry.captureException(e, { tags: { op: 'cleanup-book-files', bucket: bucketId } });
           }
         }
       }

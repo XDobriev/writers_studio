@@ -39,6 +39,12 @@
 --     private.can_delete_book_cover(text), private.is_storage_object_referenced(text, text, uuid),
 --     private.storage_path_book_id(text), private.storage_path_character_id(text),
 --     private.storage_path_from_url(text, text);
+--   drop index if exists public.chapters_with_chapter_images_idx,
+--     public.draft_scenes_with_chapter_images_idx,
+--     public.chapter_versions_with_chapter_images_idx,
+--     public.books_map_bg_url_idx,
+--     public.books_cover_idx,
+--     public.characters_avatar_url_idx;
 --   drop table if exists private.book_storage_cleanup;
 
 create schema if not exists private;
@@ -65,6 +71,31 @@ create index if not exists book_storage_cleanup_owner_book_idx
   on private.book_storage_cleanup (owner_id, book_id);
 
 revoke all on table private.book_storage_cleanup from public, anon, authenticated;
+
+-- Частичные индексы для быстрой проверки ссылок из других книг без полного скана текстов.
+create index if not exists chapters_with_chapter_images_idx
+  on public.chapters (book_id)
+  where content is not null and strpos(content, '/chapter-images/') > 0;
+
+create index if not exists draft_scenes_with_chapter_images_idx
+  on public.draft_scenes (book_id)
+  where content is not null and strpos(content, '/chapter-images/') > 0;
+
+create index if not exists chapter_versions_with_chapter_images_idx
+  on public.chapter_versions (chapter_id)
+  where content is not null and strpos(content, '/chapter-images/') > 0;
+
+create index if not exists books_map_bg_url_idx
+  on public.books (id)
+  where map_bg_url is not null and map_bg_url <> '';
+
+create index if not exists books_cover_idx
+  on public.books (id)
+  where cover is not null and cover <> '';
+
+create index if not exists characters_avatar_url_idx
+  on public.characters (book_id)
+  where avatar_url is not null and avatar_url <> '';
 
 -- ============================================================
 -- 2. Разбор путей Storage и проверка ссылок из других книг
@@ -148,12 +179,14 @@ begin
       select 1 from public.chapters c
        where c.book_id is distinct from p_exclude_book
          and c.content is not null
+         and strpos(c.content, '/chapter-images/') > 0
          and (strpos(c.content, v_needle) > 0
               or (v_encoded <> v_needle and strpos(c.content, v_encoded) > 0))
     ) or exists (
       select 1 from public.draft_scenes d
        where d.book_id is distinct from p_exclude_book
          and d.content is not null
+         and strpos(d.content, '/chapter-images/') > 0
          and (strpos(d.content, v_needle) > 0
               or (v_encoded <> v_needle and strpos(d.content, v_encoded) > 0))
     ) or exists (
@@ -162,6 +195,7 @@ begin
         join public.chapters c on c.id = v.chapter_id
        where c.book_id is distinct from p_exclude_book
          and v.content is not null
+         and strpos(v.content, '/chapter-images/') > 0
          and (strpos(v.content, v_needle) > 0
               or (v_encoded <> v_needle and strpos(v.content, v_encoded) > 0))
     );
@@ -170,6 +204,7 @@ begin
       select 1 from public.books b
        where b.id is distinct from p_exclude_book
          and b.map_bg_url is not null
+         and b.map_bg_url <> ''
          and (strpos(b.map_bg_url, v_needle) > 0
               or (v_encoded <> v_needle and strpos(b.map_bg_url, v_encoded) > 0))
     );
@@ -178,6 +213,7 @@ begin
       select 1 from public.characters ch
        where ch.book_id is distinct from p_exclude_book
          and ch.avatar_url is not null
+         and ch.avatar_url <> ''
          and (strpos(ch.avatar_url, v_needle) > 0
               or (v_encoded <> v_needle and strpos(ch.avatar_url, v_encoded) > 0))
     );
@@ -186,6 +222,7 @@ begin
       select 1 from public.books b
        where b.id is distinct from p_exclude_book
          and b.cover is not null
+         and b.cover <> ''
          and (strpos(b.cover, v_needle) > 0
               or (v_encoded <> v_needle and strpos(b.cover, v_encoded) > 0))
     );
@@ -432,12 +469,14 @@ begin
   end if;
   -- Продолжение, унаследовавшее фон уже удалённой книги-источника, должно иметь
   -- право прочитать исходный файл при копировании в следующую книгу серии.
-  return exists (
-    select 1 from public.books b
-     where b.user_id = v_uid
-       and b.map_bg_url is not null
-       and strpos(b.map_bg_url, '/map-backgrounds/' || p_name) > 0
-  );
+  return (string_to_array(p_name, '/'))[1] = v_uid::text
+     and exists (
+       select 1 from public.books b
+        where b.user_id = v_uid
+          and b.map_bg_url is not null
+          and b.map_bg_url <> ''
+          and strpos(b.map_bg_url, '/map-backgrounds/' || p_name) > 0
+     );
 end;
 $$;
 
@@ -541,6 +580,7 @@ begin
       join public.books b on b.id = c.book_id
      where b.user_id = v_uid
        and c.avatar_url is not null
+       and c.avatar_url <> ''
        and strpos(c.avatar_url, '/character-avatars/' || p_name) > 0
   );
 end;

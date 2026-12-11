@@ -17,6 +17,7 @@ const { calls, state, captureException } = vi.hoisted(() => ({
     failRpc: new Set<string>(),
     throwRpc: new Set<string>(),
     failRemove: new Set<string>(),
+    throwRemove: new Set<string>(),
     failDeleteBook: false,
     cleanupPages: [] as CleanupRow[][],
   },
@@ -77,6 +78,7 @@ vi.mock('./supabase', async (importOriginal) => {
         },
         remove: async (paths: string[]) => {
           calls.remove.push([bucket, paths]);
+          if (state.throwRemove.has(bucket)) throw new Error('storage network error');
           if (state.failRemove.has(bucket)) return { data: null, error: new Error('storage error') };
           return { data: paths.map((name) => ({ name })), error: null };
         },
@@ -96,7 +98,7 @@ const AV = 'https://x/storage/v1/object/public/character-avatars';
 beforeEach(() => {
   calls.rpc = []; calls.copy = []; calls.update = []; calls.remove = []; calls.delete = [];
   state.mapBgUrl = null; state.chars = []; state.failCopy = new Set(); state.failRpc = new Set();
-  state.throwRpc = new Set(); state.failRemove = new Set(); state.failDeleteBook = false;
+  state.throwRpc = new Set(); state.failRemove = new Set(); state.throwRemove = new Set(); state.failDeleteBook = false;
   state.cleanupPages = [];
   captureException.mockReset();
 });
@@ -253,6 +255,23 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
     ]);
     // Упавший бакет не подтверждён, ошибка ушла в Sentry.
     expect(calls.rpc.some(([n, a]) => n === 'ack_book_storage_cleanup' && (a as { p_bucket: string }).p_bucket === 'chapter-images')).toBe(false);
+    expect(captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('исключение при Storage remove в одном бакете не мешает чистить остальные бакеты и не ломает удаление книги', async () => {
+    state.cleanupPages = [[
+      { bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
+      { bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
+    ]];
+    state.throwRemove.add('chapter-images');
+
+    await expect(deleteBook('b9')).resolves.toBeUndefined();
+    await vi.waitFor(() => {
+      expect(calls.rpc).toContainEqual([
+        'ack_book_storage_cleanup',
+        { p_book: 'b9', p_bucket: 'map-backgrounds', p_names: ['u1/b9/background'] },
+      ]);
+    });
     expect(captureException).toHaveBeenCalledTimes(1);
   });
 
