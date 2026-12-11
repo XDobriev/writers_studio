@@ -1,9 +1,10 @@
 import { useEffect, useState, lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { QueryClient, useIsRestoring, useQueryClient, defaultShouldDehydrateQuery } from '@tanstack/react-query';
+import { QueryClient, useIsRestoring, useQueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createIndexedDbQueryPersister } from './lib/queryPersister';
+import { shouldDehydrateAppQuery } from './lib/queries';
 import { AuthProvider, useAuth } from './lib/auth';
 import { AuthGuard } from './components/AuthGuard';
 import { PageMotion } from './components/PageMotion';
@@ -201,10 +202,7 @@ export default function App() {
             // Свой фильтр заменяет дефолтный — без defaultShouldDehydrateQuery (только success) в localStorage
             // попадали запросы в полёте с полем promise; после JSON оно {}, и восстановление падало
             // на `promise.then is not a function`, выбрасывая весь кэш.
-            shouldDehydrateQuery: (query) => {
-              const key = query.queryKey[0];
-              return defaultShouldDehydrateQuery(query) && key !== 'chapter-content' && key !== 'chapter-versions' && key !== 'checkout-payment' && key !== 'book-collaborators';
-            },
+            shouldDehydrateQuery: shouldDehydrateAppQuery,
           },
         }}
     >

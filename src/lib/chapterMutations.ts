@@ -69,6 +69,7 @@ export function invalidateAfterChapterDelete(
     QUERY_KEYS.timelineEvents(bookId),
     QUERY_KEYS.notes(bookId),
     QUERY_KEYS.chapterPovMap(bookId),
+    QUERY_KEYS.chapterTexts(bookId),
     QUERY_KEYS.book(bookId),
     ['books'],
     QUERY_KEYS.writingSnapshots(bookId),

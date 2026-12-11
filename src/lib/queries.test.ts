@@ -9,7 +9,7 @@ vi.mock(import('./chapters'), async (importOriginal) => ({
   listChaptersMeta: vi.fn(),
 }));
 
-import { QUERY_KEYS, fetchChapterList } from './queries';
+import { QUERY_KEYS, fetchChapterList, isBookScopedKey, shouldDehydrateAppQuery } from './queries';
 import { listChaptersMeta, type ChapterMeta } from './chapters';
 import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
 import { offlineChapters } from './offlineEntities';
@@ -91,6 +91,32 @@ describe('QUERY_KEYS — структура', () => {
     expect(QUERY_KEYS.characterSearch('b1', 'Анна', 'protagonist')).toEqual([
       'character-search', 'b1', 'Анна', 'protagonist',
     ]);
+  });
+
+  it('chapterTexts и matchableCharacters включают bookId и входят в isBookScopedKey', () => {
+    for (const key of [QUERY_KEYS.chapterTexts('b1'), QUERY_KEYS.matchableCharacters('b1')]) {
+      expect(isBookScopedKey(key, 'b1')).toBe(true);
+      expect(isBookScopedKey(key, 'b2')).toBe(false);
+    }
+    expect(QUERY_KEYS.chapterTexts('b1')).toEqual(['chapter-texts', 'b1']);
+  });
+});
+
+describe('shouldDehydrateAppQuery — исключение тяжёлых ключей из IndexedDB', () => {
+  it('не сохраняет chapter-texts, chapter-content, chapter-versions, checkout-payment, book-collaborators и pending-запросы', () => {
+    const asQuery = (queryKey: readonly unknown[], status: 'success' | 'pending' = 'success') => ({
+      queryKey,
+      state: { status, data: [] },
+      meta: undefined,
+    }) as Parameters<typeof shouldDehydrateAppQuery>[0];
+
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.chapterTexts('b1')))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.chapterContent('c1')))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.chapterVersions('c1')))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(['checkout-payment', '1']))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.bookCollaborators('b1')))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.characters('b1'), 'pending'))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.characters('b1')))).toBe(true);
   });
 });
 

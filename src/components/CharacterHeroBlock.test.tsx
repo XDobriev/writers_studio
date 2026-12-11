@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CharacterHeroBlock } from './CharacterHeroBlock';
 import type { Character } from '../lib/characters';
@@ -41,6 +42,7 @@ const baseChar: Character = {
 
 let root: Root | null = null;
 let el: HTMLDivElement | null = null;
+let queryClient: QueryClient | null = null;
 
 async function mount(overrides: Partial<Character> = {}) {
   if (root) {
@@ -50,6 +52,7 @@ async function mount(overrides: Partial<Character> = {}) {
   el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   const character = { ...baseChar, ...overrides };
   const onChange = vi.fn();
@@ -57,12 +60,14 @@ async function mount(overrides: Partial<Character> = {}) {
 
   const rerender = (next: Character) => act(async () => {
     root?.render(
-      <CharacterHeroBlock
-        character={next}
-        bookId="book-1"
-        onChange={onChange}
-        onError={onError}
-      />
+      <QueryClientProvider client={queryClient!}>
+        <CharacterHeroBlock
+          character={next}
+          bookId="book-1"
+          onChange={onChange}
+          onError={onError}
+        />
+      </QueryClientProvider>
     );
   });
 
@@ -72,6 +77,8 @@ async function mount(overrides: Partial<Character> = {}) {
 
 afterEach(() => {
   act(() => root?.unmount());
+  queryClient?.clear();
+  queryClient = null;
   root = null;
   el = null;
   document.body.innerHTML = '';
@@ -215,12 +222,14 @@ describe('CharacterHeroBlock — аватар и заглушка персона
     // Проп avatar_url меняется на новый URL
     await act(async () => {
       root?.render(
-        <CharacterHeroBlock
-          character={{ ...character, avatar_url: 'https://example.com/new.jpg' }}
-          bookId="book-1"
-          onChange={onChange}
-          onError={onError}
-        />
+        <QueryClientProvider client={queryClient!}>
+          <CharacterHeroBlock
+            character={{ ...character, avatar_url: 'https://example.com/new.jpg' }}
+            bookId="book-1"
+            onChange={onChange}
+            onError={onError}
+          />
+        </QueryClientProvider>
       );
     });
 
@@ -245,16 +254,19 @@ describe('CharacterHeroBlock — аватар и заглушка персона
     el = document.createElement('div');
     document.body.appendChild(el);
     root = createRoot(el);
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await act(async () => {
       root?.render(
-        <CharacterHeroBlock
-          character={{ ...baseChar, name: 'Анна' }}
-          bookId="book-1"
-          onChange={vi.fn()}
-          onError={vi.fn()}
-          isMobile={true}
-        />
+        <QueryClientProvider client={queryClient!}>
+          <CharacterHeroBlock
+            character={{ ...baseChar, name: 'Анна' }}
+            bookId="book-1"
+            onChange={vi.fn()}
+            onError={vi.fn()}
+            isMobile={true}
+          />
+        </QueryClientProvider>
       );
     });
 
@@ -289,12 +301,14 @@ describe('CharacterHeroBlock — аватар и заглушка персона
 
     await act(async () => {
       root?.render(
-        <CharacterHeroBlock
-          character={{ ...character, id: 'char-2', avatar_url: 'https://example.com/other.jpg' }}
-          bookId="book-1"
-          onChange={onChange}
-          onError={onError}
-        />
+        <QueryClientProvider client={queryClient!}>
+          <CharacterHeroBlock
+            character={{ ...character, id: 'char-2', avatar_url: 'https://example.com/other.jpg' }}
+            bookId="book-1"
+            onChange={onChange}
+            onError={onError}
+          />
+        </QueryClientProvider>
       );
     });
 
