@@ -15,6 +15,7 @@ import type { NoteKind } from './notes';
 import type { CharacterPatch, CharacterRole } from './characters';
 import type { TimelineEventPatch, TimelineEventType } from './timeline';
 import { clearAllDrafts, clearDraft, forgetLostText, listLostTexts } from './chapterDrafts';
+import { forgetSpellcheckChoice } from './spellcheckSetting';
 import { longTextOf, mergeSeen, type SeenText } from './longText';
 
 const DB_NAME = 'avtorstudio-offline';
@@ -1238,6 +1239,7 @@ async function clearStoresRaw(): Promise<void> {
   inFlightCreateKeys.clear();
   idbWriteFailed = false;
   clearAllDrafts();
+  forgetSpellcheckChoice();
   try { localStorage.removeItem('REACT_QUERY_OFFLINE_CACHE'); } catch { /* noop */ }
   const db = await openDb();
   if (!db) {
