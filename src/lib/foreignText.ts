@@ -17,6 +17,9 @@ export const FOREIGN_TEXT_EVENT = 'avtorstudio:foreign-text-kept';
 // Колонки здесь динамические, как и в repository.ts.
 const db = supabase as unknown as SupabaseClient;
 
+/** Начало текста заметки, в которую уходит чужой вариант. */
+export const FOREIGN_NOTE_PREFIX = 'Вариант из другого окна';
+
 /** Сколько раз перечитываем строку, если её меняют прямо во время записи. */
 const ATTEMPTS = 3;
 
@@ -47,7 +50,7 @@ async function keepCopy(table: LongTextTable, row: ServerRow, field: string): Pr
     kind: 'custom',
     custom_label: 'Копия',
     custom_color: 'important',
-    text: `Вариант из другого окна, ${time}\n${where}\n\n${theirs}`,
+    text: `${FOREIGN_NOTE_PREFIX}, ${time}\n${where}\n\n${theirs}`,
     position: 0,
     ...(table === 'notes' && row.chapter_id ? { chapter_id: row.chapter_id } : {}),
   });

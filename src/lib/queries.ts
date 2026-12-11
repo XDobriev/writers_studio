@@ -42,6 +42,7 @@ export const QUERY_KEYS = {
   connections: (bookId: string) => ['connections', bookId] as const,
   stamps: (bookId: string) => ['stamps', bookId] as const,
   chapterVersions: (chapterId: string) => ['chapter-versions', chapterId] as const,
+  coauthorCopies: (bookId: string, userId: string) => ['coauthor-copies', bookId, userId] as const,
   chapterCharacters: (characterId: string) => ['chapter-characters', characterId] as const,
   chapterCharactersAll: () => ['chapter-characters'] as const,
   chapterMembers: (chapterId: string) => ['chapter-members', chapterId, 'v2'] as const,
@@ -64,6 +65,7 @@ export const QUERY_KEYS = {
 // Новый book-scoped ключ с bookId вторым элементом нужно добавить сюда.
 const BOOK_SCOPED_ROOTS: ReadonlySet<unknown> = new Set([
   QUERY_KEYS.book(''),
+  QUERY_KEYS.coauthorCopies('', ''),
   QUERY_KEYS.chapters(''),
   QUERY_KEYS.characters(''),
   QUERY_KEYS.matchableCharacters(''),

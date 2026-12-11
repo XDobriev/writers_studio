@@ -10,6 +10,7 @@ import { PageMotion } from './components/PageMotion';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
 import { LostTextNotice } from './components/LostTextNotice';
+import { CoauthorCopyNotice } from './components/CoauthorCopyNotice';
 import { SwUpdateBanner } from './components/SwUpdateBanner';
 import { CookieBanner } from './components/CookieBanner';
 import { GlobalSaveHandler } from './components/GlobalSaveHandler';
@@ -213,6 +214,7 @@ export default function App() {
         <GlobalOfflineSync />
         <OfflineBanner />
         <LostTextNotice />
+        <CoauthorCopyNotice />
         <SwUpdateBanner />
         <CookieBanner />
         <GlobalSaveHandler />
