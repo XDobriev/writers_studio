@@ -25,7 +25,7 @@
 --
 -- ROLLBACK:
 --   drop trigger if exists enqueue_book_storage_cleanup on public.books;
---   drop function if exists public.list_book_storage_cleanup(uuid);
+--   drop function if exists public.list_book_storage_cleanup(uuid, bigint);
 --   drop function if exists public.ack_book_storage_cleanup(uuid, text, text[]);
 --   вернуть политики storage.objects из 20261027000300_chapter_images_bucket.sql,
 --   20261022000000_baseline_drift.sql, 20261023000000_map_backgrounds_delete_policy.sql,
@@ -37,8 +37,9 @@
 --     private.can_delete_map_background(text), private.can_select_character_avatar(text),
 --     private.can_insert_character_avatar(text), private.can_delete_character_avatar(text),
 --     private.can_delete_book_cover(text), private.is_storage_object_referenced(text, text, uuid),
+--     private.html_references_chapter_image(text, text),
 --     private.storage_path_book_id(text), private.storage_path_character_id(text),
---     private.storage_path_from_url(text, text);
+--     private.storage_path_from_url(text, text), private.url_decode(text);
 --   drop index if exists public.chapters_with_chapter_images_idx,
 --     public.draft_scenes_with_chapter_images_idx,
 --     public.chapter_versions_with_chapter_images_idx,
@@ -68,7 +69,7 @@ create table if not exists private.book_storage_cleanup (
 );
 
 create index if not exists book_storage_cleanup_owner_book_idx
-  on private.book_storage_cleanup (owner_id, book_id);
+  on private.book_storage_cleanup (owner_id, book_id, id);
 
 revoke all on table private.book_storage_cleanup from public, anon, authenticated;
 
@@ -101,6 +102,51 @@ create index if not exists characters_avatar_url_idx
 -- 2. Разбор путей Storage и проверка ссылок из других книг
 -- ============================================================
 
+-- Безопасное декодирование %XX в UTF-8; при некорректной последовательности возвращает исходную строку.
+create or replace function private.url_decode(p_input text)
+returns text
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_len   int;
+  v_pos   int := 1;
+  v_pct   int;
+  v_hex   text;
+  v_bytes bytea := ''::bytea;
+begin
+  if p_input is null or pg_catalog.strpos(p_input, '%') = 0 then
+    return p_input;
+  end if;
+
+  v_len := pg_catalog.char_length(p_input);
+  while v_pos <= v_len loop
+    v_pct := pg_catalog.strpos(pg_catalog.substr(p_input, v_pos), '%');
+    if v_pct = 0 then
+      v_bytes := v_bytes || pg_catalog.convert_to(pg_catalog.substr(p_input, v_pos), 'UTF8');
+      exit;
+    end if;
+    if v_pct > 1 then
+      v_bytes := v_bytes || pg_catalog.convert_to(pg_catalog.substr(p_input, v_pos, v_pct - 1), 'UTF8');
+    end if;
+    v_pos := v_pos + v_pct - 1;
+    v_hex := pg_catalog.substr(p_input, v_pos + 1, 2);
+    if pg_catalog.char_length(v_hex) = 2 and v_hex ~ '^[0-9A-Fa-f]{2}$' then
+      v_bytes := v_bytes || pg_catalog.decode(v_hex, 'hex');
+      v_pos := v_pos + 3;
+    else
+      v_bytes := v_bytes || pg_catalog.convert_to('%', 'UTF8');
+      v_pos := v_pos + 1;
+    end if;
+  end loop;
+
+  return pg_catalog.convert_from(v_bytes, 'UTF8');
+exception when others then
+  return p_input;
+end;
+$$;
+
 create or replace function private.storage_path_book_id(p_name text)
 returns uuid
 language sql immutable
@@ -108,11 +154,12 @@ set search_path = ''
 as $$
   select case
     when p_name is not null
-     and array_length(string_to_array(p_name, '/'), 1) >= 3
-     and (string_to_array(p_name, '/'))[1] <> ''
-     and (string_to_array(p_name, '/'))[array_length(string_to_array(p_name, '/'), 1)] <> ''
-     and (string_to_array(p_name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    then ((string_to_array(p_name, '/'))[2])::uuid
+     and pg_catalog.array_length(pg_catalog.string_to_array(p_name, '/'), 1) >= 3
+     and not ('' = any(pg_catalog.string_to_array(p_name, '/')))
+     and not ('..' = any(pg_catalog.string_to_array(p_name, '/')))
+     and not ('.' = any(pg_catalog.string_to_array(p_name, '/')))
+     and (pg_catalog.string_to_array(p_name, '/'))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    then ((pg_catalog.string_to_array(p_name, '/'))[2])::uuid
     else null
   end
 $$;
@@ -124,12 +171,13 @@ set search_path = ''
 as $$
   select case
     when p_name is not null
-     and array_length(string_to_array(p_name, '/'), 1) = 2
-     and (string_to_array(p_name, '/'))[1] <> ''
-     and position('.' in (string_to_array(p_name, '/'))[2]) > 1
-     and split_part((string_to_array(p_name, '/'))[2], '.', 2) <> ''
-     and split_part((string_to_array(p_name, '/'))[2], '.', 1) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    then split_part((string_to_array(p_name, '/'))[2], '.', 1)::uuid
+     and pg_catalog.array_length(pg_catalog.string_to_array(p_name, '/'), 1) = 2
+     and (pg_catalog.string_to_array(p_name, '/'))[1] <> ''
+     and (pg_catalog.string_to_array(p_name, '/'))[1] not in ('.', '..')
+     and pg_catalog.strpos((pg_catalog.string_to_array(p_name, '/'))[2], '.') > 1
+     and pg_catalog.split_part((pg_catalog.string_to_array(p_name, '/'))[2], '.', 2) <> ''
+     and pg_catalog.split_part((pg_catalog.string_to_array(p_name, '/'))[2], '.', 1) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    then pg_catalog.split_part((pg_catalog.string_to_array(p_name, '/'))[2], '.', 1)::uuid
     else null
   end
 $$;
@@ -142,13 +190,74 @@ as $$
   select case
     when p_url is not null
      and p_bucket is not null
-     and strpos(p_url, '/' || p_bucket || '/') > 0
-    then nullif(
-      split_part(split_part(split_part(p_url, '/' || p_bucket || '/', 2), '?', 1), '#', 1),
-      ''
+     and pg_catalog.strpos(p_url, '/' || p_bucket || '/') > 0
+    then private.url_decode(
+      nullif(
+        pg_catalog.split_part(
+          pg_catalog.split_part(
+            pg_catalog.split_part(p_url, '/' || p_bucket || '/', 2),
+            '?', 1
+          ),
+          '#', 1
+        ),
+        ''
+      )
     )
     else null
   end
+$$;
+
+-- Точная проверка ссылки на конкретный объект chapter-images в HTML-тексте:
+-- без ложных префиксных совпадений (1.webp vs 1.webp.bak) и с поддержкой %XX-кодирования.
+create or replace function private.html_references_chapter_image(
+  p_content text,
+  p_name text
+) returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_prefix text;
+  v_m      text[];
+  v_cand   text;
+begin
+  if p_content is null or p_name is null or p_name = '' then
+    return false;
+  end if;
+  if pg_catalog.strpos(p_content, '/chapter-images/') = 0 then
+    return false;
+  end if;
+
+  -- Быстрый отсев по ASCII-префиксу <user_id>/<book_id>/ (UUID в URL не percent-кодируются).
+  v_prefix := pg_catalog.split_part(p_name, '/', 1) || '/' || pg_catalog.split_part(p_name, '/', 2) || '/';
+  if v_prefix ~ '^[0-9A-Za-z_-]+/[0-9A-Za-z_-]+/$'
+     and pg_catalog.strpos(pg_catalog.lower(p_content), pg_catalog.lower(v_prefix)) = 0 then
+    return false;
+  end if;
+
+  for v_m in
+    select pg_catalog.regexp_matches(p_content, '/chapter-images/([^"''<>?#&\s]+)', 'g')
+  loop
+    v_cand := v_m[1];
+    if v_cand = p_name or private.url_decode(v_cand) = p_name then
+      return true;
+    end if;
+  end loop;
+
+  if pg_catalog.strpos(p_name, ' ') > 0 then
+    for v_m in
+      select pg_catalog.regexp_matches(p_content, '/chapter-images/([^"''<>?#&\n\r\t]+)', 'g')
+    loop
+      v_cand := pg_catalog.btrim(v_m[1]);
+      if v_cand = p_name or private.url_decode(v_cand) = p_name then
+        return true;
+      end if;
+    end loop;
+  end if;
+
+  return false;
+end;
 $$;
 
 -- Проверяет, ссылается ли хоть одна книга (кроме p_exclude_book) на объект Storage.
@@ -163,41 +272,32 @@ stable
 security definer
 set search_path = ''
 as $$
-declare
-  v_needle  text;
-  v_encoded text;
 begin
   if p_bucket is null or p_name is null or p_name = '' then
     return true;
   end if;
-
-  v_needle := '/' || p_bucket || '/' || p_name;
-  v_encoded := '/' || p_bucket || '/' || replace(p_name, ' ', '%20');
 
   if p_bucket = 'chapter-images' then
     return exists (
       select 1 from public.chapters c
        where c.book_id is distinct from p_exclude_book
          and c.content is not null
-         and strpos(c.content, '/chapter-images/') > 0
-         and (strpos(c.content, v_needle) > 0
-              or (v_encoded <> v_needle and strpos(c.content, v_encoded) > 0))
+         and pg_catalog.strpos(c.content, '/chapter-images/') > 0
+         and private.html_references_chapter_image(c.content, p_name)
     ) or exists (
       select 1 from public.draft_scenes d
        where d.book_id is distinct from p_exclude_book
          and d.content is not null
-         and strpos(d.content, '/chapter-images/') > 0
-         and (strpos(d.content, v_needle) > 0
-              or (v_encoded <> v_needle and strpos(d.content, v_encoded) > 0))
+         and pg_catalog.strpos(d.content, '/chapter-images/') > 0
+         and private.html_references_chapter_image(d.content, p_name)
     ) or exists (
       select 1
         from public.chapter_versions v
         join public.chapters c on c.id = v.chapter_id
        where c.book_id is distinct from p_exclude_book
          and v.content is not null
-         and strpos(v.content, '/chapter-images/') > 0
-         and (strpos(v.content, v_needle) > 0
-              or (v_encoded <> v_needle and strpos(v.content, v_encoded) > 0))
+         and pg_catalog.strpos(v.content, '/chapter-images/') > 0
+         and private.html_references_chapter_image(v.content, p_name)
     );
   elsif p_bucket = 'map-backgrounds' then
     return exists (
@@ -205,8 +305,7 @@ begin
        where b.id is distinct from p_exclude_book
          and b.map_bg_url is not null
          and b.map_bg_url <> ''
-         and (strpos(b.map_bg_url, v_needle) > 0
-              or (v_encoded <> v_needle and strpos(b.map_bg_url, v_encoded) > 0))
+         and private.storage_path_from_url(b.map_bg_url, 'map-backgrounds') = p_name
     );
   elsif p_bucket = 'character-avatars' then
     return exists (
@@ -214,8 +313,7 @@ begin
        where ch.book_id is distinct from p_exclude_book
          and ch.avatar_url is not null
          and ch.avatar_url <> ''
-         and (strpos(ch.avatar_url, v_needle) > 0
-              or (v_encoded <> v_needle and strpos(ch.avatar_url, v_encoded) > 0))
+         and private.storage_path_from_url(ch.avatar_url, 'character-avatars') = p_name
     );
   elsif p_bucket = 'book-covers' then
     return exists (
@@ -223,8 +321,7 @@ begin
        where b.id is distinct from p_exclude_book
          and b.cover is not null
          and b.cover <> ''
-         and (strpos(b.cover, v_needle) > 0
-              or (v_encoded <> v_needle and strpos(b.cover, v_encoded) > 0))
+         and private.storage_path_from_url(b.cover, 'book-covers') = p_name
     );
   end if;
 
@@ -233,9 +330,11 @@ end;
 $$;
 
 revoke all on function
+  private.url_decode(text),
   private.storage_path_book_id(text),
   private.storage_path_character_id(text),
   private.storage_path_from_url(text, text),
+  private.html_references_chapter_image(text, text),
   private.is_storage_object_referenced(text, text, uuid)
 from public, anon, authenticated;
 
@@ -299,7 +398,10 @@ begin
        and private.storage_path_book_id(o.name) = old.id
        and (not v_has_ext_ch_refs
             or not private.is_storage_object_referenced('chapter-images', o.name, old.id))
-    on conflict (bucket_id, object_name) do nothing;
+    on conflict (bucket_id, object_name) do update
+      set book_id    = excluded.book_id,
+          owner_id   = excluded.owner_id,
+          created_at = now();
   end if;
 
   -- 2) map-backgrounds: собственный фон карты книги, если на него не ссылается продолжение.
@@ -309,7 +411,10 @@ begin
    where o.bucket_id = 'map-backgrounds'
      and private.storage_path_book_id(o.name) = old.id
      and not private.is_storage_object_referenced('map-backgrounds', o.name, old.id)
-  on conflict (bucket_id, object_name) do nothing;
+  on conflict (bucket_id, object_name) do update
+    set book_id    = excluded.book_id,
+        owner_id   = excluded.owner_id,
+        created_at = now();
 
   -- 3) character-avatars: портреты персонажей именно этой книги (загруженные владельцем
   -- или соавтором), если на них не ссылаются копии персонажей в других книгах.
@@ -321,7 +426,10 @@ begin
        select c.id from public.characters c where c.book_id = old.id
      )
      and not private.is_storage_object_referenced('character-avatars', o.name, old.id)
-  on conflict (bucket_id, object_name) do nothing;
+  on conflict (bucket_id, object_name) do update
+    set book_id    = excluded.book_id,
+        owner_id   = excluded.owner_id,
+        created_at = now();
 
   -- 4) book-covers: обложка из папки владельца, если не используется другой книгой.
   v_cover_path := private.storage_path_from_url(old.cover, 'book-covers');
@@ -335,7 +443,10 @@ begin
   then
     insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
     values (old.id, old.user_id, 'book-covers', v_cover_path)
-    on conflict (bucket_id, object_name) do nothing;
+    on conflict (bucket_id, object_name) do update
+      set book_id    = excluded.book_id,
+          owner_id   = excluded.owner_id,
+          created_at = now();
   end if;
 
   return old;
@@ -475,7 +586,7 @@ begin
         where b.user_id = v_uid
           and b.map_bg_url is not null
           and b.map_bg_url <> ''
-          and strpos(b.map_bg_url, '/map-backgrounds/' || p_name) > 0
+          and private.storage_path_from_url(b.map_bg_url, 'map-backgrounds') = p_name
      );
 end;
 $$;
@@ -581,7 +692,7 @@ begin
      where b.user_id = v_uid
        and c.avatar_url is not null
        and c.avatar_url <> ''
-       and strpos(c.avatar_url, '/character-avatars/' || p_name) > 0
+       and private.storage_path_from_url(c.avatar_url, 'character-avatars') = p_name
   );
 end;
 $$;
@@ -660,7 +771,11 @@ begin
   if v_uid is null then
     return false;
   end if;
-  if array_length(string_to_array(p_name, '/'), 1) < 2
+  if p_name is null
+     or array_length(string_to_array(p_name, '/'), 1) < 2
+     or '' = any(string_to_array(p_name, '/'))
+     or '..' = any(string_to_array(p_name, '/'))
+     or '.' = any(string_to_array(p_name, '/'))
      or (string_to_array(p_name, '/'))[1] <> v_uid::text then
     return false;
   end if;
@@ -810,31 +925,73 @@ create policy "Users delete own covers"
 -- 6. RPC для клиентской очистки после удаления книги
 -- ============================================================
 
-create or replace function public.list_book_storage_cleanup(p_book uuid)
-returns table (bucket_id text, object_name text)
+create or replace function public.list_book_storage_cleanup(
+  p_book uuid,
+  p_after_id bigint default 0
+)
+returns table (id bigint, bucket_id text, object_name text)
 language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := (select auth.uid());
+  v_uid             uuid := (select auth.uid());
+  v_after           bigint := coalesce(p_after_id, 0);
+  v_book_seg        text;
+  v_has_ext_ch_refs boolean := false;
 begin
   if v_uid is null then
     raise exception 'unauthorized' using errcode = '42501';
   end if;
+  if p_book is null then
+    return;
+  end if;
+
+  if exists (
+    select 1 from private.book_storage_cleanup q
+     where q.owner_id = v_uid
+       and q.book_id = p_book
+       and q.bucket_id = 'chapter-images'
+       and q.id > v_after
+  ) then
+    v_book_seg := '/' || p_book::text || '/';
+    v_has_ext_ch_refs :=
+      exists (
+        select 1 from public.chapters c
+         where c.content is not null
+           and pg_catalog.strpos(c.content, '/chapter-images/') > 0
+           and pg_catalog.strpos(pg_catalog.lower(c.content), v_book_seg) > 0
+      )
+      or exists (
+        select 1 from public.draft_scenes d
+         where d.content is not null
+           and pg_catalog.strpos(d.content, '/chapter-images/') > 0
+           and pg_catalog.strpos(pg_catalog.lower(d.content), v_book_seg) > 0
+      )
+      or exists (
+        select 1 from public.chapter_versions v
+         where v.content is not null
+           and pg_catalog.strpos(v.content, '/chapter-images/') > 0
+           and pg_catalog.strpos(pg_catalog.lower(v.content), v_book_seg) > 0
+      );
+  end if;
 
   return query
-    select q.bucket_id, q.object_name
+    select q.id, q.bucket_id, q.object_name
       from private.book_storage_cleanup q
      where q.owner_id = v_uid
        and q.book_id = p_book
+       and q.id > v_after
        and exists (
          select 1 from storage.objects o
           where o.bucket_id = q.bucket_id and o.name = q.object_name
        )
-       and not private.is_storage_object_referenced(q.bucket_id, q.object_name, null)
-     order by q.bucket_id, q.id
+       and (
+         (q.bucket_id = 'chapter-images' and not v_has_ext_ch_refs)
+         or not private.is_storage_object_referenced(q.bucket_id, q.object_name, null)
+       )
+     order by q.id
      limit 500;
 end;
 $$;
@@ -868,11 +1025,11 @@ end;
 $$;
 
 revoke all on function
-  public.list_book_storage_cleanup(uuid),
+  public.list_book_storage_cleanup(uuid, bigint),
   public.ack_book_storage_cleanup(uuid, text, text[])
 from public, anon;
 
 grant execute on function
-  public.list_book_storage_cleanup(uuid),
+  public.list_book_storage_cleanup(uuid, bigint),
   public.ack_book_storage_cleanup(uuid, text, text[])
 to authenticated;

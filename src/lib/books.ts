@@ -240,26 +240,27 @@ const MAX_CLEANUP_ROUNDS = 20;
 async function cleanupDeletedBookFiles(bookId: string): Promise<void> {
   try {
     await ensureAuthReady();
-    const attempted = new Set<string>();
+    let afterId = 0;
 
     for (let round = 0; round < MAX_CLEANUP_ROUNDS; round++) {
-      const { data, error } = await supabase.rpc('list_book_storage_cleanup', { p_book: bookId });
+      const { data, error } = await supabase.rpc('list_book_storage_cleanup', {
+        p_book: bookId,
+        p_after_id: afterId,
+      });
       if (error) {
         Sentry.captureException(error, { tags: { op: 'cleanup-book-files' } });
         return;
       }
 
       const rows = data ?? [];
-      const pending = rows.filter((r) => {
-        const key = `${r.bucket_id}:${r.object_name}`;
-        if (attempted.has(key)) return false;
-        attempted.add(key);
-        return true;
-      });
-      if (pending.length === 0) return;
+      if (rows.length === 0) return;
+
+      const lastId = rows[rows.length - 1].id;
+      if (typeof lastId !== 'number' || lastId <= afterId) return;
+      afterId = lastId;
 
       const byBucket = new Map<string, string[]>();
-      for (const row of pending) {
+      for (const row of rows) {
         const list = byBucket.get(row.bucket_id);
         if (list) list.push(row.object_name);
         else byBucket.set(row.bucket_id, [row.object_name]);

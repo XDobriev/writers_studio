@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 type Char = { id: string; avatar_url: string | null };
-type CleanupRow = { bucket_id: string; object_name: string };
+type CleanupRow = { id: number; bucket_id: string; object_name: string };
 const { calls, state, captureException } = vi.hoisted(() => ({
   calls: {
     rpc: [] as [string, unknown][],
@@ -64,7 +64,9 @@ vi.mock('./supabase', async (importOriginal) => {
       if (state.throwRpc.has(name)) throw new Error('network down');
       if (state.failRpc.has(name)) return { data: null, error: new Error('rpc error') };
       if (name === 'list_book_storage_cleanup') {
-        return { data: state.cleanupPages.shift() ?? [], error: null };
+        const afterId = (args as { p_after_id?: number } | null)?.p_after_id ?? 0;
+        const page = state.cleanupPages.shift() ?? [];
+        return { data: page.filter((row) => row.id > afterId), error: null };
       }
       return { data: null, error: null };
     },
@@ -178,11 +180,11 @@ describe('duplicateBookContent: аватары персонажей', () => {
 describe('deleteBook: очистка файлов книги в Storage', () => {
   it('удаляет файлы владельца, активного и убранного соавторов из всех бакетов и подтверждает очистку', async () => {
     state.cleanupPages = [[
-      { bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
-      { bucket_id: 'chapter-images', object_name: 'coauthor-active/b9/b.png' },
-      { bucket_id: 'chapter-images', object_name: 'coauthor-removed/b9/c.webp' },
-      { bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
-      { bucket_id: 'character-avatars', object_name: 'coauthor-removed/ch1.webp' },
+      { id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
+      { id: 2, bucket_id: 'chapter-images', object_name: 'coauthor-active/b9/b.png' },
+      { id: 3, bucket_id: 'chapter-images', object_name: 'coauthor-removed/b9/c.webp' },
+      { id: 4, bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
+      { id: 5, bucket_id: 'character-avatars', object_name: 'coauthor-removed/ch1.webp' },
     ]];
 
     await deleteBook('b9');
@@ -190,7 +192,7 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
     await vi.waitFor(() => {
       expect(calls.rpc.filter(([name]) => name === 'ack_book_storage_cleanup')).toHaveLength(3);
     });
-    expect(calls.rpc[0]).toEqual(['list_book_storage_cleanup', { p_book: 'b9' }]);
+    expect(calls.rpc[0]).toEqual(['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 0 }]);
     expect(calls.remove).toEqual([
       ['chapter-images', ['u1/b9/a.webp', 'coauthor-active/b9/b.png', 'coauthor-removed/b9/c.webp']],
       ['map-backgrounds', ['u1/b9/background']],
@@ -203,9 +205,13 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
     expect(captureException).not.toHaveBeenCalled();
   });
 
-  it('режет удаление больше 100 файлов на батчи и забирает следующую страницу при полном ответе', async () => {
-    const page1 = Array.from({ length: 500 }, (_, i) => ({ bucket_id: 'chapter-images', object_name: `u1/b9/f${i}.webp` }));
-    const page2 = [{ bucket_id: 'chapter-images', object_name: 'e1/b9/last.webp' }];
+  it('режет удаление больше 100 файлов на батчи и забирает следующую страницу по курсору p_after_id', async () => {
+    const page1 = Array.from({ length: 500 }, (_, i) => ({
+      id: i + 1,
+      bucket_id: 'chapter-images',
+      object_name: `u1/b9/f${i}.webp`,
+    }));
+    const page2 = [{ id: 501, bucket_id: 'chapter-images', object_name: 'e1/b9/last.webp' }];
     state.cleanupPages = [page1, page2];
 
     await deleteBook('b9');
@@ -215,7 +221,34 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
     });
     expect(calls.remove.slice(0, 5).every(([bucket, paths]) => bucket === 'chapter-images' && paths.length === 100)).toBe(true);
     expect(calls.remove[5]).toEqual(['chapter-images', ['e1/b9/last.webp']]);
-    expect(calls.rpc.filter(([name]) => name === 'list_book_storage_cleanup')).toHaveLength(2);
+    expect(calls.rpc.filter(([name]) => name === 'list_book_storage_cleanup')).toEqual([
+      ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 0 }],
+      ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 500 }],
+    ]);
+  });
+
+  it('при сбое всей первой страницы в одном бакете курсор доходит до следующей страницы и чистит остальные бакеты', async () => {
+    const page1 = Array.from({ length: 500 }, (_, i) => ({
+      id: i + 1,
+      bucket_id: 'chapter-images',
+      object_name: `u1/b9/f${i}.webp`,
+    }));
+    const page2 = [{ id: 501, bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' }];
+    state.cleanupPages = [page1, page2];
+    state.failRemove.add('chapter-images');
+
+    await expect(deleteBook('b9')).resolves.toBeUndefined();
+    await vi.waitFor(() => {
+      expect(calls.rpc).toContainEqual([
+        'ack_book_storage_cleanup',
+        { p_book: 'b9', p_bucket: 'map-backgrounds', p_names: ['u1/b9/background'] },
+      ]);
+    });
+    expect(calls.remove.at(-1)).toEqual(['map-backgrounds', ['u1/b9/background']]);
+    expect(calls.rpc.filter(([name]) => name === 'list_book_storage_cleanup')).toEqual([
+      ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 0 }],
+      ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 500 }],
+    ]);
   });
 
   it('сбой list_book_storage_cleanup не ломает удаление книги', async () => {
@@ -237,8 +270,8 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
 
   it('сбой Storage remove в одном бакете не ломает удаление книги и не мешает чистить остальные бакеты', async () => {
     state.cleanupPages = [[
-      { bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
-      { bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
+      { id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
+      { id: 2, bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
     ]];
     state.failRemove.add('chapter-images');
 
@@ -260,8 +293,8 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
 
   it('исключение при Storage remove в одном бакете не мешает чистить остальные бакеты и не ломает удаление книги', async () => {
     state.cleanupPages = [[
-      { bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
-      { bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
+      { id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
+      { id: 2, bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
     ]];
     state.throwRemove.add('chapter-images');
 
@@ -276,7 +309,7 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
   });
 
   it('сбой ack_book_storage_cleanup не ломает удаление книги', async () => {
-    state.cleanupPages = [[{ bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' }]];
+    state.cleanupPages = [[{ id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' }]];
     state.failRpc.add('ack_book_storage_cleanup');
 
     await expect(deleteBook('b9')).resolves.toBeUndefined();
@@ -286,7 +319,7 @@ describe('deleteBook: очистка файлов книги в Storage', () => 
 
   it('при ошибке удаления самой книги очистка файлов не запускается', async () => {
     state.failDeleteBook = true;
-    state.cleanupPages = [[{ bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' }]];
+    state.cleanupPages = [[{ id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' }]];
 
     await expect(deleteBook('b9')).rejects.toThrow('delete book failed');
     await Promise.resolve();

@@ -273,13 +273,33 @@ begin
     raise exception 'unauthorized delete succeeded: expected 15 objects, found %', n;
   end if;
 
-  -- Прямой доступ к private.book_storage_cleanup и is_storage_object_referenced закрыт.
+  -- Прямой доступ к private.book_storage_cleanup и внутренним helper-функциям закрыт.
   perform pg_temp.act(o);
   if not pg_temp.fails('select 1 from private.book_storage_cleanup') then
     raise exception 'authenticated can read private.book_storage_cleanup';
   end if;
   if not pg_temp.fails(format($q$ select private.is_storage_object_referenced('chapter-images', %L, null) $q$, p_ch_own)) then
     raise exception 'authenticated can call private.is_storage_object_referenced';
+  end if;
+  if not pg_temp.fails($q$ select private.url_decode('a%20b') $q$) then
+    raise exception 'authenticated can call private.url_decode';
+  end if;
+  if not pg_temp.fails(format($q$ select private.html_references_chapter_image('', %L) $q$, p_ch_own)) then
+    raise exception 'authenticated can call private.html_references_chapter_image';
+  end if;
+
+  -- Path traversal и пустые сегменты пути отклоняются на INSERT.
+  if not pg_temp.fails(format(
+    $q$ insert into storage.objects (bucket_id, name, owner) values ('chapter-images', %L, %L) $q$,
+    o::text || '/' || book_main::text || '/../escape.webp', o
+  )) then
+    raise exception 'path traversal accepted in chapter-images';
+  end if;
+  if not pg_temp.fails(format(
+    $q$ insert into storage.objects (bucket_id, name, owner) values ('chapter-images', %L, %L) $q$,
+    o::text || '/' || book_main::text || '//double.webp', o
+  )) then
+    raise exception 'empty segment accepted in chapter-images';
   end if;
 
   -- ============================================================
@@ -421,6 +441,124 @@ begin
   if not exists (select 1 from storage.objects where bucket_id = 'book-covers' and name = p_cov_shared) then
     raise exception 'shared book cover was deleted';
   end if;
+
+  -- ============================================================
+  -- Краевые случаи: percent-encoding, префиксные коллизии, битый %XX,
+  -- курсорная пагинация и повторная постановка обложки в очередь.
+  -- ============================================================
+  declare
+    b_edge1   uuid;
+    b_edge2   uuid;
+    b_re1     uuid;
+    b_re2     uuid;
+    p_cyr     text;
+    p_pref    text;
+    p_long    text;
+    p_bg_edge text;
+    p_cov_sp  text;
+    p_cov_re  text;
+    first_id  bigint;
+    page2     text[];
+  begin
+    perform pg_temp.act(o);
+
+    p_cov_sp := o::text || '/my cover.webp';
+    p_cov_re := o::text || '/requeue-cover.webp';
+    insert into storage.objects (bucket_id, name, owner) values
+      ('book-covers', p_cov_sp, o),
+      ('book-covers', p_cov_re, o);
+
+    insert into public.books (user_id, title, cover)
+    values (o, 'Edge1', 'https://x.test/storage/v1/object/public/book-covers/' || o::text || '/my%20cover.webp?t=1')
+    returning id into b_edge1;
+
+    insert into public.books (user_id, title)
+    values (o, 'Edge2')
+    returning id into b_edge2;
+
+    p_cyr     := o::text || '/' || b_edge1::text || '/обложка.webp';
+    p_pref    := o::text || '/' || b_edge1::text || '/1.webp';
+    p_long    := o::text || '/' || b_edge1::text || '/1.webp.bak';
+    p_bg_edge := o::text || '/' || b_edge1::text || '/background';
+
+    insert into storage.objects (bucket_id, name, owner) values
+      ('chapter-images', p_cyr, o),
+      ('chapter-images', p_pref, o),
+      ('chapter-images', p_long, o),
+      ('map-backgrounds', p_bg_edge, o);
+
+    -- b_edge2 ссылается на p_cyr (через %XX), на p_long (префикс p_pref!),
+    -- на битые %ZZ/%FF/%00 и на map-backgrounds с префиксной коллизией (.../background2).
+    insert into public.chapters (book_id, user_id, title, content)
+    values (b_edge2, o, 'EdgeCh',
+      '<p><img src="https://x.test/storage/v1/object/public/chapter-images/' || o::text || '/' || b_edge1::text || '/%D0%BE%D0%B1%D0%BB%D0%BE%D0%B6%D0%BA%D0%B0.webp?v=1"></p>' ||
+      '<p><img src="https://x.test/storage/v1/object/public/chapter-images/' || p_long || '"></p>' ||
+      '<p><img src="https://x.test/storage/v1/object/public/chapter-images/' || o::text || '/' || b_edge1::text || '/broken%ZZ%FF%00.webp"></p>');
+
+    update public.books
+       set map_bg_url = 'https://x.test/storage/v1/object/public/map-backgrounds/' || p_bg_edge || '2'
+     where id = b_edge2;
+
+    delete from public.books where id = b_edge1;
+
+    -- p_cyr и p_long НЕ в очереди; p_pref, p_bg_edge и p_cov_sp — В очереди.
+    select array_agg(bucket_id || ':' || object_name order by bucket_id, object_name)
+      into listed
+      from public.list_book_storage_cleanup(b_edge1);
+
+    expected := array[
+      'book-covers:'     || p_cov_sp,
+      'chapter-images:'  || p_pref,
+      'map-backgrounds:' || p_bg_edge
+    ];
+    select array_agg(x order by x) into expected from unnest(expected) as x;
+
+    if listed is distinct from expected then
+      raise exception 'edge cleanup mismatch: got %, expected %', listed, expected;
+    end if;
+
+    -- Защищённый кириллический файл нельзя удалить даже напрямую.
+    delete from storage.objects where bucket_id = 'chapter-images' and name in (p_cyr, p_long);
+    reset role;
+    select count(*) into n from storage.objects
+     where bucket_id = 'chapter-images' and name in (p_cyr, p_long);
+    if n <> 2 then
+      raise exception 'percent-encoded or referenced chapter image was deleted';
+    end if;
+
+    -- Курсорная пагинация: даже без удаления первой записи p_after_id продвигает выборку.
+    perform pg_temp.act(o);
+    select q.id into first_id
+      from public.list_book_storage_cleanup(b_edge1, 0) q
+     order by q.id
+     limit 1;
+    select array_agg(q.bucket_id || ':' || q.object_name order by q.id)
+      into page2
+      from public.list_book_storage_cleanup(b_edge1, first_id) q;
+    if coalesce(array_length(page2, 1), 0) <> 2 then
+      raise exception 'cursor pagination failed: expected 2 remaining items after %, got %', first_id, page2;
+    end if;
+
+    -- Повторная постановка в очередь (on conflict do update): обложка из незавершённой очистки b_re1
+    -- позже использована в b_re2 и при удалении b_re2 попадает в очередь именно b_re2.
+    insert into public.books (user_id, title, cover)
+    values (o, 'Re1', 'https://x.test/storage/v1/object/public/book-covers/' || p_cov_re)
+    returning id into b_re1;
+    delete from public.books where id = b_re1;
+    -- Не удаляем и не ack'аем p_cov_re (имитация закрытой вкладки).
+
+    insert into public.books (user_id, title, cover)
+    values (o, 'Re2', 'https://x.test/storage/v1/object/public/book-covers/' || p_cov_re)
+    returning id into b_re2;
+    delete from public.books where id = b_re2;
+
+    select array_agg(bucket_id || ':' || object_name)
+      into listed
+      from public.list_book_storage_cleanup(b_re2);
+    if listed is distinct from array['book-covers:' || p_cov_re] then
+      raise exception 'requeued cover missing from second book cleanup: %', listed;
+    end if;
+  end;
 
   -- ============================================================
   -- Удаление аккаунта пользователя с книгой и файлами не падает на FK.

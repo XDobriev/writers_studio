@@ -1332,9 +1332,10 @@ export type Database = {
         }[]
       }
       list_book_storage_cleanup: {
-        Args: { p_book: string }
+        Args: { p_after_id?: number; p_book: string }
         Returns: {
           bucket_id: string
+          id: number
           object_name: string
         }[]
       }
