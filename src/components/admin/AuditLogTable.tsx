@@ -26,6 +26,17 @@ function formatPayload(entry: AuditEntry): string {
   if (entry.action === 'duplicate_refund_manual') return `inv ${p.inv_id}: вернуть дубль ${p.amount} ₽ вручную (${p.reason})`;
   if (entry.action === 'payment_on_lifetime') return `inv ${p.inv_id}: вернуть вручную ${p.amount} ₽ (${p.plan} поверх Lifetime)`;
   if (entry.action === 'lifetime_oversold') return `inv ${p.inv_id}: Lifetime сверх лимита, ${p.amount} ₽`;
+  if (entry.action === 'recurring_charge_unknown') {
+    return `inv ${p.inv_id}: запрос не получил ответа за 15 с; исход выяснится при сверке (через ~20 ч)`;
+  }
+  if (entry.action === 'recurring_charge_failed') {
+    const reason = p.reason === 'payments_insert_failed'
+      ? 'не удалось записать платёж в базу'
+      : p.response
+        ? `Робокасса отклонила запрос: ${p.response}`
+        : `ошибка запроса${p.error ? `: ${p.error}` : ''}`;
+    return `inv ${p.inv_id}: ${reason}`;
+  }
   return `${p.old_plan ?? p.email ?? '?'} → ${p.new_plan ?? p.days ?? '?'}`;
 }
 

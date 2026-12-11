@@ -25,7 +25,7 @@ jobs:
             -H "Authorization: Bearer ${{ secrets.SCHEDULER_SECRET }}" \
             "https://joaxeoavjvlqmtlepkrr.supabase.co/functions/v1/billing-scheduler")
           echo "HTTP $STATUS"
-          jq -c '{downgraded, reminders_sent, reminders_failed, due, charged, failed, skipped, deferred, failure_notices, recurring_disabled}' /tmp/resp.json 2>/dev/null || echo "response is not JSON"
+          jq -c '{downgraded, reminders_sent, reminders_failed, due, charged, failed, skipped, deferred, unknown, failure_notices, recurring_disabled}' /tmp/resp.json 2>/dev/null || echo "response is not JSON"
           rm -f /tmp/resp.json
           if [ "$STATUS" != "200" ]; then
             exit 1

@@ -28,8 +28,8 @@ const due = {
 
 interface Scenario {
   enabled?: boolean;
-  /** Ответ Робокассы на повторное списание. */
-  recurring?: Response;
+  /** Ответ Робокассы на повторное списание; Error — запрос оборвался (таймаут, сеть). */
+  recurring?: Response | Error;
   /** Незавершённый платёж на сверку. */
   pending?: { can_retry: boolean };
 }
@@ -37,6 +37,7 @@ interface Scenario {
 async function runScheduler({ enabled = true, recurring, pending }: Scenario) {
   const rpc: string[] = [];
   const audit: string[] = [];
+  const payloads: Array<Record<string, unknown>> = [];
   let handler!: (req: Request) => Promise<Response>;
   vi.stubGlobal('Deno', {
     env: { get: (name: string) => env[name] },
@@ -47,15 +48,19 @@ async function runScheduler({ enabled = true, recurring, pending }: Scenario) {
     const url = new URL(input);
     if (url.hostname !== 'project.example.test') {
       if (!recurring) throw new Error('Неожиданное списание');
+      if (recurring instanceof Error) throw recurring;
       return recurring;
     }
     const path = url.pathname.replace('/rest/v1/', '');
     if (path.startsWith('rpc/')) rpc.push(path.slice(4));
     switch (path) {
       case 'feature_flags': return Response.json([{ enabled }]);
-      case 'admin_audit_log':
-        audit.push(JSON.parse(String(init?.body)).action);
+      case 'admin_audit_log': {
+        const body = JSON.parse(String(init?.body));
+        audit.push(body.action);
+        payloads.push(body.payload);
         return new Response(null, { status: 201 });
+      }
       case 'payments': return new Response(null, { status: 201 });
       case 'rpc/claim_recurring_reconciliation_page':
         pages++;
@@ -71,7 +76,7 @@ async function runScheduler({ enabled = true, recurring, pending }: Scenario) {
   const response = await handler(new Request(`${env.SUPABASE_URL}/functions/v1/billing-scheduler`, {
     method: 'POST', headers: { Authorization: 'Bearer scheduler-secret' },
   }));
-  return { counts: await response.json(), rpc, audit };
+  return { counts: await response.json(), rpc, audit, payloads };
 }
 
 afterEach(() => {
@@ -86,7 +91,7 @@ describe('ответ Робокассы на повторное списание
   it('OK — списание создано', async () => {
     const { counts, audit } = await runScheduler({ recurring: new Response('OK101') });
 
-    expect(counts).toMatchObject({ charged: 1, failed: 0 });
+    expect(counts).toMatchObject({ charged: 1, failed: 0, unknown: 0 });
     expect(audit).toEqual(['recurring_charge_initiated']);
   });
 
@@ -96,8 +101,22 @@ describe('ответ Робокассы на повторное списание
   ])('%s — не списание', async (_name, recurring) => {
     const { counts, audit } = await runScheduler({ recurring });
 
-    expect(counts).toMatchObject({ charged: 0, failed: 1 });
+    expect(counts).toMatchObject({ charged: 0, failed: 1, unknown: 0 });
     expect(audit).toEqual(['recurring_charge_failed']);
+  });
+
+  it.each([
+    ['таймаут запроса', Object.assign(new Error('timeout'), { name: 'TimeoutError' })],
+    ['обрыв сети', new TypeError('fetch failed')],
+    ['обрыв тела ответа', new Response(new ReadableStream({ start: (c) => c.error(new Error('body reset')) }))],
+  ])('%s — исход неизвестен, а не сбой списания', async (_name, recurring) => {
+    const { counts, audit, payloads } = await runScheduler({ recurring });
+
+    expect(counts).toMatchObject({ charged: 0, failed: 0, unknown: 1 });
+    expect(audit).toEqual(['recurring_charge_unknown']);
+    expect(payloads[0]).toMatchObject({ attempt: 1 });
+    expect(typeof payloads[0].inv_id).toBe('string');
+    expect(typeof payloads[0].error).toBe('string');
   });
 });
 
@@ -296,7 +315,7 @@ describe('ограничение запуска и добор остатка (T-
     });
 
     const run1 = await sim.runOnce();
-    expect(run1).toMatchObject({ due: 5, charged: 1, failed: 1, deferred: 3, skipped: 0 });
+    expect(run1).toMatchObject({ due: 5, charged: 1, failed: 0, unknown: 1, deferred: 3, skipped: 0 });
 
     const run2 = await sim.runOnce();
     // u1 и u2 уже claimed (не в get_billing_due в ближайшие 20 ч), u3..u5 списываются.
@@ -372,5 +391,21 @@ describe('ограничение запуска и добор остатка (T-
     expect(run1).toMatchObject({ due: 3, failed: 1, charged: 2, deferred: 0, skipped: 0 });
     expect(sim.chargedUserIds).toEqual(['u2', 'u3']);
     expect(sim.audit[0]).toEqual({ action: 'recurring_charge_failed', user_id: 'u1' });
+  });
+
+  it('неизвестный исход одного подписчика не блокирует остальных и оставляет строку payments', async () => {
+    const users = makeUsers(3);
+    const sim = createStatefulEnv(users, {
+      onRobokassa: (userId, invId) => {
+        if (userId === 'u1') throw new Error('timeout');
+        return new Response(`OK${invId}`);
+      },
+    });
+
+    const run1 = await sim.runOnce();
+    expect(run1).toMatchObject({ due: 3, charged: 2, unknown: 1, failed: 0 });
+    expect(sim.chargedUserIds).toEqual(['u1', 'u2', 'u3']);
+    expect(sim.audit[0]).toEqual({ action: 'recurring_charge_unknown', user_id: 'u1' });
+    expect(users[0].pending_inv_id).not.toBeNull();
   });
 });
