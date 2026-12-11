@@ -67,7 +67,7 @@ export async function isGoneOnServer(err: unknown, code: '23503' | 'PGRST116'): 
 }
 
 /** Книгу больше не видно: отозвали доступ или удалили. */
-async function isBookUnavailable(bookId: string): Promise<boolean> {
+export async function isBookUnavailable(bookId: string): Promise<boolean> {
   if (!bookId) return false;
   const { data, error } = await supabase.from('books').select('id').eq('id', bookId).maybeSingle();
   if (error) throw error;

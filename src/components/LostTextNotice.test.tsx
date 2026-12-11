@@ -79,6 +79,25 @@ describe('LostTextNotice', () => {
     expect(document.body.textContent).toContain('«Глава 4»');
   });
 
+  it.each([
+    ['note', 'заметки'],
+    ['character', 'персонажа'],
+    ['event', 'события'],
+  ] as const)('называет, чей это текст: %s', (kind, word) => {
+    render();
+    act(() => { keepLostText({ id: 'x1', bookId: 'b1', kind, title: 'Имя', content: '<p>Текст</p>' }); });
+    expect(document.body.textContent).toContain(`${word} «Имя»`);
+  });
+
+  it.each([
+    ['character', 'персонажа'],
+    ['event', 'события'],
+  ] as const)('имя неизвестно (%s): не выдаёт за безымянного', (kind, word) => {
+    render();
+    act(() => { keepLostText({ id: 'x1', bookId: 'b1', kind, title: '', content: '<p>Текст</p>' }); });
+    expect(document.body.textContent).toContain(`текст ${word} остался`);
+  });
+
   // Вторая вкладка — второй экземпляр модуля поверх того же localStorage.
   const otherTab = async () => {
     vi.resetModules();

@@ -4,8 +4,13 @@ import { QueryClient } from '@tanstack/react-query';
 
 // Сетевой adapter подменяется целиком: проверяем правила replay, а не Supabase.
 const hasSession = vi.fn(async () => true);
+// Ответ на «видна ли книга».
+const bookRow = vi.fn();
 vi.mock('./supabase', () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: (await hasSession()) ? { access_token: 't' } : null } }) } },
+  supabase: {
+    auth: { getSession: async () => ({ data: { session: (await hasSession()) ? { access_token: 't' } : null } }) },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => bookRow() }) }) }),
+  },
 }));
 
 const net = {
@@ -43,7 +48,10 @@ vi.mock('./chapters', async (orig) => ({
 
 import { registerActiveAutosaveBook, replayOutboxItem } from './offlineSync';
 import { clearOfflineStore, getCachedChapterContent, listOutboxItems, upsertOutboxItem } from './offlineStore';
-import { offlineChapters, offlineNotes, offlineTimeline } from './offlineEntities';
+import { offlineChapters, offlineCharacters, offlineNotes, offlineTimeline } from './offlineEntities';
+import { listLostTexts } from './chapterDrafts';
+import { htmlToText } from './htmlUtils';
+import { QUERY_KEYS } from './queries';
 
 const pgError = (code: string) => Object.assign(new Error(code), { code });
 
@@ -57,6 +65,8 @@ const notePayload = (chapterId: string | null) => ({
 
 beforeEach(async () => {
   await clearOfflineStore();
+  localStorage.clear();
+  bookRow.mockReset().mockResolvedValue({ data: { id: 'b1' }, error: null });
   Object.values(net).forEach((fn) => fn.mockReset());
   hasSession.mockReset().mockResolvedValue(true);
 });
@@ -141,6 +151,120 @@ describe('replayOutboxItem', () => {
     } finally {
       release();
     }
+  });
+});
+
+describe('книга стала недоступна', () => {
+  const noBook = () => bookRow.mockResolvedValue({ data: null, error: null });
+  const queueNote = async (text = 'Текст') => {
+    await offlineNotes.queueCreate('b1', { ...notePayload(null), text });
+    return (await listOutboxItems('b1'))[0];
+  };
+
+  it.each(['42501', '23503'])('создание заметки (%s): текст отложен, очередь пуста', async (code) => {
+    noBook();
+    net.createNote.mockRejectedValue(pgError(code));
+    await expect(replayOutboxItem(await queueNote(), ctx())).resolves.toBe('note');
+    expect(await listOutboxItems('b1')).toEqual([]);
+    expect(listLostTexts()).toEqual([expect.objectContaining({ id: 'n1', bookId: 'b1', kind: 'note' })]);
+  });
+
+  it('правка персонажа (PGRST116): длинный текст отложен', async () => {
+    noBook();
+    await offlineCharacters.queueUpdate('b1', 'h1', { patch: { backstory: 'Детство' } });
+    net.updateCharacter.mockRejectedValue(pgError('PGRST116'));
+    await replayOutboxItem((await listOutboxItems('b1'))[0], ctx());
+    expect(listLostTexts()[0]).toMatchObject({ id: 'h1', kind: 'character' });
+    expect(listLostTexts()[0].content).toContain('Детство');
+  });
+
+  it.each([
+    [
+      'персонажа',
+      () => offlineCharacters.queueUpdate('b1', 'h1', { patch: { backstory: 'Детство' } }),
+      net.updateCharacter,
+      QUERY_KEYS.characters('b1'),
+      { pages: [[{ id: 'h1', name: 'Анна' }]], pageParams: [0] },
+      'Анна',
+    ],
+    [
+      'события',
+      () => offlineTimeline.queueUpdate('b1', 'e1', { patch: { description: 'Бой' } }),
+      net.updateTimelineEvent,
+      QUERY_KEYS.timelineEvents('b1'),
+      [{ id: 'e1', title: 'Битва' }],
+      'Битва',
+    ],
+  ])('имя %s берётся из кэша, если правили только описание', async (_what, queue, send, key, cached, name) => {
+    noBook();
+    await queue();
+    send.mockRejectedValue(pgError('PGRST116'));
+    const context = ctx();
+    context.queryClient.setQueryData(key, cached);
+    await replayOutboxItem((await listOutboxItems('b1'))[0], context);
+    expect(listLostTexts()[0].title).toBe(name);
+  });
+
+  it('событие без описания: убирается из очереди, откладывать нечего', async () => {
+    noBook();
+    await offlineTimeline.queueCreate('b1', {
+      id: 'e1', era: '', title: 'T', description: '', type: 'plot', chapter_id: null, position: 0,
+    });
+    net.createTimelineEvent.mockRejectedValue(pgError('42501'));
+    await replayOutboxItem((await listOutboxItems('b1'))[0], ctx());
+    expect(await listOutboxItems('b1')).toEqual([]);
+    expect(listLostTexts()).toEqual([]);
+  });
+
+  it('книга видна — ошибка остаётся ошибкой', async () => {
+    net.createNote.mockRejectedValue(pgError('42501'));
+    await expect(replayOutboxItem(await queueNote(), ctx())).rejects.toThrow('42501');
+    expect(await listOutboxItems('b1')).toHaveLength(1);
+    expect(listLostTexts()).toEqual([]);
+  });
+
+  it('хранилище переполнено — запись остаётся в очереди', async () => {
+    noBook();
+    net.createNote.mockRejectedValue(pgError('42501'));
+    const item = await queueNote();
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    try {
+      await expect(replayOutboxItem(item, ctx())).rejects.toThrow('quota');
+    } finally {
+      setItem.mockRestore();
+    }
+    expect(await listOutboxItems('b1')).toHaveLength(1);
+  });
+
+  it('свободная сцена при переполненном хранилище тоже остаётся в очереди', async () => {
+    noBook();
+    await upsertOutboxItem({
+      id: 'draft:d1', kind: 'draft_create', entityId: 'd1', bookId: 'b1', queuedAt: 1,
+      payload: { id: 'd1', title: 'Сцена', content: '<p>Текст сцены</p>', words: 2, position: 0 },
+    } as never);
+    const [item] = await listOutboxItems('b1');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    try {
+      await expect(replayOutboxItem(item, ctx())).rejects.toThrow('quota');
+    } finally {
+      setItem.mockRestore();
+    }
+    expect(await listOutboxItems('b1')).toHaveLength(1);
+  });
+
+  it('проверка книги не дошла по сети — запись остаётся в очереди', async () => {
+    bookRow.mockResolvedValue({ data: null, error: new TypeError('Failed to fetch') });
+    net.createNote.mockRejectedValue(pgError('23503'));
+    await expect(replayOutboxItem(await queueNote(), ctx())).rejects.toThrow('Failed to fetch');
+    expect(await listOutboxItems('b1')).toHaveLength(1);
+  });
+
+  it('знаки < и переносы строк копируются дословно', async () => {
+    noBook();
+    net.createNote.mockRejectedValue(pgError('42501'));
+    await replayOutboxItem(await queueNote('a < b\nвторая'), ctx());
+    // У заметки поле одно: подпись «Текст» в копию не идёт.
+    expect(htmlToText(listLostTexts()[0].content)).toBe('a < b\nвторая');
   });
 });
 

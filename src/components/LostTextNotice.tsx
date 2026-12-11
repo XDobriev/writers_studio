@@ -36,8 +36,19 @@ async function copyToClipboard(html: string, plain: string): Promise<void> {
   await navigator.clipboard.writeText(plain);
 }
 
-const what = (text: LostText) =>
-  `${text.kind === 'chapter' ? 'главы' : 'сцены'} «${text.title || 'Без названия'}»`;
+const KIND_WORD: Record<LostText['kind'], string> = {
+  chapter: 'главы',
+  scene: 'сцены',
+  note: 'заметки',
+  character: 'персонажа',
+  event: 'события',
+};
+
+function what({ kind, title }: LostText): string {
+  // Имя персонажа или события бывает неизвестно (правили только описание), но оно у них есть.
+  if (!title && (kind === 'character' || kind === 'event')) return KIND_WORD[kind];
+  return `${KIND_WORD[kind]} «${title || 'Без названия'}»`;
+}
 
 function LostTextDialog({ text, open, onClose }: { text: LostText; open: boolean; onClose: () => void }) {
   const areaRef = useRef<HTMLTextAreaElement>(null);
