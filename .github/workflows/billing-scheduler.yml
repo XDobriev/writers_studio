@@ -1,6 +1,6 @@
 name: Billing Scheduler
 
-# Основной запуск — pg_cron в Supabase (миграция 20261211180000_billing_scheduler_cron_window.sql).
+# Основной запуск — pg_cron в Supabase (миграция 20261211181921_billing_scheduler_cron_window.sql).
 # Этот workflow — ручной резерв. Ответ функции в лог не печатается (репозиторий публичный):
 # только HTTP-статус и счётчики.
 on:

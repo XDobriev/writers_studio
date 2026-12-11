@@ -1,6 +1,6 @@
 // supabase/functions/billing-scheduler/index.ts
 //
-// Ежедневный биллинг. Запуск: pg_cron каждые 15 мин в 06:00–11:45 UTC (20261211180000_billing_scheduler_cron_window.sql),
+// Ежедневный биллинг. Запуск: pg_cron каждые 15 мин в 06:00–11:45 UTC (20261211181921_billing_scheduler_cron_window.sql),
 // резерв — ручной GitHub workflow. Bearer = SCHEDULER_SECRET. Деплой: --no-verify-jwt.
 //
 // Сверяем неопределённые дочерние операции через OpStateExt, включая четвёртую попытку.
