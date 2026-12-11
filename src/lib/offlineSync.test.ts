@@ -51,6 +51,7 @@ import { clearOfflineStore, getCachedChapterContent, listOutboxItems, upsertOutb
 import { offlineChapters, offlineCharacters, offlineNotes, offlineTimeline } from './offlineEntities';
 import { listLostTexts } from './chapterDrafts';
 import { htmlToText } from './htmlUtils';
+import { QUERY_KEYS } from './queries';
 
 const pgError = (code: string) => Object.assign(new Error(code), { code });
 
@@ -175,6 +176,33 @@ describe('книга стала недоступна', () => {
     await replayOutboxItem((await listOutboxItems('b1'))[0], ctx());
     expect(listLostTexts()[0]).toMatchObject({ id: 'h1', kind: 'character' });
     expect(listLostTexts()[0].content).toContain('Детство');
+  });
+
+  it.each([
+    [
+      'персонажа',
+      () => offlineCharacters.queueUpdate('b1', 'h1', { patch: { backstory: 'Детство' } }),
+      net.updateCharacter,
+      QUERY_KEYS.characters('b1'),
+      { pages: [[{ id: 'h1', name: 'Анна' }]], pageParams: [0] },
+      'Анна',
+    ],
+    [
+      'события',
+      () => offlineTimeline.queueUpdate('b1', 'e1', { patch: { description: 'Бой' } }),
+      net.updateTimelineEvent,
+      QUERY_KEYS.timelineEvents('b1'),
+      [{ id: 'e1', title: 'Битва' }],
+      'Битва',
+    ],
+  ])('имя %s берётся из кэша, если правили только описание', async (_what, queue, send, key, cached, name) => {
+    noBook();
+    await queue();
+    send.mockRejectedValue(pgError('PGRST116'));
+    const context = ctx();
+    context.queryClient.setQueryData(key, cached);
+    await replayOutboxItem((await listOutboxItems('b1'))[0], context);
+    expect(listLostTexts()[0].title).toBe(name);
   });
 
   it('событие без описания: убирается из очереди, откладывать нечего', async () => {

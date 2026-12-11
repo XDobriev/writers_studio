@@ -44,7 +44,11 @@ const KIND_WORD: Record<LostText['kind'], string> = {
   event: 'события',
 };
 
-const what = (text: LostText) => `${KIND_WORD[text.kind]} «${text.title || 'Без названия'}»`;
+function what({ kind, title }: LostText): string {
+  // Имя персонажа или события бывает неизвестно (правили только описание), но оно у них есть.
+  if (!title && (kind === 'character' || kind === 'event')) return KIND_WORD[kind];
+  return `${KIND_WORD[kind]} «${title || 'Без названия'}»`;
+}
 
 function LostTextDialog({ text, open, onClose }: { text: LostText; open: boolean; onClose: () => void }) {
   const areaRef = useRef<HTMLTextAreaElement>(null);

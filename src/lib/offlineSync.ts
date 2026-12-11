@@ -7,7 +7,7 @@
 // chapter_create → character_create / draft_create → note_create / timeline_create → *_update → *_delete.
 
 import { useEffect, useRef } from 'react';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from './auth';
 import { isNavigatorOffline, isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 import { deleteChapter, type ChapterMeta } from './chapters';
@@ -19,8 +19,8 @@ import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chap
 import type { OfflineEntityName } from './offlineEntities';
 import { deleteChapterKeeping, deleteDraftScene, type DraftScene } from './draftScenes';
 import { createNote, deleteNote, reorderNotes, updateNote } from './notes';
-import { createCharacter, deleteCharacter, updateCharacter } from './characters';
-import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent } from './timeline';
+import { createCharacter, deleteCharacter, updateCharacter, type Character } from './characters';
+import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent, type TimelineEvent } from './timeline';
 import { QUERY_KEYS } from './queries';
 import {
   OFFLINE_OUTBOX_EVENT,
@@ -109,7 +109,7 @@ const textToHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
 
 /** Длинный текст записи, которую некуда отправить. null — откладывать нечего. */
-function lostTextOf(item: OutboxItem): Parameters<typeof keepLostText>[0] | null {
+function lostTextOf(item: OutboxItem, cachedTitle?: string): Parameters<typeof keepLostText>[0] | null {
   const entity = entityOf(item);
   if (entity !== 'note' && entity !== 'character' && entity !== 'timeline') return null;
   const source = 'payload' in item ? item.payload : 'patch' in item ? item.patch : null;
@@ -123,7 +123,9 @@ function lostTextOf(item: OutboxItem): Parameters<typeof keepLostText>[0] | null
     id: item.entityId,
     bookId: item.bookId,
     kind,
-    title: entity === 'note' ? (row.text ?? '').trim().split('\n')[0].slice(0, 40) : (row.name ?? row.title ?? ''),
+    title: entity === 'note'
+      ? (row.text ?? '').trim().split('\n')[0].slice(0, 40)
+      : (row.name ?? row.title ?? cachedTitle ?? ''),
     // У заметки поле одно, подпись была бы мусором в копии.
     content: fields.map(([field, value]) =>
       `${entity === 'note' ? '' : `<p>${labels[field]}</p>`}<p>${textToHtml(value)}</p>`).join(''),
@@ -144,6 +146,8 @@ async function sendOrDrop(
   send: (detachFromChapter: boolean) => Promise<unknown>,
   goneCode: '23503' | 'PGRST116',
   chapterId: string | null,
+  /** Имя записи из кэша списка: в правке одного описания его нет. */
+  cachedTitle?: () => string | undefined,
 ): Promise<boolean> {
   const wiped = watchOfflineWipe();
   try {
@@ -155,7 +159,7 @@ async function sendOrDrop(
     // текст на устройство не записался и запись выбрасывать нельзя.
     if (NO_BOOK_CODES.includes(errorCode(err) ?? '') && entityOf(item) !== 'draft'
       && await isBookUnavailable(item.bookId)) {
-      const lost = lostTextOf(item);
+      const lost = lostTextOf(item, cachedTitle?.());
       if (lost && !wiped()) keepLostText(lost);
       return false;
     }
@@ -333,8 +337,10 @@ const REPLAY: ReplayTable = {
     );
     return 'sent';
   },
-  async character_update(item) {
-    await sendOrDrop(item, () => updateCharacter(item.entityId, item.patch, item.seen), 'PGRST116', null);
+  async character_update(item, { queryClient }) {
+    await sendOrDrop(item, () => updateCharacter(item.entityId, item.patch, item.seen), 'PGRST116', null, () =>
+      queryClient.getQueryData<InfiniteData<Character[]>>(QUERY_KEYS.characters(item.bookId))
+        ?.pages.flat().find((c) => c.id === item.entityId)?.name);
     return 'sent';
   },
   async character_delete(item) {
@@ -350,13 +356,15 @@ const REPLAY: ReplayTable = {
     ), '23503', chapterId);
     return 'sent';
   },
-  async timeline_update(item, { pendingChapterCreateIds }) {
+  async timeline_update(item, { pendingChapterCreateIds, queryClient }) {
     const chapterId = item.patch.chapter_id ?? null;
     if (chapterId && pendingChapterCreateIds.has(chapterId)) return 'skip';
     await sendOrDrop(item,
       (detach) => updateTimelineEvent(item.entityId, detach ? { ...item.patch, chapter_id: null } : item.patch, item.seen),
       'PGRST116',
       chapterId,
+      () => queryClient.getQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(item.bookId))
+        ?.find((e) => e.id === item.entityId)?.title,
     );
     return 'sent';
   },
