@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react';
-import { useQuery, useInfiniteQuery, useIsRestoring, type QueryClient } from '@tanstack/react-query';
+import {
+  defaultShouldDehydrateQuery,
+  useQuery,
+  useInfiniteQuery,
+  useIsRestoring,
+  type Query,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
 import type { Book } from './supabase';
@@ -15,7 +22,15 @@ import { listStamps, type MapStamp } from './mapStamps';
 import { listVersions, type ChapterVersionMeta } from './versions';
 import { toLocalISODate } from './dates';
 import { getBookOwnerIsPaid, listCollaborators, listMyCollaborations, type CollaboratorEntry, type InviteRole } from './collaborators';
-import { listChapterCharacters, listChapterMembers, type ChapterCharacterRow, type ChapterMemberRow } from './crossrefs';
+import {
+  listChapterCharacters,
+  listChapterMembers,
+  listMatchableCharacters,
+  loadChapterTexts,
+  type ChapterCharacterRow,
+  type ChapterMemberRow,
+  type MatchableCharacter,
+} from './crossrefs';
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
 import { listOutboxItems, useOutboxBookItems } from './offlineStore';
@@ -32,6 +47,7 @@ export const QUERY_KEYS = {
   book: (id: string) => ['book', id] as const,
   chapters: (bookId: string) => ['chapters', bookId] as const,
   chapterContent: (id: string) => ['chapter-content', id] as const,
+  chapterTexts: (bookId: string) => ['chapter-texts', bookId] as const,
   characters: (bookId: string) => ['characters', bookId] as const,
   matchableCharacters: (bookId: string) => ['characters-match', bookId] as const,
   notes: (bookId: string) => ['notes', bookId] as const,
@@ -67,6 +83,7 @@ const BOOK_SCOPED_ROOTS: ReadonlySet<unknown> = new Set([
   QUERY_KEYS.book(''),
   QUERY_KEYS.coauthorCopies('', ''),
   QUERY_KEYS.chapters(''),
+  QUERY_KEYS.chapterTexts(''),
   QUERY_KEYS.characters(''),
   QUERY_KEYS.matchableCharacters(''),
   QUERY_KEYS.notes(''),
@@ -87,6 +104,19 @@ const BOOK_SCOPED_ROOTS: ReadonlySet<unknown> = new Set([
 /** Относится ли ключ запроса к данным книги `bookId` (для удаления кэша удалённой книги). */
 export function isBookScopedKey(key: readonly unknown[], bookId: string): boolean {
   return key[1] === bookId && BOOK_SCOPED_ROOTS.has(key[0]);
+}
+
+const NON_PERSISTED_QUERY_ROOTS: ReadonlySet<unknown> = new Set([
+  QUERY_KEYS.chapterContent('')[0],
+  QUERY_KEYS.chapterTexts('')[0],
+  QUERY_KEYS.chapterVersions('')[0],
+  'checkout-payment',
+  QUERY_KEYS.bookCollaborators('')[0],
+]);
+
+/** Фильтр персиста кэша в IndexedDB: исключает тяжёлые тексты глав, версии и временные проверки. */
+export function shouldDehydrateAppQuery(query: Query): boolean {
+  return defaultShouldDehydrateQuery(query) && !NON_PERSISTED_QUERY_ROOTS.has(query.queryKey[0]);
 }
 
 export function invalidateChapterCharacterLinks(client: QueryClient, bookId: string, chapterId?: string) {
@@ -429,5 +459,34 @@ export function useCharacterSearch(
     queryFn: () => searchCharactersServer(bookId!, query, role),
     enabled: !!bookId && isActive,
     staleTime: 30_000,
+  });
+}
+
+/** Все персонажи книги (лёгкий набор полей) для поиска совпадений и тёзок. */
+export function useMatchableCharacters(bookId: string | undefined, enabled = true) {
+  return useQuery<MatchableCharacter[]>({
+    ...makeQuery(
+      bookId ? QUERY_KEYS.matchableCharacters(bookId) : ['characters-match', null],
+      () => listMatchableCharacters(bookId!),
+      60_000,
+    ),
+    enabled: !!bookId && enabled,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+/** Тексты глав книги для подсказок имён: кэшируются в памяти со staleTime, не сохраняются в IndexedDB. */
+export function useChapterTexts(bookId: string | undefined, enabled = true) {
+  return useQuery<string[]>({
+    ...makeQuery(
+      bookId ? QUERY_KEYS.chapterTexts(bookId) : ['chapter-texts', null],
+      () => loadChapterTexts(bookId!),
+      5 * 60_000,
+    ),
+    enabled: !!bookId && enabled,
+    gcTime: 10 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
 }

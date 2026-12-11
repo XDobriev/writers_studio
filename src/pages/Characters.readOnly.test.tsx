@@ -12,6 +12,9 @@ const onCreate = vi.fn();
 const onUpdate = vi.fn();
 const loadChapterTexts = vi.fn().mockResolvedValue([]);
 const relationsProps = vi.fn();
+const emptyMatchable: never[] = [];
+const emptyChapterTexts: string[] = [];
+const noopRefetch = vi.fn();
 let collaborations: Record<string, InviteRole> = {};
 let bookOwner = 'someone-else';
 let characters: Character[] = [];
@@ -27,6 +30,8 @@ vi.mock('../lib/queries', () => ({
   useCharacterSearch: () => ({ data: undefined }),
   useMyCollaborations: () => ({ data: collaborations }),
   useChapterCharacters: () => ({ data: [], isLoading: false }),
+  useMatchableCharacters: () => ({ data: emptyMatchable, isError: false, refetch: noopRefetch }),
+  useChapterTexts: () => ({ data: emptyChapterTexts, isError: false, refetch: noopRefetch }),
 }));
 vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ limits: { maxCharacters: 100 }, ownerPlan: undefined }) }));
 vi.mock('../lib/useCharacterMutations', () => ({

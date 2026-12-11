@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { MatchSource } from './characterMatching';
-import { hasFormsToSuggest, suggestNameForms } from './nameSuggestions';
+import { hasFormsToSuggest, suggestNameForms, suggestNameFormsAsync } from './nameSuggestions';
 
 const ch = (id: string, name: string, aliases: string[] = []): MatchSource => ({ id, name, aliases });
 const suggest = (text: string, characters: MatchSource[], similar = false) =>
@@ -68,5 +68,56 @@ describe('hasFormsToSuggest', () => {
     expect(hasFormsToSuggest('a', [ch('a', 'Наташа')])).toBe(false);
     expect(hasFormsToSuggest('a', [ch('a', 'John')])).toBe(false);
     expect(hasFormsToSuggest('v', [ch('v', 'Мария Ветрова'), ch('p', 'Антон Ветров')])).toBe(true);
+  });
+});
+
+describe('suggestNameFormsAsync', () => {
+  it('возвращает результат, идентичный синхронной suggestNameForms', async () => {
+    const characters = [ch('a', 'Аня'), ch('b', 'Анна-Мария', ['Ани-Марии'])];
+    const texts = [
+      'Он ждал Аню у моста. Аня и Анна-Мария молчали.',
+      'Позвал Аню домой. Ани-Марии здесь нет. Видел Ани на перроне.',
+    ];
+
+    const syncResult = suggestNameForms(texts, 'a', characters, { similar: true });
+    const asyncResult = await suggestNameFormsAsync(texts, 'a', characters, { similar: true });
+
+    expect(asyncResult).toEqual(syncResult);
+  });
+
+  it('уступает поток управления между порциями работы, не блокируя ввод', async () => {
+    const yields = vi.fn().mockResolvedValue(undefined);
+    const result = await suggestNameFormsAsync(
+      ['Он ждал Аню.', 'Позвал Аню домой.', 'Ани нет.'],
+      'a',
+      [ch('a', 'Аня')],
+      { similar: false },
+      { sliceMs: 0, yieldControl: yields },
+    );
+
+    expect(result).not.toBeNull();
+    expect(yields).toHaveBeenCalled();
+  });
+
+  it('прекращает подсчёт досрочно при отмене через AbortSignal', async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    const result = await suggestNameFormsAsync(
+      ['Он ждал Аню.', 'Позвал Аню домой.', 'Ани нет.'],
+      'a',
+      [ch('a', 'Аня')],
+      { similar: false },
+      {
+        sliceMs: 0,
+        signal: controller.signal,
+        yieldControl: async () => {
+          calls++;
+          controller.abort();
+        },
+      },
+    );
+
+    expect(result).toBeNull();
+    expect(calls).toBe(1);
   });
 });

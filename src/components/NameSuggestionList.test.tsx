@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NameSuggestionList } from './NameSuggestionList';
 
@@ -14,12 +15,14 @@ vi.mock('../lib/crossrefs', () => db);
 
 let root: Root;
 let el: HTMLDivElement;
+let queryClient: QueryClient;
 const onAdd = vi.fn();
 
 beforeEach(() => {
   el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   onAdd.mockClear();
   db.listMatchableCharacters.mockReset().mockResolvedValue([]);
   db.loadChapterTexts.mockReset().mockResolvedValue(['Он ждал Аню. Позвал Аню. Ани нет.']);
@@ -27,15 +30,24 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+  queryClient.clear();
   el.remove();
 });
 
-const render = (name: string, { searchSignal = 0, aliases = [] as string[] } = {}) =>
-  act(async () => {
+const render = async (name: string, { searchSignal = 0, aliases = [] as string[], id = 'c' } = {}) => {
+  await act(async () => {
     root.render(
-      <NameSuggestionList character={{ id: 'c', name, aliases }} bookId="book" searchSignal={searchSignal} onAdd={onAdd} />,
+      <QueryClientProvider client={queryClient}>
+        <NameSuggestionList key={id} character={{ id, name, aliases }} bookId="book" searchSignal={searchSignal} onAdd={onAdd} />
+      </QueryClientProvider>,
     );
   });
+  for (let i = 0; i < 3; i++) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+};
 
 const button = (text: string) =>
   Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.startsWith(text));
@@ -95,5 +107,21 @@ describe('NameSuggestionList', () => {
 
     await render('Аня', { searchSignal: 1 });
     expect(el.textContent).toContain('Не удалось прочитать главы');
+  });
+
+  it('повторное открытие карточки не делает второй запрос loadChapterTexts', async () => {
+    db.loadChapterTexts.mockResolvedValue(['Он ждал Аню. Позвал Ивана.']);
+
+    await render('Аня', { id: 'c1' });
+    expect(db.loadChapterTexts).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain('Он ждал Аню');
+
+    act(() => root.unmount());
+    root = createRoot(el);
+
+    await render('Аня', { id: 'c1' });
+    await render('Иван', { id: 'c2' });
+    expect(db.loadChapterTexts).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain('Позвал Ивана');
   });
 });

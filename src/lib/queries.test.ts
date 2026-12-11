@@ -9,7 +9,7 @@ vi.mock(import('./chapters'), async (importOriginal) => ({
   listChaptersMeta: vi.fn(),
 }));
 
-import { QUERY_KEYS, fetchChapterList } from './queries';
+import { QUERY_KEYS, fetchChapterList, isBookScopedKey, shouldDehydrateAppQuery } from './queries';
 import { listChaptersMeta, type ChapterMeta } from './chapters';
 import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
 import { offlineChapters } from './offlineEntities';
@@ -91,6 +91,27 @@ describe('QUERY_KEYS — структура', () => {
     expect(QUERY_KEYS.characterSearch('b1', 'Анна', 'protagonist')).toEqual([
       'character-search', 'b1', 'Анна', 'protagonist',
     ]);
+  });
+
+  it('chapterTexts включает bookId и входит в isBookScopedKey', () => {
+    const key = QUERY_KEYS.chapterTexts('b1');
+    expect(key).toEqual(['chapter-texts', 'b1']);
+    expect(isBookScopedKey(key, 'b1')).toBe(true);
+    expect(isBookScopedKey(key, 'b2')).toBe(false);
+  });
+});
+
+describe('shouldDehydrateAppQuery — исключение тяжёлых ключей из IndexedDB', () => {
+  it('не сохраняет chapter-texts, но сохраняет characters при status=success', () => {
+    const asQuery = (queryKey: readonly unknown[]) => ({
+      queryKey,
+      state: { status: 'success', data: [] },
+      meta: undefined,
+    }) as Parameters<typeof shouldDehydrateAppQuery>[0];
+
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.chapterTexts('b1')))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.chapterContent('c1')))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.characters('b1')))).toBe(true);
   });
 });
 

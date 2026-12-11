@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildCharacterMatchers, type MatchSource } from '../lib/characterMatching';
-import { listMatchableCharacters, loadChapterTexts } from '../lib/crossrefs';
-import { hasFormsToSuggest, suggestNameForms } from '../lib/nameSuggestions';
+import { useChapterTexts, useMatchableCharacters } from '../lib/queries';
+import { hasFormsToSuggest, suggestNameFormsAsync, type NameSuggestion } from '../lib/nameSuggestions';
 
 const NAME_SETTLE_MS = 600;
 
@@ -26,23 +26,21 @@ export function NameSuggestionList({ character, bookId, searchSignal, onAdd }: {
   searchSignal: number;
   onAdd: (forms: string[]) => void;
 }) {
-  const [others, setOthers] = useState<MatchSource[] | null>(null);
-  const [texts, setTexts] = useState<string[] | null>(null);
-  const [failed, setFailed] = useState(false);
   const [hiddenAt, setHiddenAt] = useState<number | null>(null);
   const [ticks, setTicks] = useState<Record<string, boolean>>({});
+  const [suggestions, setSuggestions] = useState<NameSuggestion[]>([]);
+  const [computing, setComputing] = useState(false);
+  const lastSearchSignalRef = useRef(0);
+
   const name = useSettled(character.name);
   const searching = searchSignal > 0;
   const hasName = name.trim().length > 1;
 
-  useEffect(() => {
-    if (!hasName && !searchSignal) return;
-    let active = true;
-    listMatchableCharacters(bookId)
-      .then((rows) => { if (active) setOthers(rows.filter((r) => r.id !== character.id)); })
-      .catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [bookId, character.id, hasName, searchSignal]);
+  const matchableQuery = useMatchableCharacters(bookId, hasName || searching);
+  const others = useMemo(
+    () => (matchableQuery.data ? matchableQuery.data.filter((r) => r.id !== character.id) : null),
+    [matchableQuery.data, character.id],
+  );
 
   const characters = useMemo(
     () => (others ? [...others, { id: character.id, name, aliases: character.aliases }] : null),
@@ -50,27 +48,53 @@ export function NameSuggestionList({ character, bookId, searchSignal, onAdd }: {
   );
   const needsTexts = searching || (!!characters && hasFormsToSuggest(character.id, characters));
 
-  useEffect(() => {
-    if (!needsTexts) return;
-    let active = true;
-    setFailed(false);
-    loadChapterTexts(bookId)
-      .then((loaded) => { if (active) setTexts(loaded); })
-      .catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [bookId, needsTexts, searchSignal]);
+  const chapterTextsQuery = useChapterTexts(bookId, needsTexts);
+  const texts = chapterTextsQuery.data ?? null;
+  const matchableIsError = matchableQuery.isError;
+  const matchableRefetch = matchableQuery.refetch;
+  const textsIsError = chapterTextsQuery.isError;
+  const textsRefetch = chapterTextsQuery.refetch;
+  const failed = matchableIsError || (needsTexts && textsIsError);
 
-  const suggestions = useMemo(
-    () => (texts && characters ? suggestNameForms(texts, character.id, characters, { similar: searching }) : []),
-    [texts, characters, character.id, searching],
+  useEffect(() => {
+    if (searchSignal <= lastSearchSignalRef.current) return;
+    lastSearchSignalRef.current = searchSignal;
+    if (matchableIsError) void matchableRefetch();
+    if (needsTexts && textsIsError) void textsRefetch();
+  }, [searchSignal, matchableIsError, matchableRefetch, needsTexts, textsIsError, textsRefetch]);
+
+  useEffect(() => {
+    if (!texts || !characters) {
+      setSuggestions([]);
+      setComputing(false);
+      return;
+    }
+    const controller = new AbortController();
+    setComputing(true);
+    void suggestNameFormsAsync(
+      texts,
+      character.id,
+      characters,
+      { similar: searching },
+      { signal: controller.signal },
+    ).then((result) => {
+      if (controller.signal.aborted || result === null) return;
+      setSuggestions(result);
+      setComputing(false);
+    });
+    return () => controller.abort();
+  }, [texts, characters, character.id, searching]);
+
+  const shared = useMemo(
+    () => (characters ? buildCharacterMatchers(characters).get(character.id)?.sharedWords ?? [] : []),
+    [characters, character.id],
   );
-  const shared = characters ? buildCharacterMatchers(characters).get(character.id)?.sharedWords ?? [] : [];
 
   if (hiddenAt === searchSignal) return null;
   const showList = suggestions.length > 0 && (searching || suggestions.some((s) => s.selected));
   let note: string | null = null;
   if (searching && failed) note = 'Не удалось прочитать главы. Проверьте подключение к сети.';
-  else if (searching && (!texts || !characters)) note = 'Поиск…';
+  else if (searching && (!texts || !characters || computing)) note = 'Поиск…';
   else if (searching && suggestions.length === 0) note = 'Вариантов не найдено';
   if (!showList && !note && shared.length === 0) return null;
 
