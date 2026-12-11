@@ -11,6 +11,9 @@
 //      не отказ банка: банк отвечает уже после создания операции (OK = создана, до часа
 //      ожидания, затем State 10 — docs recurring-payments, поддержка 23 и 25.10.2026).
 //      Это ошибка запроса на нашей стороне — только audit recurring_charge_failed.
+//   Исключение запроса (таймаут 15 с, обрыв сети или чтения ответа) — исход неизвестен: Робокасса могла
+//      создать операцию. Только audit recurring_charge_unknown и счётчик unknown; счёт сверяется
+//      следующим запуском по OpStateExt (не раньше чем через 20 ч).
 //
 // Ответ содержит только счётчики (без user_id и ответов Робокассы).
 //
@@ -102,7 +105,7 @@ Deno.serve(async (req) => {
   };
 
   const counts = {
-    downgraded: 0, reminders_sent: 0, reminders_failed: 0, due: 0, charged: 0, failed: 0, skipped: 0, deferred: 0, failure_notices: 0,
+    downgraded: 0, reminders_sent: 0, reminders_failed: 0, due: 0, charged: 0, failed: 0, skipped: 0, deferred: 0, unknown: 0, failure_notices: 0,
   };
 
   // G-6: «не удалось продлить» — один раз на период, только при отказе банка (State 10).
@@ -307,9 +310,11 @@ Deno.serve(async (req) => {
         inv_id: invId, amount: outSum, previous_inv_id: p.recurring_inv_id, plan_interval: interval, attempt,
       });
     } catch (e) {
-      counts.failed++;
+      // Запрос не получил ответа (таймаут, обрыв сети или чтения): Робокасса могла создать
+      // операцию. Это не сбой списания, исход выяснит сверка.
+      counts.unknown++;
       const msg = e instanceof Error ? e.message : String(e);
-      await audit('recurring_charge_failed', p.user_id, { inv_id: invId, attempt, error: msg });
+      await audit('recurring_charge_unknown', p.user_id, { inv_id: invId, attempt, error: msg });
     }
   }
 
