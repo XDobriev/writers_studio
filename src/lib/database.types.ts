@@ -1314,6 +1314,10 @@ export type Database = {
     }
     Functions: {
       accept_book_invitation: { Args: { p_token: string }; Returns: string }
+      ack_book_storage_cleanup: {
+        Args: { p_book: string; p_bucket: string; p_names: string[] }
+        Returns: undefined
+      }
       book_owner_is_paid: { Args: { p_book: string }; Returns: boolean }
       list_book_collaborators: {
         Args: { p_book: string }
@@ -1325,6 +1329,14 @@ export type Database = {
           kind: string
           role: string
           user_id: string | null
+        }[]
+      }
+      list_book_storage_cleanup: {
+        Args: { p_after_id?: number; p_book: string }
+        Returns: {
+          bucket_id: string
+          id: number
+          object_name: string
         }[]
       }
       remove_book_collaborator: { Args: { p_book: string; p_user: string }; Returns: undefined }

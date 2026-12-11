@@ -26,7 +26,7 @@
 - `book_invitations` — прямого доступа нет. Токен ≥ 128 бит, в БД только `sha256`, срок 7 дней.
 - RPC: `create_book_invitation`, `accept_book_invitation`, `list_book_collaborators`, `remove_book_collaborator`, `revoke_book_invitation`. Закрыты для `anon`.
 - Связи глав и персонажей (POV, ручная связь, автоопределение упоминаний): `change_chapter_character_links` и `sync_character_chapters` проверяют роль в книге (`can_edit_book`), а не автора строки; новая строка получает `user_id` вызывающего, как требует политика insert.
-- Миграции: `20261206190000_book_collaborators.sql`, `20261206200000_collaborators_rpc.sql`, `20261207150000_collaborators_character_links.sql`, `20261208000000_invitation_send_log.sql` (актуальная `create_book_invitation`), `20261208001000_keep_row_book.sql` (редактор не может перенести строку в другую книгу), `20261208002000_links_stay_in_book.sql` (глава, герой и локация строки — всегда из её книги). SQL-тесты: `supabase/tests/book_collaborators.sql`, `book_collaborators_rpc.sql`, `book_collaborators_links.sql`, `book_invitations_rate_limit.sql`, `book_rows_stay_in_book.sql`.
+- Миграции: `20261206190000_book_collaborators.sql`, `20261206200000_collaborators_rpc.sql`, `20261207150000_collaborators_character_links.sql`, `20261208000000_invitation_send_log.sql` (актуальная `create_book_invitation`), `20261208001000_keep_row_book.sql` (редактор не может перенести строку в другую книгу), `20261208002000_links_stay_in_book.sql` (глава, герой и локация строки — всегда из её книги), `20261211180000_book_storage_cleanup.sql` (очередь очистки файлов книги в Storage `private.book_storage_cleanup`, RPC `list_book_storage_cleanup` / `ack_book_storage_cleanup` и RLS `storage.objects`: удалять файлы книги может только её владелец, файлы убранных и активных соавторов удаляются при удалении книги, файлы со ссылками из других книг защищены). SQL-тесты: `supabase/tests/book_collaborators.sql`, `book_collaborators_rpc.sql`, `book_collaborators_links.sql`, `book_invitations_rate_limit.sql`, `book_rows_stay_in_book.sql`, `book_storage_cleanup.sql`.
 
 ## Приглашение
 
@@ -52,4 +52,4 @@
 
 ## Не сделано
 
-Чистка файлов редакторов в Storage при удалении книги; роль `viewer` в UI (приглашение читателя и режим чтения в редакторе, дашборде, хронологии, карте, заметках и структуре); цель «приглашение соавтора» в Политике конфиденциальности.
+Роль `viewer` в UI (приглашение читателя и режим чтения в редакторе, дашборде, хронологии, карте, заметках и структуре); цель «приглашение соавтора» в Политике конфиденциальности.

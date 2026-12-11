@@ -1,17 +1,36 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 type Char = { id: string; avatar_url: string | null };
-const { calls, state } = vi.hoisted(() => ({
-  calls: { rpc: [] as [string, unknown][], copy: [] as [string, string, string][], update: [] as unknown[], remove: [] as [string, string[]][], list: [] as [string, string][], delete: [] as [string, string][] },
-  state: { mapBgUrl: null as string | null, chars: [] as Char[], failCopy: new Set<string>(), failRpc: new Set<string>(), chapterFiles: [] as string[] },
+type CleanupRow = { id: number; bucket_id: string; object_name: string };
+const { calls, state, captureException } = vi.hoisted(() => ({
+  calls: {
+    rpc: [] as [string, unknown][],
+    copy: [] as [string, string, string][],
+    update: [] as unknown[],
+    remove: [] as [string, string[]][],
+    delete: [] as [string, string][],
+  },
+  state: {
+    mapBgUrl: null as string | null,
+    chars: [] as Char[],
+    failCopy: new Set<string>(),
+    failRpc: new Set<string>(),
+    throwRpc: new Set<string>(),
+    failRemove: new Set<string>(),
+    throwRemove: new Set<string>(),
+    failDeleteBook: false,
+    cleanupPages: [] as CleanupRow[][],
+  },
+  captureException: vi.fn(),
 }));
 
-vi.mock('./monitoring', () => ({ captureException: vi.fn() }));
+vi.mock('./monitoring', () => ({ captureException }));
 vi.mock('./supabase', async (importOriginal) => {
   const { storagePathFromPublicUrl } = await importOriginal<typeof import('./supabase')>();
   const PUBLIC = 'https://x.test/storage/v1/object/public';
   // Мини-query builder: books → одна строка с map_bg_url; characters → state.chars с аватаром.
   const from = (table: string) => {
+    let isDelete = false;
     const b = {
       select: () => b,
       eq: (_col: string, val: string) => {
@@ -19,7 +38,7 @@ vi.mock('./supabase', async (importOriginal) => {
         return b;
       },
       not: () => b,
-      delete: () => b,
+      delete: () => { isDelete = true; return b; },
       insert: (item: unknown) => ({
         select: () => ({
           single: async () => ({
@@ -30,16 +49,26 @@ vi.mock('./supabase', async (importOriginal) => {
       }),
       update: (patch: unknown) => { calls.update.push(patch); return b; },
       single: async () => ({ data: { id: 'b2', map_bg_url: state.mapBgUrl }, error: null }),
-      then: (resolve: (v: unknown) => void) =>
-        resolve({ data: table === 'characters' ? state.chars.filter((c) => c.avatar_url) : [], error: null }),
+      then: (resolve: (v: unknown) => void) => {
+        if (table === 'books' && isDelete && state.failDeleteBook) {
+          return resolve({ data: null, error: new Error('delete book failed') });
+        }
+        return resolve({ data: table === 'characters' ? state.chars.filter((c) => c.avatar_url) : [], error: null });
+      },
     };
     return b;
   };
   const supabase = {
     rpc: async (name: string, args: unknown) => {
       calls.rpc.push([name, args]);
-      if (state.failRpc.has(name)) return { error: new Error('rpc error') };
-      return { error: null };
+      if (state.throwRpc.has(name)) throw new Error('network down');
+      if (state.failRpc.has(name)) return { data: null, error: new Error('rpc error') };
+      if (name === 'list_book_storage_cleanup') {
+        const afterId = (args as { p_after_id?: number } | null)?.p_after_id ?? 0;
+        const page = state.cleanupPages.shift() ?? [];
+        return { data: page.filter((row) => row.id > afterId), error: null };
+      }
+      return { data: null, error: null };
     },
     from,
     auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
@@ -49,11 +78,11 @@ vi.mock('./supabase', async (importOriginal) => {
           calls.copy.push([bucket, src, dest]);
           return { error: state.failCopy.has(src) ? new Error('boom') : null };
         },
-        remove: async (paths: string[]) => { calls.remove.push([bucket, paths]); return { data: paths.map((name) => ({ name })), error: null }; },
-        list: async (folder: string) => {
-          const files = bucket === 'chapter-images' ? state.chapterFiles.splice(0) : [];
-          calls.list.push([bucket, folder]);
-          return { data: files.map((name) => ({ id: name, name })), error: null };
+        remove: async (paths: string[]) => {
+          calls.remove.push([bucket, paths]);
+          if (state.throwRemove.has(bucket)) throw new Error('storage network error');
+          if (state.failRemove.has(bucket)) return { data: null, error: new Error('storage error') };
+          return { data: paths.map((name) => ({ name })), error: null };
         },
         getPublicUrl: (p: string) => ({ data: { publicUrl: `${PUBLIC}/${bucket}/${p}` } }),
       }),
@@ -62,15 +91,18 @@ vi.mock('./supabase', async (importOriginal) => {
   return { supabase, ensureAuthReady: async () => {}, storagePathFromPublicUrl };
 });
 
-import { createBookWithSeriesTransfer, deleteBook, duplicateBookContent } from './books';
+import { createBookWithSeriesTransfer, deleteBook, duplicateBookContent, removeMapBackgroundFile } from './books';
 import { storagePathFromPublicUrl } from './supabase';
 
 const OPTS = { characters: true, locationsMap: true, notes: false, timeline: false };
 const AV = 'https://x/storage/v1/object/public/character-avatars';
 
 beforeEach(() => {
-  calls.rpc = []; calls.copy = []; calls.update = []; calls.remove = []; calls.list = []; calls.delete = [];
-  state.mapBgUrl = null; state.chars = []; state.failCopy = new Set(); state.failRpc = new Set(); state.chapterFiles = [];
+  calls.rpc = []; calls.copy = []; calls.update = []; calls.remove = []; calls.delete = [];
+  state.mapBgUrl = null; state.chars = []; state.failCopy = new Set(); state.failRpc = new Set();
+  state.throwRpc = new Set(); state.failRemove = new Set(); state.throwRemove = new Set(); state.failDeleteBook = false;
+  state.cleanupPages = [];
+  captureException.mockReset();
 });
 
 describe('storagePathFromPublicUrl', () => {
@@ -145,18 +177,160 @@ describe('duplicateBookContent: аватары персонажей', () => {
   });
 });
 
-describe('deleteBook: картинки глав', () => {
-  it('удаляет все файлы папки книги в chapter-images', async () => {
-    state.chapterFiles = ['a.webp', 'b.png'];
+describe('deleteBook: очистка файлов книги в Storage', () => {
+  it('удаляет файлы владельца, активного и убранного соавторов из всех бакетов и подтверждает очистку', async () => {
+    state.cleanupPages = [[
+      { id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
+      { id: 2, bucket_id: 'chapter-images', object_name: 'coauthor-active/b9/b.png' },
+      { id: 3, bucket_id: 'chapter-images', object_name: 'coauthor-removed/b9/c.webp' },
+      { id: 4, bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
+      { id: 5, bucket_id: 'character-avatars', object_name: 'coauthor-removed/ch1.webp' },
+    ]];
+
     await deleteBook('b9');
-    await vi.waitFor(() => expect(calls.remove).toContainEqual(['chapter-images', ['u1/b9/a.webp', 'u1/b9/b.png']]));
-    expect(calls.list[0]).toEqual(['chapter-images', 'u1/b9']);
+
+    await vi.waitFor(() => {
+      expect(calls.rpc.filter(([name]) => name === 'ack_book_storage_cleanup')).toHaveLength(3);
+    });
+    expect(calls.rpc[0]).toEqual(['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 0 }]);
+    expect(calls.remove).toEqual([
+      ['chapter-images', ['u1/b9/a.webp', 'coauthor-active/b9/b.png', 'coauthor-removed/b9/c.webp']],
+      ['map-backgrounds', ['u1/b9/background']],
+      ['character-avatars', ['coauthor-removed/ch1.webp']],
+    ]);
+    expect(calls.rpc).toContainEqual([
+      'ack_book_storage_cleanup',
+      { p_book: 'b9', p_bucket: 'chapter-images', p_names: ['u1/b9/a.webp', 'coauthor-active/b9/b.png', 'coauthor-removed/b9/c.webp'] },
+    ]);
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it('режет удаление больше 25 файлов на батчи и забирает следующую страницу по курсору p_after_id', async () => {
+    const page1 = Array.from({ length: 500 }, (_, i) => ({
+      id: i + 1,
+      bucket_id: 'chapter-images',
+      object_name: `u1/b9/f${i}.webp`,
+    }));
+    const page2 = [{ id: 501, bucket_id: 'chapter-images', object_name: 'e1/b9/last.webp' }];
+    state.cleanupPages = [page1, page2];
+
+    await deleteBook('b9');
+
+    await vi.waitFor(() => {
+      expect(calls.remove).toHaveLength(21);
+    });
+    expect(calls.remove.slice(0, 20).every(([bucket, paths]) => bucket === 'chapter-images' && paths.length === 25)).toBe(true);
+    expect(calls.remove[20]).toEqual(['chapter-images', ['e1/b9/last.webp']]);
+    expect(calls.rpc.filter(([name]) => name === 'list_book_storage_cleanup')).toEqual([
+      ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 0 }],
+      ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 500 }],
+    ]);
+  });
+
+  it('при сбое всей первой страницы в одном бакете курсор доходит до следующей страницы и чистит остальные бакеты', async () => {
+    const page1 = Array.from({ length: 500 }, (_, i) => ({
+      id: i + 1,
+      bucket_id: 'chapter-images',
+      object_name: `u1/b9/f${i}.webp`,
+    }));
+    const page2 = [{ id: 501, bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' }];
+    state.cleanupPages = [page1, page2];
+    state.failRemove.add('chapter-images');
+
+    await expect(deleteBook('b9')).resolves.toBeUndefined();
+    await vi.waitFor(() => {
+      expect(calls.rpc).toContainEqual([
+        'ack_book_storage_cleanup',
+        { p_book: 'b9', p_bucket: 'map-backgrounds', p_names: ['u1/b9/background'] },
+      ]);
+    });
+    expect(calls.remove.at(-1)).toEqual(['map-backgrounds', ['u1/b9/background']]);
+    expect(calls.rpc.filter(([name]) => name === 'list_book_storage_cleanup')).toEqual([
+      ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 0 }],
+      ['list_book_storage_cleanup', { p_book: 'b9', p_after_id: 500 }],
+    ]);
+  });
+
+  it('сбой list_book_storage_cleanup не ломает удаление книги', async () => {
+    state.failRpc.add('list_book_storage_cleanup');
+
+    await expect(deleteBook('b9')).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(captureException).toHaveBeenCalledTimes(1));
+    expect(calls.delete).toContainEqual(['books', 'b9']);
+    expect(calls.remove).toEqual([]);
+  });
+
+  it('сетевое исключение в RPC очистки не ломает удаление книги', async () => {
+    state.throwRpc.add('list_book_storage_cleanup');
+
+    await expect(deleteBook('b9')).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(captureException).toHaveBeenCalledTimes(1));
+    expect(calls.delete).toContainEqual(['books', 'b9']);
+  });
+
+  it('сбой Storage remove в одном бакете не ломает удаление книги и не мешает чистить остальные бакеты', async () => {
+    state.cleanupPages = [[
+      { id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
+      { id: 2, bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
+    ]];
+    state.failRemove.add('chapter-images');
+
+    await expect(deleteBook('b9')).resolves.toBeUndefined();
+    await vi.waitFor(() => {
+      expect(calls.rpc).toContainEqual([
+        'ack_book_storage_cleanup',
+        { p_book: 'b9', p_bucket: 'map-backgrounds', p_names: ['u1/b9/background'] },
+      ]);
+    });
+    expect(calls.remove).toEqual([
+      ['chapter-images', ['u1/b9/a.webp']],
+      ['map-backgrounds', ['u1/b9/background']],
+    ]);
+    // Упавший бакет не подтверждён, ошибка ушла в Sentry.
+    expect(calls.rpc.some(([n, a]) => n === 'ack_book_storage_cleanup' && (a as { p_bucket: string }).p_bucket === 'chapter-images')).toBe(false);
+    expect(captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('исключение при Storage remove в одном бакете не мешает чистить остальные бакеты и не ломает удаление книги', async () => {
+    state.cleanupPages = [[
+      { id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' },
+      { id: 2, bucket_id: 'map-backgrounds', object_name: 'u1/b9/background' },
+    ]];
+    state.throwRemove.add('chapter-images');
+
+    await expect(deleteBook('b9')).resolves.toBeUndefined();
+    await vi.waitFor(() => {
+      expect(calls.rpc).toContainEqual([
+        'ack_book_storage_cleanup',
+        { p_book: 'b9', p_bucket: 'map-backgrounds', p_names: ['u1/b9/background'] },
+      ]);
+    });
+    expect(captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('сбой ack_book_storage_cleanup не ломает удаление книги', async () => {
+    state.cleanupPages = [[{ id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' }]];
+    state.failRpc.add('ack_book_storage_cleanup');
+
+    await expect(deleteBook('b9')).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(captureException).toHaveBeenCalledTimes(1));
+    expect(calls.remove).toEqual([['chapter-images', ['u1/b9/a.webp']]]);
+  });
+
+  it('при ошибке удаления самой книги очистка файлов не запускается', async () => {
+    state.failDeleteBook = true;
+    state.cleanupPages = [[{ id: 1, bucket_id: 'chapter-images', object_name: 'u1/b9/a.webp' }]];
+
+    await expect(deleteBook('b9')).rejects.toThrow('delete book failed');
+    await Promise.resolve();
+    expect(calls.rpc).toEqual([]);
+    expect(calls.remove).toEqual([]);
   });
 });
 
-describe('deleteBook: файл фона карты', () => {
-  it('после удаления книги удаляет её файл фона', async () => {
-    await deleteBook('b9');
+describe('removeMapBackgroundFile', () => {
+  it('удаляет файл фона карты при ручном сбросе фона', async () => {
+    removeMapBackgroundFile('u1', 'b9');
     await Promise.resolve();
     expect(calls.remove).toEqual([['map-backgrounds', ['u1/b9/background']]]);
   });
