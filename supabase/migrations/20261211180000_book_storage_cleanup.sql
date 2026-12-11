@@ -27,6 +27,7 @@
 --   drop trigger if exists enqueue_book_storage_cleanup on public.books;
 --   drop function if exists public.list_book_storage_cleanup(uuid, bigint);
 --   drop function if exists public.ack_book_storage_cleanup(uuid, text, text[]);
+--   drop policy if exists "storage_objects_immutable_key" on storage.objects;
 --   вернуть политики storage.objects из 20261027000300_chapter_images_bucket.sql,
 --   20261022000000_baseline_drift.sql, 20261023000000_map_backgrounds_delete_policy.sql,
 --   202607271_storage_upsert_missing_select_policy.sql и 0012_character_avatar.sql;
@@ -400,17 +401,15 @@ declare
   v_cover_path        text;
 begin
   begin
-    -- Подчищаем устаревшие незабранные записи очистки владельца (а lock-записи
-    -- с pending_delete = false удаляем только если объекта уже нет в storage.objects).
+    -- Подчищаем устаревшие записи очереди владельца (и pending_delete = true, и
+    -- lock-записи с pending_delete = false) только когда объекта уже нет в storage.objects:
+    -- пока файл жив, запись держит owner_id-лок от UUID-reuse и право владельца на дочистку.
     delete from private.book_storage_cleanup q
      where q.owner_id = old.user_id
        and q.created_at < pg_catalog.now() - interval '30 days'
-       and (
-         q.pending_delete
-         or not exists (
-           select 1 from storage.objects o
-            where o.bucket_id = q.bucket_id and o.name = q.object_name
-         )
+       and not exists (
+         select 1 from storage.objects o
+          where o.bucket_id = q.bucket_id and o.name = q.object_name
        );
 
     -- 1) chapter-images: файлы любого автора (<user_id>/<book_id>/…),
@@ -1209,7 +1208,6 @@ create policy "Users update own map bg"
   with check (
     bucket_id = 'map-backgrounds'
     and private.can_insert_map_background(name)
-    and private.storage_object_name_unchanged(id, bucket_id, name)
   );
 
 drop policy if exists "Users delete own map bg" on storage.objects;
@@ -1247,7 +1245,6 @@ create policy "character_avatars_update"
   with check (
     bucket_id = 'character-avatars'
     and private.can_insert_character_avatar(name)
-    and private.storage_object_name_unchanged(id, bucket_id, name)
   );
 
 drop policy if exists "character_avatars_delete" on storage.objects;
@@ -1270,7 +1267,6 @@ create policy "Users update own covers"
   with check (
     bucket_id = 'book-covers'
     and private.can_update_book_cover(name)
-    and private.storage_object_name_unchanged(id, bucket_id, name)
   );
 
 drop policy if exists "Users delete own covers" on storage.objects;
@@ -1280,6 +1276,15 @@ create policy "Users delete own covers"
     bucket_id = 'book-covers'
     and private.can_delete_book_cover(name)
   );
+
+-- Общий RESTRICTIVE-запрет на смену (id, bucket_id, name) при любом UPDATE от authenticated:
+-- закрывает кросс-бакетный перенос (в том числе через avatars_owner_update), storage.move()
+-- и подмену id, сохраняя in-place upsert во всех бакетах (включая avatars).
+drop policy if exists "storage_objects_immutable_key" on storage.objects;
+create policy "storage_objects_immutable_key"
+  on storage.objects as restrictive for update to authenticated
+  using (true)
+  with check (private.storage_object_name_unchanged(id, bucket_id, name));
 
 -- ============================================================
 -- 6. RPC для клиентской очистки после удаления книги

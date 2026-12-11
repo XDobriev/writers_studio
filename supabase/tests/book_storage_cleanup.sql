@@ -1,4 +1,4 @@
--- Проверка 20261211000000_book_storage_cleanup.sql (T-35).
+-- Проверка 20261211180000_book_storage_cleanup.sql (T-35).
 -- Запускать в изолированном окружении (npm run db:replay).
 begin;
 
@@ -16,6 +16,15 @@ begin
   execute p_sql;
   return false;
 exception when others then
+  return true;
+end $$;
+
+create or replace function pg_temp.fails_rls(p_sql text) returns boolean
+language plpgsql as $$
+begin
+  execute p_sql;
+  return false;
+exception when insufficient_privilege then
   return true;
 end $$;
 
@@ -298,6 +307,18 @@ begin
     )) then
       raise exception 'active editor moved unreferenced character avatar into own book';
     end if;
+    if not pg_temp.fails_rls(format(
+      $q$ update storage.objects set bucket_id = 'avatars', name = %L where bucket_id = 'character-avatars' and name = %L $q$,
+      e_act::text || '/escape.webp', p_av_ed
+    )) then
+      raise exception 'active editor moved character avatar cross-bucket into avatars';
+    end if;
+    if not pg_temp.fails_rls(format(
+      $q$ update storage.objects set id = gen_random_uuid() where bucket_id = 'character-avatars' and name = %L $q$,
+      p_av_ed
+    )) then
+      raise exception 'active editor changed storage.objects.id on character avatar';
+    end if;
 
     delete from public.books where id = b_ed_own;
   end;
@@ -327,6 +348,61 @@ begin
   )) then
     raise exception 'owner renamed map background via UPDATE';
   end if;
+  if not pg_temp.fails_rls(format(
+    $q$ update storage.objects set bucket_id = 'avatars', name = %L where bucket_id = 'map-backgrounds' and name = %L $q$,
+    o::text || '/escape-map.webp', p_map_free
+  )) then
+    raise exception 'owner moved map background cross-bucket into avatars';
+  end if;
+  if not pg_temp.fails_rls(format(
+    $q$ update storage.objects set id = gen_random_uuid() where bucket_id = 'map-backgrounds' and name = %L $q$,
+    p_map_free
+  )) then
+    raise exception 'owner changed storage.objects.id on map background';
+  end if;
+
+  -- Бакет avatars: AS RESTRICTIVE не ломает INSERT ... ON CONFLICT DO UPDATE (новый файл и перезапись),
+  -- как это делает uploadAvatar в src/lib/profiles.ts, но запрещает переименование и смену id.
+  declare
+    p_prof_av text := o::text || '/profile-avatar.webp';
+    v_meta    jsonb;
+  begin
+    insert into storage.objects (bucket_id, name, owner, metadata)
+    values ('avatars', p_prof_av, o, '{"rev":1}'::jsonb)
+    on conflict (bucket_id, name) do update set metadata = excluded.metadata;
+    get diagnostics n = row_count;
+    if n <> 1 then
+      raise exception 'owner cannot insert new profile avatar via ON CONFLICT';
+    end if;
+
+    insert into storage.objects (bucket_id, name, owner, metadata)
+    values ('avatars', p_prof_av, o, '{"rev":2}'::jsonb)
+    on conflict (bucket_id, name) do update set metadata = excluded.metadata;
+    get diagnostics n = row_count;
+    if n <> 1 then
+      raise exception 'owner cannot overwrite profile avatar via ON CONFLICT DO UPDATE';
+    end if;
+
+    select metadata into v_meta from storage.objects where bucket_id = 'avatars' and name = p_prof_av;
+    if v_meta->>'rev' is distinct from '2' then
+      raise exception 'profile avatar ON CONFLICT DO UPDATE did not update metadata: %', v_meta;
+    end if;
+
+    if not pg_temp.fails_rls(format(
+      $q$ update storage.objects set name = %L where bucket_id = 'avatars' and name = %L $q$,
+      o::text || '/profile-avatar-renamed.webp', p_prof_av
+    )) then
+      raise exception 'owner renamed profile avatar via UPDATE';
+    end if;
+    if not pg_temp.fails_rls(format(
+      $q$ update storage.objects set id = gen_random_uuid() where bucket_id = 'avatars' and name = %L $q$,
+      p_prof_av
+    )) then
+      raise exception 'owner changed storage.objects.id on profile avatar';
+    end if;
+
+    delete from storage.objects where bucket_id = 'avatars' and name = p_prof_av;
+  end;
 
   -- Неиспользуемую обложку владелец может обновить in-place, но не может перенести (даже в свою папку).
   declare
@@ -903,6 +979,62 @@ begin
 
       if exists (select 1 from public.books where id = b_trig_fail) then
         raise exception 'book deletion was blocked by cleanup trigger error';
+      end if;
+    end;
+
+    -- 30-дневная чистка очереди в триггере: строка старше 30 дней с pending_delete = true
+    -- сохраняется, пока объект существует в storage.objects, и удаляется, когда объекта уже нет.
+    declare
+      b_stale_src   uuid;
+      b_stale_trig1 uuid;
+      b_stale_trig2 uuid;
+      p_stale_live  text;
+    begin
+      perform pg_temp.act(o);
+      insert into public.books (user_id, title) values (o, 'StaleSrc') returning id into b_stale_src;
+      p_stale_live := o::text || '/' || b_stale_src::text || '/stale-live.webp';
+      insert into storage.objects (bucket_id, name, owner)
+      values ('chapter-images', p_stale_live, o);
+      delete from public.books where id = b_stale_src;
+
+      reset role;
+      update private.book_storage_cleanup
+         set created_at = now() - interval '31 days'
+       where bucket_id = 'chapter-images' and object_name = p_stale_live;
+
+      perform pg_temp.act(o);
+      insert into public.books (user_id, title) values (o, 'StaleTrig1') returning id into b_stale_trig1;
+      delete from public.books where id = b_stale_trig1;
+
+      reset role;
+      if not exists (
+        select 1 from private.book_storage_cleanup
+         where bucket_id = 'chapter-images'
+           and object_name = p_stale_live
+           and pending_delete
+      ) then
+        raise exception '30-day cleanup removed pending_delete row while storage object still exists';
+      end if;
+
+      perform pg_temp.act(o);
+      if not exists (
+        select 1 from public.list_book_storage_cleanup(b_stale_src)
+         where bucket_id = 'chapter-images' and object_name = p_stale_live
+      ) then
+        raise exception 'owner lost pending_delete cleanup item after 30 days while object still exists';
+      end if;
+
+      -- Удаляем объект из storage.objects без ack, затем запускаем триггер снова.
+      delete from storage.objects where bucket_id = 'chapter-images' and name = p_stale_live;
+      insert into public.books (user_id, title) values (o, 'StaleTrig2') returning id into b_stale_trig2;
+      delete from public.books where id = b_stale_trig2;
+
+      reset role;
+      if exists (
+        select 1 from private.book_storage_cleanup
+         where bucket_id = 'chapter-images' and object_name = p_stale_live
+      ) then
+        raise exception '30-day cleanup failed to remove stale row after storage object was deleted';
       end if;
     end;
   end;
