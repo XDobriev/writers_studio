@@ -36,8 +36,15 @@ async function copyToClipboard(html: string, plain: string): Promise<void> {
   await navigator.clipboard.writeText(plain);
 }
 
-const what = (text: LostText) =>
-  `${text.kind === 'chapter' ? 'главы' : 'сцены'} «${text.title || 'Без названия'}»`;
+const KIND_WORD: Record<LostText['kind'], string> = {
+  chapter: 'главы',
+  scene: 'сцены',
+  note: 'заметки',
+  character: 'персонажа',
+  event: 'события',
+};
+
+const what = (text: LostText) => `${KIND_WORD[text.kind]} «${text.title || 'Без названия'}»`;
 
 function LostTextDialog({ text, open, onClose }: { text: LostText; open: boolean; onClose: () => void }) {
   const areaRef = useRef<HTMLTextAreaElement>(null);

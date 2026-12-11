@@ -79,6 +79,16 @@ describe('LostTextNotice', () => {
     expect(document.body.textContent).toContain('«Глава 4»');
   });
 
+  it.each([
+    ['note', 'заметки'],
+    ['character', 'персонажа'],
+    ['event', 'события'],
+  ] as const)('называет, чей это текст: %s', (kind, word) => {
+    render();
+    act(() => { keepLostText({ id: 'x1', bookId: 'b1', kind, title: 'Имя', content: '<p>Текст</p>' }); });
+    expect(document.body.textContent).toContain(`${word} «Имя»`);
+  });
+
   it('без входа в аккаунт чужой текст не показывается', () => {
     signedIn = false;
     render();
