@@ -1,6 +1,6 @@
 // supabase/functions/billing-scheduler/index.ts
 //
-// Ежедневный биллинг. Запуск: pg_cron 06:00 UTC (20261022000900_cron_billing_retention.sql),
+// Ежедневный биллинг. Запуск: pg_cron каждые 15 мин в 06:00–11:45 UTC (20261211181921_billing_scheduler_cron_window.sql),
 // резерв — ручной GitHub workflow. Bearer = SCHEDULER_SECRET. Деплой: --no-verify-jwt.
 //
 // Сверяем неопределённые дочерние операции через OpStateExt, включая четвёртую попытку.
@@ -31,6 +31,9 @@ import { billingFailureEmail } from '../_shared/billingFailureEmail.ts';
 
 const MAX_ATTEMPTS = 4;
 const RECONCILIATION_BUDGET_MS = 45_000;
+const MAX_CHARGES_PER_RUN = 20;
+const CHARGE_BUDGET_MS = 60_000;
+const TOTAL_BUDGET_MS = 115_000;
 
 type DueRow = {
   user_id: string;
@@ -89,6 +92,7 @@ Deno.serve(async (req) => {
   const token = bearer(req);
   if (!token || !timingSafeEqual(token, schedulerSecret)) return json(401, { error: 'unauthorized' });
 
+  const functionStartedAt = Date.now();
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const audit = async (action: string, userId: string, payload: Record<string, unknown>) => {
     const { error } = await db.from('admin_audit_log').insert({
@@ -98,7 +102,7 @@ Deno.serve(async (req) => {
   };
 
   const counts = {
-    downgraded: 0, reminders_sent: 0, reminders_failed: 0, due: 0, charged: 0, failed: 0, skipped: 0, failure_notices: 0,
+    downgraded: 0, reminders_sent: 0, reminders_failed: 0, due: 0, charged: 0, failed: 0, skipped: 0, deferred: 0, failure_notices: 0,
   };
 
   // G-6: «не удалось продлить» — один раз на период, только при отказе банка (State 10).
@@ -225,9 +229,21 @@ Deno.serve(async (req) => {
   const rows = (dueRows ?? []) as DueRow[];
   counts.due = rows.length;
 
+  const chargeStartedAt = Date.now();
+  let attempted = 0;
+
   for (const [i, p] of rows.entries()) {
     if (p.pending_inv_id) {
       counts.skipped++;
+      continue;
+    }
+
+    if (
+      attempted >= MAX_CHARGES_PER_RUN ||
+      Date.now() - chargeStartedAt >= CHARGE_BUDGET_MS ||
+      Date.now() - functionStartedAt >= TOTAL_BUDGET_MS
+    ) {
+      counts.deferred++;
       continue;
     }
 
@@ -244,6 +260,8 @@ Deno.serve(async (req) => {
       counts.skipped++;
       continue;
     }
+
+    attempted++;
 
     const interval: BillingInterval = p.plan_interval === 'annual' ? 'annual' : 'monthly';
     const shpPlan = planForInterval(interval);
