@@ -12,7 +12,7 @@ import { useAuth } from './auth';
 import { isNavigatorOffline, isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 import { deleteChapter, type ChapterMeta } from './chapters';
 import { errorCode, isBookUnavailable, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './chapterSync';
-import { clearDraft, keepLostText, type LostText } from './chapterDrafts';
+import { clearDraft, keepLostText } from './chapterDrafts';
 import { LONG_TEXT_FIELDS, longTextOf } from './longText';
 import { trackPlanLimit } from './planLimitRejections';
 import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
@@ -109,7 +109,7 @@ const textToHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
 
 /** Длинный текст записи, которую некуда отправить. null — откладывать нечего. */
-function lostTextOf(item: OutboxItem): Omit<LostText, 'savedAt'> | null {
+function lostTextOf(item: OutboxItem): Parameters<typeof keepLostText>[0] | null {
   const entity = entityOf(item);
   if (entity !== 'note' && entity !== 'character' && entity !== 'timeline') return null;
   const source = 'payload' in item ? item.payload : 'patch' in item ? item.patch : null;

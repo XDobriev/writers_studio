@@ -38,6 +38,13 @@ export function setSpellcheckEnabled(enabled: boolean): void {
   window.dispatchEvent(new Event(SPELLCHECK_EVENT));
 }
 
+/** Выход из аккаунта или другой пользователь: согласие давал не он, спросим заново. */
+export function forgetSpellcheckChoice(): void {
+  inMemory = null;
+  try { localStorage.removeItem(STORAGE_KEY); } catch { /* noop */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SPELLCHECK_EVENT));
+}
+
 /** Изменение выбора в этой вкладке или в другой (`storage`). Возвращает отписку. */
 export function onSpellcheckChange(listener: () => void): () => void {
   const onStorage = (e: StorageEvent) => {
