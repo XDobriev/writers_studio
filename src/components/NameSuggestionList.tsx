@@ -50,18 +50,18 @@ export function NameSuggestionList({ character, bookId, searchSignal, onAdd }: {
 
   const chapterTextsQuery = useChapterTexts(bookId, needsTexts);
   const texts = chapterTextsQuery.data ?? null;
-  const matchableIsError = matchableQuery.isError;
+  const matchableFailed = matchableQuery.isError && !matchableQuery.isFetching;
   const matchableRefetch = matchableQuery.refetch;
-  const textsIsError = chapterTextsQuery.isError;
+  const textsFailed = chapterTextsQuery.isError && !chapterTextsQuery.isFetching;
   const textsRefetch = chapterTextsQuery.refetch;
-  const failed = matchableIsError || (needsTexts && textsIsError);
+  const failed = matchableFailed || (needsTexts && textsFailed);
 
   useEffect(() => {
     if (searchSignal <= lastSearchSignalRef.current) return;
     lastSearchSignalRef.current = searchSignal;
-    if (matchableIsError) void matchableRefetch();
-    if (needsTexts && textsIsError) void textsRefetch();
-  }, [searchSignal, matchableIsError, matchableRefetch, needsTexts, textsIsError, textsRefetch]);
+    if (matchableFailed) void matchableRefetch();
+    if (needsTexts && textsFailed) void textsRefetch();
+  }, [searchSignal, matchableFailed, matchableRefetch, needsTexts, textsFailed, textsRefetch]);
 
   useEffect(() => {
     if (!texts || !characters) {
@@ -81,6 +81,8 @@ export function NameSuggestionList({ character, bookId, searchSignal, onAdd }: {
       if (controller.signal.aborted || result === null) return;
       setSuggestions(result);
       setComputing(false);
+    }).catch(() => {
+      if (!controller.signal.aborted) setComputing(false);
     });
     return () => controller.abort();
   }, [texts, characters, character.id, searching]);

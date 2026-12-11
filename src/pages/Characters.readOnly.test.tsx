@@ -132,6 +132,7 @@ describe('персонажи у соавтора-читателя', () => {
     expect(buttonByText('найти в тексте')).toBeUndefined();
     expect(buttonByText('Удалить персонажа')).toBeUndefined();
     expect([...el.querySelectorAll('button.chip')]).toHaveLength(0);
+    expect(el.querySelector('.name-forms')).toBeNull();
     expect(loadChapterTexts).not.toHaveBeenCalled();
     expect(relationsProps.mock.lastCall![0].readOnly).toBe(true);
   });

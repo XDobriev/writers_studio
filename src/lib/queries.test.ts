@@ -93,24 +93,29 @@ describe('QUERY_KEYS — структура', () => {
     ]);
   });
 
-  it('chapterTexts включает bookId и входит в isBookScopedKey', () => {
-    const key = QUERY_KEYS.chapterTexts('b1');
-    expect(key).toEqual(['chapter-texts', 'b1']);
-    expect(isBookScopedKey(key, 'b1')).toBe(true);
-    expect(isBookScopedKey(key, 'b2')).toBe(false);
+  it('chapterTexts и matchableCharacters включают bookId и входят в isBookScopedKey', () => {
+    for (const key of [QUERY_KEYS.chapterTexts('b1'), QUERY_KEYS.matchableCharacters('b1')]) {
+      expect(isBookScopedKey(key, 'b1')).toBe(true);
+      expect(isBookScopedKey(key, 'b2')).toBe(false);
+    }
+    expect(QUERY_KEYS.chapterTexts('b1')).toEqual(['chapter-texts', 'b1']);
   });
 });
 
 describe('shouldDehydrateAppQuery — исключение тяжёлых ключей из IndexedDB', () => {
-  it('не сохраняет chapter-texts, но сохраняет characters при status=success', () => {
-    const asQuery = (queryKey: readonly unknown[]) => ({
+  it('не сохраняет chapter-texts, chapter-content, chapter-versions, checkout-payment, book-collaborators и pending-запросы', () => {
+    const asQuery = (queryKey: readonly unknown[], status: 'success' | 'pending' = 'success') => ({
       queryKey,
-      state: { status: 'success', data: [] },
+      state: { status, data: [] },
       meta: undefined,
     }) as Parameters<typeof shouldDehydrateAppQuery>[0];
 
     expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.chapterTexts('b1')))).toBe(false);
     expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.chapterContent('c1')))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.chapterVersions('c1')))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(['checkout-payment', '1']))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.bookCollaborators('b1')))).toBe(false);
+    expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.characters('b1'), 'pending'))).toBe(false);
     expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.characters('b1')))).toBe(true);
   });
 });
