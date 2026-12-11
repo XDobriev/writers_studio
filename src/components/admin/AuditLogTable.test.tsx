@@ -23,3 +23,32 @@ it('показывает счёт и сумму для платежа повер
   expect(html).toContain('inv 71: вернуть вручную 4990 ₽ (lifetime поверх Lifetime)');
   expect(html).toContain('inv 72: Lifetime сверх лимита, 4990 ₽');
 });
+
+it('подписывает неизвестный исход списания', () => {
+  const html = renderToStaticMarkup(
+    <AuditLogTable loading={false} entries={[entry('recurring_charge_unknown', { inv_id: '81', attempt: 1, error: 'timeout' })]} />,
+  );
+  expect(html).toContain('inv 81: запрос не получил ответа за 15 с; исход выяснится при сверке (через ~20 ч)');
+});
+
+it('подписывает сбои списания читаемо, включая старые записи с error', () => {
+  const html = renderToStaticMarkup(
+    <AuditLogTable
+      loading={false}
+      entries={[
+        entry('recurring_charge_failed', { inv_id: '82', reason: 'payments_insert_failed' }),
+        entry('recurring_charge_failed', { inv_id: '83', response: 'ERROR: bad signature' }),
+        entry('recurring_charge_failed', { inv_id: '84', error: 'network reset' }),
+      ]}
+    />,
+  );
+  expect(html).toContain('inv 82: не удалось записать платёж в базу');
+  expect(html).toContain('inv 83: Робокасса отклонила запрос: ERROR: bad signature');
+  expect(html).toContain('inv 84: ошибка запроса: network reset');
+  expect(html).not.toContain('? → ?');
+});
+
+it('запись неизвестного исхода с пустым payload не роняет таблицу', () => {
+  const html = renderToStaticMarkup(<AuditLogTable loading={false} entries={[entry('recurring_charge_unknown', {})]} />);
+  expect(html).toContain('исход выяснится при сверке');
+});
