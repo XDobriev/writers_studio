@@ -269,13 +269,38 @@ begin
   delete from storage.objects where bucket_id = 'book-covers' and name = p_cov_shared;
 
   -- 6) Проверка UPDATE (upsert и storage.move) для character-avatars, map-backgrounds, book-covers.
-  -- Позитивные upsert незащищённых файлов: активный редактор и владелец могут обновлять свои.
-  perform pg_temp.act(e_act);
-  update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_ed;
-  get diagnostics n = row_count;
-  if n <> 1 then
-    raise exception 'active editor cannot upsert own unreferenced character avatar';
-  end if;
+  -- Позитивные in-place upsert (UPDATE и INSERT ... ON CONFLICT DO UPDATE) незащищённых файлов проходят,
+  -- а любое переименование (storage.move = UPDATE name), включая попытку активного редактора
+  -- перенести свой незащищённый аватар в собственную книгу и удалить его там, отклоняется RLS.
+  declare
+    b_ed_own uuid;
+    c_ed_own uuid;
+  begin
+    perform pg_temp.act(e_act);
+    insert into public.books (user_id, title) values (e_act, 'Своя книга редактора') returning id into b_ed_own;
+    insert into public.characters (book_id, user_id, name) values (b_ed_own, e_act, 'Свой герой редактора') returning id into c_ed_own;
+
+    update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_ed;
+    get diagnostics n = row_count;
+    if n <> 1 then
+      raise exception 'active editor cannot upsert own unreferenced character avatar';
+    end if;
+    insert into storage.objects (bucket_id, name, owner, metadata)
+    values ('character-avatars', p_av_ed, e_act, '{"upsert":true}'::jsonb)
+    on conflict (bucket_id, name) do update set metadata = excluded.metadata;
+    get diagnostics n = row_count;
+    if n <> 1 then
+      raise exception 'active editor cannot ON CONFLICT upsert own unreferenced character avatar';
+    end if;
+    if not pg_temp.fails(format(
+      $q$ update storage.objects set name = %L where bucket_id = 'character-avatars' and name = %L $q$,
+      e_act::text || '/' || c_ed_own::text || '.webp', p_av_ed
+    )) then
+      raise exception 'active editor moved unreferenced character avatar into own book';
+    end if;
+
+    delete from public.books where id = b_ed_own;
+  end;
 
   perform pg_temp.act(o);
   update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_own;
@@ -289,8 +314,21 @@ begin
   if n <> 1 then
     raise exception 'owner cannot upsert own unreferenced map background';
   end if;
+  insert into storage.objects (bucket_id, name, owner, metadata)
+  values ('map-backgrounds', p_map_free, o, '{"upsert":true}'::jsonb)
+  on conflict (bucket_id, name) do update set metadata = excluded.metadata;
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'owner cannot ON CONFLICT upsert own unreferenced map background';
+  end if;
+  if not pg_temp.fails(format(
+    $q$ update storage.objects set name = %L where bucket_id = 'map-backgrounds' and name = %L $q$,
+    o::text || '/' || book_other::text || '/renamed-bg', p_map_free
+  )) then
+    raise exception 'owner renamed map background via UPDATE';
+  end if;
 
-  -- Неиспользуемую обложку владелец может обновить, но не может перенести по невалидному пути.
+  -- Неиспользуемую обложку владелец может обновить in-place, но не может перенести (даже в свою папку).
   declare
     p_cov_unused text := o::text || '/cover-unused.webp';
   begin
@@ -299,6 +337,19 @@ begin
     get diagnostics n = row_count;
     if n <> 1 then
       raise exception 'owner cannot upsert unreferenced book cover';
+    end if;
+    insert into storage.objects (bucket_id, name, owner, metadata)
+    values ('book-covers', p_cov_unused, o, '{"upsert":true}'::jsonb)
+    on conflict (bucket_id, name) do update set metadata = excluded.metadata;
+    get diagnostics n = row_count;
+    if n <> 1 then
+      raise exception 'owner cannot ON CONFLICT upsert unreferenced book cover';
+    end if;
+    if not pg_temp.fails(format(
+      $q$ update storage.objects set name = %L where bucket_id = 'book-covers' and name = %L $q$,
+      o::text || '/cover-renamed.webp', p_cov_unused
+    )) then
+      raise exception 'owner renamed book cover via UPDATE';
     end if;
     if not pg_temp.fails(format(
       $q$ update storage.objects set name = %L where bucket_id = 'book-covers' and name = %L $q$,
@@ -476,7 +527,14 @@ begin
     delete from storage.objects where bucket_id = 'character-avatars' and name = p_av_ed;
     delete from storage.objects where bucket_id = 'chapter-images' and name = p_ch_ed;
 
-    -- Защищённые общие файлы (p_av_shared, p_ch_sh_ch, p_map_shared) нельзя подменить, перенести или удалить.
+    -- Защищённые общие файлы (p_av_shared, p_ch_sh_ch, p_ch_sh_ver, p_ch_sh_dr, p_map_shared)
+    -- также полностью закрыты (SELECT/INSERT/UPDATE/DELETE) благодаря pending_delete = false.
+    if exists (select 1 from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_sh_ch, p_ch_sh_ver, p_ch_sh_dr)) then
+      raise exception 'UUID reuse granted SELECT on retained shared chapter image to former editor';
+    end if;
+    if exists (select 1 from storage.objects where bucket_id = 'character-avatars' and name = p_av_shared) then
+      raise exception 'UUID reuse granted SELECT on retained shared character avatar to former editor';
+    end if;
     update storage.objects set metadata = metadata where bucket_id = 'character-avatars' and name = p_av_shared;
     get diagnostics n = row_count;
     if n <> 0 then
@@ -489,7 +547,7 @@ begin
       raise exception 'UUID reuse allowed move on shared character avatar';
     end if;
     delete from storage.objects where bucket_id = 'character-avatars' and name = p_av_shared;
-    delete from storage.objects where bucket_id = 'chapter-images' and name = p_ch_sh_ch;
+    delete from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_sh_ch, p_ch_sh_ver, p_ch_sh_dr);
     delete from storage.objects where bucket_id = 'map-backgrounds' and name = p_map_shared;
 
     -- Удаление книги-подделки не перехватывает owner_id в private.book_storage_cleanup.
@@ -497,6 +555,19 @@ begin
     if exists (select 1 from public.list_book_storage_cleanup(book_main)) then
       raise exception 'UUID reuse hijacked book_storage_cleanup owner_id';
     end if;
+
+    -- Аналогичная атака от имени постороннего s: переиспользование UUID book_main / c_shared
+    -- не открывает SELECT/DELETE даже на общие файлы владельца o.
+    perform pg_temp.act(s);
+    insert into public.books (id, user_id, title) values (book_main, s, 'Подмена от постороннего');
+    insert into public.characters (id, book_id, user_id, name) values (c_shared, book_main, s, 'Подмена героя от s');
+    if exists (select 1 from storage.objects where bucket_id = 'chapter-images' and name in (p_ch_sh_ver, p_ch_sh_ch, p_ch_sh_dr)) then
+      raise exception 'stranger UUID reuse granted SELECT on retained shared chapter image';
+    end if;
+    if exists (select 1 from storage.objects where bucket_id = 'character-avatars' and name = p_av_shared) then
+      raise exception 'stranger UUID reuse granted SELECT on retained shared character avatar';
+    end if;
+    delete from public.books where id = book_main;
   end;
 
   -- Владелец получает ровно 7 неиспользуемых файлов книги (включая файлы активного и убранного соавторов)
@@ -563,8 +634,14 @@ begin
     raise exception 'referenced or foreign files were lost: expected 8, found %', n;
   end if;
 
-  if exists (select 1 from private.book_storage_cleanup where book_id = book_main) then
+  if exists (select 1 from private.book_storage_cleanup where book_id = book_main and pending_delete) then
     raise exception 'acknowledged cleanup rows remained in private.book_storage_cleanup';
+  end if;
+  select count(*) into n
+    from private.book_storage_cleanup
+   where book_id = book_main and owner_id = o and not pending_delete;
+  if n <> 5 then
+    raise exception 'expected 5 retained ownership locks for shared files of book_main, found %', n;
   end if;
 
   -- После удаления book_main владелец по-прежнему может SELECT унаследованные book_seq
@@ -604,6 +681,59 @@ begin
   if not exists (select 1 from storage.objects where bucket_id = 'book-covers' and name = p_cov_shared) then
     raise exception 'shared book cover was deleted';
   end if;
+
+  -- Проверяем, что когда удаляется последняя книга с общей обложкой (book_seq),
+  -- lock-запись p_cov_shared (pending_delete = false) переключается на pending_delete = true
+  -- и возвращается list_book_storage_cleanup(book_seq).
+  declare
+    b_cov_last uuid;
+    p_cov_last text := o::text || '/cover-last.webp';
+  begin
+    perform pg_temp.act(o);
+    insert into storage.objects (bucket_id, name, owner) values ('book-covers', p_cov_last, o);
+    insert into public.books (user_id, title, cover)
+    values (o, 'CovA', 'https://x.test/storage/v1/object/public/book-covers/' || p_cov_last)
+    returning id into b_cov_last;
+    declare
+      b_cov_b uuid;
+    begin
+      insert into public.books (user_id, title, cover)
+      values (o, 'CovB', 'https://x.test/storage/v1/object/public/book-covers/' || p_cov_last)
+      returning id into b_cov_b;
+      delete from public.books where id = b_cov_last;
+      if exists (select 1 from public.list_book_storage_cleanup(b_cov_last)) then
+        raise exception 'shared cover queued for delete while CovB still uses it';
+      end if;
+      delete from public.books where id = b_cov_b;
+      select array_agg(bucket_id || ':' || object_name) into listed from public.list_book_storage_cleanup(b_cov_b);
+      if listed is distinct from array['book-covers:' || p_cov_last] then
+        raise exception 'retained cover did not transition to pending_delete on last book deletion: %', listed;
+      end if;
+      delete from storage.objects where bucket_id = 'book-covers' and name = p_cov_last;
+      perform public.ack_book_storage_cleanup(b_cov_b, 'book-covers', array[p_cov_last]);
+    end;
+  end;
+
+  -- Hash expression-индексы не падают на несжимаемом URL > 2704 байт (в отличие от B-tree).
+  declare
+    big_path text;
+    b_big    uuid;
+  begin
+    reset role;
+    select string_agg(md5(g::text), '') into big_path from generate_series(1, 100) g;
+    perform pg_temp.act(o);
+    insert into public.books (user_id, title, cover, map_bg_url)
+    values (
+      o,
+      'LongUrlBook',
+      'https://x.test/storage/v1/object/public/book-covers/' || big_path,
+      'https://x.test/storage/v1/object/public/map-backgrounds/' || big_path
+    )
+    returning id into b_big;
+    insert into public.characters (book_id, user_id, name, avatar_url)
+    values (b_big, o, 'LongUrlChar', 'https://x.test/storage/v1/object/public/character-avatars/' || big_path);
+    delete from public.books where id = b_big;
+  end;
 
   -- ============================================================
   -- Краевые случаи: percent-encoding, префиксные коллизии, битый %XX,

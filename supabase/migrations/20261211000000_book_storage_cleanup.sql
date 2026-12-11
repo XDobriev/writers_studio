@@ -44,6 +44,7 @@
 --     private.can_select_character_avatar(text), private.can_insert_character_avatar(text),
 --     private.can_update_character_avatar(text), private.can_delete_character_avatar(text),
 --     private.can_update_book_cover(text), private.can_delete_book_cover(text),
+--     private.storage_object_name_unchanged(uuid, text, text),
 --     private.is_storage_object_referenced(text, text, uuid),
 --     private.html_references_chapter_image(text, text),
 --     private.storage_path_book_id(text), private.storage_path_character_id(text),
@@ -61,17 +62,21 @@ grant usage on schema private to authenticated, service_role;
 -- удалении аккаунта (delete from auth.users) строка в auth.users уже помечена
 -- удалённой к моменту BEFORE DELETE на books.
 create table if not exists private.book_storage_cleanup (
-  id          bigint generated always as identity primary key,
-  book_id     uuid not null,
-  owner_id    uuid not null,
-  bucket_id   text not null check (bucket_id in ('chapter-images', 'map-backgrounds', 'character-avatars', 'book-covers')),
-  object_name text not null,
-  created_at  timestamptz not null default now(),
+  id             bigint generated always as identity primary key,
+  book_id        uuid not null,
+  owner_id       uuid not null,
+  bucket_id      text not null check (bucket_id in ('chapter-images', 'map-backgrounds', 'character-avatars', 'book-covers')),
+  object_name    text not null,
+  -- true: объект подлежит клиентской очистке; false: объект всё ещё используется
+  -- другой книгой и запись фиксирует только owner_id для защиты от UUID-reuse.
+  pending_delete boolean not null default true,
+  created_at     timestamptz not null default now(),
   unique (bucket_id, object_name)
 );
 
 create index if not exists book_storage_cleanup_owner_book_idx
-  on private.book_storage_cleanup (owner_id, book_id, id);
+  on private.book_storage_cleanup (owner_id, book_id, id)
+  where pending_delete;
 
 revoke all on table private.book_storage_cleanup from public, anon, authenticated;
 
@@ -207,17 +212,18 @@ as $$
   end
 $$;
 
--- Частичные expression-индексы для O(log N) проверки ссылок по путям Storage.
+-- Частичные hash expression-индексы для O(1) проверки равенства по путям Storage
+-- без B-tree ограничения в 2704 байта на длину URL.
 create index if not exists books_map_bg_path_idx
-  on public.books (private.storage_path_from_url(map_bg_url, 'map-backgrounds'))
+  on public.books using hash (private.storage_path_from_url(map_bg_url, 'map-backgrounds'))
   where map_bg_url is not null and map_bg_url <> '';
 
 create index if not exists books_cover_path_idx
-  on public.books (private.storage_path_from_url(cover, 'book-covers'))
+  on public.books using hash (private.storage_path_from_url(cover, 'book-covers'))
   where cover is not null and cover <> '';
 
 create index if not exists characters_avatar_path_idx
-  on public.characters (private.storage_path_from_url(avatar_url, 'character-avatars'))
+  on public.characters using hash (private.storage_path_from_url(avatar_url, 'character-avatars'))
   where avatar_url is not null and avatar_url <> '';
 
 -- Точная проверка ссылки на конкретный объект chapter-images в HTML-тексте:
@@ -386,20 +392,31 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_has_ext_ch_refs boolean := false;
-  v_book_seg        text := '/' || old.id::text || '/';
-  v_ch_names        text[];
-  v_char_ids        uuid[];
-  v_cover_path      text;
+  v_has_ext_ch_refs   boolean := false;
+  v_has_upper_book_id boolean := false;
+  v_book_seg          text := '/' || old.id::text || '/';
+  v_ch_names          text[];
+  v_char_ids          uuid[];
+  v_cover_path        text;
 begin
   begin
-    -- Подчищаем устаревшие незабранные записи владельца.
-    delete from private.book_storage_cleanup
-     where owner_id = old.user_id
-       and created_at < pg_catalog.now() - interval '30 days';
+    -- Подчищаем устаревшие незабранные записи очистки владельца (а lock-записи
+    -- с pending_delete = false удаляем только если объекта уже нет в storage.objects).
+    delete from private.book_storage_cleanup q
+     where q.owner_id = old.user_id
+       and q.created_at < pg_catalog.now() - interval '30 days'
+       and (
+         q.pending_delete
+         or not exists (
+           select 1 from storage.objects o
+            where o.bucket_id = q.bucket_id and o.name = q.object_name
+         )
+       );
 
     -- 1) chapter-images: файлы любого автора (<user_id>/<book_id>/…),
     -- включая текущих и ранее убранных соавторов. Один проход по storage.objects.
+    -- Используемые другими книгами файлы фиксируются с pending_delete = false,
+    -- чтобы закрыть захват их доступа через переиспользование UUID удалённой книги.
     select pg_catalog.array_agg(o.name)
       into v_ch_names
       from storage.objects o
@@ -408,80 +425,116 @@ begin
        and private.storage_path_book_id(o.name) = old.id;
 
     if coalesce(pg_catalog.array_length(v_ch_names, 1), 0) > 0 then
-      -- Быстрая предпроверка: упоминается ли book_id вместе с /chapter-images/ в других книгах.
-      v_has_ext_ch_refs :=
-        exists (
-          select 1 from public.chapters c
-           where c.book_id <> old.id
-             and c.content is not null
-             and pg_catalog.strpos(c.content, '/chapter-images/') > 0
-             and pg_catalog.strpos(pg_catalog.lower(c.content), v_book_seg) > 0
-        )
-        or exists (
-          select 1 from public.draft_scenes d
-           where d.book_id <> old.id
-             and d.content is not null
-             and pg_catalog.strpos(d.content, '/chapter-images/') > 0
-             and pg_catalog.strpos(pg_catalog.lower(d.content), v_book_seg) > 0
-        )
-        or exists (
-          select 1
-            from public.chapter_versions v
-            join public.chapters c on c.id = v.chapter_id
-           where c.book_id <> old.id
-             and v.content is not null
-             and pg_catalog.strpos(v.content, '/chapter-images/') > 0
-             and pg_catalog.strpos(pg_catalog.lower(v.content), v_book_seg) > 0
-        );
+      v_has_upper_book_id := exists (
+        select 1
+          from pg_catalog.unnest(v_ch_names) as u(name)
+         where pg_catalog.split_part(u.name, '/', 2) <> old.id::text
+      );
 
-      insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
-      select old.id, old.user_id, 'chapter-images', u.name
+      -- Быстрая предпроверка: упоминается ли book_id вместе с /chapter-images/ в других книгах.
+      -- Без lower(content) в обычном случае (lowercase UUID), чтобы не копировать TOASTed HTML.
+      if v_has_upper_book_id then
+        v_has_ext_ch_refs :=
+          exists (
+            select 1 from public.chapters c
+             where c.book_id <> old.id
+               and c.content is not null
+               and pg_catalog.strpos(c.content, '/chapter-images/') > 0
+               and pg_catalog.strpos(pg_catalog.lower(c.content), v_book_seg) > 0
+          )
+          or exists (
+            select 1 from public.draft_scenes d
+             where d.book_id <> old.id
+               and d.content is not null
+               and pg_catalog.strpos(d.content, '/chapter-images/') > 0
+               and pg_catalog.strpos(pg_catalog.lower(d.content), v_book_seg) > 0
+          )
+          or exists (
+            select 1
+              from public.chapter_versions v
+              join public.chapters c on c.id = v.chapter_id
+             where c.book_id <> old.id
+               and v.content is not null
+               and pg_catalog.strpos(v.content, '/chapter-images/') > 0
+               and pg_catalog.strpos(pg_catalog.lower(v.content), v_book_seg) > 0
+          );
+      else
+        v_has_ext_ch_refs :=
+          exists (
+            select 1 from public.chapters c
+             where c.book_id <> old.id
+               and c.content is not null
+               and pg_catalog.strpos(c.content, '/chapter-images/') > 0
+               and pg_catalog.strpos(c.content, v_book_seg) > 0
+          )
+          or exists (
+            select 1 from public.draft_scenes d
+             where d.book_id <> old.id
+               and d.content is not null
+               and pg_catalog.strpos(d.content, '/chapter-images/') > 0
+               and pg_catalog.strpos(d.content, v_book_seg) > 0
+          )
+          or exists (
+            select 1
+              from public.chapter_versions v
+              join public.chapters c on c.id = v.chapter_id
+             where c.book_id <> old.id
+               and v.content is not null
+               and pg_catalog.strpos(v.content, '/chapter-images/') > 0
+               and pg_catalog.strpos(v.content, v_book_seg) > 0
+          );
+      end if;
+
+      insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name, pending_delete)
+      select old.id, old.user_id, 'chapter-images', u.name,
+             (not v_has_ext_ch_refs or not private.is_storage_object_referenced('chapter-images', u.name, old.id))
         from pg_catalog.unnest(v_ch_names) as u(name)
-       where not v_has_ext_ch_refs
-          or not private.is_storage_object_referenced('chapter-images', u.name, old.id)
       on conflict (bucket_id, object_name) do update
-        set book_id    = excluded.book_id,
-            owner_id   = excluded.owner_id,
-            created_at = pg_catalog.now()
+        set book_id        = excluded.book_id,
+            owner_id       = excluded.owner_id,
+            pending_delete = excluded.pending_delete,
+            created_at     = pg_catalog.now()
        where private.book_storage_cleanup.owner_id = excluded.owner_id;
     end if;
 
-    -- 2) map-backgrounds: собственный фон карты книги, если на него не ссылается продолжение.
-    insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
-    select old.id, old.user_id, 'map-backgrounds', o.name
+    -- 2) map-backgrounds: собственный фон карты книги (pending_delete = false, если используется продолжением).
+    insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name, pending_delete)
+    select old.id, old.user_id, 'map-backgrounds', o.name,
+           not private.is_storage_object_referenced('map-backgrounds', o.name, old.id)
       from storage.objects o
      where o.bucket_id = 'map-backgrounds'
        and pg_catalog.strpos(pg_catalog.lower(o.name), v_book_seg) > 0
        and private.storage_path_book_id(o.name) = old.id
-       and not private.is_storage_object_referenced('map-backgrounds', o.name, old.id)
     on conflict (bucket_id, object_name) do update
-      set book_id    = excluded.book_id,
-          owner_id   = excluded.owner_id,
-          created_at = pg_catalog.now()
+      set book_id        = excluded.book_id,
+          owner_id       = excluded.owner_id,
+          pending_delete = excluded.pending_delete,
+          created_at     = pg_catalog.now()
      where private.book_storage_cleanup.owner_id = excluded.owner_id;
 
     -- 3) character-avatars: портреты персонажей именно этой книги (загруженные владельцем
-    -- или соавтором), если на них не ссылаются копии персонажей в других книгах.
+    -- или соавтором); используемые другими книгами фиксируются с pending_delete = false.
     select pg_catalog.array_agg(c.id)
       into v_char_ids
       from public.characters c
      where c.book_id = old.id;
 
     if coalesce(pg_catalog.array_length(v_char_ids, 1), 0) > 0 then
-      insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
-      select old.id, old.user_id, 'character-avatars', o.name
+      insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name, pending_delete)
+      select old.id, old.user_id, 'character-avatars', o.name,
+             not private.is_storage_object_referenced('character-avatars', o.name, old.id)
         from storage.objects o
        where o.bucket_id = 'character-avatars'
          and private.storage_path_character_id(o.name) = any(v_char_ids)
-         and not private.is_storage_object_referenced('character-avatars', o.name, old.id)
       on conflict (bucket_id, object_name) do update
-        set book_id    = excluded.book_id,
-            owner_id   = excluded.owner_id,
-            created_at = pg_catalog.now()
+        set book_id        = excluded.book_id,
+            owner_id       = excluded.owner_id,
+            pending_delete = excluded.pending_delete,
+            created_at     = pg_catalog.now()
        where private.book_storage_cleanup.owner_id = excluded.owner_id;
     end if;
 
-    -- 4) book-covers: обложка из папки владельца, если не используется другой книгой.
+    -- 4) book-covers: обложка из папки владельца (pending_delete = false, если используется другой книгой).
     v_cover_path := private.storage_path_from_url(old.cover, 'book-covers');
     if v_cover_path is not null
        and (pg_catalog.string_to_array(v_cover_path, '/'))[1] = old.user_id::text
@@ -489,14 +542,20 @@ begin
          select 1 from storage.objects o
           where o.bucket_id = 'book-covers' and o.name = v_cover_path
        )
-       and not private.is_storage_object_referenced('book-covers', v_cover_path, old.id)
     then
-      insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name)
-      values (old.id, old.user_id, 'book-covers', v_cover_path)
+      insert into private.book_storage_cleanup (book_id, owner_id, bucket_id, object_name, pending_delete)
+      values (
+        old.id,
+        old.user_id,
+        'book-covers',
+        v_cover_path,
+        not private.is_storage_object_referenced('book-covers', v_cover_path, old.id)
+      )
       on conflict (bucket_id, object_name) do update
-        set book_id    = excluded.book_id,
-            owner_id   = excluded.owner_id,
-            created_at = pg_catalog.now()
+        set book_id        = excluded.book_id,
+            owner_id       = excluded.owner_id,
+            pending_delete = excluded.pending_delete,
+            created_at     = pg_catalog.now()
        where private.book_storage_cleanup.owner_id = excluded.owner_id;
     end if;
   exception when others then
@@ -1035,6 +1094,31 @@ begin
 end;
 $$;
 
+-- Запрет переименования/переноса объекта (storage.move() = UPDATE name) в WITH CHECK:
+-- STABLE-функция читает снимок до начала UPDATE, поэтому in-place upsert проходит,
+-- а смена name или bucket_id отклоняется RLS (42501).
+create or replace function private.storage_object_name_unchanged(
+  p_id uuid,
+  p_bucket text,
+  p_name text
+) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select auth.uid()) is not null
+     and p_id is not null
+     and p_bucket is not null
+     and p_name is not null
+     and exists (
+       select 1 from storage.objects o
+        where o.id = p_id
+          and o.bucket_id = p_bucket
+          and o.name = p_name
+     )
+$$;
+
 revoke all on function
   private.can_select_chapter_image(text),
   private.can_insert_chapter_image(text),
@@ -1048,7 +1132,8 @@ revoke all on function
   private.can_update_character_avatar(text),
   private.can_delete_character_avatar(text),
   private.can_update_book_cover(text),
-  private.can_delete_book_cover(text)
+  private.can_delete_book_cover(text),
+  private.storage_object_name_unchanged(uuid, text, text)
 from public, anon;
 
 grant execute on function
@@ -1064,7 +1149,8 @@ grant execute on function
   private.can_update_character_avatar(text),
   private.can_delete_character_avatar(text),
   private.can_update_book_cover(text),
-  private.can_delete_book_cover(text)
+  private.can_delete_book_cover(text),
+  private.storage_object_name_unchanged(uuid, text, text)
 to authenticated;
 
 -- ============================================================
@@ -1123,6 +1209,7 @@ create policy "Users update own map bg"
   with check (
     bucket_id = 'map-backgrounds'
     and private.can_insert_map_background(name)
+    and private.storage_object_name_unchanged(id, bucket_id, name)
   );
 
 drop policy if exists "Users delete own map bg" on storage.objects;
@@ -1160,6 +1247,7 @@ create policy "character_avatars_update"
   with check (
     bucket_id = 'character-avatars'
     and private.can_insert_character_avatar(name)
+    and private.storage_object_name_unchanged(id, bucket_id, name)
   );
 
 drop policy if exists "character_avatars_delete" on storage.objects;
@@ -1182,6 +1270,7 @@ create policy "Users update own covers"
   with check (
     bucket_id = 'book-covers'
     and private.can_update_book_cover(name)
+    and private.storage_object_name_unchanged(id, bucket_id, name)
   );
 
 drop policy if exists "Users delete own covers" on storage.objects;
@@ -1207,10 +1296,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid             uuid := (select auth.uid());
-  v_after           bigint := coalesce(p_after_id, 0);
-  v_book_seg        text;
-  v_has_ext_ch_refs boolean := false;
+  v_uid               uuid := (select auth.uid());
+  v_after             bigint := coalesce(p_after_id, 0);
+  v_book_seg          text;
+  v_has_upper_book_id boolean := false;
+  v_has_ext_ch_refs   boolean := false;
 begin
   if v_uid is null then
     raise exception 'unauthorized' using errcode = '42501';
@@ -1223,29 +1313,61 @@ begin
     select 1 from private.book_storage_cleanup q
      where q.owner_id = v_uid
        and q.book_id = p_book
+       and q.pending_delete
        and q.bucket_id = 'chapter-images'
        and q.id > v_after
   ) then
     v_book_seg := '/' || p_book::text || '/';
-    v_has_ext_ch_refs :=
-      exists (
-        select 1 from public.chapters c
-         where c.content is not null
-           and pg_catalog.strpos(c.content, '/chapter-images/') > 0
-           and pg_catalog.strpos(pg_catalog.lower(c.content), v_book_seg) > 0
-      )
-      or exists (
-        select 1 from public.draft_scenes d
-         where d.content is not null
-           and pg_catalog.strpos(d.content, '/chapter-images/') > 0
-           and pg_catalog.strpos(pg_catalog.lower(d.content), v_book_seg) > 0
-      )
-      or exists (
-        select 1 from public.chapter_versions v
-         where v.content is not null
-           and pg_catalog.strpos(v.content, '/chapter-images/') > 0
-           and pg_catalog.strpos(pg_catalog.lower(v.content), v_book_seg) > 0
-      );
+    v_has_upper_book_id := exists (
+      select 1 from private.book_storage_cleanup q
+       where q.owner_id = v_uid
+         and q.book_id = p_book
+         and q.pending_delete
+         and q.bucket_id = 'chapter-images'
+         and q.id > v_after
+         and pg_catalog.split_part(q.object_name, '/', 2) <> p_book::text
+    );
+    if v_has_upper_book_id then
+      v_has_ext_ch_refs :=
+        exists (
+          select 1 from public.chapters c
+           where c.content is not null
+             and pg_catalog.strpos(c.content, '/chapter-images/') > 0
+             and pg_catalog.strpos(pg_catalog.lower(c.content), v_book_seg) > 0
+        )
+        or exists (
+          select 1 from public.draft_scenes d
+           where d.content is not null
+             and pg_catalog.strpos(d.content, '/chapter-images/') > 0
+             and pg_catalog.strpos(pg_catalog.lower(d.content), v_book_seg) > 0
+        )
+        or exists (
+          select 1 from public.chapter_versions v
+           where v.content is not null
+             and pg_catalog.strpos(v.content, '/chapter-images/') > 0
+             and pg_catalog.strpos(pg_catalog.lower(v.content), v_book_seg) > 0
+        );
+    else
+      v_has_ext_ch_refs :=
+        exists (
+          select 1 from public.chapters c
+           where c.content is not null
+             and pg_catalog.strpos(c.content, '/chapter-images/') > 0
+             and pg_catalog.strpos(c.content, v_book_seg) > 0
+        )
+        or exists (
+          select 1 from public.draft_scenes d
+           where d.content is not null
+             and pg_catalog.strpos(d.content, '/chapter-images/') > 0
+             and pg_catalog.strpos(d.content, v_book_seg) > 0
+        )
+        or exists (
+          select 1 from public.chapter_versions v
+           where v.content is not null
+             and pg_catalog.strpos(v.content, '/chapter-images/') > 0
+             and pg_catalog.strpos(v.content, v_book_seg) > 0
+        );
+    end if;
   end if;
 
   return query
@@ -1253,6 +1375,7 @@ begin
       from private.book_storage_cleanup q
      where q.owner_id = v_uid
        and q.book_id = p_book
+       and q.pending_delete
        and q.id > v_after
        and exists (
          select 1 from storage.objects o
