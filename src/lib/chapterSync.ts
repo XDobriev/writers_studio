@@ -289,6 +289,8 @@ export interface SendDraftPatchOptions {
   queuedCreate?: DraftCreatePayload | null;
   /** Название на случай, если сцены на сервере уже нет. */
   title?: string;
+  /** Сцену удалили, пока шёл запрос: не спасать и не копировать текст в новую сцену. */
+  isCancelled?: () => boolean;
 }
 
 export async function sendDraftPatch({
@@ -301,6 +303,7 @@ export async function sendDraftPatch({
   sentContent = null,
   queuedCreate,
   title,
+  isCancelled = () => false,
 }: SendDraftPatchOptions): Promise<DraftSendResult> {
   const saved = (scene: DraftScene, copy: DraftScene | null = null): DraftSendResult =>
     ({ status: 'saved', scene, copy });
@@ -332,8 +335,8 @@ export async function sendDraftPatch({
   const server = await getDraftScene(id);
   if (!server) {
     const typed = patch.content;
-    // Пусто или ровно то, что уже было на сервере: возвращать удалённое незачем.
-    if (typed === knownServerContent || !typed.replace(/<[^>]*>/g, '').trim()) {
+    // Пусто, ровно то, что уже было на сервере, или автор сам удалил сцену: возвращать незачем.
+    if (isCancelled() || typed === knownServerContent || !typed.replace(/<[^>]*>/g, '').trim()) {
       return { status: 'gone', rescued: null };
     }
     const name = patch.title ?? title ?? '';
@@ -347,6 +350,7 @@ export async function sendDraftPatch({
     return rescued ? { status: 'gone', rescued } : lose(typed, name);
   }
 
+  if (isCancelled()) return { status: 'gone', rescued: null };
   let copy: DraftScene | null = null;
   // Без точки отсчёта (очередь старой версии) судить не по чему, но если в нашем тексте есть
   // весь серверный, перезапись ничего не теряет.
