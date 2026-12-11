@@ -122,5 +122,5 @@ it('a hanging charge request does not stop the charges after it', async () => {
     method: 'POST', headers: { Authorization: 'Bearer scheduler-secret' },
   }));
 
-  expect(await response.json()).toMatchObject({ due: 2, charged: 1, failed: 1 });
+  expect(await response.json()).toMatchObject({ due: 2, charged: 1, failed: 0, unknown: 1 });
 }, 3000);
