@@ -1318,7 +1318,7 @@ export async function forgetBookOnDevice(bookId: string, chapterIds: readonly st
   const ids = [...chapterIds, ...cached.map((c) => c.id), ...items.map((i) => i.entityId)];
   for (const id of ids) clearDraft(id);
   for (const scene of listKeptScenes()) if (scene.bookId === bookId) forgetKeptScene(scene.entityId);
-  for (const text of listLostTexts()) if (text.bookId === bookId) forgetLostText(text.id);
+  for (const text of listLostTexts()) if (text.bookId === bookId) forgetLostText(text.key);
   await Promise.all([
     ...items.map((i) => removeOutboxItem(i.id)),
     ...cached.map((c) => deleteCachedChapterContent(c.id)),

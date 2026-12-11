@@ -76,7 +76,7 @@ function LostTextDialog({ text, open, onClose }: { text: LostText; open: boolean
         onConfirm={() => {
           setConfirming(false);
           onClose();
-          forgetLostText(text.id);
+          forgetLostText(text.key);
         }}
       />
     </div>
