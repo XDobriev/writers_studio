@@ -40,6 +40,17 @@ export async function listChapterCharacters(characterId: string): Promise<Chapte
   return rows.sort((a, b) => (a.chapters?.position ?? 0) - (b.chapters?.position ?? 0));
 }
 
+/** Имя и прозвища персонажа, как они сейчас на сервере; null — такого персонажа там нет. */
+export async function readCharacterNames(characterId: string): Promise<Pick<Character, 'name' | 'aliases'> | null> {
+  const { data, error } = await supabase
+    .from('characters')
+    .select('name, aliases')
+    .eq('id', characterId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? { name: data.name, aliases: data.aliases ?? [] } : null;
+}
+
 /**
  * Пересчитывает по всей книге связи персонажа, изменившегося с `previous` (удалённый — тоже),
  * и тех, у кого из-за этой правки изменился шаблон поиска (тёзки и однофамильцы).

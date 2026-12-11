@@ -20,6 +20,8 @@ import type { OfflineEntityName } from './offlineEntities';
 import { deleteChapterKeeping, deleteDraftScene, type DraftScene } from './draftScenes';
 import { createNote, deleteNote, reorderNotes, updateNote } from './notes';
 import { createCharacter, deleteCharacter, updateCharacter, type Character } from './characters';
+import { readCharacterNames, syncCharacterAcrossAllChapters } from './crossrefs';
+import { captureException } from './monitoring';
 import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent, type TimelineEvent } from './timeline';
 import { QUERY_KEYS } from './queries';
 import {
@@ -396,9 +398,62 @@ const entityOf = (item: OutboxItem) =>
 export async function replayOutboxItem(item: OutboxItem, ctx: ReplayContext): Promise<OfflineEntityName | null> {
   if (isEditorManagedItem(item) && isBookOwnedByActiveEditor(item.bookId)) return null;
   const replay = REPLAY[item.kind] as (it: OutboxItem, c: ReplayContext) => Promise<ReplayOutcome>;
+  const resyncMentions = await prepareMentionsResync(item, ctx);
   if (await replay(item, ctx) === 'skip') return null;
   await completeOutboxItem(item);
+  await resyncMentions?.();
   return entityOf(item);
+}
+
+/**
+ * Связи глав с персонажем после записи из очереди (B-43). Онлайн их пересчитывает
+ * `useCharacterMutations` сразу после записи, а запись из очереди уходит мимо него: без этого
+ * связи и «общие части» тёзок оставались прежними до следующего сохранения главы.
+ *
+ * Прежнее имя нужно, чтобы найти тех, у кого из-за правки изменился шаблон поиска (тёзки),
+ * поэтому до отправки оно читается с сервера. Возвращает шаг «после отправки» или null, если
+ * связи не затронуты. Сбой пересчёта запись не возвращает: правка уже на сервере, а
+ * повторная отправка могла бы создать лишнюю копию текста; связи самоисцеляются при следующем
+ * сохранении главы или правке персонажа.
+ */
+async function prepareMentionsResync(item: OutboxItem, { queryClient }: ReplayContext): Promise<(() => Promise<void>) | null> {
+  let previous: Pick<Character, 'name' | 'aliases'> | null = null;
+  if (item.kind === 'character_create') {
+    // Как онлайн: пустая карточка, потом имя.
+    if (!item.payload.name && !item.payload.aliases?.length) return null;
+    previous = { name: '', aliases: [] };
+  } else if (item.kind === 'character_update') {
+    if (item.patch.name === undefined && item.patch.aliases === undefined) return null;
+    previous = await readNamesOrNull(item.entityId);
+  } else if (item.kind === 'character_delete') {
+    previous = await readNamesOrNull(item.entityId);
+    // Пустой черновик ни с кем не делил имя — пересчитывать нечего.
+    if (previous && !previous.name && previous.aliases.length === 0) return null;
+  }
+  if (!previous) return null;
+
+  const { bookId, entityId } = item;
+  const names = previous;
+  return async () => {
+    try {
+      await syncCharacterAcrossAllChapters(bookId, entityId, names);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() }),
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterMembersAll() }),
+      ]);
+    } catch (e) {
+      captureException(e);
+    }
+  };
+}
+
+/** Не прочиталось (сеть, права) — пересчёт пропускаем: отправка сама разберётся с ошибкой. */
+async function readNamesOrNull(characterId: string): Promise<Pick<Character, 'name' | 'aliases'> | null> {
+  try {
+    return await readCharacterNames(characterId);
+  } catch {
+    return null;
+  }
 }
 
 /** Пауза перед повтором, если запрос упал из-за сети, а события `online` не будет (navigator.onLine и так true). */
