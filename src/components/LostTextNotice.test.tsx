@@ -79,6 +79,38 @@ describe('LostTextNotice', () => {
     expect(document.body.textContent).toContain('«Глава 4»');
   });
 
+  // Вторая вкладка — второй экземпляр модуля поверх того же localStorage.
+  const otherTab = async () => {
+    vi.resetModules();
+    return import('../lib/chapterDrafts');
+  };
+  const chapter = (content: string) => ({ id: 'c1', bookId: 'b1', kind: 'chapter' as const, title: 'Глава 3', content });
+  const contents = () => listLostTexts().map((t) => t.content).sort();
+
+  it('в двух вкладках разный текст одной главы: сохраняются оба, удаляются по одному', async () => {
+    render();
+    const second = await otherTab();
+    act(() => { keepLostText(chapter('<p>Из первой вкладки</p>')); });
+    act(() => { second.keepLostText(chapter('<p>Из второй вкладки</p>')); });
+    // Повтор из той же вкладки обновляет свою копию, а не плодит новую.
+    act(() => { second.keepLostText(chapter('<p>Из второй вкладки, исправлено</p>')); });
+
+    expect(contents()).toEqual(['<p>Из второй вкладки, исправлено</p>', '<p>Из первой вкладки</p>']);
+
+    await click('Забрать текст');
+    await click('Удалить с устройства');
+    await click('Удалить');
+    expect(listLostTexts()).toHaveLength(1);
+  });
+
+  it('другая вкладка дописала тот же текст: остаётся одна, более полная копия', async () => {
+    const second = await otherTab();
+    keepLostText(chapter('<p>Начало.</p>'));
+    second.keepLostText(chapter('<p>Начало. Продолжение.</p>'));
+
+    expect(contents()).toEqual(['<p>Начало. Продолжение.</p>']);
+  });
+
   it('без входа в аккаунт чужой текст не показывается', () => {
     signedIn = false;
     render();
