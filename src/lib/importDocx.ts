@@ -63,6 +63,26 @@ function applyAlignment(html: string): string {
 const NOTE_REFS = 'a[id^="footnote-ref-"], a[id^="endnote-ref-"]';
 const NOTE_BACKLINKS = 'a[href^="#footnote-ref-"], a[href^="#endnote-ref-"]';
 
+/** Блок сноски по строке на абзац: пункты списка и ячейки таблицы иначе слипаются без пробелов. */
+function noteLines(block: Element): (Node | string)[][] {
+  if (block.tagName === 'UL' || block.tagName === 'OL') {
+    return Array.from(block.children).flatMap((li, i) => {
+      const nested = Array.from(li.children).filter((c) => c.matches('ul, ol'));
+      for (const list of nested) list.remove();
+      const marker = block.tagName === 'OL' ? `${i + 1}. ` : '• ';
+      const own = li.textContent?.trim() ? [[marker, ...Array.from(li.childNodes)]] : [];
+      return [...own, ...nested.flatMap(noteLines)];
+    });
+  }
+  if (block.tagName === 'TABLE') {
+    return Array.from(block.querySelectorAll('tr'), (tr) => Array.from(tr.children).flatMap((cell, i) => [
+      ...(i ? [' | '] : []),
+      ...Array.from(cell.querySelectorAll('p')).flatMap((p, j) => [...(j ? [' '] : []), ...Array.from(p.childNodes)]),
+    ]));
+  }
+  return [Array.from(block.childNodes)];
+}
+
 /**
  * Mammoth складывает все сноски списком в конец документа, и после разбивки они оказывались
  * в последней главе. Переносим каждую сразу за абзац со ссылкой на неё.
@@ -76,19 +96,29 @@ function placeFootnotes(html: string): string {
       if (!note) continue;
       for (const back of Array.from(note.querySelectorAll(NOTE_BACKLINKS))) back.remove();
       let number: string | null = ref.textContent;
-      for (const part of Array.from(note.children).filter((c) => c.textContent?.trim())) {
-        const p = doc.createElement('p');
-        p.append(...(part.tagName === 'P' ? Array.from(part.childNodes) : [part.textContent ?? '']));
-        if (number) {
-          if (p.firstChild?.nodeType === Node.TEXT_NODE) p.firstChild.textContent = p.firstChild.textContent!.trimStart();
-          const sup = doc.createElement('sup');
-          sup.textContent = number;
-          p.prepend(sup, ' ');
-          number = null;
+      for (const part of Array.from(note.children)) {
+        // Картинка встаёт отдельным блоком у ссылки: абзац из одной картинки иначе пропадал.
+        const images = Array.from(part.querySelectorAll('img'));
+        for (const img of images) img.remove();
+        for (const line of noteLines(part)) {
+          const p = doc.createElement('p');
+          p.append(...line);
+          if (!p.textContent?.trim()) continue;
+          if (number) {
+            if (p.firstChild?.nodeType === Node.TEXT_NODE) p.firstChild.textContent = p.firstChild.textContent!.trimStart();
+            const sup = doc.createElement('sup');
+            sup.textContent = number;
+            p.prepend(sup, ' ');
+            number = null;
+          }
+          p.prepend(FOOTNOTE_MARK);
+          after.after(p);
+          after = p;
         }
-        p.prepend(FOOTNOTE_MARK);
-        after.after(p);
-        after = p;
+        for (const img of images) {
+          after.after(img);
+          after = img;
+        }
       }
       const list = note.parentElement;
       note.remove();

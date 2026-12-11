@@ -8,11 +8,13 @@ import {
   getCachedChapterContent,
   getOutboxItem,
   putCachedChapterContent,
+  recordOfflineConflict,
   removeOutboxItem,
   watchOfflineWipe,
 } from './offlineStore';
 import { offlineChapters } from './offlineEntities';
 import { isNavigatorOffline } from './useOnlineStatus';
+import { createVersion } from './versions';
 
 export type ChapterStatus = 'draft' | 'progress' | 'done';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
@@ -258,6 +260,7 @@ export async function createChapter(
     synopsis?: string;
   } = {},
 ): Promise<Chapter> {
+  const wiped = watchOfflineWipe();
   const { data, error } = await supabase
     .from('chapters')
     .insert({
@@ -275,8 +278,38 @@ export async function createChapter(
     .single();
   // Идемпотентность при повторной отправке офлайн-создания (client-side UUID уже вставлен).
   if (error && patch.id && (error as { code?: string }).code === '23505') {
-    const { id: _id, ...updateFields } = patch;
-    return updateChapter(patch.id, updateFields);
+    const { id, ...fields } = patch;
+    const { data: server, error: readError } = await supabase
+      .from('chapters')
+      .select('content, created_at, updated_at')
+      .eq('id', id)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (!server) throw error;
+    // updated_at ≠ created_at: после вставки главу меняли, и это может быть чужой текст.
+    if (server.updated_at !== server.created_at && server.content
+      && fields.content !== undefined && server.content !== fields.content) {
+      const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const versionLabel = `Из другого окна · ${time}`;
+      await createVersion(id, userId, server.content, countWords(server.content), 'manual', versionLabel);
+      if (!wiped()) await recordOfflineConflict({
+        bookId,
+        chapterId: id,
+        chapterTitle: fields.title ?? 'Глава',
+        versionLabel,
+        createdAt: Date.now(),
+      });
+    }
+    // Условие по updated_at: пишем только поверх той строки, которую проверили.
+    const written = await supabase
+      .from('chapters')
+      .update(fields)
+      .eq('id', id)
+      .eq('updated_at', server.updated_at)
+      .select('*')
+      .single();
+    if (written.error) throw written.error;
+    return written.data as Chapter;
   }
   if (error) throw error;
   return data as Chapter;

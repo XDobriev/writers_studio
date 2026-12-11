@@ -5,6 +5,8 @@
 // совпадает при следующем открытии → черновик новее сервера и восстанавливается;
 // не совпадает → главу правили где-то ещё, черновик уходит в историю версий.
 
+import { containsWhole } from './textContainment';
+
 const PREFIX = 'as-draft:';
 
 export interface ChapterDraft {
@@ -63,31 +65,55 @@ const LOST_PREFIX = `${PREFIX}lost:`;
 export const LOST_TEXT_EVENT = 'as-lost-text';
 
 export interface LostText {
-  /** id главы или свободной сцены. */
+  /** id главы, свободной сцены, заметки, персонажа или события. */
   id: string;
   bookId: string;
-  kind: 'chapter' | 'scene';
+  kind: 'chapter' | 'scene' | 'note' | 'character' | 'event';
   title: string;
   content: string;
   savedAt: number;
+  /** Ключ копии: у одной главы их несколько, если в разных вкладках разный текст. */
+  key: string;
+  /** Вкладка, записавшая копию. */
+  tab?: string;
 }
+
+const TAB = Math.random().toString(36).slice(2, 8);
 
 // Только то, что не приняло localStorage (квота, приватный режим): хотя бы до закрытия вкладки.
 const lostInMemory = new Map<string, LostText>();
 
 const notifyLostChanged = () => window.dispatchEvent(new Event(LOST_TEXT_EVENT));
 
+function readLost(key: string): LostText | null {
+  try {
+    const record = JSON.parse(localStorage.getItem(key) ?? 'null') as LostText | null;
+    return record && typeof record.content === 'string' ? { ...record, key } : null;
+  } catch {
+    return null;
+  }
+}
+
+// Своя копия обновляется на месте. Чужую (другой вкладки) заменяем, только если наш текст
+// содержит её целиком, иначе кладём рядом.
+function lostKeyFor(id: string, content: string): string {
+  const key = LOST_PREFIX + id;
+  const there = lostInMemory.get(key) ?? readLost(key);
+  return !there || there.tab === TAB || containsWhole(content, there.content) ? key : `${key}:${TAB}`;
+}
+
 /**
  * Бросает, если на диск записать не удалось: вызывающий не должен удалять запись outbox и
  * черновик — это единственные копии, которые переживут перезагрузку.
  */
-export function keepLostText(text: Omit<LostText, 'savedAt'>): void {
-  const record: LostText = { ...text, savedAt: Date.now() };
+export function keepLostText(text: Omit<LostText, 'savedAt' | 'key' | 'tab'>): void {
+  const key = lostKeyFor(text.id, text.content);
+  const record: LostText = { ...text, savedAt: Date.now(), key, tab: TAB };
   try {
-    localStorage.setItem(LOST_PREFIX + text.id, JSON.stringify(record));
-    lostInMemory.delete(text.id);
+    localStorage.setItem(key, JSON.stringify(record));
+    lostInMemory.delete(key);
   } catch (e) {
-    lostInMemory.set(text.id, record);
+    lostInMemory.set(key, record);
     throw e;
   } finally {
     notifyLostChanged();
@@ -100,17 +126,17 @@ export function listLostTexts(): LostText[] {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key?.startsWith(LOST_PREFIX)) continue;
-      const record = JSON.parse(localStorage.getItem(key) ?? 'null') as LostText | null;
-      if (record && typeof record.content === 'string') found.set(record.id, record);
+      const record = readLost(key);
+      if (record) found.set(key, record);
     }
-  } catch { /* повреждённая запись или нет доступа */ }
-  for (const [id, record] of lostInMemory) found.set(id, record);
+  } catch { /* нет доступа */ }
+  for (const [key, record] of lostInMemory) found.set(key, record);
   return [...found.values()].sort((a, b) => a.savedAt - b.savedAt);
 }
 
-export function forgetLostText(id: string): void {
-  lostInMemory.delete(id);
-  try { localStorage.removeItem(LOST_PREFIX + id); } catch { /* noop */ }
+export function forgetLostText(key: string): void {
+  lostInMemory.delete(key);
+  try { localStorage.removeItem(key); } catch { /* noop */ }
   notifyLostChanged();
 }
 

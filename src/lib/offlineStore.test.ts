@@ -40,6 +40,7 @@ import type { TimelineEvent } from './timeline';
 import { preloadBookChaptersOffline } from './offlinePreload';
 import { getChapterContentOfflineAware, type ChapterMeta } from './chapters';
 import { writeDraft } from './chapterDrafts';
+import { isSpellcheckEnabled, isSpellcheckUndecided, setSpellcheckEnabled } from './spellcheckSetting';
 
 const makeChapter = (id: string, updated_at: string): ChapterMeta => ({
   id,
@@ -147,6 +148,29 @@ describe('offlineStore', () => {
 
     await ensureOfflineStoreOwner('user-B');
     expect(await getCachedChapterContent('ch-a')).toBeNull();
+  });
+
+  // Согласие отправлять текст в Яндекс.Спеллер дал прежний пользователь, а не следующий.
+  it.each([
+    ['выход из аккаунта', () => clearOfflineStore()],
+    ['вход другого пользователя', () => ensureOfflineStoreOwner('user-B')],
+  ])('%s сбрасывает согласие на проверку орфографии', async (_name, leave) => {
+    await ensureOfflineStoreOwner('user-A');
+    setSpellcheckEnabled(true);
+
+    await leave();
+
+    expect(isSpellcheckEnabled()).toBe(false);
+    expect(isSpellcheckUndecided()).toBe(true);
+  });
+
+  it('тот же пользователь после перезагрузки не отвечает на вопрос об орфографии заново', async () => {
+    await ensureOfflineStoreOwner('user-A');
+    setSpellcheckEnabled(true);
+
+    await ensureOfflineStoreOwner('user-A');
+
+    expect(isSpellcheckEnabled()).toBe(true);
   });
 
   it('clearOfflineStore очищает и localStorage-черновики as-draft:*', async () => {

@@ -7,19 +7,20 @@
 // chapter_create → character_create / draft_create → note_create / timeline_create → *_update → *_delete.
 
 import { useEffect, useRef } from 'react';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from './auth';
 import { isNavigatorOffline, isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 import { deleteChapter, type ChapterMeta } from './chapters';
-import { errorCode, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './chapterSync';
-import { clearDraft } from './chapterDrafts';
+import { errorCode, isBookUnavailable, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './chapterSync';
+import { clearDraft, keepLostText } from './chapterDrafts';
+import { LONG_TEXT_FIELDS, longTextOf } from './longText';
 import { trackPlanLimit } from './planLimitRejections';
 import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
 import type { OfflineEntityName } from './offlineEntities';
 import { deleteChapterKeeping, deleteDraftScene, type DraftScene } from './draftScenes';
 import { createNote, deleteNote, reorderNotes, updateNote } from './notes';
-import { createCharacter, deleteCharacter, updateCharacter } from './characters';
-import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent } from './timeline';
+import { createCharacter, deleteCharacter, updateCharacter, type Character } from './characters';
+import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent, type TimelineEvent } from './timeline';
 import { QUERY_KEYS } from './queries';
 import {
   OFFLINE_OUTBOX_EVENT,
@@ -94,22 +95,74 @@ interface ReplayContext {
   queryClient: QueryClient;
 }
 
+// Так сервер отвечает, когда книги не стало: нет прав, нет родителя, нет строки.
+const NO_BOOK_CODES = ['42501', '23503', 'PGRST116'];
+
+const LOST_SOURCES = {
+  note: { table: 'notes', kind: 'note' },
+  character: { table: 'characters', kind: 'character' },
+  timeline: { table: 'timeline_events', kind: 'event' },
+} as const;
+
+// Не escapeHtml из export.ts: он потянул бы экспорт в основной бандл.
+const textToHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+
+/** Длинный текст записи, которую некуда отправить. null — откладывать нечего. */
+function lostTextOf(item: OutboxItem, cachedTitle?: string): Parameters<typeof keepLostText>[0] | null {
+  const entity = entityOf(item);
+  if (entity !== 'note' && entity !== 'character' && entity !== 'timeline') return null;
+  const source = 'payload' in item ? item.payload : 'patch' in item ? item.patch : null;
+  if (!source) return null;
+  const { table, kind } = LOST_SOURCES[entity];
+  const fields = Object.entries(longTextOf(table, source)).filter(([, value]) => value.trim());
+  if (fields.length === 0) return null;
+  const labels: Record<string, string> = LONG_TEXT_FIELDS[table];
+  const row = source as { text?: string; name?: string; title?: string };
+  return {
+    id: item.entityId,
+    bookId: item.bookId,
+    kind,
+    title: entity === 'note'
+      ? (row.text ?? '').trim().split('\n')[0].slice(0, 40)
+      : (row.name ?? row.title ?? cachedTitle ?? ''),
+    // У заметки поле одно, подпись была бы мусором в копии.
+    content: fields.map(([field, value]) =>
+      `${entity === 'note' ? '' : `<p>${labels[field]}</p>`}<p>${textToHtml(value)}</p>`).join(''),
+  };
+}
+
 /**
  * Общее правило повторной отправки: «цель исчезла» (FK 23503 для create,
  * PGRST116 для update) при живой сессии значит, что запись больше некуда применить —
  * её убирают из очереди. Без сессии ошибка остаётся ошибкой, и запись ждёт следующего прогона.
  * Сущность, привязанная к главе, сначала пробует отвязаться от удалённой главы
  * (повтор FK `ON DELETE SET NULL`). Возвращает false, если запись отброшена.
+ * Книга стала недоступна (отозвали доступ или удалили) — запись отбрасывается,
+ * а её длинный текст остаётся на устройстве (LostTextNotice).
  */
 async function sendOrDrop(
+  item: OutboxItem,
   send: (detachFromChapter: boolean) => Promise<unknown>,
   goneCode: '23503' | 'PGRST116',
   chapterId: string | null,
+  /** Имя записи из кэша списка: в правке одного описания его нет. */
+  cachedTitle?: () => string | undefined,
 ): Promise<boolean> {
+  const wiped = watchOfflineWipe();
   try {
     await send(false);
     return true;
   } catch (err) {
+    // Без .catch: не смогли проверить — запись обязана остаться в очереди.
+    // Сцены не сюда: недоступную книгу разбирает sendDraftPatch, а его ошибка значит, что
+    // текст на устройство не записался и запись выбрасывать нельзя.
+    if (NO_BOOK_CODES.includes(errorCode(err) ?? '') && entityOf(item) !== 'draft'
+      && await isBookUnavailable(item.bookId)) {
+      const lost = lostTextOf(item, cachedTitle?.());
+      if (lost && !wiped()) keepLostText(lost);
+      return false;
+    }
     if (chapterId && errorCode(err) === '23503') {
       try {
         await send(true);
@@ -207,7 +260,7 @@ const REPLAY: ReplayTable = {
   },
 
   async draft_create(item, { userId }) {
-    await sendOrDrop(
+    await sendOrDrop(item,
       () => withCreateInFlight(item.id, () => sendDraftPatch({
         id: item.entityId, bookId: item.bookId, userId, patch: {}, queuedCreate: item.payload,
       })),
@@ -218,7 +271,7 @@ const REPLAY: ReplayTable = {
   },
   async draft_update(item, { userId, queryClient }) {
     let outcome: ReplayOutcome = 'sent';
-    await sendOrDrop(
+    await sendOrDrop(item,
       async () => {
         const result = await sendDraftPatch({
           id: item.entityId,
@@ -247,7 +300,7 @@ const REPLAY: ReplayTable = {
     const p = item.payload;
     // Глава ещё ждёт chapter_create — заметку отправим следующим прогоном.
     if (p.chapter_id && pendingChapterCreateIds.has(p.chapter_id)) return 'skip';
-    await sendOrDrop((detach) => withCreateInFlight(item.id, () =>
+    await sendOrDrop(item, (detach) => withCreateInFlight(item.id, () =>
       createNote(
         item.bookId,
         p.kind,
@@ -262,7 +315,7 @@ const REPLAY: ReplayTable = {
   },
   async note_update(item) {
     const p = item.patch;
-    await sendOrDrop(async () => {
+    await sendOrDrop(item, async () => {
       // Записи старых версий несут вид и текст целиком; перестановка приходит только с position.
       if (p.kind !== undefined && p.text !== undefined) {
         await updateNote(item.entityId, p.kind, p.text, p.custom_label ?? undefined, p.custom_color ?? undefined, item.seen);
@@ -277,15 +330,17 @@ const REPLAY: ReplayTable = {
   },
 
   async character_create(item, { userId }) {
-    await sendOrDrop(
+    await sendOrDrop(item,
       () => withCreateInFlight(item.id, () => createCharacter(item.bookId, userId, item.payload)),
       '23503',
       null,
     );
     return 'sent';
   },
-  async character_update(item) {
-    await sendOrDrop(() => updateCharacter(item.entityId, item.patch, item.seen), 'PGRST116', null);
+  async character_update(item, { queryClient }) {
+    await sendOrDrop(item, () => updateCharacter(item.entityId, item.patch, item.seen), 'PGRST116', null, () =>
+      queryClient.getQueryData<InfiniteData<Character[]>>(QUERY_KEYS.characters(item.bookId))
+        ?.pages.flat().find((c) => c.id === item.entityId)?.name);
     return 'sent';
   },
   async character_delete(item) {
@@ -296,18 +351,20 @@ const REPLAY: ReplayTable = {
   async timeline_create(item, { userId, pendingChapterCreateIds }) {
     const chapterId = item.payload.chapter_id;
     if (chapterId && pendingChapterCreateIds.has(chapterId)) return 'skip';
-    await sendOrDrop((detach) => withCreateInFlight(item.id, () =>
+    await sendOrDrop(item, (detach) => withCreateInFlight(item.id, () =>
       createTimelineEvent(item.bookId, userId, detach ? { ...item.payload, chapter_id: null } : item.payload),
     ), '23503', chapterId);
     return 'sent';
   },
-  async timeline_update(item, { pendingChapterCreateIds }) {
+  async timeline_update(item, { pendingChapterCreateIds, queryClient }) {
     const chapterId = item.patch.chapter_id ?? null;
     if (chapterId && pendingChapterCreateIds.has(chapterId)) return 'skip';
-    await sendOrDrop(
+    await sendOrDrop(item,
       (detach) => updateTimelineEvent(item.entityId, detach ? { ...item.patch, chapter_id: null } : item.patch, item.seen),
       'PGRST116',
       chapterId,
+      () => queryClient.getQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(item.bookId))
+        ?.find((e) => e.id === item.entityId)?.title,
     );
     return 'sent';
   },

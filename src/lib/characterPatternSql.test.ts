@@ -13,7 +13,7 @@ describe('шаблон поиска в SQL-тесте', () => {
   });
 });
 
-// Функция в БД отклоняет такие конструкции (20261209120000_character_pattern_limits.sql):
+// Функция в БД отклоняет такие конструкции (20261211120000_character_pattern_quantifiers.sql):
 // если клиент начнёт их строить, связи персонажей молча перестанут обновляться.
 describe('шаблон клиента проходит фильтр функции в БД', () => {
   it.each([
@@ -25,8 +25,10 @@ describe('шаблон клиента проходит фильтр функци
     const body = buildCharacterMatchers([{ id: 'x', name, aliases }]).get('x')!.body!;
 
     expect(body.length).toBeLessThanOrEqual(100_000);
-    expect(body).not.toMatch(/\[0-9]/);
+    expect(body).not.toMatch(/\\[^s.]/);
     expect(body).not.toMatch(/\(\?[=!<]/);
     expect(body.replaceAll('{0,4}', '')).not.toMatch(/\{[0-9]/);
+    const allowed = ['[\\s«»"()]+', '\\.?', '\\s*', '(?:'];
+    expect(allowed.reduce((rest, token) => rest.replaceAll(token, ' '), body)).not.toMatch(/[*+?]/);
   });
 });
