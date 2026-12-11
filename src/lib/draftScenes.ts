@@ -153,7 +153,7 @@ async function growCopy(source: SceneSource, prefix: string): Promise<DraftScene
   return updateDraftSceneIfUnchanged(older.id, { content: source.content }, older.updated_at);
 }
 
-const FOREIGN_MARK = 'копия из другого окна';
+export const FOREIGN_MARK = 'копия из другого окна';
 const GONE_MARK = 'спасённый текст';
 // Пока шёл перенос, дописать могли и в этом же окне: «из другого окна» тут было бы неправдой.
 const MOVE_MARK = 'дописано во время переноса';

@@ -47,7 +47,10 @@ import { recordOfflineConflict, watchOfflineWipe, type OutboxItem } from './offl
 type ChapterCreatePayload = Extract<OutboxItem, { kind: 'chapter_create' }>['payload'];
 type DraftCreatePayload = Extract<OutboxItem, { kind: 'draft_create' }>['payload'];
 
-const timeLabel = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+/** Начало названия версии, в которую уходит чужой текст главы. */
+export const FOREIGN_VERSION_PREFIX = 'Из другого окна';
+
+const timeLabel = (d: Date)=> d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
 async function hasActiveSession(): Promise<boolean> {
   const { data } = await supabase.auth.getSession();
@@ -244,7 +247,7 @@ async function writeChapterPatch(options: SendChapterPatchOptions): Promise<Chap
 
   const foreign = Boolean(userId && server.content && server.content !== patch.content);
   if (userId && foreign) {
-    const versionLabel = `Из другого окна · ${timeLabel(new Date())}`;
+    const versionLabel = `${FOREIGN_VERSION_PREFIX} · ${timeLabel(new Date())}`;
     await createVersion(id, userId, server.content, countWords(server.content), 'manual', versionLabel);
     if (isCancelled()) return { status: 'cancelled' };
     if (bookId) {
