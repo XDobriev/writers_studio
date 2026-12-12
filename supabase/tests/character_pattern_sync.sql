@@ -97,4 +97,39 @@ begin
   end if;
 end $$;
 
+-- B-41: апостроф в имени (любой из трёх знаков) и слово-звание как прозвище, по падежам.
+-- Шаблон — тот, что строит клиент для «Шарль д’Артаньян» с прозвищем «старик».
+do $$
+declare
+  o uuid := gen_random_uuid();
+  book uuid; ch uuid; got text;
+  pattern text := $a$(?:(?:Ш[аА][рР][лЛ][еёЕЁ][мМ]|Ш[аА][рР][лЛ][ьЬ][юЮ]|Ш[аА][рР][лЛ][ьЬ]|Ш[аА][рР][лЛ][яЯ]|Ш[аА][рР][лЛ][юЮ]|Ш[аА][рР][лЛ][еёЕЁ]|Ш[аА][рР][лЛ][иИ])[\s«»"()]+(?:[дД]['’ʼ][аА][рР][тТ][аА][нН][ьЬ][яЯ][нН])|(?:[сС][тТ][аА][рР][иИ][кК][оО][мМ]|[сС][тТ][аА][рР][иИ][кК][аА]|[сС][тТ][аА][рР][иИ][кК][уУ]|[сС][тТ][аА][рР][иИ][кК][еёЕЁ]|[сС][тТ][аА][рР][иИ][кК])|Ш[аА][рР][лЛ][еёЕЁ][мМ]|Ш[аА][рР][лЛ][ьЬ][юЮ]|Ш[аА][рР][лЛ][ьЬ]|Ш[аА][рР][лЛ][яЯ]|Ш[аА][рР][лЛ][юЮ]|Ш[аА][рР][лЛ][еёЕЁ]|Ш[аА][рР][лЛ][иИ])$a$;
+begin
+  insert into auth.users (id, email) values (o, 'o-' || o || '@example.test');
+  insert into public.profiles (user_id) values (o) on conflict (user_id) do nothing;
+
+  perform pg_temp.act(o);
+  insert into public.books (user_id, title) values (o, 'Книга') returning id into book;
+  insert into public.characters (book_id, user_id, name) values (book, o, 'Шарль д’Артаньян') returning id into ch;
+
+  insert into public.chapters (book_id, user_id, title, content) values
+    (book, o, '+апостроф-штрих', '<p>Пришёл Шарль д’Артаньян.</p>'),
+    (book, o, '+апостроф прямой', '<p>Пришёл Шарль д''Артаньян.</p>'),
+    (book, o, '+апостроф-модификатор', '<p>Пришёл Шарль дʼАртаньян.</p>'),
+    (book, o, '+звание в падеже', '<p>Он поговорил со стариком.</p>'),
+    (book, o, '+имя в падеже', '<p>Позвали Шарля.</p>'),
+    (book, o, '-похожее слово', '<p>Старый дом, старт и стараясь.</p>'),
+    (book, o, '-без апострофа', '<p>Дартаньян не пришёл.</p>'),
+    (book, o, '-пусто', '<p>Тишина.</p>');
+
+  perform public.sync_character_chapters_by_pattern(ch, book, pattern);
+  reset role;
+
+  select string_agg(c.title, ', ') into got
+  from public.chapters c
+  left join public.chapter_characters l on l.chapter_id = c.id and l.character_id = ch and l.auto_detected
+  where c.book_id = book and (l.chapter_id is not null) <> (c.title like '+%');
+  if got is not null then raise exception 'apostrophe/title pattern mismatch: %', got; end if;
+end $$;
+
 rollback;

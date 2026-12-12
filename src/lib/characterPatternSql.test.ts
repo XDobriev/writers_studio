@@ -11,6 +11,15 @@ describe('шаблон поиска в SQL-тесте', () => {
 
     expect(sql.match(/\$p\$(.*)\$p\$/)?.[1]).toBe(body);
   });
+
+  it('второй шаблон (апостроф и слово-звание) тоже совпадает с клиентским', () => {
+    const sql = readFileSync('supabase/tests/character_pattern_sync.sql', 'utf8');
+    const body = buildCharacterMatchers([
+      { id: 'a', name: 'Шарль д’Артаньян', aliases: ['старик'] },
+    ]).get('a')!.body;
+
+    expect(sql.match(/\$a\$(.*)\$a\$/)?.[1]).toBe(body);
+  });
 });
 
 // Функция в БД отклоняет такие конструкции (20261211120000_character_pattern_quantifiers.sql):

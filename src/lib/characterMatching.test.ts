@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { findCharacterAt, findMentionedCharacters, type MatchSource } from './characterMatching';
+import { buildCharacterMatchers, characterRegExp, findCharacterAt, findMentionedCharacters, type MatchSource } from './characterMatching';
 
 const mentions = (alias: string, text: string) =>
   findMentionedCharacters(text, [{ id: 'c', name: alias }]).length === 1;
@@ -86,5 +86,50 @@ describe('тёзки: прозвище, равное слову из имени'
     expect(who('Петров пришёл', [ivan, withForm])).toEqual(['ivan']);
     expect(who('Он говорил с Петровым', [ivan, withForm])).toEqual(['ivan']);
     expect(who('Он говорил с Петровой', [ivan, withForm])).toEqual(['anna']);
+  });
+});
+
+// B-41: апостроф бывает прямым, типографским и модификатором; слово-звание ищется по падежам, не по основе.
+describe('апостроф в имени', () => {
+  it.each(["Д'Артаньян", 'Д’Артаньян', 'Дʼартаньян'])('имя «%s» находит любой из трёх апострофов', (name) => {
+    expect(mentions(name, "Д'Артаньян вынул шпагу")).toBe(true);
+    expect(mentions(name, 'Д’Артаньян вынул шпагу')).toBe(true);
+    expect(mentions(name, 'Дʼартаньян вынул шпагу')).toBe(true);
+  });
+
+  it('имя из нескольких слов с апострофом находится целиком', () => {
+    const hero: MatchSource = { id: 'c', name: "Шарль д'Артаньян" };
+    const body = buildCharacterMatchers([hero]).get('c')!.body!;
+    expect(characterRegExp(body).exec('Тут был Шарль д’Артаньян и ушёл')?.[0]).toBe('Шарль д’Артаньян');
+  });
+
+  it('апостроф в шаблоне не принимает посторонние знаки', () => {
+    expect(mentions("Д'Артаньян", 'Д-Артаньян вынул шпагу')).toBe(false);
+    expect(mentions("Д'Артаньян", 'ДАртаньян вынул шпагу')).toBe(false);
+  });
+});
+
+describe('слово-звание как прозвище', () => {
+  const old = (text: string) => findMentionedCharacters(text, [{ id: 'c', name: 'Хранитель', aliases: ['старик'] }]).length === 1;
+
+  it('находит свои падежи в любом регистре', () => {
+    expect(old('Старик кивнул')).toBe(true);
+    expect(old('Он заметил старика')).toBe(true);
+    expect(old('Подошёл к старику')).toBe(true);
+    expect(old('Говорил со Стариком')).toBe(true);
+  });
+
+  it('не находит «старый», «стараясь», «старт»', () => {
+    expect(old('Старый дом скрипел')).toBe(false);
+    expect(old('Стараясь не шуметь, он вышел')).toBe(false);
+    expect(old('Назначили старт')).toBe(false);
+  });
+
+  it('«королева» находит и обычные падежи, не только фамильные', () => {
+    const queen = (text: string) => findMentionedCharacters(text, [{ id: 'c', name: 'Хранительница', aliases: ['королева'] }]).length === 1;
+    expect(queen('Королева вошла')).toBe(true);
+    expect(queen('Поклон королеве')).toBe(true);
+    expect(queen('Гнев королевы')).toBe(true);
+    expect(queen('Видел королеву')).toBe(true);
   });
 });

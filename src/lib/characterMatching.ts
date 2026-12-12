@@ -3,7 +3,8 @@
  * при сохранении и поиск по всей книге в БД (RPC получает готовое тело шаблона).
  *
  * - Слово, записанное в карточке с заглавной, ищется только с заглавной («Лев» ≠ «лев»).
- *   Строчные прозвища и слова из TITLE_WORDS — в любом регистре.
+ *   Строчные прозвища и слова из TITLE_WORDS — в любом регистре; звание от 5 букв — по своим падежам.
+ *   Прямой, типографский и модифицирующий апострофы («Д'Артаньян») — один знак.
  * - Имя из одного слова и «другие имена»: до 4 букв — точно; от 5 — по основе (len-2, но не короче 4)
  *   плюс до 4 букв. Короткая основа цепляла бы посторонние слова («Мария» ≠ «март»).
  * - Добавленная падежная форма («Мирой» при имени «Мира») — только точно, иначе цепляет «Мирона».
@@ -53,16 +54,20 @@ interface Alternative {
 const NUMBER_WORD = /^([ivxlc]+|перв(ый|ая)|втор(ой|ая)|трет(ий|ья)|четверт(ый|ая)|пят(ый|ая)|шест(ой|ая)|седьм(ой|ая)|восьм(ой|ая))$/;
 
 const isNumber = (word: string) => NUMBER_WORD.test(normalizeName(word));
-const tokenize = (s: string): string[] => Array.from(s.matchAll(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu), (m) => m[0]);
+const tokenize = (s: string): string[] => Array.from(s.matchAll(/[\p{L}\p{N}]+(?:[-'’ʼ][\p{L}\p{N}]+)*/gu), (m) => m[0]);
 const isTitle = (word: string) => TITLE_WORDS.has(normalizeName(word));
 const needsCapital = (word: string) => word[0] !== word[0].toLowerCase() && !isTitle(word);
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Прямой, типографский («Д’Артаньян» из Word) и модифицирующий апострофы — один знак.
+const APOSTROPHES = "'’ʼ";
+
 // Регистр и «ё» задаются классами букв, а не флагами: так шаблон одинаково работает в JS и Postgres.
 function textPattern(text: string, capital: boolean): string {
   return [...text]
     .map((char, i) => {
+      if (APOSTROPHES.includes(char)) return `[${APOSTROPHES}]`;
       const lower = char.toLowerCase();
       const upper = char.toUpperCase();
       if (lower === upper || upper.length !== 1) return escapeRegExp(char);
@@ -89,9 +94,26 @@ function exact(word: string, capital = needsCapital(word)): Alternative {
   return { pattern: textPattern(text, capital), weight: text.length };
 }
 
+/**
+ * Падежи слова-звания. Для обычного существительного на «-ева/-ова» («королева») список фамильных
+ * форм неполон, поэтому добавлены «-ы» и «-е».
+ */
+function titleForms(word: string): string[] {
+  const forms = nameWordForms(word);
+  const normalized = normalizeName(word);
+  return /(ова|ева)$/.test(normalized)
+    ? [...new Set([...forms, `${normalized.slice(0, -1)}ы`, `${normalized.slice(0, -1)}е`])]
+    : forms;
+}
+
 function singleWord(word: string, onlyExact: boolean): Alternative | null {
   if (word.length < 2) return null;
   if (onlyExact || word.length < LONG_WORD) return exact(word);
+  // Звание ищется по своим падежам: основа «стар…» цепляла бы «старый», «стараясь», «старт» (B-41).
+  if (isTitle(word)) {
+    const forms = titleForms(word).sort((a, b) => b.length - a.length);
+    return { pattern: `(?:${forms.map((f) => textPattern(f, false)).join('|')})`, weight: word.length };
+  }
   const stem = normalizeName(word).slice(0, Math.max(word.length - 2, MIN_STEM));
   return { pattern: `${textPattern(stem, needsCapital(word))}${tailClass(word)}{0,4}`, weight: word.length };
 }
