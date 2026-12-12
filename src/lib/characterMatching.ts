@@ -7,6 +7,7 @@
  * - Имя из одного слова и «другие имена»: до 4 букв — точно; от 5 — по основе (len-2, но не короче 4)
  *   плюс до 4 букв. Короткая основа цепляла бы посторонние слова («Мария» ≠ «март»).
  * - Добавленная падежная форма («Мирой» при имени «Мира») — только точно, иначе цепляет «Мирона».
+ *   То же для «другого имени», повторяющего слово из имени («Петрова» у Анны Петровой).
  * - Имя из нескольких слов находится целиком в любых падежах и по частям. Часть до 4 букв — только
  *   как написана, от 5 — по списку падежных форм, не по основе («Ветрова» ≠ «ветром»).
  * - Часть, общая для двух персонажей, не засчитывается никому; имя, записанное отдельно
@@ -161,7 +162,13 @@ function termsOf({ id, name, aliases }: MatchSource): Terms {
     singles.push(characterRegExp(alternative.pattern));
   };
   add(name, nameWords, false);
-  for (const { term, words } of others) add(term, words, words.length === 1 && isAddedForm(words[0], bases));
+  // Прозвище, повторяющее слово из имени из нескольких слов («Петрова» у Анны Петровой), — то же
+  // слово, а не новое имя: ищется точно, иначе его основа накроет формы чужой фамилии (B-36).
+  const repeatsNameWord = (word: string) =>
+    nameWords.length > 1 && nameWords.some((w) => normalizeName(w) === normalizeName(word));
+  for (const { term, words } of others) {
+    add(term, words, words.length === 1 && (isAddedForm(words[0], bases) || repeatsNameWord(words[0])));
+  }
 
   const parts = nameWords.length < 2 ? [] : nameWords.flatMap((word, i) => {
     if (word.length < 3 || !needsCapital(word) || isNumber(word)) return [];

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { findCharacterAt, findMentionedCharacters } from './characterMatching';
+import { findCharacterAt, findMentionedCharacters, type MatchSource } from './characterMatching';
 
 const mentions = (alias: string, text: string) =>
   findMentionedCharacters(text, [{ id: 'c', name: alias }]).length === 1;
@@ -60,5 +60,31 @@ describe('findCharacterAt — персонаж под курсором', () => {
 
   it('вне имён возвращает null', () => {
     expect(findCharacterAt(text, text.indexOf('позвала') + 1, characters)).toBeNull();
+  });
+});
+
+// B-36: прозвище, совпадающее со словом из имени («Петрова» у Анны Петровой), ищется точно и
+// не отнимает у Ивана Петрова его фамилию в других падежах.
+describe('тёзки: прозвище, равное слову из имени', () => {
+  const ivan: MatchSource = { id: 'ivan', name: 'Иван Петров' };
+  const anna: MatchSource = { id: 'anna', name: 'Анна Петрова', aliases: ['Петрова'] };
+  const who = (text: string, list: MatchSource[] = [ivan, anna]) => findMentionedCharacters(text, list);
+
+  it('фамилия Ивана остаётся за Иваном, пока Анне добавлено прозвище «Петрова»', () => {
+    expect(who('Петров пришёл')).toEqual(['ivan']);
+    expect(who('Он говорил с Петровым')).toEqual(['ivan']);
+    expect(who('Иван Петров пришёл')).toEqual(['ivan']);
+  });
+
+  it('само прозвище находит Анну, а до его добавления текст про Петрова тот же', () => {
+    expect(who('Петрова пришла')).toEqual(['anna']);
+    expect(who('Петров пришёл', [ivan, { ...anna, aliases: [] }])).toEqual(['ivan']);
+  });
+
+  it('падежная форма прозвища тоже не уводит фамилию Ивана', () => {
+    const withForm = { ...anna, aliases: ['Петрова', 'Петровой'] };
+    expect(who('Петров пришёл', [ivan, withForm])).toEqual(['ivan']);
+    expect(who('Он говорил с Петровым', [ivan, withForm])).toEqual(['ivan']);
+    expect(who('Он говорил с Петровой', [ivan, withForm])).toEqual(['anna']);
   });
 });
