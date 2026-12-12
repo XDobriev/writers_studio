@@ -53,6 +53,15 @@ describe('syncBacklinks', () => {
     expect(await linked('<p>Конец <em>мира</em>.</p>')).toEqual([]);
   });
 
+  it('B-42: тег внутри слова не разрывает его, а граница блока — разрывает; так же режет теги база', async () => {
+    db.characters = [row('anna', 'Анна')];
+    expect(await linked('<p>Ан<em>на</em> пришла.</p>')).toEqual(['anna']);
+    expect(await linked('<p><span class="spell">Ан</span>на пришла.</p>')).toEqual(['anna']);
+    expect(await linked('<p>Ан</p><p>на пришла.</p>')).toEqual([]);
+    expect(await linked('<p>Ан<br>на пришла.</p>')).toEqual([]);
+    expect(await linked('<ul><li>Ан</li><li>на</li></ul>')).toEqual([]);
+  });
+
   it('не связывает тёзок по одному имени', async () => {
     db.characters = [row('vet', 'Мира Ветрова'), row('sok', 'Мира Соколова')];
     expect(await linked('<p>Мира вошла.</p>')).toEqual([]);
