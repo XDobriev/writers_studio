@@ -5,7 +5,6 @@ import { isPlanLimitError } from './profiles';
 import { syncCharacterAcrossAllChapters } from './crossrefs';
 import type { CharacterRelationship } from './relationships';
 import { QUERY_KEYS } from './queries';
-import { relationshipEventsKey } from './useRelationshipHistory';
 import { invalidateCharacterDerived } from './chapterMutations';
 import { newClientUuid } from './offlineStore';
 import { charactersAdapter, charactersMutations } from './offlineAdapters';
@@ -123,7 +122,7 @@ export function useCharacterMutations({
         prev ? prev.filter((r) => r.char_a_id !== characterId && r.char_b_id !== characterId) : prev,
       );
       if (!offline) {
-        void queryClient.invalidateQueries({ queryKey: relationshipEventsKey(env.bookId) });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.relationshipEvents(env.bookId) });
         invalidateDerived(env.bookId);
         const previous = namesOf(characterId);
         // Пустой черновик ни с кем не делил имя — пересчитывать нечего.

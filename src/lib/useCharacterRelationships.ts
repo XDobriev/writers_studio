@@ -9,7 +9,7 @@ import {
   type RelationshipState,
 } from './relationships';
 import { QUERY_KEYS, useRelationships, useChapters } from './queries';
-import { useRelationshipHistory, relationshipEventsKey } from './useRelationshipHistory';
+import { useRelationshipHistory } from './useRelationshipHistory';
 import type { RelationshipWorkspaceDraft } from '../components/CharacterRelationsBlock';
 import type { Character } from './characters';
 import { isNavigatorOffline } from './useOnlineStatus';
@@ -102,7 +102,7 @@ export function useCharacterRelationships({
       queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
         prev ? prev.filter((r) => r.id !== id) : prev,
       );
-      void queryClient.invalidateQueries({ queryKey: relationshipEventsKey(bookId) });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.relationshipEvents(bookId) });
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось удалить связь');

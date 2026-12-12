@@ -333,7 +333,7 @@ export function useChapterAutosave({
       }
     } else {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(b) });
-      void queryClient.invalidateQueries({ queryKey: ['books'] });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.booksAll() });
     }
   }, [queryClient]);
 

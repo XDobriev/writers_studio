@@ -6,7 +6,7 @@ import { updateChapter, countWords, type ChapterMeta } from '../lib/chapters';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { stripSoftHyphensFromHtml } from './RichEditor';
-import { QUERY_KEYS } from '../lib/queries';
+import { invalidateBookStats, QUERY_KEYS } from '../lib/queries';
 
 type WordDiff = { type: 'same' | 'added' | 'removed'; text: string };
 type ParaDiff = { type: 'same'; text: string } | { type: 'changed'; parts: WordDiff[] } | { type: 'added'; text: string } | { type: 'removed'; text: string };
@@ -175,9 +175,7 @@ export function VersionModal({
       );
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(chapterId) });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-      void queryClient.invalidateQueries({ queryKey: ['books'] });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
+      void invalidateBookStats(queryClient, bookId);
       onRestored(clean);
       onClose();
     } catch (e) {

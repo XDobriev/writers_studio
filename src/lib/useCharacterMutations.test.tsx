@@ -27,9 +27,9 @@ vi.mock('./queries', () => ({
     chapterMembersAll: () => ['chapter-members'],
     chapterCharactersAll: () => ['chapter-characters'],
     hasAnyCharacter: (id: string) => ['has-any-character', id],
+    relationshipEvents: (id: string) => ['relationship-events', id],
   },
 }));
-vi.mock('./useRelationshipHistory', () => ({ relationshipEventsKey: (id: string) => ['relationship-events', id] }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 it('удаление на неполном списке не превращает страницу из 50 в конечную из 49', async () => {

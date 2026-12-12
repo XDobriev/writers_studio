@@ -9,7 +9,8 @@ vi.mock(import('./chapters'), async (importOriginal) => ({
   listChaptersMeta: vi.fn(),
 }));
 
-import { QUERY_KEYS, fetchChapterList, isBookScopedKey, shouldDehydrateAppQuery } from './queries';
+import { QueryClient } from '@tanstack/react-query';
+import { QUERY_KEYS, fetchChapterList, invalidateBookStats, isBookScopedKey, shouldDehydrateAppQuery } from './queries';
 import { listChaptersMeta, type ChapterMeta } from './chapters';
 import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
 import { offlineChapters } from './offlineEntities';
@@ -99,6 +100,27 @@ describe('QUERY_KEYS — структура', () => {
       expect(isBookScopedKey(key, 'b2')).toBe(false);
     }
     expect(QUERY_KEYS.chapterTexts('b1')).toEqual(['chapter-texts', 'b1']);
+  });
+
+  it('relationshipEvents входит в isBookScopedKey: история отношений удалённой книги не остаётся в кэше', () => {
+    expect(QUERY_KEYS.relationshipEvents('b1')).toEqual(['relationship-events', 'b1']);
+    expect(isBookScopedKey(QUERY_KEYS.relationshipEvents('b1'), 'b1')).toBe(true);
+    expect(isBookScopedKey(QUERY_KEYS.relationshipEvents('b1'), 'b2')).toBe(false);
+  });
+});
+
+describe('invalidateBookStats', () => {
+  it('сбрасывает книгу, все списки книг и график письма, но не трогает чужую книгу', async () => {
+    const client = new QueryClient();
+    const touched = [QUERY_KEYS.book('b1'), QUERY_KEYS.books('u1'), QUERY_KEYS.writingSnapshots('b1')];
+    const untouched = [QUERY_KEYS.book('b2'), QUERY_KEYS.writingSnapshots('b2'), QUERY_KEYS.chapters('b1')];
+    for (const key of [...touched, ...untouched]) client.setQueryData(key, []);
+
+    await invalidateBookStats(client, 'b1');
+
+    for (const key of touched) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    client.clear();
   });
 });
 

@@ -4,8 +4,7 @@ import {
   type RelationshipEvent, type RelationshipEventInput,
 } from './relationships';
 import { isNavigatorOffline } from './useOnlineStatus';
-
-export const relationshipEventsKey = (bookId: string) => ['relationship-events', bookId] as const;
+import { QUERY_KEYS } from './queries';
 
 export function useRelationshipHistory(
   bookId: string | undefined,
@@ -14,7 +13,7 @@ export function useRelationshipHistory(
   isOfflineSession = false,
 ) {
   const client = useQueryClient();
-  const key = relationshipEventsKey(bookId ?? '');
+  const key = QUERY_KEYS.relationshipEvents(bookId ?? '');
   // Быстрая перезагрузка может восстановить кэш до последней записи persister.
   const query = useQuery({ queryKey: key, queryFn: () => listRelationshipEvents(bookId!), enabled: !!bookId && enabled, staleTime: 60_000, refetchOnMount: 'always' });
   const offlineNow = () => isNavigatorOffline() || isOfflineSession;

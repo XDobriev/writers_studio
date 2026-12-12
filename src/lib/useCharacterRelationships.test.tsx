@@ -6,7 +6,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useCharacterRelationships } from './useCharacterRelationships';
 import { QUERY_KEYS } from './queries';
-import { relationshipEventsKey } from './useRelationshipHistory';
 import type { Character } from './characters';
 
 const createRelationshipMock = vi.fn();
@@ -121,7 +120,7 @@ describe('useCharacterRelationships', () => {
       expect(ok).toBe(true);
       expect(deleteRelationshipMock).toHaveBeenCalledWith('rel-1');
       expect(client.getQueryData(QUERY_KEYS.relationships('book-1'))).toEqual([]);
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: relationshipEventsKey('book-1') });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: QUERY_KEYS.relationshipEvents('book-1') });
     } finally {
       unmount();
       client.clear();

@@ -18,7 +18,7 @@ import {
   type DraftConvertPlacement,
   type DraftInsertPosition,
 } from './draftScenes';
-import { fetchChapterList, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
+import { fetchChapterList, invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import {
   clearStoredLastChapterIfMatches,
   createChapterWithCache,
@@ -303,9 +303,7 @@ export function useOutlineMutations({
         QUERY_KEYS.draftScenes(bookId),
         (prev) => (prev ? prev.filter((d) => d.id !== sceneId) : prev),
       );
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-      void queryClient.invalidateQueries({ queryKey: ['books'] });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
+      void invalidateBookStats(queryClient, bookId);
       return { chapter, nextChapters };
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось преобразовать черновик');
@@ -344,9 +342,7 @@ export function useOutlineMutations({
           : prev,
       );
       onRebaseChapter?.(targetChapterId, updated.updated_at, updated.words);
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-      void queryClient.invalidateQueries({ queryKey: ['books'] });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) });
+      void invalidateBookStats(queryClient, bookId);
       return updated;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось вставить черновик в главу');
