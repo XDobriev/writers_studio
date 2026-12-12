@@ -51,6 +51,8 @@ interface AuthContextValue {
   signInWithTelegram: (data: TelegramAuthData) => Promise<{ error: string | null }>;
   signInWithVk: (accessToken: string, userId: number) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
+  /** Выход идёт (до секунды ждёт ответа других вкладок): кнопки «Выйти» показывают «занято». */
+  signingOut: boolean;
   sessionExpired: boolean;
   clearSessionExpired: () => void;
   resetPasswordForEmail: (email: string) => Promise<{ error: string | null }>;
@@ -75,6 +77,18 @@ function isNetworkAuthError(error: unknown): boolean {
 function sessionStorageKey(): string | null {
   const url = (import.meta.env.VITE_SUPABASE_URL ?? '') as string;
   return url ? `sb-${new URL(url).hostname.split('.')[0]}-auth-token` : null;
+}
+
+/** Идентификатор сеанса из access token (claim `session_id`): не меняется при обновлении токена. */
+function sessionIdOf(accessToken: string | null | undefined): string | null {
+  try {
+    const payload = accessToken?.split('.')[1];
+    if (!payload) return null;
+    const id = (JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { session_id?: unknown }).session_id;
+    return typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 function forgetStoredSession(): void {
@@ -229,7 +243,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     // Выход в другой вкладке: здесь тоже остановить очереди и стереть, не дожидаясь события supabase.
-    const stopListening = onSignOutElsewhere(() => {
+    const stopListening = onSignOutElsewhere((leftSessionId) => {
+      // Сообщение могло дойти с опозданием: если в хранилище уже другой сеанс, выход был из прежнего (B-47).
+      const storedSessionId = sessionIdOf(readLocalSession().staleSession?.access_token);
+      if (leftSessionId && storedSessionId && storedSessionId !== leftSessionId) return;
       hadSession.current = false;
       staleSessionRef.current = null;
       stopAmbientSound();
@@ -317,7 +334,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: verifyErr?.message ?? null };
   }, []);
 
-  const signOut = async () => {
+  const [signingOut, setSigningOut] = useState(false);
+  const signOutRun = useRef<Promise<void> | null>(null);
+
+  const runSignOut = async () => {
+    const leavingSessionId = sessionIdOf((session ?? staleSessionRef.current)?.access_token);
     // Выход стирает локальные черновики и очередь (общее устройство): неотправленное пропадёт навсегда.
     if (hasUnsavedInMemory() || hasDrafts() || (await listOutboxItems()).length > 0 || await otherTabsHaveUnsaved()) {
       const leave = await new Promise<boolean>((resolve) => setAnswerExit(() => resolve));
@@ -334,7 +355,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     staleSessionRef.current = null;
     setIsOfflineSession(false);
     stopAmbientSound();
-    announceSignOut();
+    announceSignOut(leavingSessionId);
     // Без связи сервер сессию всё равно не отзовёт, убираем её с устройства сами.
     if (!reachable) forgetStoredSession();
     await clearOfflineStore();
@@ -350,6 +371,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // через ранний return (getSessionPending.current === true во время логаута).
       deliberateSignOut.current = false;
     }
+  };
+
+  // Двойной клик по «Выйти» — один выход, а не два.
+  const signOut = () => {
+    if (!signOutRun.current) {
+      setSigningOut(true);
+      signOutRun.current = runSignOut().finally(() => {
+        signOutRun.current = null;
+        setSigningOut(false);
+      });
+    }
+    return signOutRun.current;
   };
 
   const clearSessionExpired = () => setSessionExpired(false);
@@ -379,6 +412,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInWithTelegram,
         signInWithVk,
         signOut,
+        signingOut,
         sessionExpired,
         clearSessionExpired,
         resetPasswordForEmail,

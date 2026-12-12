@@ -15,7 +15,7 @@ import AdminAnalytics, { type TopUser } from './AdminAnalytics';
 const tabKeys = Object.keys(TAB_LABELS) as Tab[];
 
 export default function Admin() {
-  const { user, loading, signOut } = useAuth();
+  const { user, loading, signOut, signingOut } = useAuth();
   const [tab, setTab] = useState<Tab>('users');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const {
@@ -61,10 +61,11 @@ export default function Admin() {
         <span style={{ flex: 1 }} />
         <Link to="/books" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}>← к полке</Link>
         <button
-          onClick={signOut}
-          style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px', borderRadius: 'var(--r-1)' }}
+          onClick={() => void signOut()}
+          disabled={signingOut}
+          style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)', background: 'none', border: 'none', cursor: signingOut ? 'default' : 'pointer', padding: '4px 8px', borderRadius: 'var(--r-1)' }}
         >
-          Выйти
+          {signingOut ? 'Выходим…' : 'Выйти'}
         </button>
       </div>
 
