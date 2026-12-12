@@ -8,22 +8,30 @@ interface PageMeta {
   noindex?: boolean;
 }
 
+// Страницы сменяют друг друга с перекрытием: новая успевает смонтироваться, пока прежняя ещё не ушла.
+// Поэтому «прежнее» значение нельзя брать на момент монтирования — это уже мета прежней страницы.
+// Исходные значения (из index.html) запоминает первая страница, а возвращает их последняя уходящая.
+let active = 0;
+const original = new Map<string, string | null>();
+
 export function usePageMeta({ title, description, path, noindex }: PageMeta) {
   useEffect(() => {
-    const prev = document.title;
+    if (active === 0) original.clear();
+    active += 1;
+    if (!original.has('title')) original.set('title', document.title);
     document.title = title;
 
     const url = `https://avtorstudio.com${path}`;
 
-    // Запоминаем исходные значения, чтобы при SPA-переходе на страницу без своих мета
-    // (лендинг, редактор) не остались description/canonical/og предыдущей страницы.
     const restore: Array<() => void> = [];
     const setAttr = (sel: string, attr: string, val: string) => {
       const el = document.querySelector(sel);
       if (!el) return;
-      const before = el.getAttribute(attr);
+      const key = `${sel}|${attr}`;
+      if (!original.has(key)) original.set(key, el.getAttribute(attr));
       el.setAttribute(attr, val);
       restore.push(() => {
+        const before = original.get(key) ?? null;
         if (before === null) el.removeAttribute(attr);
         else el.setAttribute(attr, before);
       });
@@ -39,25 +47,28 @@ export function usePageMeta({ title, description, path, noindex }: PageMeta) {
 
     // robots: демо, 404 и расшаренные рукописи не индексируются
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
-    const prevRobots = robots?.getAttribute('content') ?? null;
-    let createdRobots = false;
     if (noindex) {
+      if (!original.has('robots')) original.set('robots', robots?.getAttribute('content') ?? null);
       if (!robots) {
         robots = document.createElement('meta');
         robots.setAttribute('name', 'robots');
         document.head.appendChild(robots);
-        createdRobots = true;
       }
       robots.setAttribute('content', 'noindex,nofollow');
     }
 
     return () => {
-      document.title = prev;
+      active -= 1;
+      // Ушла не последняя страница: значения уже принадлежат той, что пришла следом.
+      if (active > 0) return;
+      document.title = original.get('title') ?? document.title;
       restore.forEach((fn) => fn());
       if (noindex && robots) {
-        if (createdRobots) robots.remove();
-        else if (prevRobots !== null) robots.setAttribute('content', prevRobots);
+        const before = original.get('robots') ?? null;
+        if (before === null) robots.remove();
+        else robots.setAttribute('content', before);
       }
+      original.clear();
     };
   }, [title, description, path, noindex]);
 }

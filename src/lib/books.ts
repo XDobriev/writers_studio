@@ -214,6 +214,12 @@ async function copyCharacterAvatars(targetBookId: string, userId: string): Promi
   }
 }
 
+/** «12 / 80 000 сл» или, когда цель не задана, просто «12 сл»: «/ 0» читается как ошибка. */
+export function wordsOfGoalLabel(words: number, goal: number | null | undefined): string {
+  const w = words.toLocaleString('ru');
+  return goal && goal > 0 ? `${w} / ${goal.toLocaleString('ru')} сл` : `${w} сл`;
+}
+
 const MAP_BG_BUCKET = 'map-backgrounds';
 
 // Фон карты у книги один, путь стабилен и перезаписывается при новой загрузке.

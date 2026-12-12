@@ -174,8 +174,8 @@ function LandingHero() {
                 <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 8 }}>Глава первая</div>
                 <div style={{ font: '600 22px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 12, color: 'var(--paper-ink)' }}>Город, которого нет</div>
                 <div style={{ width: 24, height: 1, background: 'var(--paper-ink)', opacity: 0.25, marginBottom: 16 }} />
-                <p style={{ margin: '0 0 0.8em' }}>Ворна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
-                <p style={{ margin: 0, textIndent: '1.4em', color: 'var(--paper-ink-2)' }}>Аней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и сушёным мхом…</p>
+                <p style={{ margin: '0 0 0.8em' }}>Корна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
+                <p style={{ margin: 0, textIndent: '1.4em', color: 'var(--paper-ink-2)' }}>Иней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и сушёным мхом…</p>
               </div>
             </div>
           </motion.div>
@@ -184,7 +184,7 @@ function LandingHero() {
             <div style={{ position: 'absolute', top: 14, right: -16, width: 200, transform: 'rotate(2deg)' }}>
               <div className="lnd-note-in n1" style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)', padding: '10px 12px', boxShadow: '0 10px 30px oklch(0 0 0 / 0.35)' }}>
                 <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 5 }}>Идея · 5 мин</div>
-                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink)', lineHeight: 1.45 }}>Сделать упоминание матери Аней в начале — отзеркалит финал.</div>
+                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink)', lineHeight: 1.45 }}>Сделать упоминание матери Иней в начале — отзеркалит финал.</div>
               </div>
             </div>
             <div style={{ position: 'absolute', bottom: 40, left: -22, width: 190, transform: 'rotate(-1.5deg)' }}>
@@ -212,10 +212,10 @@ function FloatingSheet({ tiltRef }: { tiltRef: React.RefObject<HTMLDivElement> }
           <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 10 }}>Глава первая</div>
           <div style={{ font: '600 26px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6, color: 'var(--paper-ink)' }}>Город, которого нет</div>
           <div style={{ width: 30, height: 1, background: 'var(--paper-ink)', opacity: 0.3, marginBottom: 20 }} />
-          <p style={{ margin: '0 0 0.9em' }}>Ворна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
-          <p style={{ margin: '0 0 0.9em', textIndent: '1.4em' }}>Аней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и сушёным мхом. <span style={{ background: 'color-mix(in oklch, var(--tab-idea) 45%, transparent)', padding: '1px 2px', borderRadius: 'var(--r-1)' }}>Она перечерчивала контуры озера, которого никогда не видела</span>, когда чьи-то шаги остановились за её спиной.</p>
+          <p style={{ margin: '0 0 0.9em' }}>Корна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
+          <p style={{ margin: '0 0 0.9em', textIndent: '1.4em' }}>Иней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и сушёным мхом. <span style={{ background: 'color-mix(in oklch, var(--tab-idea) 45%, transparent)', padding: '1px 2px', borderRadius: 'var(--r-1)' }}>Она перечерчивала контуры озера, которого никогда не видела</span>, когда чьи-то шаги остановились за её спиной.</p>
           <p style={{ margin: '0 0 0.9em', textIndent: '1.4em' }}>— Картограф Ворон, — сказал голос. Голос был старый и строгий, как страница. — Магистр требует вас немедленно.</p>
-          <p style={{ margin: 0, textIndent: '1.4em' }}>Аней не подняла голову. Кисть вела мягкую кривую — северный край озера, мнимый, но обязательный для атласа.<span style={{ display: 'inline-block', width: 2, height: '1em', background: 'var(--accent)', marginLeft: 1, verticalAlign: 'middle', animation: 'blink 1s step-end infinite' }} /></p>
+          <p style={{ margin: 0, textIndent: '1.4em' }}>Иней не подняла голову. Кисть вела мягкую кривую — северный край озера, мнимый, но обязательный для атласа.<span style={{ display: 'inline-block', width: 2, height: '1em', background: 'var(--accent)', marginLeft: 1, verticalAlign: 'middle', animation: 'blink 1s step-end infinite' }} /></p>
         </div>
       </div>
       </div>
@@ -442,7 +442,7 @@ function LandingFooter() {
               <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
             </Link>
             <p style={{ font: '400 var(--fs-md)/1.65 var(--font-serif)', color: 'var(--ink-3)', fontStyle: 'italic', maxWidth: 340 }}>
-              «Ворна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.»{' '}
+              «Корна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.»{' '}
               <span style={{ fontStyle: 'normal', fontSize: 'var(--fs-meta)', color: 'var(--ink-3)' }}>— первая фраза, написанная в Авторской студии, май 2026</span>
             </p>
           </div>

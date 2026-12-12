@@ -26,6 +26,7 @@ import { WithMode, Sidebar } from '../components/Chrome';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { useResponsive } from '../lib/useResponsive';
 import { useAuth } from '../lib/auth';
+import { wordsOfGoalLabel } from '../lib/books';
 import { type ChapterMeta, type ChapterStatus } from '../lib/chapters';
 import { useBook, useChapters, useCharacters, useChapterPovMap } from '../lib/queries';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
@@ -672,7 +673,7 @@ export default function Outline() {
     <WithMode>
       <div className="as as-app as-app--no-right" style={{ height: '100%' }}>
         {!isMobile && (
-          <Sidebar book={book} subtitle={`структура · ${totals.words.toLocaleString('ru')} / ${(book?.goal ?? 0).toLocaleString('ru')} сл`}>
+          <Sidebar book={book} subtitle={`структура · ${wordsOfGoalLabel(totals.words, book?.goal)}`}>
             <div className="sb-tabs">
               <button className="sb-tab sb-tab--on" aria-current="true">Структура</button>
               <button className="sb-tab" onClick={() => bookId && navigate(`/books/${bookId}/corkboard`)}>Доска</button>
@@ -796,7 +797,7 @@ export default function Outline() {
         open={sbOpen}
         onClose={() => setSbOpen(false)}
         book={book}
-        subtitle={`структура · ${totals.words.toLocaleString('ru')} / ${(book?.goal ?? 0).toLocaleString('ru')} сл`}
+        subtitle={`структура · ${wordsOfGoalLabel(totals.words, book?.goal)}`}
       >
         <div className="sb-tabs">
           <button className="sb-tab sb-tab--on" aria-current="true">Структура</button>
