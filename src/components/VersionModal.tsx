@@ -140,6 +140,9 @@ export function VersionModal({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version?.id]);
 
+  // Пока версия записывается, окно не закрываем: за ним редактор, и набранное там перетёрлось бы ответом (B-48).
+  const close = () => { if (!restoring) onClose(); };
+
   async function handleRestore() {
     if (content === null || !version) return;
     // Глава могла смениться горячей клавишей при открытой модалке —
@@ -195,7 +198,7 @@ export function VersionModal({
 
   return (
     <>
-      <Dialog open={open} onClose={onClose} label="Версия главы" width={560} flush className="version-dialog">
+      <Dialog open={open} onClose={close} label="Версия главы" width={560} flush className="version-dialog">
         <div style={{
           padding: '16px 18px', borderBottom: '1px solid var(--border-soft)',
           display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
@@ -216,7 +219,7 @@ export function VersionModal({
               )}
             </div>
           </div>
-          <button className="tb-btn" onClick={onClose} aria-label="Закрыть" title="Закрыть" style={{ color: 'var(--ink-3)' }}>✕</button>
+          <button className="tb-btn" onClick={close} disabled={restoring} aria-label="Закрыть" title="Закрыть" style={{ color: 'var(--ink-3)' }}>✕</button>
         </div>
 
         <div className="dialog__body" style={{
@@ -309,7 +312,7 @@ export function VersionModal({
             })()}
           </button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn--ghost" onClick={onClose}>Отмена</button>
+            <button className="btn btn--ghost" onClick={close} disabled={restoring}>Отмена</button>
             <button
               className="btn btn--primary"
               onClick={() => setConfirm(true)}

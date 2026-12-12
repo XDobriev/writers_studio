@@ -699,7 +699,9 @@ function mergeOutboxItem(existing: OutboxItem | undefined, next: OutboxItem): Ou
   return withNextRev(existing, merged);
 }
 
-/** Преобразует *_create в *_update, если за время полёта create на сервер пользователь допечатал новые поля. */
+/** Преобразует *_create в *_update, если за время полёта create на сервер пользователь допечатал новые поля.
+ * `baseUpdatedAt: null` здесь намеренно (B-48, отклонено): строку только что создали мы, `updated_at` ответа
+ * сюда не доходит, а чужой правке между созданием и догоняющей правкой взяться неоткуда. */
 function convertCreateToUpdate(item: OutboxItem): OutboxItem {
   const nextRev = (item.rev ?? 0) + 1;
   switch (item.kind) {
@@ -907,7 +909,7 @@ export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
       }
       return { put: rebaseSeen(next, sentItem) };
     }
-    return { put: rebaseSeen(existing, sentItem) };
+    return { put: rebaseSentText(rebaseSeen(existing, sentItem), sentItem) };
   });
 }
 
@@ -918,6 +920,17 @@ function rebaseSeen(item: OutboxItem, sent: OutboxItem): OutboxItem {
   const table = item.kind === 'note_update' ? 'notes' : item.kind === 'character_update' ? 'characters' : 'timeline_events';
   const delivered = longTextOf(table, data);
   return Object.keys(delivered).length ? { ...item, seen: { ...item.seen, ...delivered } } : item;
+}
+
+/**
+ * Отправленный текст главы или сцены уже на сервере, хотя `updated_at` у оставшейся в очереди правки
+ * прежний. Помечаем его «своим»: иначе следующая отправка сочтёт его чужим и создаст лишнюю копию (B-48).
+ * Пара `baseUpdatedAt` и `baseContent` остаётся от первой правки.
+ */
+function rebaseSentText(item: OutboxItem, sent: OutboxItem): OutboxItem {
+  if ((item.kind !== 'chapter_update' && item.kind !== 'draft_update') || sent.kind !== item.kind) return item;
+  const text = (sent as typeof item).patch.content;
+  return typeof text === 'string' ? { ...item, sentContent: text } : item;
 }
 
 export function replaceOutboxItem(item: OutboxItem): Promise<void> {
