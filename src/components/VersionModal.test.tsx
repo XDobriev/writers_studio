@@ -150,4 +150,37 @@ describe('VersionModal restore', () => {
 
     expect(onRebase).toHaveBeenLastCalledWith('c1', '2026-06-15T12:00:00Z', 2);
   });
+
+  // B-48: закрыть окно, пока идёт запись, значит открыть редактор — набранное там перетёрлось бы ответом.
+  it('пока версия записывается, окно не закрывается ни Esc, ни крестиком, ни «Отменой»', async () => {
+    const onClose = vi.fn();
+    let finish!: (row: unknown) => void;
+    getVersionContentMock.mockResolvedValue('<p>Один два</p>');
+    updateChapterMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+
+    act(() => {
+      root.render(
+        <QueryClientProvider client={qc}>
+          <VersionModal
+            open version={version('v1', 2)} chapterId="c1" bookId="b1" userId="u1"
+            currentContent="<p>Текущий текст главы</p>" onClose={onClose} onRestored={vi.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => { await Promise.resolve(); });
+    const button = (text: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === text) as HTMLButtonElement;
+
+    act(() => { button('Восстановить').click(); });
+    await act(async () => { (container.querySelector('[data-testid="confirm-restore"]') as HTMLButtonElement).click(); await Promise.resolve(); });
+    expect(updateChapterMock).toHaveBeenCalledTimes(1);
+
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    act(() => { (container.querySelector('[aria-label="Закрыть"]') as HTMLButtonElement).click(); });
+    act(() => { button('Отмена').click(); });
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => { finish({ ...chapterMeta, content: '<p>Один два</p>', words: 2, updated_at: '2026-06-15T11:00:00Z' }); await Promise.resolve(); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

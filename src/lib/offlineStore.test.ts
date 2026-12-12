@@ -898,4 +898,43 @@ describe('getChapterContentOfflineAware', () => {
       updatedAt: 'v1',
     });
   });
+
+  // B-48: отправленный текст уже на сервере; оставшаяся в очереди правка должна считать его своим,
+  // иначе следующая отправка примет его за чужой и создаст лишнюю копию «из другого окна».
+  it.each([
+    ['chapter_update', 'ch-race', offlineChapters.key('ch-race')],
+    ['draft_update', 'dr-race', offlineDrafts.key('dr-race')],
+  ] as const)('completeOutboxItem: у правки %s, изменённой в полёте, отправленный текст становится «своим»', async (kind, entityId, id) => {
+    const queue = (content: string, baseContent: string | null, queuedAt: number) => upsertOutboxItem({
+      id, kind, entityId, bookId: 'book-1', patch: { content, words: 1 },
+      baseUpdatedAt: 'v1', baseContent, queuedAt,
+    });
+    await queue('<p>B</p>', '<p>A</p>', 100);
+    const sent = (await getOutboxItem(id))!;
+    await queue('<p>C</p>', '<p>A</p>', 200);
+
+    await completeOutboxItem(sent);
+
+    const left = await getOutboxItem(id);
+    expect(left?.kind).toBe(kind);
+    if (left?.kind === 'chapter_update' || left?.kind === 'draft_update') {
+      expect(left.patch.content).toBe('<p>C</p>');
+      expect(left.sentContent).toBe('<p>B</p>');
+      // Пара «updated_at и текст» остаётся от первой правки.
+      expect(left.baseUpdatedAt).toBe('v1');
+      expect(left.baseContent).toBe('<p>A</p>');
+    }
+  });
+
+  it('completeOutboxItem: правка без текста (только название) не трогает sentContent', async () => {
+    const id = offlineChapters.key('ch-title');
+    await upsertOutboxItem({ id, kind: 'chapter_update', entityId: 'ch-title', bookId: 'book-1', patch: { title: 'Один' }, baseUpdatedAt: 'v1', sentContent: '<p>Раньше</p>', queuedAt: 100 });
+    const sent = (await getOutboxItem(id))!;
+    await upsertOutboxItem({ id, kind: 'chapter_update', entityId: 'ch-title', bookId: 'book-1', patch: { title: 'Два' }, baseUpdatedAt: 'v1', queuedAt: 200 });
+
+    await completeOutboxItem(sent);
+
+    const left = await getOutboxItem(id);
+    expect(left?.kind === 'chapter_update' && left.sentContent).toBe('<p>Раньше</p>');
+  });
 });
