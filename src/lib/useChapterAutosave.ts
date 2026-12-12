@@ -57,6 +57,8 @@ import { isNavigatorOffline } from './useOnlineStatus';
 //   правки из того же редактора пишутся в неё (rescuedRef);
 // - с удалённой главой так же (rescuedChapterRef); если недоступна сама книга, текст остаётся
 //   на устройстве и его показывает LostTextNotice;
+// - сущность удалили, пока её запрос в полёте: ответ ничего не пишет ни в кэш, ни в очередь
+//   (cancelled); создание, уже ушедшее на сервер, получает удаление в очередь после ответа;
 // - локальный черновик (chapterDrafts) до подтверждения сервером;
 // - ошибки — повтор с нарастающей паузой и сразу при возвращении сети.
 //
@@ -78,7 +80,7 @@ type ContentCache = { id: string; content: string; updatedAt?: string | null };
 const timeLabel = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
 type ChapterFlight = SaveFlight<ChapterPatch> & { createBookId?: string };
-type DraftFlight = SaveFlight<DraftScenePatch>;
+type DraftFlight = SaveFlight<DraftScenePatch> & { createBookId?: string };
 
 // Событие очереди → состояние индикатора. «Ошибка» остаётся видимой, пока повтор не подтверждён.
 function applyQueueEvent(
@@ -221,6 +223,19 @@ export function useChapterAutosave({
       if (!(await isGoneOnServer(e, 'PGRST116'))) return false;
       void removeOutboxItem(offlineDrafts.key(flight.id));
       return true;
+    },
+    onFlightEnd: async (flight) => {
+      if (flight.cancelled && flight.createBookId) {
+        // Создание уже ушло на сервер, а сцену успели удалить: поставить удаление после ответа,
+        // иначе на сервере останется «осиротевшая» сцена (B-35).
+        await upsertOutboxItem({
+          id: offlineDrafts.key(flight.id),
+          kind: 'draft_delete',
+          entityId: flight.id,
+          bookId: flight.createBookId,
+          queuedAt: Date.now(),
+        });
+      }
     },
   }));
 
@@ -610,7 +625,10 @@ export function useChapterAutosave({
     const uId = ctxRef.current.userId;
     const wiped = watchOfflineWipe();
     const queued = await getOutboxItem(offlineDrafts.key(id));
+    if (flight.cancelled) return false;
     const queuedCreate = queued?.kind === 'draft_create' ? queued.payload : null;
+    // Создание уйдёт на сервер: при удалении в полёте очередь поставит удаление после ответа.
+    if (queuedCreate && ctxBookId) flight.createBookId = ctxBookId;
     const base = draftBaseRef.current.get(id);
     const sentContent = sentContentRef.current.get(id)
       ?? (queued?.kind === 'draft_update' ? queued.sentContent ?? null : null);
@@ -628,7 +646,10 @@ export function useChapterAutosave({
       knownServerContent: base?.content ?? null,
       sentContent,
       queuedCreate,
+      isCancelled: () => flight.cancelled,
     });
+    // Сцену удалили, пока шёл запрос: ответ не пишет ни в кэш, ни в очередь (там уже удаление).
+    if (flight.cancelled) return false;
     if (wiped()) return false;
     if (result.status === 'gone' && !result.rescued) {
       void removeOutboxItem(offlineDrafts.key(id));
@@ -757,6 +778,9 @@ export function useChapterAutosave({
 
   const cancelDraft = useCallback((id?: string, opts?: { clearOutbox?: boolean }) => {
     const shouldClear = opts?.clearOutbox !== false;
+    // Запрос в полёте нельзя отозвать, но его ответ больше ничего не пишет (sendDraftOne).
+    const flying = draftQueue.inFlight;
+    if (flying && (id === undefined || flying.id === id)) flying.cancelled = true;
     if (id !== undefined) {
       draftQueue.drop(id);
       forgetKeptScene(id);

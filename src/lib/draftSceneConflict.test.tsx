@@ -558,6 +558,58 @@ describe('свободная сцена: удаление из устаревш�
   });
 });
 
+// B-35: «Удалить» нажали, пока запрос на сохранение этой сцены уже ушёл. Ответ на него не должен
+// ни вернуть сцену в список, ни стереть из очереди запись об удалении.
+describe('свободная сцена: удаление, пока идёт её сохранение', () => {
+  const sceneIds = () => (qc.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes('b1')) ?? []).map((d) => d.id);
+  const queuedKinds = async () => (await listOutboxItems('b1')).map((i) => `${i.kind}:${i.entityId}`);
+
+  /** Запрос уже ушёл на сервер, и в этот момент автор жмёт «Удалить». */
+  function deleteWhileRequestIsOut(op: 'update' | 'insert') {
+    server.during = { table: 'draft_scenes', op, run: () => { void mutations.deleteDraft('s1'); } };
+  }
+
+  it('правка в полёте: ответ не возвращает сцену в список и не стирает удаление из очереди', async () => {
+    loadScenes();
+    mount();
+    showScene();
+    deleteWhileRequestIsOut('update');
+
+    await type(MINE);
+    await tick();
+
+    expect(sceneIds()).not.toContain('s1');
+    expect(await queuedKinds()).not.toContain('draft_update:s1');
+    // Удаление дошло либо сразу, либо ждёт в очереди — но не потеряно.
+    if (rows().has('s1')) expect(await queuedKinds()).toContain('draft_delete:s1');
+  });
+
+  it('создание из очереди в полёте: сцена не остаётся «осиротевшей» на сервере', async () => {
+    rows().delete('s1');
+    await upsertOutboxItem({
+      id: 'draft:s1', kind: 'draft_create', entityId: 's1', bookId: 'b1',
+      payload: { id: 's1', title: 'Новая', content: '', words: 0, position: 0 }, queuedAt: 1,
+    });
+    qc.setQueryData(QUERY_KEYS.draftScenes('b1'), [{
+      id: 's1', book_id: 'b1', user_id: 'u1', title: 'Новая', content: '', words: 0, position: 0,
+      created_at: 'x', updated_at: 'x',
+    }]);
+    // Редактор открылся: очередь поднимается и сразу отправляет создание. Пока оно в пути, жмут «Удалить».
+    deleteWhileRequestIsOut('insert');
+    mount();
+    await tick();
+
+    expect(server.during).toBeNull(); // запрос на создание действительно был
+    expect(sceneIds()).not.toContain('s1');
+    // Создание долетело до сервера, поэтому удаление обязано ждать в очереди (как у глав).
+    if (rows().has('s1')) {
+      expect(await queuedKinds()).toContain('draft_delete:s1');
+      await replayQueue();
+    }
+    expect(rows().has('s1')).toBe(false);
+  });
+});
+
 describe('свободная сцена: набранное в удалённой сцене', () => {
   it('сохраняется новой сценой, а дальнейший набор идёт в неё же', async () => {
     loadScenes();
