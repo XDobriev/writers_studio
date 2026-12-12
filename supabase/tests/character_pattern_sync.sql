@@ -33,6 +33,12 @@ begin
     (book, o, '+полное имя через nbsp', '<p>Миры&nbsp;Ветровой не было.</p>'),
     (book, o, '+инициал', '<p>Позвали Д. Ватсона.</p>'),
     (book, o, '+строчное прозвище', '<p>Рыжая молчала.</p>'),
+    -- B-42: тег внутри слова не разрывает его (как htmlToText в браузере), тег между блоками — граница
+    (book, o, '+тег внутри слова', '<p>Ми<em>ра</em> вошла.</p>'),
+    (book, o, '+тег-подсказка внутри слова', '<p><span class="spell">Ветр</span>овой не было.</p>'),
+    (book, o, '-абзацы склеены', '<p>Ветров</p><p>а</p>'),
+    (book, o, '-перенос строки', '<p>Ветров<br>а</p>'),
+    (book, o, '-пункты списка склеены', '<ul><li>Ветров</li><li>а</li></ul>'),
     (book, o, '-со строчной', '<p>Конец мира.</p>'),
     (book, o, '-чужое слово', '<p>Подуло Ветром.</p>'),
     (book, o, '-внутри слова', '<p>Эмира Ветровая.</p>'),
@@ -54,7 +60,7 @@ begin
   perform pg_temp.act(s);
   perform public.sync_character_chapters_by_pattern(mira, book, '');
   reset role;
-  if (select count(*) from public.chapter_characters where character_id = mira and auto_detected) <> 5 then
+  if (select count(*) from public.chapter_characters where character_id = mira and auto_detected) <> 7 then
     raise exception 'stranger changed links';
   end if;
 
@@ -82,7 +88,7 @@ begin
   -- длинный, но обычный шаблон (много прозвищ) проходит и связи не меняет
   perform public.sync_character_chapters_by_pattern(mira, book, pattern || repeat('|Прозвище', 1000));
   reset role;
-  if (select count(*) from public.chapter_characters where character_id = mira and auto_detected) <> 5 then
+  if (select count(*) from public.chapter_characters where character_id = mira and auto_detected) <> 7 then
     raise exception 'long ordinary pattern: links changed';
   end if;
 
