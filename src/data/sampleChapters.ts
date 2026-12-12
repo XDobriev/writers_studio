@@ -74,7 +74,7 @@ const CHAPTER_6 = `
 const CHAPTER_1 = SAMPLE_PROSE
   .replace(/^[\s\S]*?<div class="ch-rule"><\/div>\s*/, '\n')
   .replace(/<del\b[^>]*>.*?<\/del>/g, '')
-  .replace(' <span class="spell">пергамент</span>', '')
+  .replace(' на <span class="spell">пергаменте</span>', '')
   .replace(/<\/?(?:ins|span)\b[^>]*>/g, '');
 
 export const SAMPLE_CHAPTERS: readonly SampleChapterText[] = [

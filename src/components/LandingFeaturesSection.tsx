@@ -17,7 +17,7 @@ const MC = [
 ];
 
 const MS = [
-  'Аней Ворон узнаёт об исчезновении Ворны.',
+  'Иней Ворон узнаёт об исчезновении Корны.',
   'Сборы в путь. Прощание с наставником.',
   'Трактир «Серая Цапля». Встреча с Маркисом.',
   'Дорога вдоль Тихой. Колокол вдалеке.',
@@ -250,7 +250,7 @@ function MockSidebar() {
       <div style={{ padding: '8px 10px', borderTop: '1px solid var(--border-soft)', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
         <div style={{ width: 22, height: 22, borderRadius: 'var(--r-full)', background: 'color-mix(in oklch, var(--accent-2) 22%, var(--surface-2))', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', font: '600 var(--fs-tiny) var(--font-ui)', color: 'var(--ink)', letterSpacing: '0.02em' }}>АВ</div>
         <div style={{ flex: 1, overflow: 'hidden' }}>
-          <div style={{ font: '500 var(--fs-label) var(--font-ui)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Аней Ворон</div>
+          <div style={{ font: '500 var(--fs-label) var(--font-ui)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Иней Ворон</div>
           <div style={{ font: '400 var(--fs-tiny) var(--font-mono)', color: 'var(--accent)' }}>Pro</div>
         </div>
       </div>
@@ -265,11 +265,11 @@ function MockPaper({ wide }: { wide?: boolean }) {
         <div style={{ font: '400 8.5px var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 6, opacity: 0.7 }}>Глава первая</div>
         <div style={{ font: '700 20px var(--font-serif)', color: 'var(--paper-ink)', letterSpacing: '-0.01em', marginBottom: 18, lineHeight: 1.1 }}>Исчезновение</div>
         <div style={{ font: '400 var(--fs-sm)/1.85 var(--font-serif)', color: 'var(--paper-ink)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <p style={{ margin: 0 }}>Аней Ворон получила письмо утром третьего октября — за час до того, как закрыли архив.</p>
+          <p style={{ margin: 0 }}>Иней Ворон получила письмо утром третьего октября — за час до того, как закрыли архив.</p>
           <p style={{ margin: 0 }}>В конверте лежал один лист. Почерк она узнала сразу: наставник не пользовался машинописью принципиально. Три строки. Дата. Подпись.</p>
-          <p style={{ margin: 0, fontStyle: 'italic', paddingLeft: 18, opacity: 0.78 }}>«Ворна исчезла. Никому не говори.»</p>
+          <p style={{ margin: 0, fontStyle: 'italic', paddingLeft: 18, opacity: 0.78 }}>«Корна исчезла. Никому не говори.»</p>
           <p style={{ margin: 0 }}>Она перечитала трижды. За окном синело утреннее небо над черепицей, и где-то на Торговой улице кричал разносчик газет — с той настойчивостью, что бывает лишь у людей, не понимающих смысла произносимых слов.</p>
-          <p style={{ margin: 0 }}>«Никому не говори» означало, что наставник уже знает: будет кому спрашивать. Аней сложила письмо по сгибам и убрала в карман<span style={{ display: 'inline-block', width: '1.5px', height: '0.9em', background: 'var(--paper-ink)', marginLeft: 1, verticalAlign: 'text-bottom', opacity: 0.75 }} /></p>
+          <p style={{ margin: 0 }}>«Никому не говори» означало, что наставник уже знает: будет кому спрашивать. Иней сложила письмо по сгибам и убрала в карман<span style={{ display: 'inline-block', width: '1.5px', height: '0.9em', background: 'var(--paper-ink)', marginLeft: 1, verticalAlign: 'text-bottom', opacity: 0.75 }} /></p>
         </div>
       </div>
     </div>
@@ -304,7 +304,7 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
             </div>
             <div style={{ background: 'color-mix(in oklch, var(--accent-2) 6%, var(--surface))', border: '1px solid color-mix(in oklch, var(--accent-2) 18%, var(--border-soft))', borderRadius: 'var(--r-1)', padding: '6px 8px' }}>
               <div style={{ font: '500 var(--fs-label) var(--font-serif)', color: 'var(--ink)', marginBottom: 3 }}>Архивариус Лих</div>
-              <div style={{ font: '400 var(--fs-tiny)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>Полковник упоминает архив — проверить связь с Ворной.</div>
+              <div style={{ font: '400 var(--fs-tiny)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>Полковник упоминает архив — проверить связь с Корной.</div>
             </div>
           </div>
 
@@ -316,7 +316,7 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
               <div style={{ background: 'color-mix(in oklch, var(--accent) 7%, var(--surface))', border: '1px solid color-mix(in oklch, var(--accent) 20%, var(--border-soft))', borderRadius: 'var(--r-1)', padding: '5px 7px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 2 }}>
                   <span style={{ font: '600 7px var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.08em', background: 'color-mix(in oklch, var(--accent) 14%, var(--surface))', padding: '1px 4px', borderRadius: 2 }}>POV</span>
-                  <span style={{ font: '500 var(--fs-label) var(--font-serif)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Аней Ворон</span>
+                  <span style={{ font: '500 var(--fs-label) var(--font-serif)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Иней Ворон</span>
                 </div>
                 <div style={{ font: '400 var(--fs-tiny) var(--font-ui)', color: 'var(--ink-3)' }}>Главный герой</div>
               </div>
@@ -459,7 +459,7 @@ function MockWorld() {
 
         {([
           { x: 200, y: 370, n: 'Терея', active: false },
-          { x: 570, y: 110, n: 'Ворна', active: true },
+          { x: 570, y: 110, n: 'Корна', active: true },
           { x: 340, y: 290, n: 'Сольва', active: false },
           { x: 480, y: 210, n: 'Серая Цапля', active: false },
           { x: 680, y: 360, n: 'Гарнизон Лиха', active: false },
