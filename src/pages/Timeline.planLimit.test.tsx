@@ -11,7 +11,7 @@ let ownerIsPaid: boolean | undefined;
 const createEvent = vi.fn();
 const events = Array.from({ length: 10 }, (_, i) => ({ id: `e${i}`, title: `Событие ${i}`, type: 'plot', position: i }));
 
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' }, isOfflineSession: false }) }));
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' }, isOfflineSession: false }), useIsOfflineSession: () => false }));
 vi.mock('../lib/queries', () => ({
   useBook: () => ({ data: { id: 'b1', user_id: 'owner', title: 'Книга' } }),
   useChapters: () => ({ data: [] }),

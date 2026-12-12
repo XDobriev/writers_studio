@@ -12,7 +12,7 @@ import { QUERY_KEYS, useRelationships, useChapters } from './queries';
 import { useRelationshipHistory } from './useRelationshipHistory';
 import type { RelationshipWorkspaceDraft } from '../components/CharacterRelationsBlock';
 import type { Character } from './characters';
-import { isNavigatorOffline } from './useOnlineStatus';
+import { useOfflineNow } from './useMutationEnv';
 
 const OFFLINE_REL_ERROR = 'Изменение связей доступно при подключении к сети.';
 
@@ -23,7 +23,6 @@ export interface UseCharacterRelationshipsOptions {
   activeId: string | undefined;
   characters: Character[] | undefined;
   enabled?: boolean;
-  isOfflineSession?: boolean;
 }
 
 export function useCharacterRelationships({
@@ -32,14 +31,13 @@ export function useCharacterRelationships({
   activeId,
   characters,
   enabled = true,
-  isOfflineSession = false,
 }: UseCharacterRelationshipsOptions) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useSearchParams();
-  const offlineNow = useCallback(() => isNavigatorOffline() || isOfflineSession, [isOfflineSession]);
+  const offlineNow = useOfflineNow();
 
   const relsQuery = useRelationships(bookId);
-  const relationHistory = useRelationshipHistory(bookId, userId, enabled, isOfflineSession);
+  const relationHistory = useRelationshipHistory(bookId, userId, enabled);
   const relationChapters = useChapters(enabled || relationHistory.data ? bookId : undefined);
 
   const [relationshipTrail, setRelationshipTrail] = useState<string[]>([]);

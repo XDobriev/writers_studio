@@ -10,18 +10,19 @@ import {
 } from '../lib/characters';
 import { Icon } from './Icon';
 import { NameSuggestionList } from './NameSuggestionList';
+import { useOfflineNow } from '../lib/useMutationEnv';
 
 const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
-export function CharacterHeroBlock({ character, bookId, onChange, onError, isMobile = false, isOfflineSession = false, readOnly = false }: {
+export function CharacterHeroBlock({ character, bookId, onChange, onError, isMobile = false, readOnly = false }: {
   character: Character;
   bookId: string;
   onChange: (patch: CharacterPatch) => void;
   onError: (msg: string) => void;
   isMobile?: boolean;
-  isOfflineSession?: boolean;
   readOnly?: boolean;
 }) {
+  const offlineNow = useOfflineNow();
   const [name, setName] = useState(character.name);
   const [quote, setQuote] = useState(character.quote);
   const [aliases, setAliases] = useState<string[]>(character.aliases ?? []);
@@ -123,7 +124,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
 
   const onAvatarDelete = async () => {
     if (!character.avatar_url) return;
-    if ((typeof navigator !== 'undefined' && navigator.onLine === false) || isOfflineSession) {
+    if (offlineNow()) {
       onError('Загрузка и удаление портрета доступны при подключении к сети.');
       return;
     }
@@ -142,7 +143,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    if ((typeof navigator !== 'undefined' && navigator.onLine === false) || isOfflineSession) {
+    if (offlineNow()) {
       onError('Загрузка и удаление портрета доступны при подключении к сети.');
       return;
     }

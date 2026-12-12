@@ -204,7 +204,6 @@ export default function Characters() {
     userId: user?.id,
     characters,
     hasNextPage,
-    isOfflineSession,
     cancelSave,
     onError: setError,
     onCreated: handleCreated,
@@ -396,7 +395,7 @@ export default function Characters() {
           {!showGrid && active ? (
             <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: isMobile ? '20px 16px' : '32px 48px' }}>
               <div style={{ width: '100%', maxWidth: 1160, margin: '0 auto', minWidth: 0 }}>
-              <CharacterHeroBlock character={active} bookId={bookId!} onChange={(patch) => scheduleSave(active.id, patch)} onError={setError} isMobile={isMobile} isOfflineSession={isOfflineSession} readOnly={readOnly} />
+              <CharacterHeroBlock character={active} bookId={bookId!} onChange={(patch) => scheduleSave(active.id, patch)} onError={setError} isMobile={isMobile} readOnly={readOnly} />
 
               {/* Вкладки */}
               <div className="char-tabs" role="tablist" onKeyDown={onTablistKeyDown} aria-label="Вкладки персонажа">
@@ -496,7 +495,6 @@ export default function Characters() {
                     activeId={active.id}
                     characters={characters}
                     userId={user?.id}
-                    isOfflineSession={isOfflineSession}
                     readOnly={readOnly}
                     onSelectCharacter={selectCharacter}
                     onNavigateChapter={(id) => navigate(`/books/${bookId}/editor?chapter=${id}`)}

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { arrayMove } from '@dnd-kit/sortable';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -36,8 +36,8 @@ import {
 import { getCachedChapterContent, newClientUuid, putCachedChapterContent } from './offlineStore';
 import { chaptersMutations, draftsMutations } from './offlineAdapters';
 import { offlineChapters, offlineDrafts } from './offlineEntities';
-import { isOfflineNow, type MutationEnv } from './offlineMutations';
-import { useIsOfflineSession } from './auth';
+import { isOfflineNow } from './offlineMutations';
+import { useMutationEnv } from './useMutationEnv';
 
 export interface UseOutlineMutationsOptions {
   bookId: string | undefined;
@@ -71,11 +71,7 @@ export function useOutlineMutations({
   onDraftNotice,
 }: UseOutlineMutationsOptions) {
   const queryClient = useQueryClient();
-  const isOfflineSession = useIsOfflineSession();
-  const env = useMemo<MutationEnv | null>(
-    () => (bookId ? { queryClient, bookId, isOfflineSession } : null),
-    [queryClient, bookId, isOfflineSession],
-  );
+  const env = useMutationEnv(bookId);
   const creatingRef = useRef(false);
 
   const createChapterAction = useCallback(async (navigateOnCreate = true): Promise<Chapter | null> => {
