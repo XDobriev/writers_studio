@@ -467,7 +467,18 @@ function blocksToText(blocks: Block[], indent = ''): string {
 }
 
 function mdEscape(s: string): string {
-  return s.replace(/([\\*_`[\]])/g, '\\$1');
+  // Хвостовой «#» экранируем: иначе «# Язык C#» читается как закрывающая последовательность заголовка.
+  return s.replace(/([\\*_`[\]])/g, '\\$1').replace(/#+$/, (hashes) => hashes.replace(/#/g, '\\#'));
+}
+
+/**
+ * Начало строки, которое Markdown прочитал бы как разметку («1. », «- », «> », «# »),
+ * экранируем: абзац «2019. Год.» не должен стать списком с номером 2019.
+ */
+function mdEscapeLineStart(line: string): string {
+  return line
+    .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2')
+    .replace(/^(?=[-+>]|#{1,6}\s)/, '\\');
 }
 
 function runsToMarkdown(runs: Run[]): string {
@@ -496,7 +507,7 @@ function blocksToMarkdown(blocks: Block[], headingShift: number): string {
   for (const b of blocks) {
     if (b.kind === 'p') {
       const t = runsToMarkdown(b.runs).trim();
-      if (t) out.push(t);
+      if (t) out.push(t.split('\n').map(mdEscapeLineStart).join('\n'));
     } else if (b.kind === 'heading') {
       const t = runsToMarkdown(b.runs).trim();
       if (t) out.push(`${'#'.repeat(Math.min(6, b.level + headingShift))} ${t}`);

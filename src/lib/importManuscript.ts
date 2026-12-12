@@ -118,7 +118,7 @@ export async function parseManuscript(data: ArrayBuffer, fileName: string): Prom
   } else {
     const header = readOwnHeader(decodeText(data), format);
     ({ title, author } = header);
-    units = [{ html: format === 'md' ? markdownToHtml(header.body) : txtToHtml(header.body), ownExport: header.ownExport }];
+    units = [{ html: format === 'md' ? markdownToHtml(header.body) : txtToHtml(header.body, { ownExport: header.ownExport }), ownExport: header.ownExport }];
   }
 
   await yieldToMain();

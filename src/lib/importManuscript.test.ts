@@ -104,6 +104,17 @@ describe('Markdown', () => {
     const ch = splitManuscript(units, 'headings', 'Книга');
     expect(ch.map((c) => c.title)).toEqual(['Глава 1', 'Глава 2']);
   });
+
+  it('«#» в конце заголовка закрывает его только после пробела (B-40)', () => {
+    expect(markdownToHtml('# Язык C#')).toBe('<h1>Язык C#</h1>');
+    expect(markdownToHtml('## Нота F\\#')).toBe('<h2>Нота F#</h2>');
+    expect(markdownToHtml('## Глава ##')).toBe('<h2>Глава</h2>');
+    expect(markdownToHtml('# Язык C # ')).toBe('<h1>Язык C</h1>');
+  });
+
+  it('экранированное начало строки остаётся текстом абзаца (B-40)', () => {
+    expect(markdownToHtml('2019\\. Год.\n\n\\- Привет\n\n\\> не цитата')).toBe('<p>2019. Год.</p><p>- Привет</p><p>&gt; не цитата</p>');
+  });
 });
 
 describe('FB2', () => {

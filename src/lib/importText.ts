@@ -54,13 +54,17 @@ function isRuledTitle(lines: string[], i: number): boolean {
     && !lines[i - 1]?.trim() && !lines[i + 2]?.trim();
 }
 
-/** TXT → HTML: абзацы <p>, пустые строки сохраняются как пустой абзац (возможный разрыв сцены). */
-export function txtToHtml(text: string): string {
+/**
+ * TXT → HTML: абзацы <p>, пустые строки сохраняются как пустой абзац (возможный разрыв сцены).
+ * Файл собственного экспорта никогда не «с жёстким переносом»: в нём строка стиха — это строка,
+ * а склеивать их по эвристике нельзя (B-40).
+ */
+export function txtToHtml(text: string, opts: { ownExport?: boolean } = {}): string {
   const lines = splitLines(text);
   const headings = new Set(lines.map((_, i) => i).filter((i) => isRuledTitle(lines, i)));
   const heading = (i: number) => `<h2>${escapeText(lines[i].trim())}</h2>`;
   const out: string[] = [];
-  if (isHardWrapped(lines.map((l, i) => (headings.has(i) || headings.has(i - 1) ? '' : l)))) {
+  if (!opts.ownExport && isHardWrapped(lines.map((l, i) => (headings.has(i) || headings.has(i - 1) ? '' : l)))) {
     let para: string[] = [];
     const flush = () => {
       if (para.length) out.push(`<p>${escapeText(para.join(' '))}</p>`);
@@ -90,7 +94,7 @@ export interface TextHeader {
   ownExport: boolean;
 }
 
-const MD_ESCAPE_RE = /\\([\\*_`[\]])/g;
+const MD_ESCAPE_RE = /\\([\\*_`[\]#])/g;
 
 /**
  * Шапка своего экспорта (название, «Автор:», «Жанр:») — это сведения о книге, а не глава.
@@ -186,7 +190,8 @@ function parseMdBlocks(st: MdState, stopIndent = -1): string {
       out.push(`<p>${code.map(escapeText).join('<br>')}</p>`);
       continue;
     }
-    const h = trimmed.match(/^(#{1,6})\s+(.*?)\s*#*$/);
+    // Закрывающие «#» бывают только после пробела: «# Язык C#» — это заголовок «Язык C#».
+    const h = trimmed.match(/^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/);
     if (h) { flush(); out.push(`<h${h[1].length}>${mdInline(h[2])}</h${h[1].length}>`); st.i++; continue; }
     const next = st.lines[st.i + 1]?.trim() ?? '';
     if (para.length === 0 && /^=+$/.test(next)) { out.push(`<h1>${mdInline(trimmed)}</h1>`); st.i += 2; continue; }
