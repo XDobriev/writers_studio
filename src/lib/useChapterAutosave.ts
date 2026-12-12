@@ -59,6 +59,8 @@ import { isNavigatorOffline } from './useOnlineStatus';
 //   на устройстве и его показывает LostTextNotice;
 // - сущность удалили, пока её запрос в полёте: ответ ничего не пишет ни в кэш, ни в очередь
 //   (cancelled); создание, уже ушедшее на сервер, получает удаление в очередь после ответа;
+// - пока запрос редактора в полёте, его запись в outbox фоновой очереди не отдаётся: книга
+//   передаётся ей после idle() обеих очередей, иначе уход с редактора шлёт один текст дважды;
 // - локальный черновик (chapterDrafts) до подтверждения сервером;
 // - ошибки — повтор с нарастающей паузой и сразу при возвращении сети.
 //
@@ -148,12 +150,6 @@ export function useChapterAutosave({
   // иначе он покажет отставший текст и следующей правкой затрёт неотправленный.
   const [outboxRestored, setOutboxRestored] = useState(false);
   const prevOfflineSessionRef = useRef(isOfflineSession);
-
-  // Регистрируем книгу за активным редактором, чтобы глобальный фоновый синк не дублировал отправку.
-  useEffect(() => {
-    if (!bookId) return;
-    return registerActiveAutosaveBook(bookId);
-  }, [bookId]);
 
   const baseRef = useRef(new Map<string, string>());
   // Текст главы, который, по нашим сведениям, сейчас на сервере: загруженный при первой правке
@@ -1127,6 +1123,21 @@ export function useChapterAutosave({
       window.removeEventListener('pagehide', onPageHide);
     };
   }, [hydrateOutbox, flush, flushDraft, persistDraft, keepUnsentDrafts, baseOf, queryClient, chapterQueue, draftQueue]);
+
+  // Книга за редактором: глобальный фоновый синк не отправляет её главы и сцены, чтобы не
+  // дублировать запросы. Отдаём её, только когда запросы редактора закончились: запись в outbox
+  // живёт до ответа, и отданная раньше она ушла бы на сервер второй раз (B-33). Переход через
+  // микрозадачу даёт отработать flush из очистки соседних эффектов: он запускает отправку
+  // ожидающего патча синхронно, и idle() её увидит.
+  useEffect(() => {
+    if (!bookId) return;
+    const release = registerActiveAutosaveBook(bookId);
+    return () => {
+      void Promise.resolve()
+        .then(() => Promise.allSettled([chapterQueue.idle(), draftQueue.idle()]))
+        .then(release);
+    };
+  }, [bookId, chapterQueue, draftQueue]);
 
   useEffect(() => {
     mountedRef.current = true;

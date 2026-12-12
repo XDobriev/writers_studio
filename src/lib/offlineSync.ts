@@ -38,13 +38,21 @@ import {
 
 const activeAutosaveBooks = new Map<string, number>();
 
-/** Регистрирует книгу, за синхронизацию которой сейчас отвечает смонтированный useChapterAutosave. */
+/**
+ * Регистрирует книгу, за синхронизацию которой сейчас отвечает useChapterAutosave. Возвращённая
+ * функция отдаёт книгу фоновой очереди и будит её: записи, которые редактор пропускал (и
+ * которые остались, потому что запрос не дошёл), она подберёт сразу, а не при следующем событии.
+ */
 export function registerActiveAutosaveBook(bookId: string): () => void {
   activeAutosaveBooks.set(bookId, (activeAutosaveBooks.get(bookId) ?? 0) + 1);
   return () => {
     const next = (activeAutosaveBooks.get(bookId) ?? 1) - 1;
-    if (next <= 0) activeAutosaveBooks.delete(bookId);
-    else activeAutosaveBooks.set(bookId, next);
+    if (next > 0) {
+      activeAutosaveBooks.set(bookId, next);
+      return;
+    }
+    activeAutosaveBooks.delete(bookId);
+    window.dispatchEvent(new CustomEvent(OFFLINE_OUTBOX_EVENT));
   };
 }
 
