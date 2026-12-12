@@ -156,6 +156,52 @@ it('fb2: без заголовков сохраняет первый абзац 
   expect(result.chapters[0].html).toContain(text);
 });
 
+/** Текст всех абзацев всех глав по порядку. */
+const paragraphs = (list: ImportedChapter[]) => list.flatMap((c) =>
+  Array.from(new DOMParser().parseFromString(c.html, 'text/html').body.querySelectorAll('p'), (el) => el.textContent ?? ''));
+
+// B-40: бесплатные форматы резервной копии возвращают текст как был.
+describe('md: служебные символы в начале и конце строки (B-40)', () => {
+  const tricky = ['1. Введение', '2019. Год.', '3) Третий пункт', '- Привет', '+ плюс', '> не цитата', '# не заголовок', '#хэштег'];
+
+  it('название книги и главы с «#» на конце не теряют его', async () => {
+    const source = [chapter('c1', 'Язык C#', '<p>Текст.</p>', 0), chapter('c2', 'Нота F##', '<p>Ещё.</p>', 1)];
+    const result = await roundtrip('md', {}, { ...book, title: 'Язык C#' } as Book, source);
+
+    expect(result.parsed.title).toBe('Язык C#');
+    expect(titles(result.chapters)).toEqual(['Язык C#', 'Нота F##']);
+  });
+
+  it('абзацы, похожие на список, цитату или заголовок, остаются абзацами', async () => {
+    const source = [chapter('c1', 'Глава', tricky.map((t) => `<p>${t.replace('>', '&gt;')}</p>`).join(''), 0)];
+    const result = await roundtrip('md', {}, book, source);
+
+    expect(paragraphs(result.chapters)).toEqual(tricky);
+    expect(result.chapters[0].html).not.toMatch(/<(ol|ul|blockquote|h\d)/);
+  });
+
+  it('строка после переноса внутри абзаца тоже не становится списком', async () => {
+    const source = [chapter('c1', 'Глава', '<p>Начало<br>1. Не пункт<br>- Не пункт</p>', 0)];
+    const result = await roundtrip('md', {}, book, source);
+
+    expect(result.chapters[0].html).not.toMatch(/<(ol|ul)/);
+    expect(result.chapters[0].html).toContain('1. Не пункт');
+    expect(result.chapters[0].html).toContain('- Не пункт');
+  });
+});
+
+describe('txt: стихи собственного экспорта не склеиваются (B-40)', () => {
+  it('строки каждой строфы остаются раздельными, хотя блоков с переносами больше половины', async () => {
+    const source = [chapter('c1', 'Стихи',
+      '<p>Первая строка<br>Вторая строка</p><p>Третья строка<br>Четвёртая строка</p><p>Пятая строка<br>Шестая строка</p>', 0)];
+    const result = await roundtrip('txt', {}, book, source);
+
+    expect(paragraphs(result.chapters)).toEqual([
+      'Первая строка', 'Вторая строка', 'Третья строка', 'Четвёртая строка', 'Пятая строка', 'Шестая строка',
+    ]);
+  });
+});
+
 describe.each(['docx', 'epub'])('%s: оформление', (ext) => {
   it('сохраняет выравнивание абзацев и заголовков', async () => {
     const result = await roundtrip(ext);
