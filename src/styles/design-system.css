@@ -2144,7 +2144,8 @@ select.input {
   border-radius: var(--r-2); cursor: pointer; letter-spacing: -0.01em;
   transition: background var(--dur-fast), border-color var(--dur-fast);
 }
-.settings-signout-btn:hover { background: color-mix(in oklch, var(--danger) 10%, transparent); }
+.settings-signout-btn:hover:not(:disabled) { background: color-mix(in oklch, var(--danger) 10%, transparent); }
+.settings-signout-btn:disabled { opacity: 0.6; cursor: default; }
 
 /* ── Auth Telegram button overlay ── */
 .auth-tg-btn {

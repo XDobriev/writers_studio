@@ -1144,12 +1144,15 @@ export function hasUnsavedInMemory(): boolean {
 // ── Другие вкладки ─────────────────────────────────────────────────
 // Хранилище у вкладок общее, а очереди в памяти и счётчик стираний у каждой свои.
 const tabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('as-account');
-const signOutListeners = new Set<() => void>();
+const signOutListeners = new Set<(sessionId: string | null) => void>();
 tabs?.addEventListener('message', (e: MessageEvent) => {
   if (e.data === 'unsaved?') {
     if (hasUnsavedInMemory()) tabs.postMessage('unsaved');
   } else if (e.data === 'signed-out') {
-    for (const cb of signOutListeners) cb();
+    for (const cb of signOutListeners) cb(null);
+  } else if (e.data?.type === 'signed-out') {
+    const sessionId = typeof e.data.sessionId === 'string' ? e.data.sessionId : null;
+    for (const cb of signOutListeners) cb(sessionId);
   }
 });
 
@@ -1172,11 +1175,15 @@ export function otherTabsHaveUnsaved(): Promise<boolean> {
   });
 }
 
-export function announceSignOut(): void {
-  tabs?.postMessage('signed-out');
+/**
+ * `sessionId` — сеанс, из которого вышли: вкладка, которую браузер заморозил и разбудил уже после нового
+ * входа, получит это сообщение с опозданием и по нему не должна стирать данные нового сеанса (B-47).
+ */
+export function announceSignOut(sessionId: string | null = null): void {
+  tabs?.postMessage(sessionId ? { type: 'signed-out', sessionId } : 'signed-out');
 }
 
-export function onSignOutElsewhere(cb: () => void): () => void {
+export function onSignOutElsewhere(cb: (sessionId: string | null) => void): () => void {
   signOutListeners.add(cb);
   return () => { signOutListeners.delete(cb); };
 }

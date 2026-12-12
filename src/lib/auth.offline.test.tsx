@@ -295,6 +295,53 @@ describe('выход и другие вкладки', () => {
     expect(latestAuth.sessionExpired).toBe(false);
     expect(readDraft('ch1')).toBeNull();
   });
+
+  // B-47: вкладку, замороженную браузером, будит старое «signed-out», когда в соседней уже новый сеанс.
+  const jwtOf = (sessionId: string) =>
+    `h.${btoa(JSON.stringify({ session_id: sessionId })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.s`;
+  const sessionWith = (sessionId: string) => ({ ...session, access_token: jwtOf(sessionId) }) as unknown as Session;
+  const storeSession = (value: Session) => localStorage.setItem('sb-avtorstudio-auth-token', JSON.stringify(value));
+
+  it('запоздалое «signed-out» от прежнего сеанса не стирает данные нового', async () => {
+    const other = await openOtherTab();
+    getSession.mockResolvedValue({ data: { session: sessionWith('old') }, error: null });
+    await act(async () => { root.render(createElement(AuthProvider, null, createElement(Probe))); });
+    storeSession(sessionWith('new'));
+    writeDraft('ch1', '<p>новый сеанс</p>', null);
+
+    await act(async () => { other.announceSignOut('old'); await wait(50); });
+
+    expect(latestAuth.session).not.toBeNull();
+    expect(readDraft('ch1')?.content).toBe('<p>новый сеанс</p>');
+  });
+
+  it('«signed-out» текущего сеанса по-прежнему выводит и стирает данные', async () => {
+    const other = await openOtherTab();
+    getSession.mockResolvedValue({ data: { session: sessionWith('same') }, error: null });
+    await act(async () => { root.render(createElement(AuthProvider, null, createElement(Probe))); });
+    storeSession(sessionWith('same'));
+    writeDraft('ch1', '<p>черновик</p>', null);
+
+    await act(async () => { other.announceSignOut('same'); await wait(50); });
+
+    expect(latestAuth.session).toBeNull();
+    expect(readDraft('ch1')).toBeNull();
+  });
+
+  it('двойной вызов signOut выходит один раз, а signingOut показывает «занято»', async () => {
+    await start();
+    let release!: () => void;
+    signOutMock.mockReturnValue(new Promise((resolve) => { release = () => resolve({}); }));
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    await act(async () => { first = latestAuth.signOut(); second = latestAuth.signOut(); await wait(1200); });
+    expect(latestAuth.signingOut).toBe(true);
+    await act(async () => { release(); await Promise.all([first, second]); });
+
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    expect(latestAuth.signingOut).toBe(false);
+  });
 });
 
 describe('выход, когда supabase-js не удаляет сессию', () => {

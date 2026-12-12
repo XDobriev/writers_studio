@@ -15,7 +15,7 @@ const H = 38;
 
 export function SettingsProfileTab() {
   const navigate = useNavigate();
-  const { user, signOut, updatePassword } = useAuth();
+  const { user, signOut, signingOut, updatePassword } = useAuth();
   const queryClient = useQueryClient();
   const { data: profile } = useProfile(user?.id);
 
@@ -202,8 +202,9 @@ export function SettingsProfileTab() {
       <button
         className="settings-signout-btn"
         onClick={() => signOut()}
+        disabled={signingOut}
       >
-        Выйти из аккаунта
+        {signingOut ? 'Выходим…' : 'Выйти из аккаунта'}
       </button>
     </div>
   );
