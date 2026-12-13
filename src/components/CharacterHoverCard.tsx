@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { displayQuote } from '../lib/characters';
 import type { HoverState } from '../lib/useCharacterHover';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -16,16 +17,19 @@ function avatarColor(name: string) {
   const hue = AVATAR_HUES[h % AVATAR_HUES.length];
   return {
     bg: `oklch(0.63 0.16 ${hue} / 0.18)`,
-    text: `oklch(0.40 0.18 ${hue})`,
+    // Цвет текста темы: тёмный оттенок на тёмной карточке не читался.
+    text: 'var(--ink)',
   };
 }
 
 function cardPosition(x: number, y: number): { left: number; top: number } {
-  const CARD_W = 256;
-  let left = x + 14;
-  if (left + CARD_W > window.innerWidth - 16) left = x - CARD_W - 14;
+  // Внешняя ширина: 256 контента + padding и рамка.
+  const CARD_W = 286;
   const top = Math.max(8, y - 56);
-  return { left, top };
+  if (x + 14 + CARD_W <= window.innerWidth - 8) return { left: x + 14, top };
+  if (x - 14 - CARD_W >= 8) return { left: x - 14 - CARD_W, top };
+  // Узкий экран: сбоку места нет — ставим под именем в пределах экрана.
+  return { left: Math.max(8, window.innerWidth - CARD_W - 8), top: y + 20 };
 }
 
 interface Props {
@@ -127,7 +131,7 @@ export function CharacterHoverCard({ state, bookId, onMouseEnter, onMouseLeave }
           WebkitLineClamp: 2,
           WebkitBoxOrient: 'vertical',
         }}>
-          {character.quote ? `«${snippet}»` : snippet}
+          {character.quote ? displayQuote(snippet) : snippet}
         </div>
       )}
 

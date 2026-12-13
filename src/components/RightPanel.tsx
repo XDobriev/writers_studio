@@ -10,7 +10,7 @@ import { invalidateChapterCharacterLinks, useNotes, useChapterMembers, useCharac
 import { getCharacterColor, removePovCharacter, setChapterMember, setPovCharacter } from '../lib/pov';
 import type { ChapterMemberRow } from '../lib/crossrefs';
 import { onTablistKeyDown } from '../lib/tablistKeys';
-import { ROLE_LABELS, type Character } from '../lib/characters';
+import { ROLE_LABELS, displayQuote, type Character } from '../lib/characters';
 
 const VersionsPanel = lazy(() => import('./VersionsPanel').then(m => ({ default: m.VersionsPanel })));
 import { useErrorState } from '../lib/useErrorState';
@@ -424,7 +424,7 @@ export function RightPanel({
 
                   {selectedChar.quote && (
                     <div className="rp-char-dossier-snippet">
-                      {`«${selectedChar.quote.replace(/^[«"„]+|[»"“]+$/g, '')}»`}
+                      {displayQuote(selectedChar.quote)}
                     </div>
                   )}
                   {(selectedChar.appearance || selectedChar.personality) && (
