@@ -55,6 +55,9 @@ function findCharacterAtPoint(
   return characters.find((c) => c.id === id) ?? null;
 }
 
+/** Сколько курсор должен постоять, прежде чем карточка откроется (и на лендинге тоже). */
+export const HOVER_DELAY_MS = 500;
+
 export interface HoverState {
   character: Character;
   x: number;
@@ -88,7 +91,7 @@ export function useCharacterHover(
       moveTimerRef.current = setTimeout(() => {
         const c = findCharacterAtPoint(e.clientX, e.clientY, charactersRef.current, editorEl);
         setShown(c ? { character: c, x: e.clientX, y: e.clientY } : null);
-      }, 500);
+      }, HOVER_DELAY_MS);
     };
 
     const handleLeave = () => {
