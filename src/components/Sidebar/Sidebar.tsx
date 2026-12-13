@@ -21,6 +21,7 @@ import { ErrorBanner } from '../ErrorBanner';
 import { useProfile } from '../../lib/queries';
 import { useAuth } from '../../lib/auth';
 import { isBookOwner } from '../../lib/collaborators';
+import { DELETE_CHAPTER_CONFIRM } from '../../lib/deletedChapters';
 
 const SB_STATUS_LABEL: Record<ChapterStatus, string> = {
   draft: 'Черновик',
@@ -360,7 +361,7 @@ export function Sidebar({
                                 deleteConfirmFor === c.id ? (
                                   <div style={{ padding: '6px 8px' }}>
                                     <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
-                                      Удалить главу? Текст будет потерян.
+                                      {DELETE_CHAPTER_CONFIRM}
                                     </div>
                                     <div style={{ display: 'flex', gap: 4 }}>
                                       <button

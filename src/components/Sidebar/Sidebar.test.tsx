@@ -506,7 +506,7 @@ describe('Sidebar — меню статуса, типа и удаления гл
     act(() => {
       deleteTrigger.click();
     });
-    expect(container!.textContent).toContain('Удалить главу? Текст будет потерян.');
+    expect(container!.textContent).toContain('Удалить главу? Её можно вернуть из корзины в течение 30 дней.');
     expect(onDeleteChapter).not.toHaveBeenCalled();
 
     const cancelBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('div[role="menu"] button')).find(

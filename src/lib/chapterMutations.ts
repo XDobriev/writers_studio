@@ -70,6 +70,7 @@ export function invalidateAfterChapterDelete(
     QUERY_KEYS.notes(bookId),
     QUERY_KEYS.chapterPovMap(bookId),
     QUERY_KEYS.chapterTexts(bookId),
+    QUERY_KEYS.deletedChapters(bookId),
     QUERY_KEYS.chapterCharactersAll(),
     QUERY_KEYS.relationshipEvents(bookId),
   ]) {
