@@ -1,54 +1,29 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { registerServiceWorker } from './swRegister';
 
 describe('swRegister', () => {
-  beforeEach(() => {
-    vi.resetModules();
-  });
-
-  it('не перезагружает страницу при первой установке SW (controllerchange без applySwUpdate), но перезагружает после applySwUpdate', async () => {
-    const listeners = new Map<string, Set<() => void>>();
+  it('регистрирует SW и не трогает вкладку: новая версия включается сама после закрытия вкладок', async () => {
     const postMessage = vi.fn();
-    const reload = vi.fn();
-    const waitingWorker = { postMessage } as unknown as ServiceWorker;
-
-    const reg = {
-      waiting: waitingWorker,
-      installing: null,
-      addEventListener: vi.fn(),
-      update: vi.fn().mockResolvedValue(undefined),
-    };
-
+    const update = vi.fn().mockResolvedValue(undefined);
+    const register = vi.fn().mockResolvedValue({ waiting: { postMessage }, update });
+    const addEventListener = vi.fn();
     Object.defineProperty(navigator, 'serviceWorker', {
       configurable: true,
-      value: {
-        controller: {},
-        register: vi.fn().mockResolvedValue(reg),
-        addEventListener: (type: string, cb: () => void) => {
-          if (!listeners.has(type)) listeners.set(type, new Set());
-          listeners.get(type)!.add(cb);
-        },
-      },
-    });
-    Object.defineProperty(window, 'location', {
-      configurable: true,
-      value: { ...window.location, reload },
+      value: { controller: {}, register, addEventListener },
     });
 
-    const { registerServiceWorker, applySwUpdate } = await import('./swRegister');
     registerServiceWorker(true);
     await Promise.resolve();
     await Promise.resolve();
 
-    // Имитируем controllerchange от clients.claim() при первой установке
-    for (const cb of listeners.get('controllerchange') ?? []) cb();
-    expect(reload).not.toHaveBeenCalled();
+    expect(register).toHaveBeenCalledWith('/sw.js', { scope: '/' });
+    // Ни перезагрузки по controllerchange, ни принудительной активации новой версии.
+    expect(addEventListener).not.toHaveBeenCalled();
+    expect(postMessage).not.toHaveBeenCalled();
 
-    // Пользователь нажал «Обновить»
-    applySwUpdate();
-    expect(postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
-
-    for (const cb of listeners.get('controllerchange') ?? []) cb();
-    expect(reload).toHaveBeenCalledTimes(1);
+    // Вернулась сеть — проверяем, не вышла ли новая версия для офлайн-копии.
+    window.dispatchEvent(new Event('online'));
+    expect(update).toHaveBeenCalledTimes(1);
   });
 });

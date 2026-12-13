@@ -12,7 +12,7 @@
   - `/sounds/*` — **CacheFirst** в отдельный кэш `as-media-v1` (кэшируются по требованию при включении звука).
   - Навигационные запросы (`request.mode === 'navigate'`) — **NetworkFirst** с fallback на кэшированный `/` (SPA shell).
   - `/sb/*`, `/api/*`, `/sw.js` и кросс-доменные запросы — обход SW.
-- **Безопасное обновление:** SW не вызывает `skipWaiting()` автоматически. Регистрация в [src/lib/swRegister.ts](../../src/lib/swRegister.ts) отслеживает `waiting` worker и показывает ненавязчивую плашку [src/components/SwUpdateBanner.tsx](../../src/components/SwUpdateBanner.tsx) — перезагрузка происходит только по клику «Обновить».
+- **Обновление без уведомлений:** SW не вызывает `skipWaiting()` сам, [src/lib/swRegister.ts](../../src/lib/swRegister.ts) вкладку не перезагружает и плашки не показывает. С сетью обычная загрузка и так берёт свежий `index.html`; новый SW включается, когда закрыты все вкладки сайта, — до этого без сети открывается предыдущая версия. Обработчик `SKIP_WAITING` в SW оставлен для вкладок со старой сборкой, где ещё есть кнопка «Обновить».
 - **Заголовки кэша:** для `/sw.js` задан `Cache-Control: no-cache` в [deploy/nginx.conf](../../deploy/nginx.conf) и [vercel.json](../../vercel.json).
 
 ### 2. Офлайн-сессия (защита от истёкшего JWT)
