@@ -11,7 +11,9 @@ import { useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/r
 import { useAuth } from './auth';
 import { isNavigatorOffline, isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 import { deleteChapter, type ChapterMeta } from './chapters';
-import { errorCode, isBookUnavailable, isGoneOnServer, sendChapterPatch, sendDraftPatch } from './chapterSync';
+import {
+  errorCode, isBookUnavailable, isGoneOnServer, sendChapterPatch, sendDraftPatch, type SendChapterPatchOptions,
+} from './chapterSync';
 import { clearDraft, keepLostText } from './chapterDrafts';
 import { LONG_TEXT_FIELDS, longTextOf } from './longText';
 import { trackPlanLimit } from './planLimitRejections';
@@ -256,12 +258,33 @@ const REPLAY: ReplayTable = {
     return 'sent';
   },
 
-  async chapter_delete(item, { queryClient }) {
-    if (item.seen) {
-      await deleteChapterKeeping(item.entityId, {
-        seen: item.seen,
-        onKept: () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(item.bookId) }),
+  async chapter_delete(item, { userId, queryClient }) {
+    const { unsent, unsentCreate } = item;
+    const refreshScenes = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(item.bookId) });
+    const send = (options: Pick<SendChapterPatchOptions, 'patch' | 'baseUpdatedAt' | 'knownServerContent' | 'queuedCreate'>) =>
+      sendChapterPatch({
+        id: item.entityId,
+        bookId: item.bookId,
+        userId,
+        chapterTitle: () => unsentCreate?.title ?? 'Глава',
+        ...options,
       });
+    // Сначала создать: иначе триггеру корзины нечего сохранить.
+    if (unsentCreate) await send({ patch: {}, baseUpdatedAt: null, queuedCreate: unsentCreate });
+
+    if (item.seen || unsent) {
+      const own = [unsent?.patch.content, unsent?.baseContent, unsent?.sentContent, unsentCreate?.content]
+        .filter((text): text is string => typeof text === 'string');
+      const found = await deleteChapterKeeping(item.entityId, {
+        seen: [...(item.seen ?? []), ...own], unsent, onKept: refreshScenes,
+      });
+      // Главу уже удалили в другом месте: неотправленное спасается, как при обычной правке.
+      if (!found && unsent) {
+        const result = await send({
+          patch: unsent.patch, baseUpdatedAt: unsent.baseUpdatedAt, knownServerContent: unsent.baseContent ?? null,
+        });
+        if (result.status === 'gone' && result.rescued) refreshScenes();
+      }
     } else await deleteChapter(item.entityId);
     invalidateAfterChapterDelete(queryClient, item.bookId);
     clearDraft(item.entityId);

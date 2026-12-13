@@ -312,7 +312,7 @@ describe('offlineStore', () => {
       expect(merged.payload.words).toBe(3);
     }
 
-    // Удаление офлайн-созданной главы аннулирует её из outbox (на сервер ничего не идёт)
+    // Глава с текстом остаётся в очереди: создать её и удалить, чтобы она попала в корзину.
     await queueOfflineDelete({
       id: chKey,
       kind: 'chapter_delete',
@@ -320,7 +320,22 @@ describe('offlineStore', () => {
       bookId: 'book-1',
       queuedAt: 300,
     });
-    expect(await getOutboxItem(chKey)).toBeNull();
+    expect(await getOutboxItem(chKey)).toMatchObject({
+      kind: 'chapter_delete', unsentCreate: { content: '<p>Текст новой главы</p>' },
+    });
+
+    // Пустую офлайн-созданную главу удаление аннулирует (на сервер ничего не идёт).
+    const emptyKey = offlineChapters.key('empty-ch');
+    await upsertOutboxItem({
+      id: emptyKey,
+      kind: 'chapter_create',
+      entityId: 'empty-ch',
+      bookId: 'book-1',
+      payload: { id: 'empty-ch', title: 'Глава 4', content: '<p></p>', words: 0, position: 3, status: 'draft', synopsis: '' },
+      queuedAt: 310,
+    });
+    await queueOfflineDelete({ id: emptyKey, kind: 'chapter_delete', entityId: 'empty-ch', bookId: 'book-1', queuedAt: 320 });
+    expect(await getOutboxItem(emptyKey)).toBeNull();
 
     // Удаление серверной заметки/сцены кладётся как *_delete
     const nKey = offlineNotes.key('server-note-1');
@@ -371,6 +386,25 @@ describe('offlineStore', () => {
     const filtered = await getBookOfflineStats('book-stats', new Set(['s1']));
     expect(filtered.cachedChapters).toBe(1);
     expect(filtered.totalBytes).toBe('<p>Привет</p>'.length * 2);
+  });
+
+  it('удаление во время отправки правки: отправленный текст считается своим', async () => {
+    const key = offlineChapters.key('flying-ch');
+    await upsertOutboxItem({
+      id: key, kind: 'chapter_update', entityId: 'flying-ch', bookId: 'book-1',
+      patch: { content: '<p>Отправляется</p>' }, baseUpdatedAt: 'v1', queuedAt: 1,
+    });
+    const sent = (await getOutboxItem(key))!;
+    await queueOfflineDelete({ id: key, kind: 'chapter_delete', entityId: 'flying-ch', bookId: 'book-1', queuedAt: 2 });
+    // Повторное удаление не должно терять правку.
+    await queueOfflineDelete({ id: key, kind: 'chapter_delete', entityId: 'flying-ch', bookId: 'book-1', queuedAt: 3 });
+
+    await completeOutboxItem(sent);
+
+    expect(await getOutboxItem(key)).toMatchObject({
+      kind: 'chapter_delete',
+      unsent: { patch: { content: '<p>Отправляется</p>' }, baseUpdatedAt: 'v1', sentContent: '<p>Отправляется</p>' },
+    });
   });
 
   it('tombstone *_delete не перезаписывается запоздалым *_update, а detachOutboxNotesFromChapter обнуляет FK', async () => {

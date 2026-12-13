@@ -8,8 +8,10 @@ import {
   reorderChapters,
   renumberChapters,
   updateChapter,
+  updateChapterMeta,
   type Chapter,
   type ChapterMeta,
+  type ChapterPatch,
 } from './chapters';
 import {
   formatChapterTitle,
@@ -289,8 +291,11 @@ async function deleteAfterKeeping(id: string, { seen, userId, onKept, mark }: De
  */
 export async function deleteChapterKeeping(
   id: string,
-  { seen, onKept }: Pick<DeleteGuard, 'seen' | 'onKept'>,
-): Promise<void> {
+  { seen, onKept, unsent }: Pick<DeleteGuard, 'seen' | 'onKept'> & {
+    /** Правка из очереди: дописывается в главу перед удалением, чтобы корзина получила её. */
+    unsent?: { patch: ChapterPatch; baseUpdatedAt: string | null };
+  },
+): Promise<boolean> {
   const wiped = watchOfflineWipe();
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const { data: server, error } = await supabase
@@ -299,8 +304,13 @@ export async function deleteChapterKeeping(
       .eq('id', id)
       .maybeSingle();
     if (error) throw error;
-    if (!server) return forgetDeletedChapter(id);
-    const diverged = seen.length > 0 && !seen.some((text) => containsWhole(text, server.content));
+    if (!server) {
+      forgetDeletedChapter(id);
+      return false;
+    }
+    // Тот же updated_at, что в начале правки: на сервере то, от чего писали.
+    const diverged = server.updated_at !== unsent?.baseUpdatedAt
+      && seen.length > 0 && !seen.some((text) => containsWhole(text, server.content));
     if (diverged && !isEmptyHtmlContent(server.content)) {
       // Автор копии — тот, кто удаляет: у соавтора это не владелец книги.
       const userId = (await supabase.auth.getSession()).data.session?.user.id;
@@ -317,14 +327,23 @@ export async function deleteChapterKeeping(
       });
       onKept?.(copy);
     }
+    let checked: string = server.updated_at;
+    if (unsent) {
+      const written = await updateChapterMeta(id, unsent.patch, checked);
+      if (!written) continue;
+      checked = written.updated_at;
+    }
     const removed = await supabase
       .from('chapters')
       .delete()
       .eq('id', id)
-      .eq('updated_at', server.updated_at)
+      .eq('updated_at', checked)
       .select('id');
     if (removed.error) throw removed.error;
-    if (removed.data.length > 0) return forgetDeletedChapter(id);
+    if (removed.data.length > 0) {
+      forgetDeletedChapter(id);
+      return true;
+    }
   }
   throw new Error('Главу меняют прямо сейчас. Повторите удаление чуть позже.');
 }

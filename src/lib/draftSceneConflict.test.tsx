@@ -24,6 +24,10 @@ const server = vi.hoisted(() => ({
   tick: 0,
   nextId: 0,
   failInserts: 0,
+  /** Пока не выполнен, UPDATE не получает ответа. */
+  slowUpdate: null as Promise<void> | null,
+  /** Что триггер положил бы в корзину: строки глав в момент удаления. */
+  trash: [] as Record<string, unknown>[],
   /** Разовое событие «посреди запроса к таблице»: что происходит, пока он идёт. */
   during: null as null | { table: string; op: string; run: () => void },
 }));
@@ -63,7 +67,10 @@ function query(table: 'draft_scenes' | 'chapters' | 'books', op: 'update' | 'sel
     }
     const found = [...store.values()].filter((r) => filters.every(([c, v]) => r[c] === v));
     if (op === 'delete') {
-      for (const r of found) store.delete(r.id as string);
+      for (const r of found) {
+        if (table === 'chapters') server.trash.push({ ...r });
+        store.delete(r.id as string);
+      }
       return Promise.resolve({ data: found.map((r) => ({ ...r })) as unknown as Row, error: null });
     }
     if (found.length === 0) {
@@ -72,12 +79,15 @@ function query(table: 'draft_scenes' | 'chapters' | 'books', op: 'update' | 'sel
     if (op === 'update') for (const r of found) Object.assign(r, patch, { updated_at: bump() });
     return Promise.resolve({ data: { ...found[0] }, error: null });
   };
+  const answer = (single: boolean) => (op === 'update' && server.slowUpdate
+    ? server.slowUpdate.then(() => run(single))
+    : run(single));
   const q = {
     eq(col: string, val: unknown) { filters.push([col, val]); return q; },
     select() { return q; },
     order() { return q; },
-    maybeSingle: () => run(false),
-    single: () => run(true),
+    maybeSingle: () => answer(false),
+    single: () => answer(true),
     then: (resolve: (v: unknown) => unknown) => (op === 'select'
       ? Promise.resolve({ data: [...store.values()].filter((r) => filters.every(([c, v]) => r[c] === v)).map((r) => ({ ...r })), error: null })
       : run(false)).then(resolve),
@@ -195,6 +205,8 @@ beforeEach(async () => {
   server.nextId = 0;
   server.failInserts = 0;
   server.during = null;
+  server.trash.length = 0;
+  server.slowUpdate = null;
   setError.mockClear();
   rows().set('s1', {
     id: 's1', book_id: 'b1', user_id: 'u1', title: 'Сцена у костра', content: LAPTOP,
@@ -720,6 +732,29 @@ describe('свободная сцена: открытие с неотправл�
   });
 });
 
+describe('свободная сцена: сеть вернулась прямо во время удаления', () => {
+  it('удаление не стирается отправкой старой правки', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await queueEdit({ baseUpdatedAt: original().updated_at as string, baseContent: LAPTOP });
+    loadScenes();
+    mount();
+    await tick(0);
+    let answer!: () => void;
+    server.slowUpdate = new Promise<void>((resolve) => { answer = resolve; });
+
+    await act(async () => {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+      window.dispatchEvent(new Event('online'));
+      await mutations.deleteDraft('s1');
+    });
+    await tick(2000);
+    await act(async () => { server.slowUpdate = null; answer(); });
+    await tick(2000);
+
+    expect(await listOutboxItems('b1')).toMatchObject([{ kind: 'draft_delete' }]);
+  });
+});
+
 // Главу открыли на ноутбуке, дописали с телефона и удалили из старой вкладки: вместе со строкой
 // каскадом уходят и версии, поэтому невиденный текст сохраняется свободной сценой.
 describe('удаление главы из устаревшего окна', () => {
@@ -838,6 +873,106 @@ describe('удаление главы из устаревшего окна', () 
 
     expect(contents()).toContain(PHONE);
     expect(await listOfflineConflicts('b1')).toEqual([]);
+  });
+
+  describe('без сети с неотправленной правкой', () => {
+    const offline = () => Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    const online = () => Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+    const typeChapter = (content = MINE) => act(() => { autosave.scheduleContent('c1', content); });
+    const trashed = () => server.trash.map((r) => r.content);
+    const sync = async () => { online(); await act(replayQueue); };
+
+    beforeEach(() => {
+      loadChapter();
+      showChapter();
+      offline();
+    });
+
+    it('в корзину уходит набранное, а не старый текст сервера', async () => {
+      typeChapter();
+      await tick();
+      await remove();
+
+      await sync();
+
+      expect(chapters().has('c1')).toBe(false);
+      expect(trashed()).toEqual([MINE]);
+      expect(contents()).toEqual([LAPTOP]);
+      expect(await listOfflineConflicts('b1')).toEqual([]);
+      expect(await listOutboxItems('b1')).toEqual([]);
+    });
+
+    it('набранное перед самым удалением, ещё не записанное в очередь, не теряется', async () => {
+      typeChapter();
+      await remove();
+
+      await sync();
+
+      expect(trashed()).toEqual([MINE]);
+    });
+
+    it('на другом устройстве дописали своё — оно в свободной сцене, наше в корзине', async () => {
+      typeChapter();
+      await remove();
+      phoneWrites();
+
+      await sync();
+
+      expect(trashed()).toEqual([MINE]);
+      expect(contents()).toContain(PHONE);
+      expect(await listOfflineConflicts('b1')).toMatchObject([{ kind: 'draft', deleted: 'chapter' }]);
+    });
+
+    // Очередь поднимается по `online` и читает правку, а удаление успевает лечь, пока идёт чтение.
+    it('сеть вернулась прямо во время удаления — удаление не стирается отправкой правки', async () => {
+      typeChapter();
+      await tick();
+
+      // Сеть отвечает медленнее, чем пишется очередь: ответ на правку приходит уже после удаления.
+      let answer!: () => void;
+      server.slowUpdate = new Promise<void>((resolve) => { answer = resolve; });
+      await act(async () => {
+        online();
+        window.dispatchEvent(new Event('online'));
+        await mutations.deleteChapter('c1');
+      });
+      await tick(2000);
+      await act(async () => { server.slowUpdate = null; answer(); });
+      await tick(2000);
+
+      expect(await listOutboxItems('b1')).toMatchObject([{ kind: 'chapter_delete' }]);
+      await act(replayQueue);
+      expect(chapters().has('c1')).toBe(false);
+      expect(trashed()).toEqual([MINE]);
+    });
+
+    it('главу тем временем удалили в другом месте — набранное спасается свободной сценой', async () => {
+      typeChapter();
+      await remove();
+      chapters().delete('c1');
+
+      await sync();
+
+      expect(contents()).toContain(MINE);
+      expect(await listOutboxItems('b1')).toEqual([]);
+    });
+  });
+
+  it('глава, созданная и удалённая без сети, доходит до корзины вместе с текстом', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await upsertOutboxItem({
+      id: 'chapter:c2', kind: 'chapter_create', entityId: 'c2', bookId: 'b1', queuedAt: 1,
+      payload: { id: 'c2', title: 'Глава 2', content: MINE, words: 3, position: 1, status: 'draft', synopsis: '' },
+    });
+    mount();
+    await act(async () => { await mutations.deleteChapter('c2'); });
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+
+    await act(replayQueue);
+
+    expect(chapters().has('c2')).toBe(false);
+    expect(server.trash.map((r) => r.content)).toEqual([MINE]);
+    expect(await listOutboxItems('b1')).toEqual([]);
   });
 
   it('удаление из офлайна проверяет текст при отправке очереди', async () => {
