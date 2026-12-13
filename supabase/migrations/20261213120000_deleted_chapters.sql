@@ -95,6 +95,7 @@ as $$
 declare
   d public.deleted_chapters;
   rec public.chapters;
+  v_owner uuid;
 begin
   select * into d from public.deleted_chapters where id = p_id for update;
   if not found or not private.can_edit_book(d.book_id)
@@ -109,8 +110,18 @@ begin
   rec.position := coalesce((select max(c.position) + 1 from public.chapters c where c.book_id = d.book_id), 0);
   insert into public.chapters values (rec.*);
 
+  -- Версии вставляются от старых к новым: триггер дедупликации сравнивает автокопию
+  -- с самой свежей уже вставленной. Автор версии мог удалить аккаунт, пока глава лежала
+  -- в корзине: такая версия переходит владельцу книги (как hand_rows_to_book_owner).
+  select b.user_id into v_owner from public.books b where b.id = d.book_id;
   insert into public.chapter_versions
-  select v.* from jsonb_populate_recordset(null::public.chapter_versions, d.snapshot -> 'versions') v;
+  select v.* from jsonb_populate_recordset(null::public.chapter_versions, coalesce((
+    select jsonb_agg(
+             case when exists (select 1 from auth.users u where u.id = (x ->> 'user_id')::uuid) then x
+                  else x || jsonb_build_object('user_id', v_owner) end
+             order by (x ->> 'created_at')::timestamptz)
+      from jsonb_array_elements(d.snapshot -> 'versions') x
+  ), '[]'::jsonb)) v;
 
   -- Персонаж мог быть удалён, пока глава лежала в корзине.
   insert into public.chapter_characters

@@ -55,7 +55,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge }: TrashDialogProp
 
       {!isOnline ? (
         <p className="dialog__desc">Корзина доступна при подключении к сети.</p>
-      ) : loadError ? (
+      ) : loadError && !items ? (
         <p className="trash-error" role="alert">{loadError.message}</p>
       ) : !items ? (
         <p className="dialog__desc">Загружаем…</p>

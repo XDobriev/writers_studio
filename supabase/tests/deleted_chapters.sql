@@ -220,6 +220,35 @@ begin
   if exists (select 1 from public.deleted_chapters where book_id = book_del) then
     raise exception '(к) удаление аккаунта оставило снимок главы';
   end if;
+
+  -- (л) Пока глава лежала в корзине, соавтор-автор версии удалил аккаунт: возврат проходит,
+  -- версия переходит владельцу книги (как hand_rows_to_book_owner).
+  -- (м) Автокопии A → B → A возвращаются все: вставка идёт от старых к новым.
+  perform set_config('request.jwt.claims', '', true);
+  insert into public.chapters (book_id, user_id, title) values (book, o, 'С историей') returning id into ch_del;
+  insert into public.chapter_versions (chapter_id, user_id, content, trigger, created_at) values
+    (ch_del, e, '<p>A</p>', 'timer', now() - interval '3 hours'),
+    (ch_del, e, '<p>B</p>', 'timer', now() - interval '2 hours'),
+    (ch_del, o, '<p>A</p>', 'timer', now() - interval '1 hour');
+  perform pg_temp.act(o);
+  delete from public.chapters where id = ch_del;
+  reset role;
+  -- Порядок в снимке намеренно «новые первыми»: восстановление не должно на него полагаться.
+  update public.deleted_chapters set snapshot = jsonb_set(snapshot, '{versions}', (
+    select jsonb_agg(x order by (x ->> 'created_at')::timestamptz desc)
+      from jsonb_array_elements(snapshot -> 'versions') x
+  )) where chapter_id = ch_del;
+  select id into snap_id from public.deleted_chapters where chapter_id = ch_del;
+  perform set_config('request.jwt.claims', '', true);
+  delete from auth.users where id = e;
+  perform pg_temp.act(o);
+  perform public.restore_deleted_chapter(snap_id);
+  reset role;
+  select count(*) into n from public.chapter_versions where chapter_id = ch_del;
+  if n <> 3 then raise exception '(м) вернулись не все версии: %', n; end if;
+  if exists (select 1 from public.chapter_versions where chapter_id = ch_del and user_id <> o) then
+    raise exception '(л) версия удалённого соавтора не перешла владельцу';
+  end if;
 end $$;
 
 rollback;
