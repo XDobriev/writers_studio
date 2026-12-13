@@ -146,6 +146,9 @@ export function useChapterAutosave({
 
   const shouldHoldNetworkSync = () => isNavigatorOffline() || Boolean(ctxRef.current.isOfflineSession);
   const hydratingRef = useRef(false);
+  // Удалённые здесь главы и сцены: их правки из очереди не поднимаются. Очередь читается асинхронно,
+  // и правка, прочитанная до записи об удалении, ушла бы на сервер и стёрла эту запись.
+  const removedRef = useRef(new Set<string>());
   // Очередь с устройства уже наложена на кэш: до этого редактор свободной сцены не засеивается,
   // иначе он покажет отставший текст и следующей правкой затрёт неотправленный.
   const [outboxRestored, setOutboxRestored] = useState(false);
@@ -579,6 +582,9 @@ export function useChapterAutosave({
   // чтобы после DELETE в БД не улетел запоздалый PATCH и не всплыли ложные баннеры.
   // clearOutbox=false сохраняет очередь до обработки офлайн-удаления.
   const cancelChapter = useCallback((id: string, opts?: { clearOutbox?: boolean }) => {
+    // Офлайн-удаление досылает неотправленное: набранное в пределах троттлинга тоже должно быть в очереди.
+    if (opts?.clearOutbox === false) persistDraft(id);
+    removedRef.current.add(id);
     chapterQueue.drop(id);
     const flying = chapterQueue.inFlight;
     if (flying?.id === id) flying.cancelled = true;
@@ -598,7 +604,7 @@ export function useChapterAutosave({
       void removeOutboxItem(offlineChapters.key(id));
     }
     chapterQueue.settle(!chapterQueue.inFlight || chapterQueue.inFlight.cancelled);
-  }, [chapterQueue]);
+  }, [chapterQueue, persistDraft]);
 
   // Глава записана мимо очереди (восстановление версии, вставка черновика):
   // новая точка отсчёта для блокировки и для дельты слов.
@@ -778,6 +784,7 @@ export function useChapterAutosave({
     const flying = draftQueue.inFlight;
     if (flying && (id === undefined || flying.id === id)) flying.cancelled = true;
     if (id !== undefined) {
+      removedRef.current.add(id);
       draftQueue.drop(id);
       forgetKeptScene(id);
       if (shouldClear) void removeOutboxItem(offlineDrafts.key(id));
@@ -837,6 +844,7 @@ export function useChapterAutosave({
       let hasChapters = false;
       let hasDrafts = false;
       for (const item of items) {
+        if (removedRef.current.has(item.entityId) && item.kind !== 'chapter_delete') continue;
         if (item.kind === 'chapter_create') {
           if (chapterQueue.inFlight?.id === item.entityId) continue;
           hasChapters = true;

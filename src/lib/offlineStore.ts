@@ -135,6 +135,13 @@ interface OfflineBackupSnapshot {
   items: OutboxItem[];
 }
 
+interface UnsentChapterEdit {
+  patch: ChapterPatch;
+  baseUpdatedAt: string | null;
+  baseContent?: string | null;
+  sentContent?: string | null;
+}
+
 export type OutboxItem = (
   | {
       id: string;
@@ -164,6 +171,10 @@ export type OutboxItem = (
       bookId: string;
       /** Что удаляющий видел (см. DeleteGuard); не задано — удалять без проверки. */
       seen?: string[];
+      /** Правка, не дошедшая до сервера: дописывается в главу перед удалением, чтобы попасть в корзину. */
+      unsent?: UnsentChapterEdit;
+      /** Глава так и не создана на сервере: без создания ей в корзину не попасть. */
+      unsentCreate?: ChapterCreatePayload;
       queuedAt: number;
     }
   | {
@@ -880,11 +891,30 @@ export function queueOfflineDelete(deleteItem: OutboxDeleteItem): Promise<void> 
   // Create, бывший в полёте хоть в какой-то момент, мог дойти до сервера — тогда нужен tombstone.
   const wasInFlight = inFlightCreateKeys.has(deleteItem.id);
   const inFlightCreate = () => wasInFlight || inFlightCreateKeys.has(deleteItem.id);
-  return mutateOutboxKey(deleteItem.id, (existing) => (
-    existing && isCreateKind(existing.kind) && !inFlightCreate()
+  return mutateOutboxKey(deleteItem.id, (existing) => {
+    const next = deleteItem.kind === 'chapter_delete' ? keepUnsentChapter(existing, deleteItem) : deleteItem;
+    const neverSent = existing && isCreateKind(existing.kind) && !inFlightCreate();
+    return neverSent && !(next.kind === 'chapter_delete' && next.unsentCreate)
       ? { delete: true }
-      : { put: withNextRev(existing, deleteItem) }
-  ));
+      : { put: withNextRev(existing, next) };
+  });
+}
+
+type ChapterDeleteItem = Extract<OutboxItem, { kind: 'chapter_delete' }>;
+
+/** Удаление занимает в очереди место правки главы: неотправленный текст переезжает в него. */
+function keepUnsentChapter(existing: OutboxItem | undefined, item: ChapterDeleteItem): ChapterDeleteItem {
+  if (existing?.kind === 'chapter_update') {
+    const { patch, baseUpdatedAt, baseContent, sentContent } = existing;
+    return { ...item, unsent: { patch, baseUpdatedAt, baseContent, sentContent } };
+  }
+  if (existing?.kind === 'chapter_create') {
+    // Пустую новую главу досылать незачем: возвращать из корзины нечего.
+    const empty = !existing.payload.content.replace(/<\/?(p|br|div)[^>]*>/gi, '').trim();
+    return empty ? item : { ...item, unsentCreate: existing.payload };
+  }
+  if (existing?.kind !== 'chapter_delete') return item;
+  return { ...item, unsent: existing.unsent, unsentCreate: existing.unsentCreate };
 }
 
 /**
@@ -900,7 +930,7 @@ export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
   return mutateOutboxKey(sentItem.id, (existing) => {
     if (!existing) return { delete: true };
     if ((existing.rev ?? 0) === sentRev) return { delete: true };
-    if (isDeleteKind(existing.kind)) return { put: existing };
+    if (isDeleteKind(existing.kind)) return { put: rebaseSentText(existing, sentItem) };
     if (isCreateKind(sentItem.kind) && isCreateKind(existing.kind)) {
       const next = convertCreateToUpdate(existing);
       // Отправленный при создании текст уже наш: следующая правка не должна счесть его чужим.
@@ -928,6 +958,10 @@ function rebaseSeen(item: OutboxItem, sent: OutboxItem): OutboxItem {
  * Пара `baseUpdatedAt` и `baseContent` остаётся от первой правки.
  */
 function rebaseSentText(item: OutboxItem, sent: OutboxItem): OutboxItem {
+  if (item.kind === 'chapter_delete' && item.unsent && sent.kind === 'chapter_update'
+    && typeof sent.patch.content === 'string') {
+    return { ...item, unsent: { ...item.unsent, sentContent: sent.patch.content } };
+  }
   if ((item.kind !== 'chapter_update' && item.kind !== 'draft_update') || sent.kind !== item.kind) return item;
   const text = (sent as typeof item).patch.content;
   return typeof text === 'string' ? { ...item, sentContent: text } : item;
