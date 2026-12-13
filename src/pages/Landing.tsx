@@ -142,9 +142,10 @@ function LandingHero() {
             initial={overPrerender ? false : 'initial'}
             animate="animate"
           >
-            <motion.div variants={heroItemVariants} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 'var(--r-full)', background: 'var(--bg-deep)', marginBottom: 28 }}>
+            {/* Блочный flex и явная высота строки: h1 ниже не должен зависеть от метрик шрифта (G-16, e2e/landing-hero-shift). */}
+            <motion.div variants={heroItemVariants} style={{ display: 'flex', width: 'fit-content', alignItems: 'center', gap: 8, padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 'var(--r-full)', background: 'var(--bg-deep)', marginBottom: 28 }}>
               <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: 'var(--accent)' }} />
-              <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink)' }}>Студия для писателей</span>
+              <span style={{ font: '500 var(--fs-meta)/14px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink)' }}>Студия для писателей</span>
             </motion.div>
             <motion.h1 variants={heroItemVariants} style={{ font: '600 clamp(38px,4.6vw,64px)/1.03 var(--font-serif)', letterSpacing: '-0.025em', marginBottom: 28, color: 'var(--ink)' }}>
               Пишите роман целиком —

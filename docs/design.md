@@ -493,6 +493,8 @@ The studio is calm at rest. Motion communicates state change, not delight. Every
 
 **The Prerender Entrance Rule.** When the prerendered landing is already on screen, the first page mounted by React does not fade in from zero: `PageMotion` and the landing hero start from their final state (`src/lib/prerendered.ts`, one-shot). Otherwise React replaces a painted heading with an invisible one, and the browser measures LCP only when the fade reaches full opacity (measured on 2026-12-13: about 1.5 s on Slow 4G with a 4x slower CPU). Later navigations enter as usual.
 
+**The Still Heading Rule.** Nothing above the hero heading may move it when web fonts arrive. React paints the heading anew after the fonts have loaded, and a half-pixel shift is enough for the browser to count it as a larger element and move LCP to that second paint. Text above the heading gets an explicit line height and sits in a block-level box, not `inline-flex` (guarded by `e2e/landing-hero-shift.spec.ts`; measured on 2026-12-13: median 4.8 s → 3.3 s on a local build).
+
 ## 9. Light Theme
 
 The light theme activates via `[data-theme="light"]` on `<html>`. Surfaces (`--bg-*`, `--surface-*`, `--border-*`), ink, colored text tokens (see the Accent Stability Rule), shadow tokens and `--scrim` are overridden. Paper/manuscript variables are identical in both themes.
