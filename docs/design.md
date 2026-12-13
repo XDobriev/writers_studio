@@ -491,6 +491,8 @@ The studio is calm at rest. Motion communicates state change, not delight. Every
 
 **The Hero Motion Rule.** The editor mode transition (`studio → page`) is the one signature animation in the product. The crossfade of panels as the manuscript expands to full screen should feel like the studio going quiet — calm, deliberate, with the manuscript taking over. This is not a UI transition; it is the product's core promise made visible.
 
+**The Prerender Entrance Rule.** When the prerendered landing is already on screen, the first page mounted by React does not fade in from zero: `PageMotion` and the landing hero start from their final state (`src/lib/prerendered.ts`, one-shot). Otherwise React replaces a painted heading with an invisible one, and the browser measures LCP only when the fade reaches full opacity (measured on 2026-12-13: about 1.5 s on Slow 4G with a 4x slower CPU). Later navigations enter as usual.
+
 ## 9. Light Theme
 
 The light theme activates via `[data-theme="light"]` on `<html>`. Surfaces (`--bg-*`, `--surface-*`, `--border-*`), ink, colored text tokens (see the Accent Stability Rule), shadow tokens and `--scrim` are overridden. Paper/manuscript variables are identical in both themes.
