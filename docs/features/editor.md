@@ -9,7 +9,7 @@
 - `src/components/EditorToolbar.tsx` — полноценный тулбар, `variant="pill"` для режима Страница.
 - `src/pages/Focus.tsx` — фуллскрин focus-режим, тёмный фон, ESC → `/editor`.
 - `src/pages/Split.tsx` — две панели рядом, независимый автосейв, защита при <2 главах.
-- `src/pages/Outline.tsx` — структура/план глав.
+- `src/pages/Outline.tsx` — структура/план глав. Удалённые главы возвращаются из [корзины](trash.md).
 - `src/pages/Corkboard.tsx` — карточки глав (пробковая доска).
 - `src/lib/chapters.ts` — CRUD глав + `countWords`.
 
