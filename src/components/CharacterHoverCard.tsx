@@ -1,6 +1,8 @@
+import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import type { HoverState } from '../lib/useCharacterHover';
+import { DemoCastContext } from '../lib/demoCast';
 import { CharacterCard } from './CharacterCard';
 
 function cardPosition(x: number, y: number): { left: number; top: number } {
@@ -22,13 +24,19 @@ interface Props {
 
 export function CharacterHoverCard({ state, bookId, onMouseEnter, onMouseLeave }: Props) {
   const navigate = useNavigate();
+  const demo = useContext(DemoCastContext);
   const { character, x, y } = state;
   const { left, top } = cardPosition(x, y);
 
   return createPortal(
     <CharacterCard
       character={character}
-      onOpen={() => navigate(`/books/${bookId}/characters?char=${character.id}`)}
+      onOpen={() => {
+        if (!demo) { navigate(`/books/${bookId}/characters?char=${character.id}`); return; }
+        // Карточка лежит выше окна диалога (--z-popover > --z-modal): сначала закрыть её.
+        onMouseLeave();
+        demo.openSection();
+      }}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       style={{

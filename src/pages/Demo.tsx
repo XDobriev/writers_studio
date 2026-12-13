@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { EditorHybrid } from '../components/EditorHybrid';
 import { DemoBanner } from '../components/DemoBanner';
@@ -8,6 +8,7 @@ import { SAMPLE_CHAPTERS } from '../data/sampleChapters';
 import { usePageMeta } from '../lib/usePageMeta';
 import { countWords, type ChapterMeta, type ChapterActions, type ChapterStatus } from '../lib/chapters';
 import { getNextChapterTitle, recalculateBookChapterTitles } from '../lib/chapterNumbering';
+import { DemoCastContext, demoCharacters, demoMembers, type DemoCast } from '../lib/demoCast';
 import type { Book } from '../lib/supabase';
 
 const DEMO_TS = '2026-05-08T14:32:00Z';
@@ -60,6 +61,8 @@ const INITIAL_CONTENT: Record<string, string> = Object.fromEntries(
   NOVEL.chapters.map((c, i) => [demoChapterId(c.num), DEMO_TEXTS[i]]),
 );
 
+const DEMO_CHARACTERS = demoCharacters(DEMO_BOOK_ID, DEMO_USER_ID);
+
 // Защищённые ссылки демо открывают объяснение, пока посетитель сам не выберет вход.
 const GUARDED_PREFIXES = ['/books', '/dictionary', '/admin'];
 
@@ -72,7 +75,7 @@ export default function Demo() {
   });
 
   const [showSectionAccess, setShowSectionAccess] = useState(false);
-  const blockedLink = useRef<HTMLAnchorElement | null>(null);
+  const blockedElement = useRef<HTMLElement | null>(null);
   const [chapters, setChapters] = useState<ChapterMeta[]>(INITIAL_CHAPTERS);
   const [contentMap, setContentMap] = useState<Record<string, string>>(INITIAL_CONTENT);
   const [activeId, setActiveId] = useState<string>(demoChapterId(1));
@@ -129,7 +132,7 @@ export default function Demo() {
     if (GUARDED_PREFIXES.some((p) => href.startsWith(p))) {
       e.preventDefault();
       e.stopPropagation();
-      blockedLink.current = anchor;
+      blockedElement.current = anchor;
       setShowSectionAccess(true);
     }
   };
@@ -137,8 +140,20 @@ export default function Demo() {
   const closeSectionAccess = () => {
     setShowSectionAccess(false);
     // Мобильная панель при перерисовке фокусируется сама. Возвращаем фокус на ссылку после неё.
-    requestAnimationFrame(() => blockedLink.current?.focus());
+    requestAnimationFrame(() => blockedElement.current?.focus());
   };
+
+  const openSection = useCallback(() => {
+    blockedElement.current = document.activeElement as HTMLElement | null;
+    setShowSectionAccess(true);
+  }, []);
+
+  // Состав главы считается по текущему тексту: стёрли имя — героя в панели нет.
+  const cast = useMemo<DemoCast>(() => ({
+    characters: DEMO_CHARACTERS,
+    membersOf: (chapterId) => demoMembers(DEMO_CHARACTERS, contentMap[chapterId] ?? ''),
+    openSection,
+  }), [contentMap, openSection]);
 
   return (
     <div
@@ -147,16 +162,18 @@ export default function Demo() {
     >
       <DemoBanner />
       <div style={{ flex: 1, minHeight: 0 }}>
-        <EditorHybrid
-          demo
-          book={DEMO_BOOK}
-          chapters={chapters}
-          activeChapter={activeChapter}
-          activeContent={activeContent}
-          chapterActions={chapterActions}
-          onContentChange={handleContentChange}
-          onTitleChange={handleTitleChange}
-        />
+        <DemoCastContext.Provider value={cast}>
+          <EditorHybrid
+            demo
+            book={DEMO_BOOK}
+            chapters={chapters}
+            activeChapter={activeChapter}
+            activeContent={activeContent}
+            chapterActions={chapterActions}
+            onContentChange={handleContentChange}
+            onTitleChange={handleTitleChange}
+          />
+        </DemoCastContext.Provider>
       </div>
       <Dialog
         open={showSectionAccess}
