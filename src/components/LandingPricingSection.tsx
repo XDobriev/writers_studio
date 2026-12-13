@@ -48,7 +48,7 @@ export function LandingPricing() {
 
   const handleCtaClick = async (planKey: 'pro' | 'pro_annual' | 'lifetime' | null) => {
     if (!planKey) {
-      navigate('/login');
+      navigate('/login?tab=signup');
       return;
     }
     const recurring = isRecurringPlan(planKey);
@@ -79,7 +79,7 @@ export function LandingPricing() {
   const tiers = [
     {
       name: 'Free', price: '0 ₽', sub: 'навсегда',
-      summary: 'Одна книга навсегда — без привязки карты и ограничений по времени.',
+      summary: 'Одна книга навсегда — без привязки банковской карты и ограничений по времени.',
       features: [
         ['Одна книга · редактор · 4 режима', true],
         ['До 3 персонажей (со связями)', true],
@@ -90,7 +90,7 @@ export function LandingPricing() {
         ['Экспорт EPUB, FB2 (для читалок), DOCX', false],
         ['Безлимит персонажей и хронологии', false],
       ] as [string, boolean][],
-      cta: 'Начать бесплатно', accent: false, tag: null, planKey: null as PlanKey,
+      cta: 'Начать писать бесплатно', accent: false, tag: null, planKey: null as PlanKey,
     },
     {
       name: 'Pro',

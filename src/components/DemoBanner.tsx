@@ -17,7 +17,7 @@ export function DemoBanner() {
         className="btn btn--primary btn--sm demo-banner__cta"
         onClick={() => navigate('/login?tab=signup')}
       >
-        Начать свою книгу →
+        Начать писать бесплатно →
       </button>
     </div>
   );
