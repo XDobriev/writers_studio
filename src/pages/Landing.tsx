@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
@@ -11,6 +11,7 @@ import { LandingProcess } from '../components/LandingProcessSection';
 import { LandingPricing } from '../components/LandingPricingSection';
 import { faqJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { usePageMeta } from '../lib/usePageMeta';
+import { PageEntranceContext } from '../components/PageMotion';
 
 export default function Landing() {
   usePageMeta({
@@ -95,6 +96,8 @@ function LandingNav() {
 // ─── Hero ─────────────────────────────────────────────────────────────────────
 
 function LandingHero() {
+  // Страница смонтирована поверх пререндера: заголовок уже на экране, вход с нуля не проигрываем.
+  const overPrerender = useContext(PageEntranceContext);
   const navigate = useNavigate();
   const sectionRef = useRef<HTMLElement>(null);
   const tiltRef = useRef<HTMLDivElement>(null);
@@ -136,7 +139,7 @@ function LandingHero() {
           <motion.div
             className="lnd-hero-text"
             variants={heroContainerVariants}
-            initial="initial"
+            initial={overPrerender ? false : 'initial'}
             animate="animate"
           >
             <motion.div variants={heroItemVariants} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 'var(--r-full)', background: 'var(--bg-deep)', marginBottom: 28 }}>
