@@ -6,6 +6,8 @@ interface PageMeta {
   path: string;
   /** Ставит <meta name="robots" content="noindex,nofollow"> на время жизни страницы. */
   noindex?: boolean;
+  /** Тексты превью ссылки в мессенджерах (og/twitter), если они отличаются от title и description. */
+  preview?: { title: string; description: string };
 }
 
 // Страницы сменяют друг друга с перекрытием: новая успевает смонтироваться, пока прежняя ещё не ушла.
@@ -14,7 +16,10 @@ interface PageMeta {
 let active = 0;
 const original = new Map<string, string | null>();
 
-export function usePageMeta({ title, description, path, noindex }: PageMeta) {
+export function usePageMeta({ title, description, path, noindex, preview }: PageMeta) {
+  const previewTitle = preview?.title ?? title;
+  const previewDescription = preview?.description ?? description;
+
   useEffect(() => {
     if (active === 0) original.clear();
     active += 1;
@@ -39,11 +44,11 @@ export function usePageMeta({ title, description, path, noindex }: PageMeta) {
 
     setAttr('meta[name="description"]', 'content', description);
     setAttr('link[rel="canonical"]', 'href', url);
-    setAttr('meta[property="og:title"]', 'content', title);
-    setAttr('meta[property="og:description"]', 'content', description);
+    setAttr('meta[property="og:title"]', 'content', previewTitle);
+    setAttr('meta[property="og:description"]', 'content', previewDescription);
     setAttr('meta[property="og:url"]', 'content', url);
-    setAttr('meta[name="twitter:title"]', 'content', title);
-    setAttr('meta[name="twitter:description"]', 'content', description);
+    setAttr('meta[name="twitter:title"]', 'content', previewTitle);
+    setAttr('meta[name="twitter:description"]', 'content', previewDescription);
 
     // robots: демо, 404 и расшаренные рукописи не индексируются
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
@@ -70,5 +75,5 @@ export function usePageMeta({ title, description, path, noindex }: PageMeta) {
       }
       original.clear();
     };
-  }, [title, description, path, noindex]);
+  }, [title, description, path, noindex, previewTitle, previewDescription]);
 }

@@ -64,6 +64,27 @@ describe('usePageMeta', () => {
     expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('Исходное описание');
   });
 
+  it('preview задаёт тексты превью ссылки отдельно от заголовка вкладки и описания для поиска', () => {
+    act(() => {
+      root.render(
+        createElement(MetaProbe, {
+          title: 'Заголовок вкладки',
+          description: 'Описание для поиска.',
+          path: '/',
+          preview: { title: 'Заголовок превью', description: 'Описание превью.' },
+        }),
+      );
+    });
+
+    const content = (sel: string) => document.querySelector(sel)?.getAttribute('content');
+    expect(document.title).toBe('Заголовок вкладки');
+    expect(content('meta[name="description"]')).toBe('Описание для поиска.');
+    expect(content('meta[property="og:title"]')).toBe('Заголовок превью');
+    expect(content('meta[property="og:description"]')).toBe('Описание превью.');
+    expect(content('meta[name="twitter:title"]')).toBe('Заголовок превью');
+    expect(content('meta[name="twitter:description"]')).toBe('Описание превью.');
+  });
+
   it('добавляет meta robots noindex,nofollow при noindex=true и удаляет после размонтирования', () => {
     act(() => {
       root.render(
