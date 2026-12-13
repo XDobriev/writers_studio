@@ -283,8 +283,9 @@ async function deleteAfterKeeping(id: string, { seen, userId, onKept, mark }: De
 }
 
 /**
- * Удаление главы, не теряющее невиденный текст: он уходит свободной сценой (версии главы
- * удаляются вместе с ней). `seen` — как у DeleteGuard.
+ * Удаление главы. Серверную строку триггер БД кладёт в корзину, поэтому свободной сценой
+ * сохраняется только расхождение: главу здесь видели (`seen`, как у DeleteGuard), а на сервере
+ * текст уже другой — удаляющий о нём не знает и в корзину за ним не пойдёт.
  */
 export async function deleteChapterKeeping(
   id: string,
@@ -299,7 +300,8 @@ export async function deleteChapterKeeping(
       .maybeSingle();
     if (error) throw error;
     if (!server) return forgetDeletedChapter(id);
-    if (!isEmptyHtmlContent(server.content) && !seen.some((text) => containsWhole(text, server.content))) {
+    const diverged = seen.length > 0 && !seen.some((text) => containsWhole(text, server.content));
+    if (diverged && !isEmptyHtmlContent(server.content)) {
       // Автор копии — тот, кто удаляет: у соавтора это не владелец книги.
       const userId = (await supabase.auth.getSession()).data.session?.user.id;
       if (!userId) throw new Error('Auth user not ready');
