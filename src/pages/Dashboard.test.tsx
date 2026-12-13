@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Book } from '../lib/supabase';
 import type { ChapterMeta } from '../lib/chapters';
 import { QUERY_KEYS } from '../lib/queries';
+import { toLocalISODate } from '../lib/dates';
 
 let mockIsMobile = false;
 
@@ -381,5 +382,60 @@ describe('Dashboard — действия с главами в сайдбаре',
     expect(container!.textContent).toContain('Книга не найдена');
     expect(container!.textContent).not.toContain('Ошибка загрузки');
     expect(container!.textContent).not.toContain('Тихий город');
+  });
+
+  describe('«Продолжить писать» и прогноз цели', () => {
+    const daysAgo = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() - n);
+      return toLocalISODate(d);
+    };
+    const writtenSnapshots = (perDay: number, days: number) =>
+      Array.from({ length: days }, (_, i) => ({ date: daysAgo(i), words: 1500, written_words: perDay }));
+
+    it('ведёт в главу с самой свежей правкой и называет её по заголовку', () => {
+      mountDashboard();
+
+      const cta = container!.querySelector<HTMLAnchorElement>('a.db-continue__cta')!;
+      expect(cta.textContent).toContain('Продолжить писать');
+      expect(cta.getAttribute('href')).toBe(`/books/${BOOK_ID}/editor?chapter=ch-2`);
+      expect(container!.querySelector('.db-continue__title')?.textContent).toBe('Глава 2. Продолжение');
+      expect(container!.querySelector('.db-continue__meta')?.textContent).toContain('500 слов');
+    });
+
+    it('после удаления свежей главы переключается на предыдущую', () => {
+      queryClient.setQueryData(QUERY_KEYS.chapters(BOOK_ID), makeChapters().slice(0, 1));
+      mountDashboard();
+
+      expect(container!.querySelector('a.db-continue__cta')?.getAttribute('href')).toBe(`/books/${BOOK_ID}/editor?chapter=ch-1`);
+    });
+
+    it('в пустой книге блока нет: остаётся приглашение начать', () => {
+      const emptyBook = { ...dummyBook, words: 0 };
+      getBookMock.mockResolvedValue(emptyBook);
+      queryClient.setQueryData(QUERY_KEYS.book(BOOK_ID), emptyBook);
+      queryClient.setQueryData(QUERY_KEYS.chapters(BOOK_ID), []);
+      mountDashboard();
+
+      expect(container!.querySelector('.db-continue')).toBeNull();
+      expect(container!.textContent).toContain('Книга создана. Пора начинать.');
+    });
+
+    it('нереальный срок не показывает: вместо «через N дней» — сколько написано за неделю', () => {
+      queryClient.setQueryData(QUERY_KEYS.writingSnapshots(BOOK_ID), writtenSnapshots(30, 3));
+      mountDashboard();
+
+      expect(container!.textContent).toContain('За 7 дней вы написали');
+      expect(container!.textContent).toContain('90 слов');
+      expect(container!.textContent).not.toContain('завершение через');
+    });
+
+    it('устойчивый темп показывает срок до цели', () => {
+      queryClient.setQueryData(QUERY_KEYS.writingSnapshots(BOOK_ID), writtenSnapshots(3000, 3));
+      mountDashboard();
+
+      expect(container!.textContent).toContain('завершение через');
+      expect(container!.textContent).not.toContain('За 7 дней вы написали');
+    });
   });
 });

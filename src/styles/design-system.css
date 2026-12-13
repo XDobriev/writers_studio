@@ -2120,6 +2120,26 @@ select.input {
 }
 .db-recent-link:hover { background: var(--surface-2); }
 
+/* ── Dashboard: continue writing ── */
+.db-continue {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 16px 24px; margin-bottom: 20px; padding: 20px 24px;
+  background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--r-3);
+}
+.db-continue__text { flex: 1 1 280px; min-width: 0; }
+.db-continue__title {
+  margin: 0; font: 400 var(--fs-headline)/1.25 var(--font-serif); color: var(--ink);
+  overflow-wrap: anywhere; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.db-continue__meta { margin-top: 6px; font: 400 var(--fs-sm) var(--font-mono); letter-spacing: 0.02em; color: var(--ink-3); }
+.db-continue__words { white-space: nowrap; }
+.db-continue__cta { flex: 0 0 auto; text-decoration: none; }
+@media (max-width: 767px) {
+  .db-continue { padding: 16px; }
+  .db-continue__cta { flex: 1 1 100%; justify-content: center; min-height: 44px; }
+}
+
 /* ── Input hint text (below form fields) ── */
 .input-hint {
   margin-top: 5px; font-size: var(--fs-meta);
