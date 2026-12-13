@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/react-query';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { useCharacterMutations } from './useCharacterMutations';
 import type { Character } from './characters';
 import { clearOfflineStore, getOutboxItem } from './offlineStore';
@@ -17,6 +17,9 @@ const { deleteCharacter, createRelationship, createCharacter, updateCharacter } 
 vi.mock('./characters', () => ({ deleteCharacter, createCharacter, updateCharacter }));
 vi.mock('./relationships', () => ({ createRelationship, deleteRelationship: vi.fn(), updateRelationshipLabels: vi.fn() }));
 vi.mock('./profiles', () => ({ isPlanLimitError: () => false }));
+const session = vi.hoisted(() => ({ offline: false }));
+vi.mock('./auth', () => ({ useIsOfflineSession: () => session.offline }));
+afterEach(() => { session.offline = false; });
 vi.mock('./crossrefs', () => ({ syncCharacterAcrossAllChapters: vi.fn() }));
 vi.mock('./queries', () => ({
   QUERY_KEYS: {
@@ -81,6 +84,7 @@ it('запоздавший список не отменяет локальное
 });
 
 it('в офлайне создаёт, редактирует и удаляет персонажа локально через outbox без сетевых вызовов', async () => {
+  session.offline = true;
   await clearOfflineStore();
   createCharacter.mockClear();
   updateCharacter.mockClear();
@@ -97,7 +101,6 @@ it('в офлайне создаёт, редактирует и удаляет �
       bookId: 'book',
       userId: 'user',
       characters: currentChars,
-      isOfflineSession: true,
       cancelSave: vi.fn(),
       onError: vi.fn(),
       onCreated: (id) => { createdIds.push(id); },

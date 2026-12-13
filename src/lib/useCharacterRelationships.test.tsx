@@ -25,6 +25,9 @@ vi.mock('./supabase', () => ({
   ensureAuthReady: vi.fn(),
 }));
 
+const session = vi.hoisted(() => ({ offline: false }));
+vi.mock('./auth', () => ({ useIsOfflineSession: () => session.offline }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('useCharacterRelationships', () => {
@@ -36,6 +39,7 @@ describe('useCharacterRelationships', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    session.offline = false;
     listRelationshipEventsMock.mockResolvedValue([]);
     client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -215,6 +219,7 @@ describe('useCharacterRelationships', () => {
   });
 
   it('в офлайн-сессии мягко блокирует изменение связей без сетевых запросов', async () => {
+    session.offline = true;
     let result: ReturnType<typeof useCharacterRelationships> | null = null;
     const container = document.createElement('div');
     const root = createRoot(container);
@@ -225,7 +230,6 @@ describe('useCharacterRelationships', () => {
         userId: 'user-1',
         activeId: 'char-1',
         characters,
-        isOfflineSession: true,
       });
       return null;
     }

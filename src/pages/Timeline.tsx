@@ -35,7 +35,7 @@ type View = 'list' | 'lane';
 
 export default function Timeline() {
   const { id: bookId } = useParams<{ id: string }>();
-  const { user, isOfflineSession } = useAuth();
+  const { user } = useAuth();
   const { limits, ownerPlan } = useBookEntitlements(bookId);
   const [showUpgrade, setShowUpgrade] = useState(false);
 
@@ -77,7 +77,6 @@ export default function Timeline() {
   const { createEvent, updateEvent, removeEvent, reorderEvents } = useTimelineMutations({
     bookId,
     userId: user?.id,
-    isOfflineSession,
     setError,
   });
 

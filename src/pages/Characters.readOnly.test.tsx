@@ -21,7 +21,7 @@ let characters: Character[] = [];
 
 vi.mock('../lib/supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn(), storagePathFromPublicUrl: vi.fn() }));
 vi.mock('../lib/crossrefs', () => ({ listMatchableCharacters: vi.fn().mockResolvedValue([]), loadChapterTexts }));
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' }, isOfflineSession: false }) }));
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' }, isOfflineSession: false }), useIsOfflineSession: () => false }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 vi.mock('../lib/queries', () => ({
   useBook: () => ({ data: { id: 'book-1', user_id: bookOwner, title: 'Книга' } }),

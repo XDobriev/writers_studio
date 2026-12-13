@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Character, CharacterPatch } from './characters';
 import { isPlanLimitError } from './profiles';
@@ -9,14 +9,13 @@ import { invalidateCharacterDerived } from './chapterMutations';
 import { newClientUuid } from './offlineStore';
 import { charactersAdapter, charactersMutations } from './offlineAdapters';
 import { seenBefore, type SeenText } from './longText';
-import type { MutationEnv } from './offlineMutations';
+import { useMutationEnv } from './useMutationEnv';
 
 interface UseCharacterMutationsOptions {
   bookId: string | undefined;
   userId: string | undefined;
   characters: Character[] | undefined;
   hasNextPage?: boolean;
-  isOfflineSession?: boolean;
   cancelSave: (id?: string) => void;
   onError: (msg: string) => void;
   onCreated: (id: string) => void;
@@ -30,7 +29,6 @@ export function useCharacterMutations({
   userId,
   characters,
   hasNextPage,
-  isOfflineSession = false,
   cancelSave,
   onError,
   onCreated,
@@ -39,10 +37,7 @@ export function useCharacterMutations({
 }: UseCharacterMutationsOptions) {
   const queryClient = useQueryClient();
   const creatingRef = useRef(false);
-  const env = useMemo<MutationEnv | null>(
-    () => (bookId ? { queryClient, bookId, isOfflineSession } : null),
-    [queryClient, bookId, isOfflineSession],
-  );
+  const env = useMutationEnv(bookId);
 
   const invalidateDerived = useCallback(
     (b: string) => invalidateCharacterDerived(queryClient, b),

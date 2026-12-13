@@ -1,15 +1,13 @@
-import { useCallback, useMemo, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useRef } from 'react';
 import type { TimelineEvent, TimelineEventPatch } from './timeline';
 import { newClientUuid } from './offlineStore';
 import { timelineMutations } from './offlineAdapters';
-import type { MutationEnv } from './offlineMutations';
+import { useMutationEnv } from './useMutationEnv';
 import type { SeenText } from './longText';
 
 interface UseTimelineMutationsOptions {
   bookId: string | undefined;
   userId: string | undefined;
-  isOfflineSession?: boolean;
   setError: (msg: string) => void;
 }
 
@@ -19,13 +17,9 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Неизве�
  * Мутации событий хронологии. Правило «сеть или outbox», оптимистичный кэш и merge ответа —
  * в offlineMutations; здесь только намерения страницы (создать, править, удалить, переставить).
  */
-export function useTimelineMutations({ bookId, userId, isOfflineSession = false, setError }: UseTimelineMutationsOptions) {
-  const queryClient = useQueryClient();
+export function useTimelineMutations({ bookId, userId, setError }: UseTimelineMutationsOptions) {
   const deletedIdsRef = useRef(new Set<string>());
-  const env = useMemo<MutationEnv | null>(
-    () => (bookId ? { queryClient, bookId, isOfflineSession } : null),
-    [queryClient, bookId, isOfflineSession],
-  );
+  const env = useMutationEnv(bookId);
 
   /** Ошибки (в том числе plan_limit) пробрасываются: страница решает, что показать. */
   const createEvent = useCallback(async (position: number): Promise<TimelineEvent | null> => {

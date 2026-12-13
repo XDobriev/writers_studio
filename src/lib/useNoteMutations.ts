@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { arrayMove } from '@dnd-kit/sortable';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -6,8 +6,7 @@ import type { Note, NoteKind } from './notes';
 import { QUERY_KEYS } from './queries';
 import { newClientUuid } from './offlineStore';
 import { notesMutations } from './offlineAdapters';
-import type { MutationEnv } from './offlineMutations';
-import { useIsOfflineSession } from './auth';
+import { useMutationEnv } from './useMutationEnv';
 import type { SeenText } from './longText';
 
 interface UseNoteMutationsOptions {
@@ -21,11 +20,7 @@ const message = (e: unknown, fallback = 'Неизвестная ошибка') =
 /** Мутации заметок: правило «сеть или outbox» — в offlineMutations, здесь только намерения. */
 export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsOptions) {
   const queryClient = useQueryClient();
-  const isOfflineSession = useIsOfflineSession();
-  const env = useMemo<MutationEnv | null>(
-    () => (bookId ? { queryClient, bookId, isOfflineSession } : null),
-    [queryClient, bookId, isOfflineSession],
-  );
+  const env = useMutationEnv(bookId);
   const addingRef = useRef(false);
   const updatingRef = useRef<Set<string>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
