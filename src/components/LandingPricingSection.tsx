@@ -48,7 +48,7 @@ export function LandingPricing() {
 
   const handleCtaClick = async (planKey: 'pro' | 'pro_annual' | 'lifetime' | null) => {
     if (!planKey) {
-      navigate('/login');
+      navigate('/login?tab=signup');
       return;
     }
     const recurring = isRecurringPlan(planKey);
