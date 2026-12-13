@@ -16,6 +16,12 @@ export type CharacterPatch = Partial<
   Pick<Character, 'name' | 'role' | 'age' | 'quote' | 'appearance' | 'personality' | 'interior_life' | 'exterior_life' | 'gap' | 'backstory' | 'notes' | 'position' | 'avatar_url' | 'aliases'>
 >;
 
+/** Цитата в «ёлочках»; свои внешние кавычки не удваиваются, вложенные не трогаются. */
+export function displayQuote(quote: string): string {
+  const text = quote.trim();
+  return `«${/^[«"„].*[»"“]$/s.test(text) ? text.slice(1, -1) : text}»`;
+}
+
 const repo = createRepository<Character>(
   'characters',
   { name: 'Без имени', role: 'protagonist', position: 0 },
