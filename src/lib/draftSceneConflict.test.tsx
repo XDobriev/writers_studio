@@ -779,6 +779,19 @@ describe('удаление главы из устаревшего окна', () 
     expect(contents()).toContain(PHONE);
   });
 
+  it('главу на этом устройстве не открывали — копии нет: тот же текст уходит в корзину', async () => {
+    loadChapter();
+    qc.removeQueries({ queryKey: QUERY_KEYS.chapterContent('c1') });
+    const before = contents();
+
+    await remove();
+
+    expect(chapters().has('c1')).toBe(false);
+    expect(contents()).toEqual(before);
+    expect(autosave.notice).toBeNull();
+    expect(await listOfflineConflicts('b1')).toEqual([]);
+  });
+
   it('пустая глава не оставляет пустую копию, даже если на устройстве её текста нет', async () => {
     loadChapter('<p></p>');
     qc.removeQueries({ queryKey: QUERY_KEYS.chapterContent('c1') });
