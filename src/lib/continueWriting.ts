@@ -1,9 +1,9 @@
 import { plural } from './i18n';
 
 /** Прогноз «завершение через N дней» показывается, только если он не дальше года. */
-export const FORECAST_MAX_DAYS = 365;
+const FORECAST_MAX_DAYS = 365;
 /** … и только если за последние 7 дней автор писал хотя бы столько дней: темп уже «установился». */
-export const FORECAST_MIN_WRITING_DAYS = 3;
+const FORECAST_MIN_WRITING_DAYS = 3;
 
 const WORDS_PER_PAGE = 250;
 
