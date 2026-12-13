@@ -27,18 +27,18 @@ export const HERO_CAPTURE: { desktop: HeroShot; phone: HeroShot } = {
     }
   },
   "phone": {
-    "src": "/hero/editor-phone.webp?v=28a403cf",
+    "src": "/hero/editor-phone.webp?v=65afedb8",
     "width": 390,
     "height": 490,
     "name": {
       "x": 51.8,
-      "y": 163.8,
+      "y": 133.8,
       "w": 104.4,
       "h": 24
     },
     "card": {
       "x": 96,
-      "y": 196
+      "y": 166
     }
   }
 };

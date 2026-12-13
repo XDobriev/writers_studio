@@ -92,7 +92,7 @@ async function phone() {
   const demo = await openDemo({
     viewport: { width: PHONE.width, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true,
   });
-  // Абзац перед героем встаёт сразу под панель инструментов — имя и карточка выходят выше плашки про куки.
+  // Первая строка абзаца перед героем уходит под панель инструментов — тогда карточка выше плашки про куки.
   await demo.name.evaluate((el) => {
     let scroller = el.parentElement;
     while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) {
@@ -100,7 +100,8 @@ async function phone() {
     }
     const paragraph = el.closest('p');
     const first = paragraph.previousElementSibling ?? paragraph;
-    scroller.scrollTop += first.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
+    const line = parseFloat(getComputedStyle(first).lineHeight);
+    scroller.scrollTop += first.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8 + line;
   });
   const toolbar = await demo.page.locator('.editor-toolbar').boundingBox();
   const clip = { x: 0, y: toolbar.y, width: PHONE.width, height: PHONE.height };

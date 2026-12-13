@@ -3259,6 +3259,14 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   .cookie-banner__text { line-height: 1.4; }
   .cookie-banner__actions .btn { flex: 1; justify-content: center; }
 }
+/* Широкий лендинг: плашка стоит в левой колонке и не закрывает окно редактора и подпись под ним. */
+@media (min-width: 1200px) {
+  body:has(.lnd-hero-grid) .cookie-banner {
+    left: 16px; transform: none; width: 440px; box-sizing: border-box;
+    flex-direction: column; align-items: stretch; gap: 8px;
+  }
+  body:has(.lnd-hero-grid) .cookie-banner__actions .btn { flex: 1; justify-content: center; }
+}
 @media (max-width: 479px) {
   .lnd-footer-grid { grid-template-columns: 1fr; }
   .lnd-feat-row { padding: 24px 0; gap: 24px; }
