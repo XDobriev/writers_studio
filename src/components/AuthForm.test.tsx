@@ -10,6 +10,9 @@ let mockVkBusy = false;
 let mockVkError: string | null = null;
 let registrationOpen = true;
 const mockSignUp = vi.fn(async () => ({ error: null }));
+const mockTrackSignupTab = vi.fn();
+
+vi.mock('../lib/analytics', () => ({ trackSignupTab: () => mockTrackSignupTab() }));
 
 vi.mock('../lib/useVkAuth', () => ({
   useVkAuth: () => ({
@@ -51,6 +54,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   mockStartLogin.mockReset();
+  mockTrackSignupTab.mockReset();
   mockVkBusy = false;
   mockVkError = null;
   registrationOpen = true;
@@ -72,6 +76,24 @@ function renderForm(initialEntry = '/login', from?: string) {
     );
   });
 }
+
+describe('AuthForm — вкладка регистрации в Метрике (G-19)', () => {
+  const openTab = (label: string) => {
+    const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes(label));
+    act(() => tab!.click());
+  };
+
+  it('переключение на регистрацию считается, обратно на вход — нет', () => {
+    renderForm('/login');
+    expect(mockTrackSignupTab).not.toHaveBeenCalled();
+
+    openTab('Регистрация');
+    expect(mockTrackSignupTab).toHaveBeenCalledTimes(1);
+
+    openTab('Войти');
+    expect(mockTrackSignupTab).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('AuthForm — приглашение в книгу', () => {
   it.each(['/login', '/login?tab=signup'])('показывает контекст приглашения на %s', (entry) => {
