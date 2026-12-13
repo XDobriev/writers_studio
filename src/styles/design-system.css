@@ -1336,6 +1336,18 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 .dialog__desc { margin: 0; font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--ink-4); }
 .dialog__message { margin: 0; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dialog__actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* Корзина удалённых глав (F-17) */
+.trash-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; }
+.trash-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--border-soft); }
+.trash-item:last-child { border-bottom: 0; }
+.trash-item__text { flex: 1 1 180px; min-width: 0; }
+.trash-item__title { font: 500 var(--fs-ui)/1.4 var(--font-ui); color: var(--ink); overflow-wrap: anywhere; }
+.trash-item__meta { font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-4); }
+.trash-item__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.trash-item__ask { font: 400 var(--fs-meta) var(--font-ui); color: var(--ink-3); }
+.trash-error { margin: 0; font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--danger); }
+.trash-count { font: 500 var(--fs-meta) var(--font-mono); color: var(--ink-4); margin-left: 4px; }
 @media (max-width: 479px) {
   .dialog:not(.dialog--flush) { padding: 20px; }
 }

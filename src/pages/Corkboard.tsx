@@ -29,6 +29,7 @@ import { computeChapterRanks } from '../lib/chapterNumbering';
 import { useBook, useChapters } from '../lib/queries';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { plural } from '../lib/i18n';
+import { DELETE_CHAPTER_CONFIRM } from '../lib/deletedChapters';
 
 type Filter = 'all' | ChapterStatus;
 
@@ -249,7 +250,7 @@ function SortableCorkCard({
               {deleteConfirm ? (
                 <div style={{ padding: '6px 8px' }}>
                   <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
-                    Удалить главу? Текст будет потерян.
+                    {DELETE_CHAPTER_CONFIRM}
                   </div>
                   <div style={{ display: 'flex', gap: 4 }}>
                     <button

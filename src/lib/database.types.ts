@@ -1319,6 +1319,18 @@ export type Database = {
         Returns: undefined
       }
       book_owner_is_paid: { Args: { p_book: string }; Returns: boolean }
+      list_deleted_chapters: {
+        Args: { p_book: string }
+        Returns: {
+          chapter_id: string
+          deleted_at: string
+          id: string
+          title: string
+          words: number
+        }[]
+      }
+      purge_deleted_chapter: { Args: { p_id: string }; Returns: undefined }
+      restore_deleted_chapter: { Args: { p_id: string }; Returns: string }
       list_book_collaborators: {
         Args: { p_book: string }
         Returns: {

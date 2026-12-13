@@ -34,6 +34,9 @@ import { computeChapterRanks, getChaptersNeedingRenumber, type ChapterType, type
 import { getCharacterColor, setPovCharacter, removePovCharacter, setPovForAllChapters } from '../lib/pov';
 import { plural } from '../lib/i18n';
 import { CharacterAvatar } from '../components/CharacterAvatar';
+import { DELETE_CHAPTER_CONFIRM, useDeletedChapters } from '../lib/deletedChapters';
+import { TrashDialog } from '../components/TrashDialog';
+import { isBookOwner } from '../lib/collaborators';
 
 const STATUS_COLOR: Record<ChapterStatus, string> = {
   draft: 'var(--ink-4)',
@@ -530,7 +533,7 @@ function SortableChapterRow({
             {deleteConfirmFor === c.id ? (
               <div style={{ padding: '6px 8px' }}>
                 <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
-                  Удалить главу? Текст будет потерян.
+                  {DELETE_CHAPTER_CONFIRM}
                 </div>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <button
@@ -609,6 +612,8 @@ export default function Outline() {
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const { data: characters = [] } = useCharacters(bookId);
   const { data: povEntries = [] } = useChapterPovMap(bookId);
+  const { data: trash } = useDeletedChapters(bookId);
+  const [trashOpen, setTrashOpen] = useState(false);
 
   const { error: mutationError, setError } = useErrorState();
   const { onCreate, onDelete, onRename, onDragEnd, onPovChanged, onRenumber, onTypeChange } = useOutlineMutations({
@@ -723,6 +728,11 @@ export default function Outline() {
                   {!isMobile && (renumbering ? ' Обновляем…' : ' Перенумеровать')}
                 </button>
               )}
+              <button type="button" className="btn" onClick={() => setTrashOpen(true)} title="Корзина удалённых глав" aria-label="Корзина">
+                <Icon name="trash" size={14} />
+                {!isMobile && ' Корзина'}
+                {!!trash?.length && <span className="trash-count">{trash.length}</span>}
+              </button>
               <button className="btn" onClick={() => void onCreate()} aria-label="Новая глава">
                 <Icon name="plus" size={14} />
                 {!isMobile && ' Новая глава'}
@@ -807,6 +817,9 @@ export default function Outline() {
           <button className="btn" onClick={() => { onCreate(); setSbOpen(false); }}><Icon name="plus" size={13} /> Новая глава</button>
         </div>
       </MobileSidebarDrawer>
+      {bookId && (
+        <TrashDialog bookId={bookId} open={trashOpen} onClose={() => setTrashOpen(false)} canPurge={isBookOwner(book, user.id)} />
+      )}
     </WithMode>
     </motion.div>
   );
