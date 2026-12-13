@@ -25,6 +25,8 @@ import { toLocalISODate } from '../lib/dates';
 import { parseLocalISODate, useLocalDateKey } from '../lib/useLocalDateKey';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { OfflineBookCard } from '../components/OfflineBookCard';
+import { ContinueWriting } from '../components/ContinueWriting';
+import { forecastDays, lastWeekWriting, pagesLabel, pickContinueChapter } from '../lib/continueWriting';
 import { trapTab } from '../lib/useModalFocus';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 
@@ -173,6 +175,9 @@ export default function Dashboard() {
     [chapters]
   );
 
+  const continueChapter = useMemo(() => (chapters ? pickContinueChapter(chapters) : null), [chapters]);
+  const lastWeek = useMemo(() => (activityData ? lastWeekWriting(activityData.cells) : null), [activityData]);
+
   const draftWords = draftScenes?.reduce((total, scene) => total + scene.words, 0) ?? 0;
   const statCards = useMemo(() => {
     if (!book || !chapters || !characters || !stats) return [];
@@ -212,11 +217,10 @@ export default function Dashboard() {
         const totalMins = Math.round(book.words / READING_WPM);
         const hours = Math.floor(totalMins / 60);
         const mins = totalMins % 60;
-        const pages = Math.round(book.words / 250);
         return {
           l: 'Время чтения',
           v: hours > 0 ? `${hours} ч ${mins} мин` : totalMins === 0 && book.words > 0 ? '< 1 мин' : `${totalMins} мин`,
-          sub: book.words > 0 ? `≈ ${pages} ${plural(pages, 'страница', 'страницы', 'страниц')} А4` : 'нет текста',
+          sub: pagesLabel(book.words),
           delta: `${READING_WPM} слов/мин`,
         };
       })(),
@@ -364,6 +368,8 @@ export default function Dashboard() {
                 </div>
               </div>
             ) : (
+              <>
+              {continueChapter && <ContinueWriting bookId={id} chapter={continueChapter} />}
               <div className="dash-stat-grid" style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: isMobile ? 10 : 16, marginBottom: 20 }}>
                 {statCards.map((s) => (
                   <div key={s.l} style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-3)', padding: '18px 20px' }}>
@@ -374,6 +380,7 @@ export default function Dashboard() {
                   </div>
                 ))}
               </div>
+              </>
             )}
 
             <div style={{ marginBottom: 20 }}>
@@ -425,15 +432,24 @@ export default function Dashboard() {
                     Осталось <span style={{ color: 'var(--ink-2)' }}>{fmtNumber(book.goal - book.words)}</span> {plural(book.goal - book.words, 'слово', 'слова', 'слов')} до цели.
                   </div>
                 )}
-                {activityData && Math.round(activityData.avg7) > 0 && book.goal > book.words && (() => {
+                {activityData && lastWeek && lastWeek.words > 0 && book.goal > book.words && (() => {
                   const pace = Math.round(activityData.avg7);
-                  const etaDays = Math.ceil((book.goal - book.words) / pace);
+                  const etaDays = forecastDays(book.goal - book.words, activityData.avg7, lastWeek.days);
                   return (
                     <div style={{ marginTop: 6, fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
-                      Темп за 7 дней:{' '}
-                      <span style={{ color: 'var(--ink-2)' }}>{fmtNumber(pace)} слов/день</span>
-                      {' · '}завершение через{' '}
-                      <span style={{ color: 'var(--ink-2)' }}>≈ {etaDays} {pluralDays(etaDays)}</span>
+                      {etaDays === null ? (
+                        <>
+                          За 7 дней вы написали{' '}
+                          <span style={{ color: 'var(--ink-2)' }}>{fmtNumber(lastWeek.words)} {plural(lastWeek.words, 'слово', 'слова', 'слов')}</span>
+                        </>
+                      ) : (
+                        <>
+                          Темп за 7 дней:{' '}
+                          <span style={{ color: 'var(--ink-2)' }}>{fmtNumber(pace)} слов/день</span>
+                          {' · '}завершение через{' '}
+                          <span style={{ color: 'var(--ink-2)' }}>≈ {etaDays} {pluralDays(etaDays)}</span>
+                        </>
+                      )}
                     </div>
                   );
                 })()}
