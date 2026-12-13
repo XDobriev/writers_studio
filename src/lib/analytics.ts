@@ -32,9 +32,18 @@ function pageUrl(): string {
 
 // init считает только первую страницу; переходы внутри SPA Метрика сама не видит.
 export function trackPageView(): void {
-  if (!started || !window.ym) return;
-  const url = pageUrl();
-  if (url === lastUrl) return;
+  sendHit(pageUrl());
+}
+
+// Вкладка регистрации открывается без смены адреса, а цель в Метрике считает по URL.
+export function trackSignupTab(): void {
+  const url = new URL(pageUrl());
+  url.searchParams.set('tab', 'signup');
+  sendHit(url.href);
+}
+
+function sendHit(url: string): void {
+  if (!started || !window.ym || url === lastUrl) return;
   window.ym(COUNTER_ID, 'hit', url, { referer: lastUrl ?? document.referrer });
   lastUrl = url;
 }

@@ -7,6 +7,7 @@ import { useTelegramAuth, TG_BOT_USERNAME } from '../lib/useTelegramAuth';
 import { useVkAuth } from '../lib/useVkAuth';
 import { supabaseConfigured } from '../lib/supabase';
 import { setPdConsent } from '../lib/pdConsent';
+import { trackSignupTab } from '../lib/analytics';
 import { PasswordInput } from './PasswordInput';
 import { ConsentCheckbox } from './ConsentCheckbox';
 import { onTablistKeyDown } from '../lib/tablistKeys';
@@ -55,6 +56,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
 
   const handleTabChange = (newTab: Tab) => {
     setTab(newTab);
+    if (newTab === 'signup') trackSignupTab();
     handleConsentChange(false);
     setConsentMarketing(false);
   };
