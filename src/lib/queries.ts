@@ -52,6 +52,7 @@ export const QUERY_KEYS = {
   matchableCharacters: (bookId: string) => ['characters-match', bookId] as const,
   notes: (bookId: string) => ['notes', bookId] as const,
   relationships: (bookId: string) => ['relationships', bookId] as const,
+  relationshipEvents: (bookId: string) => ['relationship-events', bookId] as const,
   writingSnapshots: (bookId: string) => ['writing-snapshots', bookId] as const,
   locations: (bookId: string) => ['locations', bookId] as const,
   timelineEvents: (bookId: string) => ['timeline-events', bookId] as const,
@@ -88,6 +89,7 @@ const BOOK_SCOPED_ROOTS: ReadonlySet<unknown> = new Set([
   QUERY_KEYS.matchableCharacters(''),
   QUERY_KEYS.notes(''),
   QUERY_KEYS.relationships(''),
+  QUERY_KEYS.relationshipEvents(''),
   QUERY_KEYS.writingSnapshots(''),
   QUERY_KEYS.locations(''),
   QUERY_KEYS.timelineEvents(''),
@@ -117,6 +119,18 @@ const NON_PERSISTED_QUERY_ROOTS: ReadonlySet<unknown> = new Set([
 /** Фильтр персиста кэша в IndexedDB: исключает тяжёлые тексты глав, версии и временные проверки. */
 export function shouldDehydrateAppQuery(query: Query): boolean {
   return defaultShouldDehydrateQuery(query) && !NON_PERSISTED_QUERY_ROOTS.has(query.queryKey[0]);
+}
+
+/**
+ * Всё, что в кэше зависит от числа слов книги: сама книга, списки книг и график письма.
+ * Вызывать, когда слова пересчитал сервер (восстановление версии, вставка и конвертация сцены).
+ */
+export function invalidateBookStats(client: QueryClient, bookId: string) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) }),
+    client.invalidateQueries({ queryKey: QUERY_KEYS.booksAll() }),
+    client.invalidateQueries({ queryKey: QUERY_KEYS.writingSnapshots(bookId) }),
+  ]);
 }
 
 export function invalidateChapterCharacterLinks(client: QueryClient, bookId: string, chapterId?: string) {

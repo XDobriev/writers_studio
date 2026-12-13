@@ -1,7 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { QUERY_KEYS } from './queries';
+import { invalidateBookStats, QUERY_KEYS } from './queries';
 import type { Chapter, ChapterMeta } from './chapters';
-import { relationshipEventsKey } from './useRelationshipHistory';
 import type { Note } from './notes';
 import type { TimelineEvent } from './timeline';
 import { clearDraft } from './chapterDrafts';
@@ -65,16 +64,14 @@ export function invalidateAfterChapterDelete(
   queryClient: QueryClient,
   bookId: string,
 ): void {
+  void invalidateBookStats(queryClient, bookId);
   for (const key of [
     QUERY_KEYS.timelineEvents(bookId),
     QUERY_KEYS.notes(bookId),
     QUERY_KEYS.chapterPovMap(bookId),
     QUERY_KEYS.chapterTexts(bookId),
-    QUERY_KEYS.book(bookId),
-    ['books'],
-    QUERY_KEYS.writingSnapshots(bookId),
     QUERY_KEYS.chapterCharactersAll(),
-    relationshipEventsKey(bookId),
+    QUERY_KEYS.relationshipEvents(bookId),
   ]) {
     void queryClient.invalidateQueries({ queryKey: key });
   }
