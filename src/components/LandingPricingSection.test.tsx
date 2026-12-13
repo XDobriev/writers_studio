@@ -36,7 +36,7 @@ it('кнопка бесплатного тарифа ведёт гостя на 
     root.render(createElement(MemoryRouter, null, createElement(LandingPricing), createElement(Probe)));
   });
 
-  const button = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Начать бесплатно');
+  const button = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Начать писать бесплатно');
   await act(async () => { button!.click(); });
 
   expect(url).toBe('/login?tab=signup');
