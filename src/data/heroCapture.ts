@@ -12,22 +12,22 @@ export interface HeroShot {
 
 export const HERO_CAPTURE: { desktop: HeroShot; phone: HeroShot } = {
   "desktop": {
-    "src": "/hero/editor-desktop.webp?v=7c7d51d6",
+    "src": "/hero/editor-desktop.webp?v=79427fe9",
     "width": 1040,
     "height": 825,
     "name": {
       "x": 397.8,
-      "y": 374.5,
+      "y": 272.5,
       "w": 103.8,
       "h": 24
     },
     "card": {
       "x": 511,
-      "y": 332
+      "y": 230
     }
   },
   "phone": {
-    "src": "/hero/editor-phone.webp?v=bbe57d4f",
+    "src": "/hero/editor-phone.webp?v=eb187495",
     "width": 390,
     "height": 490,
     "name": {
