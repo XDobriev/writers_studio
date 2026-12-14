@@ -1,5 +1,5 @@
 import { trapTab } from '../lib/useModalFocus';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 
@@ -56,6 +56,11 @@ function SessionExpiredOverlay({ onDismiss }: { onDismiss: () => void }) {
 export function AuthGuard({ children }: { children: ReactNode }) {
   const { session, initializing, sessionExpired, clearSessionExpired } = useAuth();
   const location = useLocation();
+  const invoice = location.pathname === '/payment-success' ? new URLSearchParams(location.search).get('InvId') : null;
+  const from = invoice ? location.pathname + '?' + new URLSearchParams({ InvId: invoice }).toString() : location.pathname;
+  // Один объект на адрес: <Navigate> повторяет переход при каждом новом state, а уходящая страница
+  // остаётся смонтированной до конца анимации — выходил цикл replaceState (SecurityError в Safari).
+  const redirectState = useMemo(() => ({ from }), [from]);
 
   // Показываем спиннер пока getSession() не завершился: session может быть null
   // из-за INITIAL_SESSION(null) от onAuthStateChange во время рефреша токена —
@@ -69,9 +74,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   }
 
   if (!session && !sessionExpired) {
-    const invoice = location.pathname === '/payment-success' ? new URLSearchParams(location.search).get('InvId') : null;
-    const from = invoice ? location.pathname + '?' + new URLSearchParams({ InvId: invoice }).toString() : location.pathname;
-    return <Navigate to="/login" state={{ from }} replace />;
+    return <Navigate to="/login" state={redirectState} replace />;
   }
 
   return (
