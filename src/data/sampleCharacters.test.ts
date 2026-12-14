@@ -6,8 +6,7 @@ describe('SAMPLE_CHARACTERS', () => {
     expect(SAMPLE_CHARACTERS.map((c) => c.name)).toEqual(['Иней Ворон', 'Стен Кальм', 'Лето Маркис']);
   });
 
-  it('первой идёт протагонист с цитатой без двойных кавычек', () => {
-    expect(SAMPLE_CHARACTERS[0]).toMatchObject({ role: 'protagonist', position: 0 });
-    expect(SAMPLE_CHARACTERS[0].quote.startsWith('„Город, которого нет“')).toBe(true);
+  it('первой идёт протагонист с короткой цитатой без своих кавычек', () => {
+    expect(SAMPLE_CHARACTERS[0]).toMatchObject({ role: 'protagonist', position: 0, quote: 'Город, которого нет' });
   });
 });
