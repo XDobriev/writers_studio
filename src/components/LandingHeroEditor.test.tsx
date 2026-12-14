@@ -103,6 +103,13 @@ describe('LandingHeroEditor', () => {
     expect(card()).toBeNull();
   });
 
+  it('первая карточка стоит без анимации, открытая заново появляется с ней', () => {
+    expect((card() as HTMLElement).style.animation).toBe('');
+    tap(frame());
+    tap(name());
+    expect((card() as HTMLElement).style.animation).toContain('toast-in');
+  });
+
   it('«Открыть карточку» ведёт в демо', () => {
     click(card()!.querySelector('button')!);
     expect(path).toBe('/demo');

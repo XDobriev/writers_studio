@@ -3103,11 +3103,12 @@ select.input {
 }
 
 /* Окно редактора с живой карточкой героя (LandingHeroEditor). Координаты — в процентах кадра. */
-.lnd-hero-window { width: 100%; max-width: 832px; margin: 0 auto; }
+/* Тень берётся по теме посетителя: внутри тёмного кадра --shadow-modal всегда тёмная. */
+.lnd-hero-window { width: 100%; max-width: 832px; margin: 0 auto; --lnd-shadow: var(--shadow-modal); }
 .lnd-hero-frame {
   position: relative; container-type: inline-size; aspect-ratio: var(--ratio-d);
   border: 1px solid var(--border-soft); border-radius: var(--r-3);
-  background: var(--bg); color: var(--ink); box-shadow: var(--shadow-modal);
+  background: var(--bg); color: var(--ink); box-shadow: var(--lnd-shadow);
 }
 .lnd-hero-shot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: calc(var(--r-3) - 1px); }
 .lnd-hero-name {

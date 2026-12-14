@@ -140,7 +140,12 @@ export default function Demo() {
   const closeSectionAccess = () => {
     setShowSectionAccess(false);
     // Мобильная панель при перерисовке фокусируется сама. Возвращаем фокус на ссылку после неё.
-    requestAnimationFrame(() => blockedElement.current?.focus());
+    requestAnimationFrame(() => {
+      // Кнопка из карточки героя удаляется вместе с карточкой: тогда фокус возвращается в текст.
+      const from = blockedElement.current;
+      const target = from?.isConnected && from !== document.body ? from : document.querySelector<HTMLElement>('.demo-shell .tiptap');
+      target?.focus({ preventScroll: true });
+    });
   };
 
   const openSection = useCallback(() => {

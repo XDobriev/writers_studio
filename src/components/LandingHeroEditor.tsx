@@ -46,12 +46,11 @@ export function LandingHeroEditor() {
   const nameRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  if (!open) closedOnce.current = true;
-
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const show = (value: boolean) => {
     clearTimeout(timer.current);
+    if (!value) closedOnce.current = true;
     setOpen(value);
   };
 
@@ -63,7 +62,7 @@ export function LandingHeroEditor() {
     const target = e.target as Node;
     if (cardRef.current?.contains(target)) return;
     const onName = !!nameRef.current?.contains(target);
-    timer.current = setTimeout(() => setOpen(onName), HOVER_DELAY_MS);
+    timer.current = setTimeout(() => show(onName), HOVER_DELAY_MS);
   };
 
   const handleLeave = (e: PointerEvent) => {

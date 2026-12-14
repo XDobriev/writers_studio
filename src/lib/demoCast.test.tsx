@@ -84,6 +84,7 @@ describe('хуки внутри демо', () => {
 
     expect(seen!.data).toBe(characters);
     expect(seen!.hasNextPage).toBe(false);
+    expect(seen).toMatchObject({ isPending: false, isSuccess: true, status: 'success' });
     expect(listCharactersPage).not.toHaveBeenCalled();
   });
 
@@ -96,7 +97,7 @@ describe('хуки внутри демо', () => {
 
     expect(membersOf).toHaveBeenCalledWith('chapter-1');
     expect(seen!.data).toBe(rows);
-    expect(seen!.isPending).toBe(false);
+    expect(seen).toMatchObject({ isPending: false, isSuccess: true, status: 'success' });
     expect(listChapterMembers).not.toHaveBeenCalled();
   });
 });

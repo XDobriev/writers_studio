@@ -89,18 +89,24 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
   });
 }
 
-test('светлая тема: окно и карточка остаются тёмными', async ({ page }) => {
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+test(`${viewport.width}px, светлая тема: окно и карточка тёмные, тень светлая`, async ({ page }) => {
   const colors = () => page.evaluate(() => [
     getComputedStyle(document.querySelector('.lnd-hero-frame')!).backgroundColor,
     getComputedStyle(document.querySelector('.lnd-hero-card .ym-hide-content')!).backgroundColor,
   ]);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  const shadow = () => page.locator('.lnd-hero-frame').evaluate((el) => getComputedStyle(el).boxShadow);
+  await page.setViewportSize(viewport);
   await openLanding(page);
   const dark = await colors();
+  const darkShadow = await shadow();
 
   await page.evaluate(() => localStorage.setItem('as-theme', 'light'));
   await page.reload();
   await openLanding(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   expect(await colors()).toEqual(dark);
+  // Окно лежит на светлом листе: тёмная тень на нём читается грязью.
+  expect(await shadow()).not.toBe(darkShadow);
 });
+}

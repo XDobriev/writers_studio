@@ -32,6 +32,8 @@ test('demo links a name in the text to a character card without touching the dat
   await expect(open).toBeHidden();
   await expect(page).toHaveURL(/\/demo$/);
   await dialog.getByRole('button', { name: 'Продолжить в демо' }).click();
+  // Кнопка карточки уже удалена: фокус возвращается в текст, а не пропадает.
+  await expect(page.locator('.tiptap')).toBeFocused();
 
   // Та же кнопка в досье правой панели.
   await page.getByRole('button', { name: 'Иней Ворон (POV)' }).click();

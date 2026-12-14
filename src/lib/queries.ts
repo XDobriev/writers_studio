@@ -201,6 +201,9 @@ export function useChapterContent(chapterId: string | undefined, bookId?: string
   });
 }
 
+/** В демо запрос выключен, а данные уже есть: статус должен говорить то же самое. */
+const DEMO_QUERY_DONE = { isPending: false, isSuccess: true, status: 'success', error: null } as const;
+
 export function useCharacters(bookId: string | undefined) {
   // Демо: героев даёт контекст — ни запроса, ни outbox.
   const demo = useContext(DemoCastContext);
@@ -224,6 +227,7 @@ export function useCharacters(bookId: string | undefined) {
   }, [demo, result.data, bookId, outbox]);
   return {
     ...result,
+    ...(demo ? DEMO_QUERY_DONE : null),
     data,
     fetchNextPage: result.fetchNextPage,
     hasNextPage: demo ? false : result.hasNextPage,
@@ -336,7 +340,7 @@ export function useChapterMembers(chapterId: string | undefined) {
     30_000,
   ), refetchOnMount: 'always', ...(demo ? { enabled: false } : null) });
   if (!demo) return result;
-  return { ...result, data: chapterId ? demo.membersOf(chapterId) : [], isPending: false, error: null };
+  return { ...result, ...DEMO_QUERY_DONE, data: chapterId ? demo.membersOf(chapterId) : [] };
 }
 
 export function useChapterVersions(chapterId: string | undefined) {
