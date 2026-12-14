@@ -101,7 +101,7 @@ async function phone() {
     const paragraph = el.closest('p');
     const first = paragraph.previousElementSibling ?? paragraph;
     const line = parseFloat(getComputedStyle(first).lineHeight);
-    scroller.scrollTop += first.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8 + line;
+    scroller.scrollTop += first.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 2 + line;
   });
   const toolbar = await demo.page.locator('.editor-toolbar').boundingBox();
   const clip = { x: 0, y: toolbar.y, width: PHONE.width, height: PHONE.height };

@@ -120,7 +120,7 @@ function LandingHero() {
               Редактор для тех, кто пишет книги
             </motion.h1>
             <motion.p variants={heroItemVariants} className="lnd-hero-lead">
-              Главы, персонажи, хронология и карта мира — рядом с рукописью. Пишете вы, не нейросеть.
+              Главы, персонажи, хронология и карта мира&nbsp;— рядом с рукописью. Пишете вы, не нейросеть.
             </motion.p>
             <motion.div variants={heroItemVariants} className="lnd-hero-actions">
               <SpotlightButton className="btn btn--primary lnd-hero-btn" onClick={() => navigate('/login?tab=signup')}>

@@ -37,7 +37,8 @@ const controls = (label: string) =>
 describe('первый экран лендинга', () => {
   it('говорит, что это за продукт', () => {
     expect(host.querySelector('h1')!.textContent).toBe('Редактор для тех, кто пишет книги');
-    expect(host.textContent).toContain('Главы, персонажи, хронология и карта мира — рядом с рукописью. Пишете вы, не нейросеть.');
+    // Перед тире стоит неразрывный пробел.
+    expect(host.textContent!.replace(/\u00a0/g, ' ')).toContain('Главы, персонажи, хронология и карта мира — рядом с рукописью. Пишете вы, не нейросеть.');
     expect(host.textContent).toContain('Одна книга бесплатно навсегда. Без карты.');
     expect(host.querySelector('.lnd-hero-grid .lnd-hero-frame')).not.toBeNull();
   });

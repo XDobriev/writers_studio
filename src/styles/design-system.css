@@ -3109,7 +3109,7 @@ select.input {
   border: 1px solid var(--border-soft); border-radius: var(--r-3);
   background: var(--bg); color: var(--ink); box-shadow: var(--shadow-modal);
 }
-.lnd-hero-shot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: inherit; }
+.lnd-hero-shot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: calc(var(--r-3) - 1px); }
 .lnd-hero-name {
   position: absolute; left: var(--name-x-d); top: var(--name-y-d); width: var(--name-w-d); height: var(--name-h-d);
   padding: 0; background: none; border: none; border-radius: var(--r-1); cursor: pointer;
