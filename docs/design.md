@@ -495,9 +495,13 @@ The studio is calm at rest. Motion communicates state change, not delight. Every
 
 **The Still Heading Rule.** Nothing above the hero heading may move it when web fonts arrive. React paints the heading anew after the fonts have loaded, and a half-pixel shift is enough for the browser to count it as a larger element and move LCP to that second paint. Text above the heading gets an explicit line height and sits in a block-level box, not `inline-flex` (guarded by `e2e/landing-hero-shift.spec.ts`; measured on 2026-12-13: median 4.8 s → 3.3 s on a local build).
 
+**The Hero Shot Rule.** The landing hero shows the real editor: two snapshots of `/demo` in `public/hero/` (desktop and phone) with the live character card on top. CSS alone picks the frame and places the card, so the prerendered page is correct before JavaScript loads. After a change to how the editor looks, recapture both with `node scripts/capture-hero.mjs <dev server URL>` (needs `ffmpeg` in `PATH`: lossless WebP within 150 KB desktop and 80 KB phone). The script writes the files and `src/data/heroCapture.ts`; do not edit that file by hand.
+
 ## 9. Light Theme
 
 The light theme activates via `[data-theme="light"]` on `<html>`. Surfaces (`--bg-*`, `--surface-*`, `--border-*`), ink, colored text tokens (see the Accent Stability Rule), shadow tokens and `--scrim` are overridden. Paper/manuscript variables are identical in both themes.
+
+`[data-theme="dark"]` on any element restores the dark tokens inside it. The landing hero window uses this: it shows a dark snapshot, so the card over it stays dark in the light theme.
 
 ### Surface Hierarchy (Light)
 
