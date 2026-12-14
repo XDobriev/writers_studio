@@ -42,8 +42,7 @@ async function load() {
   init({
     dsn: import.meta.env.VITE_SENTRY_DSN,
     // production-vps / production-vercel: два зеркала одного релиза различаются в Sentry.
-    environment: import.meta.env.PROD ? `production-${target}` : import.meta.env.MODE,
-    enabled: !!import.meta.env.VITE_SENTRY_DSN,
+    environment: `production-${target}`,
     initialScope: { tags: { deploy_target: target } },
     tracesSampleRate: 0.2,
     sendDefaultPii: false,
@@ -66,7 +65,8 @@ async function load() {
 }
 
 export function startMonitoring() {
-  if (!import.meta.env.VITE_SENTRY_DSN) return;
+  // Только боевая сборка: DSN есть и в локальном .env, а ошибки dev-проверок — письма владельцу впустую.
+  if (!import.meta.env.PROD || !import.meta.env.VITE_SENTRY_DSN) return;
   window.addEventListener('error', onEarlyError);
   window.addEventListener('unhandledrejection', onEarlyRejection);
   const start = () => {

@@ -1,14 +1,8 @@
-import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
+import { productionCsp } from './productionCsp';
 
-const vercelCsp = JSON.parse(fs.readFileSync('vercel.json', 'utf8')).headers[0].headers
-  .find((header: { key: string }) => header.key === 'Content-Security-Policy').value;
-const nginxCsp = fs.readFileSync('deploy/nginx.conf', 'utf8').match(/default "(default-src[^"\n]+)";/)?.[1];
-
-for (const [host, csp] of [['nginx', nginxCsp], ['vercel', vercelCsp]]) {
+for (const [host, csp] of productionCsp()) {
   test(`VK ID button is always visible and accessible with ${host} CSP even with adblocker`, async ({ page }) => {
-    expect(csp).toBeTruthy();
-
     // Симулируем жесткий блокировщик рекламы/трекеров (блокировка unpkg и трекеров VK)
     await page.route('**/*unpkg.com/**', (route) => route.abort());
     await page.route('**/*stat_events_vkid_sdk/**', (route) => route.abort());
