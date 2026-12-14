@@ -1,13 +1,8 @@
-import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
+import { productionCsp } from './productionCsp';
 
-const vercelCsp = JSON.parse(fs.readFileSync('vercel.json', 'utf8')).headers[0].headers
-  .find((header: { key: string }) => header.key === 'Content-Security-Policy').value;
-const nginxCsp = fs.readFileSync('deploy/nginx.conf', 'utf8').match(/default "(default-src[^"\n]+)";/)?.[1];
-
-for (const [host, csp] of [['nginx', nginxCsp], ['vercel', vercelCsp]]) {
+for (const [host, csp] of productionCsp()) {
   test(`Telegram official redirect widget creates iframe with ${host} CSP`, async ({ page }) => {
-    expect(csp).toBeTruthy();
     expect(csp).not.toContain('unsafe-eval');
     await page.route('**/login', async (route) => {
       const response = await route.fetch();
