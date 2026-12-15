@@ -6,7 +6,9 @@ import { ChapterCharacterPicker } from './ChapterCharacterPicker';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { Note, NoteKind } from '../lib/notes';
 import { useNoteMutations } from '../lib/useNoteMutations';
-import { invalidateChapterCharacterLinks, useNotes, useChapterMembers, useCharacters } from '../lib/queries';
+import { invalidateChapterCharacterLinks, useNotes, useChapterMembers, useCharacters, useChapters, useRelationships } from '../lib/queries';
+import { useRelationshipHistory } from '../lib/useRelationshipHistory';
+import { chapterRelationPairs } from '../lib/chapterRelations';
 import { DemoCastContext } from '../lib/demoCast';
 import { getCharacterColor, removePovCharacter, setChapterMember, setPovCharacter } from '../lib/pov';
 import type { ChapterMemberRow } from '../lib/crossrefs';
@@ -100,6 +102,11 @@ export function RightPanel({
   const { data: chapterMembers = [], isPending: membersLoading, error: membersError } = useChapterMembers(chapterId);
   const { data: bookCharacters = [], isFetching: charactersLoading, error: charactersError, hasNextPage, fetchNextPage } = useCharacters(bookId);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
+  // Связи героев главы: в демо героев подменяет учебный набор, запросов о связях нет.
+  const relationsBook = demoCast || demo ? undefined : bookId;
+  const { data: relationships = [] } = useRelationships(relationsBook);
+  const { data: relationshipEvents = [] } = useRelationshipHistory(relationsBook, userId, !!relationsBook && !!chapterId);
+  const { data: bookChapters = [] } = useChapters(relationsBook);
   const currentChapter = useRef(chapterId);
   currentChapter.current = chapterId;
   const povSection = useRef<HTMLElement>(null);
@@ -124,6 +131,11 @@ export function RightPanel({
   const sceneMembers = chapterMembers.filter((member) => member.auto_detected || member.manually_added);
   const manualIds = new Set(sceneMembers.filter((member) => member.manually_added).map((member) => member.character_id));
   const addChoices = bookCharacters.filter((character) => !manualIds.has(character.id));
+  const relationPairs = useMemo(
+    () => (chapterId ? chapterRelationPairs(chapterMembers.map((m) => m.character_id), relationships, relationshipEvents, bookChapters, chapterId) : []),
+    [chapterId, chapterMembers, relationships, relationshipEvents, bookChapters],
+  );
+  const memberNames = useMemo(() => new Map(chapterMembers.map((m) => [m.character_id, m.characters?.name || 'Без имени'])), [chapterMembers]);
   const loadMore = hasNextPage ? () => { if (!charactersLoading) void fetchNextPage(); } : undefined;
   // Ошибка действия показывается в том блоке, где его выполнили; ошибки загрузки — у списка сцены.
   const actionError = isCurrentLinkMutation ? characterLink.error : null;
@@ -401,6 +413,32 @@ export function RightPanel({
                   </div>
                 );
               })}
+
+              {relationPairs.length > 0 && bookId && (
+                <div className="rp-rels" role="group" aria-label="Отношения героев в этой главе">
+                  <div className="rp-rels-head">Отношения к концу главы</div>
+                  {relationPairs.map((pair) => {
+                    const first = memberNames.get(pair.firstId) ?? 'Без имени';
+                    const second = memberNames.get(pair.secondId) ?? 'Без имени';
+                    const text = [pair.labelFirst, pair.labelSecond].filter(Boolean).join(' / ') || 'Без подписи';
+                    return (
+                      <button
+                        key={pair.id}
+                        type="button"
+                        className="rp-rel"
+                        aria-label={`${first} и ${second}: ${text}${pair.isSecret ? '; секретная связь' : ''}. Открыть историю`}
+                        onClick={() => {
+                          const params = new URLSearchParams({ character: pair.firstId, view: 'relationships', chapter: chapterId!, from: 'editor' });
+                          openSection(`/books/${bookId}/characters?${params}`);
+                        }}
+                      >
+                        <span className="rp-rel-names">{first} <span aria-hidden="true">↔</span> {second}</span>
+                        <span className="rp-rel-label">{pair.isSecret && <Icon name="lock" size={11} />} {text}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {selectedChar && (
                 <div

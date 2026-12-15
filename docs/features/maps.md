@@ -30,6 +30,8 @@
 
 ## Связи (CONNECTION_STYLES)
 
+Подпись дороги видна на экране у середины линии (с обводкой для читаемости) и в PNG; без подписи текста нет. Закреплено `WorldMap.connectionLabel.test.tsx`.
+
 `road` — дорога (gold dash) · `river` — река (teal solid) · `path` — тропа (gray dot) · `border` — граница (dark dash)
 
 ## Мобиль (< 768px)

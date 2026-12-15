@@ -626,7 +626,8 @@ export function WorldMap({
             const x2 = to.x   * CW, y2 = to.y   * CH;
             const cs = CONNECTION_STYLES[conn.style];
             const isSel = selectedConnId === conn.id;
-            const pathD = connectionGeometry(conn, x1, y1, x2, y2).d;
+            const geo = connectionGeometry(conn, x1, y1, x2, y2);
+            const pathD = geo.d;
             return (
               <g key={conn.id} data-conn-id={conn.id} style={{ cursor: 'pointer' }}>
                 <path d={pathD} fill="none"
@@ -639,6 +640,19 @@ export function WorldMap({
                 <path d={pathD} fill="none"
                   stroke="transparent" strokeWidth={16} pointerEvents="stroke"
                 />
+                {/* Подпись дороги: раньше была только в PNG-экспорте (B-27). */}
+                {conn.label && (
+                  <text
+                    x={geo.midX} y={geo.midY - 8}
+                    textAnchor="middle" fontSize={12} fontStyle="italic"
+                    fill={isLightMap ? '#3a2810' : '#e4dac8'}
+                    stroke={isLightMap ? 'rgba(232, 220, 198, 0.9)' : 'rgba(34, 27, 21, 0.85)'}
+                    strokeWidth={3.5} strokeLinejoin="round" paintOrder="stroke"
+                    fontFamily="var(--font-ui)" pointerEvents="none" style={{ userSelect: 'none' }}
+                  >
+                    {conn.label}
+                  </text>
+                )}
               </g>
             );
           })}

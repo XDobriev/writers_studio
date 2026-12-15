@@ -30,6 +30,9 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
   const [fitScale, setFitScale] = useState(1);
   const [zoom, setZoom] = useState<number | null>(null);
   const scale = zoom ?? fitScale;
+  // Граф сжимается под экран вместе с текстом: на планшете подписи были мельче 10 px (B-27).
+  // Компенсируем сжатие, но не больше чем в 1,3 раза, иначе подписи налезают друг на друга.
+  const boost = Math.min(1.3, Math.max(1, 0.85 / scale));
   const names = new Map(characters.map((c) => [c.id, c.name || 'Без имени']));
   const characterMap = new Map(characters.map((c) => [c.id, c]));
   const active = characterMap.get(activeId);
@@ -82,7 +85,7 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
       <span>{Math.round(scale * 100)}%</span>
     </div>
     <div ref={viewport} className="rel-graph-scroll" tabIndex={0} role="region" aria-label="Граф связей. Прокрутите для просмотра большого окружения.">
-      <svg className="rel-graph" viewBox={`${boxX} ${boxY} ${boxW} ${boxH}`} style={{ width: boxW * scale, minWidth: boxW * scale, height: boxH * scale }} aria-label="Связи персонажа">
+      <svg className="rel-graph" viewBox={`${boxX} ${boxY} ${boxW} ${boxH}`} style={{ width: boxW * scale, minWidth: boxW * scale, height: boxH * scale, '--rel-boost': boost } as CSSProperties} aria-label="Связи персонажа">
         <defs>
           <radialGradient id={`${uid}-halo`}><stop stopColor="var(--atlas-accent)" stopOpacity=".08" /><stop offset="1" stopColor="var(--atlas-accent)" stopOpacity="0" /></radialGradient>
           <radialGradient id={`${uid}-medallion`} cx=".3" cy=".2" r="1"><stop stopColor="var(--surface-2)" /><stop offset="1" stopColor="var(--surface)" /></radialGradient>
@@ -113,7 +116,7 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
           const partner = r.char_a_id === activeId ? r.char_b_id : r.char_a_id;
           const rawLabel = (central ? r.char_a_id === activeId ? r.label_a : r.label_b : r.label_a) || 'Без подписи';
           const label = rawLabel.length > 26 ? `${rawLabel.slice(0, 25)}…` : rawLabel;
-          const labelWidth = Math.min(208, Math.max(100, label.length * 6.4 + (r.is_secret ? 44 : 28)));
+          const labelWidth = Math.min(208, Math.max(100, label.length * 6.4 + (r.is_secret ? 44 : 28))) * boost;
           const highlighted = focus?.kind === 'relationship' ? focus.id === r.id : focus?.kind === 'character' && (r.char_a_id === focus.id || r.char_b_id === focus.id);
           const accessible = `${names.get(r.char_a_id)} → ${names.get(r.char_b_id)}: ${r.label_a || 'Без подписи'}; ${names.get(r.char_b_id)} → ${names.get(r.char_a_id)}: ${r.label_b || 'Без подписи'}${r.is_secret ? '; Секретная связь' : ''}`;
           return <g key={r.id} role="button" tabIndex={disabled ? -1 : 0} aria-disabled={disabled} data-relationship-id={r.id}
@@ -126,9 +129,9 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
             <path className="rel-atlas__edge-hit" d={path} />
             <path className="rel-atlas__edge-glow" d={path} stroke={`url(#${uid}-edge-${r.id})`} filter={`url(#${uid}-glow)`} />
             <path className="rel-atlas__edge-line" d={path} stroke={`url(#${uid}-edge-${r.id})`} strokeDasharray={r.is_secret ? '5 8' : undefined} />
-            <rect className="rel-atlas__edge-caption" x={x - labelWidth / 2} y={y - 15} width={labelWidth} height={30} rx={15} />
+            <rect className="rel-atlas__edge-caption" x={x - labelWidth / 2} y={y - 15 * boost} width={labelWidth} height={30 * boost} rx={15 * boost} />
             {r.is_secret && <g transform={`translate(${x - labelWidth / 2 + 12},${y - 6})`} className="rel-atlas__lock"><Icon name="lock" size={12} /></g>}
-            <text className="rel-atlas__edge-label" x={x + (r.is_secret ? 7 : 0)} y={y + 4} textAnchor="middle">{label}</text>
+            <text className="rel-atlas__edge-label" x={x + (r.is_secret ? 7 : 0)} y={y + 4 * boost} textAnchor="middle">{label}</text>
           </g>;
         })}
         {graph.characters.map((c, index) => {
