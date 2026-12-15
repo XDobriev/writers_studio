@@ -2103,7 +2103,7 @@ select.input {
 }
 .bill-toggle__opt:not(.bill-toggle__opt--on):hover { color: var(--ink-2); }
 .bill-toggle__opt--on { background: var(--bg); color: var(--ink); }
-.bill-toggle__save { font: 500 var(--fs-tiny) var(--font-mono); letter-spacing: 0.04em; color: var(--ok); }
+.bill-toggle__save { font: 500 var(--fs-meta) var(--font-mono); letter-spacing: 0.04em; color: var(--ok); }
 
 /* ── Toast notifications (fixed bottom) ── */
 .toast {
@@ -3036,6 +3036,9 @@ select.input {
 .lnd-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; align-items: start; }
 .lnd-hero-text { max-width: 640px; }
 .lnd-hero-title { font: 600 clamp(34px,3.6vw,52px)/1.08 var(--font-serif); letter-spacing: -0.025em; text-wrap: balance; color: var(--ink); margin-bottom: 24px; }
+/* Без висячих слов: абзацы не оставляют одно слово в последней строке, заголовки делятся поровну. */
+.lnd-hero-lead, .lnd-max p { text-wrap: pretty; }
+.lnd-max :is(h2, h3) { text-wrap: balance; }
 .lnd-hero-lead { font: 400 19px/1.55 var(--font-serif); color: color-mix(in oklch, var(--ink) 50%, var(--ink-2)); max-width: 480px; margin-bottom: 32px; }
 .lnd-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 28px; }
 .lnd-hero-btn { height: 50px; padding: 0 22px; font-size: var(--fs-lg); display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
@@ -3191,11 +3194,13 @@ select.input {
   background: color-mix(in oklch, var(--surface) 94%, transparent);
   border: 1px solid var(--border);
   border-radius: var(--r-3);
-  padding: 10px 12px 10px 16px;
+  padding: 8px 8px 8px 16px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  max-width: 560px;
+  gap: 16px;
+  /* Одна строка поперёк экрана вместо карточки в углу: низкая полоса, а не блок, который
+     закрывает карточку тарифа или кусок макета при прокрутке (аудит лендинга, F1). */
+  max-width: 880px;
   width: calc(100% - 32px);
   box-shadow: var(--shadow-pop);
   font: 13px var(--font-ui);
@@ -3204,7 +3209,7 @@ select.input {
 .cookie-banner__text { flex: 1; line-height: 1.5; }
 .cookie-banner__link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .cookie-banner__actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.cookie-banner__btn { font-size: var(--fs-sm); height: 44px; padding: 0 14px; }
+.cookie-banner__btn { font-size: var(--fs-sm); height: 40px; padding: 0 14px; }
 body:has(.dialog[aria-modal="true"]) .cookie-banner { z-index: calc(var(--z-modal) - 1); }
 .plan-limit-notice { z-index: calc(var(--z-system) + 6); }
 body:has(.dialog[aria-modal="true"]) .plan-limit-notice { z-index: calc(var(--z-modal) - 1); }
@@ -3251,22 +3256,24 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
     max-width: none;
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
     border-width: 1px 0 0;
     border-radius: var(--r-3) var(--r-3) 0 0;
     font-size: var(--fs-sm);
   }
-  .cookie-banner__text { line-height: 1.4; }
+  .cookie-banner__text { line-height: 1.35; }
+  .cookie-banner__actions { gap: 8px; }
   .cookie-banner__actions .btn { flex: 1; justify-content: center; }
 }
-/* Широкий лендинг: плашка стоит в левой колонке и не закрывает окно редактора и подпись под ним. */
+/* Широкий лендинг, первый экран: плашка стоит в левой колонке и не закрывает окно редактора и
+   подпись под ним. После прокрутки (.cookie-banner--scrolled) — низкая полоса по центру, как везде. */
 @media (min-width: 1200px) {
-  body:has(.lnd-hero-grid) .cookie-banner {
+  body:has(.lnd-hero-grid) .cookie-banner:not(.cookie-banner--scrolled) {
     left: 16px; transform: none; width: 440px; box-sizing: border-box;
-    flex-direction: column; align-items: stretch; gap: 8px;
+    flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px 10px 16px;
   }
-  body:has(.lnd-hero-grid) .cookie-banner__actions .btn { flex: 1; justify-content: center; }
+  body:has(.lnd-hero-grid) .cookie-banner:not(.cookie-banner--scrolled) .cookie-banner__actions .btn { flex: 1; justify-content: center; }
 }
 @media (max-width: 479px) {
   .lnd-footer-grid { grid-template-columns: 1fr; }
