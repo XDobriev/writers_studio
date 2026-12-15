@@ -28,10 +28,10 @@ export const FORMAT_MAIN: { value: Format; label: string; ext: string; desc: str
   { value: 'pdf', label: 'PDF', ext: 'pdf', desc: 'Печать · редактор' },
 ];
 
-export const FORMAT_TEXT: { value: Format; label: string; ext: string; desc?: string }[] = [
-  { value: 'html', label: 'HTML', ext: 'html', desc: 'для публикации на сайте' },
-  { value: 'md', label: 'Markdown', ext: 'md' },
-  { value: 'txt', label: 'TXT', ext: 'txt' },
+export const FORMAT_TEXT: { value: Format; label: string; ext: string; desc?: string; loses: string }[] = [
+  { value: 'html', label: 'HTML', ext: 'html', desc: 'для публикации на сайте', loses: 'Картинки останутся ссылками на файлы в Студии: без интернета и после удаления книги они не откроются.' },
+  { value: 'md', label: 'Markdown', ext: 'md', loses: 'Картинки останутся ссылками на файлы в Студии: без интернета и после удаления книги они не откроются.' },
+  { value: 'txt', label: 'TXT', ext: 'txt', loses: 'Только текст. Картинки не попадают в файл, оформление пропадает. Зачёркнутый текст станет обычным, и читатель его увидит.' },
 ];
 
 export const FORMAT_EXT: Record<Format, string> = {

@@ -252,3 +252,25 @@ describe('Export page: подписи', () => {
     mockNotes = [];
   });
 });
+
+describe('Export page: что теряется в текстовых форматах', () => {
+  const pick = (el: HTMLElement, label: string) => {
+    const btn = [...el.querySelectorAll('.export-fmt-btn')].find((b) => b.textContent === label) as HTMLButtonElement;
+    act(() => { btn.click(); });
+  };
+
+  it('TXT: зачёркнутое станет обычным, картинок не будет', () => {
+    const el = mount();
+    pick(el, 'TXT');
+    expect(el.textContent).toContain('Зачёркнутый текст станет обычным');
+    expect(el.textContent).toContain('Картинки не попадают');
+  });
+
+  it('Markdown и HTML: картинки остаются ссылками на файлы Студии', () => {
+    const el = mount();
+    for (const label of ['Markdown', 'HTML']) {
+      pick(el, label);
+      expect(el.textContent).toContain('Картинки останутся ссылками');
+    }
+  });
+});
