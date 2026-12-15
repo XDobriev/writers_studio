@@ -31,8 +31,8 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
   const [zoom, setZoom] = useState<number | null>(null);
   const scale = zoom ?? fitScale;
   // Граф сжимается под экран вместе с текстом: на планшете подписи были мельче 10 px (B-27).
-  // Компенсируем сжатие, но не больше чем в 1,3 раза, иначе подписи налезают друг на друга.
-  const boost = Math.min(1.3, Math.max(1, 0.85 / scale));
+  // Компенсируем сжатие, но не больше чем в 1,6 раза, иначе подписи налезают друг на друга.
+  const boost = Math.min(1.6, Math.max(1, 0.85 / scale));
   const names = new Map(characters.map((c) => [c.id, c.name || 'Без имени']));
   const characterMap = new Map(characters.map((c) => [c.id, c]));
   const active = characterMap.get(activeId);
