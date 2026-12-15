@@ -88,6 +88,7 @@ describe('ImportManuscriptModal', () => {
           author: 'Автор',
           units: [],
           images: new Map(),
+          notices: [],
         },
         options: [
           { mode: 'headings', count: 2, available: true },
@@ -169,6 +170,7 @@ describe('ImportManuscriptModal', () => {
           author: '',
           units: [],
           images: new Map(),
+          notices: [],
         },
         options: [{ mode: 'headings', count: 2, available: true }],
         mode: 'headings',
@@ -206,6 +208,7 @@ describe('ImportManuscriptModal', () => {
           author: '',
           units: [],
           images: new Map(),
+          notices: [],
         },
         options: [{ mode: 'single', count: 1, available: true }],
         mode: 'single',

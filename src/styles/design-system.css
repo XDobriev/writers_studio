@@ -3926,6 +3926,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   opacity: 0.5;
   cursor: default;
 }
+.import-notices { margin: 0; padding: 8px 12px 8px 28px; background: var(--bg-deep); border-radius: var(--r-6); font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--ink-2); }
 .import-summary { font: 400 var(--fs-sm) var(--font-mono); color: var(--ink-3); }
 .import-status { display: flex; align-items: center; gap: 10px; padding: 24px 4px; font: 400 var(--fs-ui) var(--font-ui); color: var(--ink-2); }
 

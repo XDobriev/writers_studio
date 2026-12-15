@@ -15,6 +15,8 @@ export interface DocxResult {
   /** Файл выгружен самой Студией. */
   ownExport: boolean;
   hasTitlePage: boolean;
+  /** Что перенесётся не так, как в Word: автор читает это до создания книги. */
+  notices: string[];
 }
 
 const TITLE_CLASS = 'import-docx-title';
@@ -128,10 +130,21 @@ function placeFootnotes(html: string): string {
   return doc.body.innerHTML;
 }
 
+const NOTICE_CHECKS: [RegExp, string][] = [
+  [/<w:tbl[ >]/, 'Таблицы превратятся в обычные абзацы: строки и столбцы не сохранятся.'],
+  [/<w:(?:ins|del|moveFrom|moveTo) [^>]*w:author=/, 'Правки из режима рецензирования будут приняты: вставленное останется, удалённое пропадёт.'],
+  [/<w:(?:footnote|endnote)Reference /, 'Сноски переедут в конец своих глав, под подзаголовок «Примечания».'],
+  [/<w:commentReference /, 'Комментарии из Word не переносятся.'],
+];
+
+async function readNotices(zip: JSZip): Promise<string[]> {
+  const xml = (await zip.file('word/document.xml')?.async('string')) ?? '';
+  return NOTICE_CHECKS.filter(([re]) => re.test(xml)).map(([, message]) => message);
+}
+
 /** Название, автор и метка Студии из docProps/core.xml — mammoth их не отдаёт. */
-async function readCoreProps(buf: ArrayBuffer): Promise<{ title: string | null; author: string | null; ownExport: boolean }> {
+async function readCoreProps(zip: JSZip): Promise<{ title: string | null; author: string | null; ownExport: boolean }> {
   try {
-    const zip = await JSZip.loadAsync(buf);
     const xml = await zip.file('docProps/core.xml')?.async('string');
     if (!xml) return { title: null, author: null, ownExport: false };
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
@@ -154,8 +167,11 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxResult> {
   const images: ImportImages = new Map();
   let imageCount = 0;
   const { default: mammoth } = await import('mammoth');
-  const [props, result] = await Promise.all([
-    readCoreProps(buf),
+  // Битый zip не повод падать здесь: mammoth ниже скажет об этом сам.
+  const zip = await JSZip.loadAsync(buf).catch(() => new JSZip());
+  const [props, notices, result] = await Promise.all([
+    readCoreProps(zip),
+    readNotices(zip),
     mammoth.convertToHtml(
       // Браузерная сборка mammoth читает arrayBuffer; node-сборка (vitest) — только buffer.
       { arrayBuffer: buf, ...nodeBufferInput(buf) },
@@ -182,5 +198,5 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxResult> {
   const titleTag = `<h1 class="${TITLE_CLASS}">`;
   const hasTitlePage = result.value.includes(titleTag);
   const html = result.value.replaceAll(titleTag, '<h1>');
-  return { ...props, hasTitlePage, html: placeFootnotes(applyAlignment(html)), images };
+  return { ...props, hasTitlePage, html: placeFootnotes(applyAlignment(html)), images, notices };
 }

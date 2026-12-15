@@ -125,6 +125,12 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, o
             </div>
           </div>
 
+          {state.parsed.notices.length > 0 && (
+            <ul className="import-notices" aria-label="Что перенесётся иначе">
+              {state.parsed.notices.map((n) => <li key={n}>{n}</li>)}
+            </ul>
+          )}
+
           <div>
             <div className="import-summary" style={{ marginBottom: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
               <span>
