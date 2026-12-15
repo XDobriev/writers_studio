@@ -13,6 +13,7 @@ import { LandingPricing } from '../components/LandingPricingSection';
 import { faqJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { usePageMeta } from '../lib/usePageMeta';
 import { PageEntranceContext } from '../components/PageMotion';
+import { trackGoal } from '../lib/analytics';
 
 export default function Landing() {
   usePageMeta({
@@ -93,7 +94,7 @@ function LandingNav() {
       </nav>
       <span className="lnd-nav-sep" style={{ width: 1, height: 18, background: 'var(--border-soft)', flexShrink: 0 }} />
       <Link to="/login" className="lnd-nav-login" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none', padding: '12px 6px', margin: '-12px -6px', whiteSpace: 'nowrap' }}>Войти</Link>
-      <Link to="/login?tab=signup" className="btn btn--primary lnd-nav-signup" style={{ height: 44, padding: '0 16px', fontSize: 'var(--fs-ui)', textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}>Начать писать бесплатно</Link>
+      <Link to="/login?tab=signup" onClick={() => trackGoal('cta_signup_nav')} className="btn btn--primary lnd-nav-signup" style={{ height: 44, padding: '0 16px', fontSize: 'var(--fs-ui)', textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}>Начать писать бесплатно</Link>
     </header>
   );
 }
@@ -123,15 +124,15 @@ function LandingHero() {
               Главы, персонажи, хронология и карта мира&nbsp;— рядом с рукописью. Пишете вы, не нейросеть.
             </motion.p>
             <motion.div variants={heroItemVariants} className="lnd-hero-actions">
-              <SpotlightButton className="btn btn--primary lnd-hero-btn" onClick={() => navigate('/login?tab=signup')}>
+              <SpotlightButton className="btn btn--primary lnd-hero-btn" onClick={() => { trackGoal('cta_signup_hero'); navigate('/login?tab=signup'); }}>
                 Начать писать бесплатно
               </SpotlightButton>
-              <button type="button" className="btn lnd-hero-btn lnd-hero-btn--second" onClick={() => navigate('/demo')}>
+              <button type="button" className="btn lnd-hero-btn lnd-hero-btn--second" onClick={() => { trackGoal('cta_demo_hero'); navigate('/demo'); }}>
                 Посмотреть редактор
               </button>
             </motion.div>
             <motion.p variants={heroItemVariants} className="lnd-hero-note">
-              Одна книга бесплатно навсегда. Без карты.
+              Одна книга бесплатно навсегда. Без банковской карты.
             </motion.p>
           </motion.div>
           {/* Окно без входной анимации: это крупнейшая картинка первого экрана (LCP). */}
@@ -317,14 +318,14 @@ function LandingCTA() {
           Начните свою <em style={{ fontWeight: 500, color: 'var(--accent-2)' }}>книгу</em><br />сегодня вечером.
         </h2>
         <p style={{ font: '400 18px/1.55 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 560, margin: '0 auto 40px' }}>
-          Бесплатно, без карты, без 14-дневного триала. Регистрация в три клика — и у вас открыт первый лист.
+          Бесплатно, без банковской карты, без 14-дневного триала. Регистрация в три клика — и у вас открыт первый лист.
         </p>
         <div style={{ display: 'inline-flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
-          <SpotlightButton className="btn btn--primary" style={{ height: 50, padding: '0 28px', fontSize: 'var(--fs-lg)', display: 'inline-flex', alignItems: 'center' }} onClick={() => navigate('/login?tab=signup')}>
+          <SpotlightButton className="btn btn--primary" style={{ height: 50, padding: '0 28px', fontSize: 'var(--fs-lg)', display: 'inline-flex', alignItems: 'center' }} onClick={() => { trackGoal('cta_signup_final'); navigate('/login?tab=signup'); }}>
             Начать писать бесплатно
           </SpotlightButton>
-          <Link to="/login" className="btn" style={{ height: 50, padding: '0 22px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
-            <Icon name="eye" size={15} /> Войти
+          <Link to="/demo" onClick={() => trackGoal('cta_demo_final')} className="btn" style={{ height: 50, padding: '0 22px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
+            <Icon name="eye" size={15} /> Посмотреть редактор
           </Link>
         </div>
       </motion.div>

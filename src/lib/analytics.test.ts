@@ -11,10 +11,11 @@ beforeAll(() => {
 });
 
 describe('Метрика: просмотры страниц в SPA', async () => {
-  const { setConsent, trackPageView, trackSignupTab } = await import('./analytics');
+  const { setConsent, trackPageView, trackSignupTab, trackGoal } = await import('./analytics');
 
   it('до согласия ничего не шлёт', () => {
     trackPageView();
+    trackGoal('cta_signup_hero');
     expect(calls).toEqual([]);
   });
 
@@ -62,5 +63,10 @@ describe('Метрика: просмотры страниц в SPA', async () =>
     expect(calls[calls.length - 1][2]).toBe('https://avtorstudio.com/login?plan=pro&tab=signup');
     expect(location.search).toBe('?plan=pro&tg_state=secret-tab-state');
     expect(JSON.stringify(calls)).not.toContain('secret-tab-state');
+  });
+
+  it('цель кнопки: после согласия уходит reachGoal с её именем', () => {
+    trackGoal('cta_signup_hero');
+    expect(calls[calls.length - 1]).toEqual([109723861, 'reachGoal', 'cta_signup_hero']);
   });
 });
