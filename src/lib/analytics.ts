@@ -42,6 +42,14 @@ export function trackSignupTab(): void {
   sendHit(url.href);
 }
 
+// Цель-событие: какая именно кнопка лендинга привела к шагу. Сам переход (/login?tab=signup, /demo)
+// Метрика видит по адресу, а место нажатия по адресу не определить. Без согласия не шлёт.
+// Идентификатор цели нужно завести в Метрике (тип «JavaScript-событие»), иначе это лишь событие в отчёте.
+export function trackGoal(name: string): void {
+  if (!started || !window.ym) return;
+  window.ym(COUNTER_ID, 'reachGoal', name);
+}
+
 function sendHit(url: string): void {
   if (!started || !window.ym || url === lastUrl) return;
   window.ym(COUNTER_ID, 'hit', url, { referer: lastUrl ?? document.referrer });
