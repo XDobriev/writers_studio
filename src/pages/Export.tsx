@@ -467,7 +467,7 @@ export default function Export() {
                 onChange={(v) => setDoneOnly(!v)}
               />
               <ToggleRow
-                label="Титульная страница и оглавление"
+                label="Титульная страница"
                 isOn={includeTitlePage}
                 onChange={setIncludeTitlePage}
               />
