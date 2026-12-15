@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { LogoMark } from '../components/LogoMark';
 import { heroContainerVariants, heroItemVariants, revealVariants } from '../lib/motion';
 import { SpotlightButton } from '../components/SpotlightButton';
+import { LandingHeroEditor } from '../components/LandingHeroEditor';
 import { LandingFeatures } from '../components/LandingFeaturesSection';
 import { LandingProcess } from '../components/LandingProcessSection';
 import { LandingPricing } from '../components/LandingPricingSection';
@@ -92,7 +93,7 @@ function LandingNav() {
       </nav>
       <span className="lnd-nav-sep" style={{ width: 1, height: 18, background: 'var(--border-soft)', flexShrink: 0 }} />
       <Link to="/login" className="lnd-nav-login" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none', padding: '12px 6px', margin: '-12px -6px', whiteSpace: 'nowrap' }}>Войти</Link>
-      <Link to="/login?tab=signup" className="btn btn--primary" style={{ height: 44, padding: '0 16px', fontSize: 'var(--fs-ui)', display: 'inline-flex', alignItems: 'center', textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}>Начать свою книгу</Link>
+      <Link to="/login?tab=signup" className="btn btn--primary lnd-nav-signup" style={{ height: 44, padding: '0 16px', fontSize: 'var(--fs-ui)', textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}>Начать писать бесплатно</Link>
     </header>
   );
 }
@@ -103,42 +104,11 @@ function LandingHero() {
   // Страница смонтирована поверх пререндера: заголовок уже на экране, вход с нуля не проигрываем.
   const overPrerender = useContext(PageEntranceContext);
   const navigate = useNavigate();
-  const sectionRef = useRef<HTMLElement>(null);
-  const tiltRef = useRef<HTMLDivElement>(null);
-  const rafRef = useRef<number>(0);
-
-  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const section = sectionRef.current;
-    const tilt = tiltRef.current;
-    if (!section || !tilt) return;
-    const rect = section.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width * 2 - 1;
-    const ny = (e.clientY - rect.top) / rect.height * 2 - 1;
-    cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => {
-      if (!tiltRef.current) return;
-      tiltRef.current.style.transition = 'transform 0.1s ease-out';
-      tiltRef.current.style.transform = `rotateY(${-9 + nx * 4}deg) rotateX(${2 - ny * 4}deg)`;
-    });
-  }, []);
-
-  const handleMouseLeave = useCallback(() => {
-    cancelAnimationFrame(rafRef.current);
-    if (!tiltRef.current) return;
-    tiltRef.current.style.transition = 'transform 0.65s cubic-bezier(0.16,1,0.3,1)';
-    tiltRef.current.style.transform = 'rotateY(-9deg) rotateX(2deg)';
-  }, []);
 
   return (
-    <section
-      ref={sectionRef}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      style={{ position: 'relative', padding: 'clamp(120px,14vw,160px) clamp(20px,4vw,56px) clamp(64px,8vw,80px)', background: 'var(--bg-deep)', overflow: 'hidden' }}
-    >
-      <div style={{ position: 'absolute', inset: 0, opacity: 0.08, backgroundImage: 'linear-gradient(oklch(0.95 0.01 80) 1px,transparent 1px),linear-gradient(90deg,oklch(0.95 0.01 80) 1px,transparent 1px)', backgroundSize: '56px 56px', pointerEvents: 'none', maskImage: 'radial-gradient(120% 90% at 78% 30%, #000 40%, transparent 78%)', WebkitMaskImage: 'radial-gradient(120% 90% at 78% 30%, #000 40%, transparent 78%)' }} />
-      <div className="lnd-max" style={{ position: 'relative' }}>
+    <section className="lnd-hero">
+      <div className="lnd-hero-backdrop" aria-hidden="true" />
+      <div className="lnd-hero-inner">
         <div className="lnd-hero-grid">
           <motion.div
             className="lnd-hero-text"
@@ -146,88 +116,29 @@ function LandingHero() {
             initial={overPrerender ? false : 'initial'}
             animate="animate"
           >
-            {/* Блочный flex и явная высота строки: h1 ниже не должен зависеть от метрик шрифта (G-16, e2e/landing-hero-shift). */}
-            <motion.div variants={heroItemVariants} style={{ display: 'flex', width: 'fit-content', alignItems: 'center', gap: 8, padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 'var(--r-full)', background: 'var(--bg-deep)', marginBottom: 28 }}>
-              <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: 'var(--accent)' }} />
-              <span style={{ font: '500 var(--fs-meta)/14px var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink)' }}>Студия для писателей</span>
-            </motion.div>
-            <motion.h1 variants={heroItemVariants} style={{ font: '600 clamp(38px,4.6vw,64px)/1.03 var(--font-serif)', letterSpacing: '-0.025em', marginBottom: 28, color: 'var(--ink)' }}>
-              Пишите роман целиком —
-              <br />
-              от первого предложения
-              <br />
-              до <em style={{ fontStyle: 'italic', fontWeight: 500, color: 'var(--accent-2)' }}>готовой книги</em>.
+            <motion.h1 variants={heroItemVariants} className="lnd-hero-title">
+              Редактор для тех, кто пишет книги
             </motion.h1>
-            <motion.p variants={heroItemVariants} style={{ font: '400 clamp(16px,1.5vw,19px)/1.6 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 520, marginBottom: 36 }}>
-              Хватит собирать книгу из заметок, таблиц и чатов. Рукопись, персонажи, карта мира и хронология — рядом, в одном чистом редакторе. А писать будете вы, не нейросеть.
+            <motion.p variants={heroItemVariants} className="lnd-hero-lead">
+              Главы, персонажи, хронология и карта мира&nbsp;— рядом с рукописью. Пишете вы, не нейросеть.
             </motion.p>
-            <motion.div variants={heroItemVariants} style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
-              <SpotlightButton className="btn btn--primary" style={{ height: 46, padding: '0 22px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center' }} onClick={() => navigate('/login?tab=signup')}>
-                Начать свою книгу
+            <motion.div variants={heroItemVariants} className="lnd-hero-actions">
+              <SpotlightButton className="btn btn--primary lnd-hero-btn" onClick={() => navigate('/login?tab=signup')}>
+                Начать писать бесплатно
               </SpotlightButton>
-              <button type="button" className="btn" style={{ height: 46, padding: '0 18px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }} onClick={() => navigate('/demo')}>
-                Посмотреть, как выглядит →
+              <button type="button" className="btn lnd-hero-btn lnd-hero-btn--second" onClick={() => navigate('/demo')}>
+                Посмотреть редактор
               </button>
             </motion.div>
-            <motion.div variants={heroItemVariants}>
-              <p style={{ font: '400 var(--fs-ui)/1.5 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
-                Бесплатный план — навсегда. Без привязки карты и сгорающего триала.
-              </p>
-              <p style={{ font: '400 var(--fs-sm)/1.6 var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.02em', margin: '10px 0 0' }}>
-                4 режима письма · 7 форматов экспорта · карта мира · хронология · автосохранение
-              </p>
-            </motion.div>
-            <div className="lnd-hero-mobile-card" aria-hidden="true">
-              <div style={{ background: 'var(--paper)', padding: '24px 28px', color: 'var(--paper-ink)', fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-md)', lineHeight: 1.8 }}>
-                <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 8 }}>Глава первая</div>
-                <div style={{ font: '600 22px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 12, color: 'var(--paper-ink)' }}>Город, которого нет</div>
-                <div style={{ width: 24, height: 1, background: 'var(--paper-ink)', opacity: 0.25, marginBottom: 16 }} />
-                <p style={{ margin: '0 0 0.8em' }}>Корна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
-                <p style={{ margin: 0, textIndent: '1.4em', color: 'var(--paper-ink-2)' }}>Иней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и сушёным мхом…</p>
-              </div>
-            </div>
+            <motion.p variants={heroItemVariants} className="lnd-hero-note">
+              Одна книга бесплатно навсегда. Без карты.
+            </motion.p>
           </motion.div>
-          <div className="lnd-hero-sheet" style={{ position: 'relative', height: 540 }} aria-hidden="true">
-            <FloatingSheet tiltRef={tiltRef} />
-            <div style={{ position: 'absolute', top: 14, right: -16, width: 200, transform: 'rotate(2deg)' }}>
-              <div className="lnd-note-in n1" style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)', padding: '10px 12px', boxShadow: '0 10px 30px oklch(0 0 0 / 0.35)' }}>
-                <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 5 }}>Идея · 5 мин</div>
-                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink)', lineHeight: 1.45 }}>Сделать упоминание матери Иней в начале — отзеркалит финал.</div>
-              </div>
-            </div>
-            <div style={{ position: 'absolute', bottom: 40, left: -22, width: 190, transform: 'rotate(-1.5deg)' }}>
-              <div className="lnd-note-in n2" style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)', padding: '10px 12px', boxShadow: '0 10px 30px oklch(0 0 0 / 0.35)' }}>
-                <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 5 }}>Важно · 10 мин</div>
-                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink)', lineHeight: 1.45 }}>НЕ называть имя 12-го картографа до главы 8.</div>
-              </div>
-            </div>
-          </div>
+          {/* Окно без входной анимации: это крупнейшая картинка первого экрана (LCP). */}
+          <LandingHeroEditor />
         </div>
       </div>
     </section>
-  );
-}
-
-function FloatingSheet({ tiltRef }: { tiltRef: React.RefObject<HTMLDivElement> }) {
-  return (
-    <div style={{ position: 'absolute', inset: 0, perspective: '1600px' }}>
-      <div
-        ref={tiltRef}
-        style={{ position: 'absolute', inset: 0, transform: 'rotateY(-9deg) rotateX(2deg)', transformOrigin: 'center center', transformStyle: 'preserve-3d', willChange: 'transform' }}
-      >
-      <div className="lnd-sheet-float" style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transformOrigin: 'center center', boxShadow: '-40px 60px 120px oklch(0 0 0 / 0.5)' }}>
-        <div style={{ background: 'var(--paper)', borderRadius: 'var(--r-6) var(--r-6) 0 0', padding: '48px 56px', height: '100%', color: 'var(--paper-ink)', fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-md)', lineHeight: 1.85, overflow: 'hidden' }}>
-          <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 10 }}>Глава первая</div>
-          <div style={{ font: '600 26px var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 6, color: 'var(--paper-ink)' }}>Город, которого нет</div>
-          <div style={{ width: 30, height: 1, background: 'var(--paper-ink)', opacity: 0.3, marginBottom: 20 }} />
-          <p style={{ margin: '0 0 0.9em' }}>Корна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
-          <p style={{ margin: '0 0 0.9em', textIndent: '1.4em' }}>Иней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и сушёным мхом. <span style={{ background: 'color-mix(in oklch, var(--tab-idea) 45%, transparent)', padding: '1px 2px', borderRadius: 'var(--r-1)' }}>Она перечерчивала контуры озера, которого никогда не видела</span>, когда чьи-то шаги остановились за её спиной.</p>
-          <p style={{ margin: '0 0 0.9em', textIndent: '1.4em' }}>— Картограф Ворон, — сказал голос. Голос был старый и строгий, как страница. — Магистр требует вас немедленно.</p>
-          <p style={{ margin: 0, textIndent: '1.4em' }}>Иней не подняла голову. Кисть вела мягкую кривую — северный край озера, мнимый, но обязательный для атласа.<span style={{ display: 'inline-block', width: 2, height: '1em', background: 'var(--accent)', marginLeft: 1, verticalAlign: 'middle', animation: 'blink 1s step-end infinite' }} /></p>
-        </div>
-      </div>
-      </div>
-    </div>
   );
 }
 
@@ -410,7 +321,7 @@ function LandingCTA() {
         </p>
         <div style={{ display: 'inline-flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
           <SpotlightButton className="btn btn--primary" style={{ height: 50, padding: '0 28px', fontSize: 'var(--fs-lg)', display: 'inline-flex', alignItems: 'center' }} onClick={() => navigate('/login?tab=signup')}>
-            Начать свою книгу
+            Начать писать бесплатно
           </SpotlightButton>
           <Link to="/login" className="btn" style={{ height: 50, padding: '0 22px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
             <Icon name="eye" size={15} /> Войти

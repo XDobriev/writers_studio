@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useContext, useMemo, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from './Icon';
@@ -7,6 +7,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import type { Note, NoteKind } from '../lib/notes';
 import { useNoteMutations } from '../lib/useNoteMutations';
 import { invalidateChapterCharacterLinks, useNotes, useChapterMembers, useCharacters } from '../lib/queries';
+import { DemoCastContext } from '../lib/demoCast';
 import { getCharacterColor, removePovCharacter, setChapterMember, setPovCharacter } from '../lib/pov';
 import type { ChapterMemberRow } from '../lib/crossrefs';
 import { onTablistKeyDown } from '../lib/tablistKeys';
@@ -80,6 +81,9 @@ export function RightPanel({
   draftId,
 }: RightPanelProps) {
   const navigate = useNavigate();
+  // В демо разделы книги закрыты: переход увёл бы на страницу входа.
+  const demoCast = useContext(DemoCastContext);
+  const openSection = (path: string) => (demoCast ? demoCast.openSection() : navigate(path));
   const queryClient = useQueryClient();
   const labels: Record<string, string> = { idea: 'Идея', question: 'Вопрос', todo: 'TODO', important: 'Важно', custom: 'Прочее' };
   const KIND_COLORS: Record<string, string> = {
@@ -439,7 +443,7 @@ export function RightPanel({
                       <button
                         type="button"
                         className="rp-char-dossier-link"
-                        onClick={() => navigate(`/books/${bookId}/characters?char=${selectedChar.id}`)}
+                        onClick={() => openSection(`/books/${bookId}/characters?char=${selectedChar.id}`)}
                       >
                         В картотеку →
                       </button>
@@ -448,7 +452,7 @@ export function RightPanel({
                         className="rp-char-dossier-link"
                         onClick={() => {
                           const params = new URLSearchParams({ character: selectedChar.id, view: 'relationships', ...(chapterId ? { chapter: chapterId } : {}), from: 'editor' });
-                          navigate(`/books/${bookId}/characters?${params}`);
+                          openSection(`/books/${bookId}/characters?${params}`);
                         }}
                       >
                         Связи персонажа →

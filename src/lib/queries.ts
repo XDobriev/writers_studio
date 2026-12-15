@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import {
   defaultShouldDehydrateQuery,
   useQuery,
@@ -35,6 +35,7 @@ import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
 import { listOutboxItems, useOutboxBookItems } from './offlineStore';
 import { offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
+import { DemoCastContext } from './demoCast';
 
 const CHARACTERS_PAGE_SIZE = 50;
 
@@ -200,7 +201,12 @@ export function useChapterContent(chapterId: string | undefined, bookId?: string
   });
 }
 
+/** В демо запрос выключен, а данные уже есть: статус должен говорить то же самое. */
+const DEMO_QUERY_DONE = { isPending: false, isSuccess: true, status: 'success', error: null } as const;
+
 export function useCharacters(bookId: string | undefined) {
+  // Демо: героев даёт контекст — ни запроса, ни outbox.
+  const demo = useContext(DemoCastContext);
   const result = useInfiniteQuery({
     queryKey: bookId ? QUERY_KEYS.characters(bookId) : ['characters', null],
     queryFn: ({ pageParam }: { pageParam: number }) =>
@@ -210,19 +216,21 @@ export function useCharacters(bookId: string | undefined) {
       lastPage.length < CHARACTERS_PAGE_SIZE
         ? undefined
         : allPages.reduce((sum, p) => sum + p.length, 0),
-    enabled: !!bookId,
+    enabled: !!bookId && !demo,
     staleTime: 2 * 60_000,
   });
-  const outbox = useOutboxBookItems(bookId);
+  const outbox = useOutboxBookItems(demo ? undefined : bookId);
   const data = useMemo(() => {
+    if (demo) return demo.characters;
     if (!result.data || !bookId) return undefined;
     return offlineCharacters.overlay(bookId, result.data.pages.flat(), outbox);
-  }, [result.data, bookId, outbox]);
+  }, [demo, result.data, bookId, outbox]);
   return {
     ...result,
+    ...(demo ? DEMO_QUERY_DONE : null),
     data,
     fetchNextPage: result.fetchNextPage,
-    hasNextPage: result.hasNextPage,
+    hasNextPage: demo ? false : result.hasNextPage,
     isFetchingNextPage: result.isFetchingNextPage,
   };
 }
@@ -325,11 +333,14 @@ export function useChapterCharacters(characterId: string | undefined) {
 }
 
 export function useChapterMembers(chapterId: string | undefined) {
-  return useQuery<ChapterMemberRow[]>({ ...makeQuery(
+  const demo = useContext(DemoCastContext);
+  const result = useQuery<ChapterMemberRow[]>({ ...makeQuery(
     chapterId ? QUERY_KEYS.chapterMembers(chapterId) : ['chapter-members', null],
     () => listChapterMembers(chapterId!),
     30_000,
-  ), refetchOnMount: 'always' });
+  ), refetchOnMount: 'always', ...(demo ? { enabled: false } : null) });
+  if (!demo) return result;
+  return { ...result, ...DEMO_QUERY_DONE, data: chapterId ? demo.membersOf(chapterId) : [] };
 }
 
 export function useChapterVersions(chapterId: string | undefined) {

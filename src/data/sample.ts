@@ -149,10 +149,6 @@ export function withDemoDictionary(own: string[], isSample: boolean): string[] {
 }
 
 export const SAMPLE_PROSE = `
-<p class="no-indent" style="font-variant: small-caps; letter-spacing: 0.06em; color: var(--paper-ink-2); font-size: 13px; margin-bottom: 32px;">Глава первая</p>
-<h2 class="ch-title" style="font-family: var(--font-serif); font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -0.012em; margin-bottom: 24px;">Город, которого нет</h2>
-<div class="ch-rule"></div>
-
 <p class="no-indent">Корна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.</p>
 
 <p>Иней Ворон узнала об этом в архиве, на третьем этаже башни, где пахло железом и сушёным мхом. <span class="mh">Она переписывала контуры озера, которого никогда не видела</span>, когда чьи-то шаги остановились за её спиной — слишком близко, чтобы быть случайными.</p>

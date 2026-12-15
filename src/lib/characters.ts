@@ -7,6 +7,8 @@ import { offlineCharacters } from './offlineEntities';
 import { updateKeepingForeignText } from './foreignText';
 import type { SeenText } from './longText';
 
+export { displayQuote } from './displayQuote';
+
 export type CharacterRole = 'protagonist' | 'secondary' | 'minor';
 
 // Выведено из БД (Tables<'characters'>); role сужен до union для ROLE_LABELS/exhaustive-проверок.
@@ -15,12 +17,6 @@ export type Character = Omit<Tables<'characters'>, 'role'> & { role: CharacterRo
 export type CharacterPatch = Partial<
   Pick<Character, 'name' | 'role' | 'age' | 'quote' | 'appearance' | 'personality' | 'interior_life' | 'exterior_life' | 'gap' | 'backstory' | 'notes' | 'position' | 'avatar_url' | 'aliases'>
 >;
-
-/** Цитата в «ёлочках»; свои внешние кавычки не удваиваются, вложенные не трогаются. */
-export function displayQuote(quote: string): string {
-  const text = quote.trim();
-  return `«${/^[«"„].*[»"“]$/s.test(text) ? text.slice(1, -1) : text}»`;
-}
 
 const repo = createRepository<Character>(
   'characters',

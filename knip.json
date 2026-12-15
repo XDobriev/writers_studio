@@ -12,6 +12,9 @@
   "ignore": [
     "src/lib/database.types.ts"
   ],
+  "ignoreBinaries": [
+    "ffmpeg"
+  ],
   "ignoreDependencies": [
     "@floating-ui/dom",
     "ts-md5"

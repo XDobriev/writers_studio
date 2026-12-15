@@ -6,6 +6,7 @@ import { htmlToText } from './htmlUtils';
 import type { SeriesTransferState } from '../components/SeriesTransferPicker';
 import { COVERS } from '../components/CoverPicker';
 import { NOVEL } from '../data/sample';
+import { SAMPLE_CHARACTERS } from '../data/sampleCharacters';
 import { SAMPLE_CHAPTERS, SAMPLE_NOTE_CHAPTERS, SAMPLE_POV_NAME, SAMPLE_RELATIONSHIPS } from '../data/sampleChapters';
 
 export type LiteraryFormId = 'novel' | 'novella' | 'short_story' | 'free';
@@ -163,44 +164,12 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
     const chapters = await createChaptersBulk(book.id, userId, chaptersToCreate);
 
     // 3. Персонажи (3 ключевых персонажа — соблюдаем Free limit <= 3)
-    const charactersToCreate = [
-      {
-        book_id: book.id,
-        user_id: userId,
-        name: 'Иней Ворон',
-        role: 'protagonist' as const,
-        age: 31,
-        quote: '„Город, которого нет“, — мысленно повторила она, и эти слова легли в её память как мокрое железо в снег.',
-        backstory: 'Картограф ордена Тереи. Получила приказ восстановить карту исчезнувшего города Корны.',
-        appearance: 'Худая, в тёмном шерстяном плаще картографа с серебряной пряжкой.',
-        personality: 'Сдержанная, наблюдательная, склонна к методичной работе с деталями.',
-        position: 0,
-      },
-      {
-        book_id: book.id,
-        user_id: userId,
-        name: 'Стен Кальм',
-        role: 'secondary' as const,
-        age: 64,
-        quote: 'Карты лгут чаще, чем люди, потому что людям верят меньше.',
-        backstory: 'Хранитель архива Тереи. Знает всё о старых экспедициях.',
-        appearance: 'Седой, сухощавый, пальцы испачканы железо-галловыми чернилами.',
-        personality: 'Ворчливый, осторожный, преданный архиву.',
-        position: 1,
-      },
-      {
-        book_id: book.id,
-        user_id: userId,
-        name: 'Лето Маркис',
-        role: 'secondary' as const,
-        age: 38,
-        quote: 'Тракт не любит тех, кто смотрит назад.',
-        backstory: 'Наёмник, встреченный в трактире «Серая Цапля». Бывал в Корне до катастрофы.',
-        appearance: 'Шрам через левую бровь, потрёпанная кольчуга, спокойный тяжёлый взгляд.',
-        personality: 'Прагматичный, молчаливый, надёжный в бою.',
-        position: 2,
-      },
-    ].map((c) => ({ ...c, id: crypto.randomUUID() }));
+    const charactersToCreate = SAMPLE_CHARACTERS.map((c) => ({
+      ...c,
+      book_id: book.id,
+      user_id: userId,
+      id: crypto.randomUUID(),
+    }));
     const { error: charErr } = await supabase.from('characters').insert(charactersToCreate);
     if (charErr) throw charErr;
     const characterId = new Map(charactersToCreate.map((c) => [c.name, c.id]));

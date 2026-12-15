@@ -36,6 +36,12 @@
 - Данные через `@tanstack/react-query` (хуки `useCharacters`, `useRelationships`, `useChapterCharacters`, `useChapterMembers` из `queries.ts`).
 - **Персонажи в правой панели редактора.** `RightPanel.tsx` показывает управление POV и список участников в разных блоках вкладки «Заметки». `useChapterMembers(chapterId)` загружает оба набора из `listChapterMembers`. Изменения обновляют список участников, POV в «Структуре» и связи в картотеке. [Порядок выпуска F-15](../codex-harness.md#release-f-15)
 
+## Герои в демо и на лендинге
+
+- Герои `/demo` берутся из учебного набора `src/data/sampleCharacters.ts` (он же создаёт учебную книгу). `DemoCastContext` из `src/lib/demoCast.ts` подменяет источник в `useCharacters` и `useChapterMembers`: запросов о героях из демо нет.
+- Досье в демо не открывается: вместо страницы персонажей показывается то же приглашение, что и у других разделов.
+- `CharacterCard` — вид карточки без положения и роутера: в редакторе его ставит `CharacterHoverCard`, на первом экране лендинга — `LandingHeroEditor` ([правило](../design.md)).
+
 <a id="name-search"></a>
 ## Поиск имён в тексте (B-13)
 
