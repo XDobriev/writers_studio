@@ -3201,7 +3201,9 @@ select.input {
   /* Одна строка поперёк экрана вместо карточки в углу: низкая полоса, а не блок, который
      закрывает карточку тарифа или кусок макета при прокрутке (аудит лендинга, F1). */
   max-width: 880px;
-  width: calc(100% - 32px);
+  /* border-box и вырезы: иначе в ландшафте iPhone содержимое уходит под вырез (e2e/safe-area.spec.ts). */
+  box-sizing: border-box;
+  width: calc(100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   box-shadow: var(--shadow-pop);
   font: 13px var(--font-ui);
   color: var(--ink-2);
