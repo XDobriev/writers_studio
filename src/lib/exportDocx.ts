@@ -4,8 +4,10 @@ import {
   ExternalHyperlink,
   HeadingLevel,
   ImageRun,
+  LevelFormat,
   Packer,
   Paragraph,
+  ShadingType,
   TextRun,
   type IParagraphOptions,
   type ParagraphChild,
@@ -39,6 +41,9 @@ const ALIGN: Record<Align, (typeof AlignmentType)[keyof typeof AlignmentType]> =
   justify: AlignmentType.JUSTIFIED,
 };
 
+/** Уровни вложенности списка, которые понимает Word. */
+const LIST_LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
 /**
  * Собирает абзацы документа. Разрыв страницы — `pageBreakBefore` у первого абзаца
  * следующей страницы, а не отдельный абзац с PageBreak: так нет пустых страниц
@@ -47,6 +52,23 @@ const ALIGN: Record<Align, (typeof AlignmentType)[keyof typeof AlignmentType]> =
 class DocBuilder {
   readonly out: Paragraph[] = [];
   private breakNext = false;
+  /** Начальные номера нумерованных списков: у каждого списка своя нумерация Word. */
+  private readonly orderedStarts: number[] = [];
+
+  orderedList(start: number): string {
+    return `ordered-${this.orderedStarts.push(start)}`;
+  }
+
+  numbering() {
+    return {
+      config: this.orderedStarts.map((start, i) => ({
+        reference: `ordered-${i + 1}`,
+        levels: LIST_LEVELS.map((level) => ({
+          level, format: LevelFormat.DECIMAL, text: `%${level + 1}.`, alignment: AlignmentType.LEFT, start,
+        })),
+      })),
+    };
+  }
 
   pageBreak() {
     if (this.out.length) this.breakNext = true;
@@ -69,6 +91,8 @@ function runToDocx(r: Run, extra: { italics?: boolean }): TextRun {
     subScript: r.marks.includes('sub') || undefined,
     superScript: r.marks.includes('sup') || undefined,
     font: r.marks.includes('code') ? 'Courier New' : undefined,
+    color: r.color,
+    shading: r.highlight ? { type: ShadingType.CLEAR, color: 'auto', fill: r.highlight } : undefined,
   });
 }
 
@@ -95,20 +119,19 @@ interface BlockCtx {
   headingShift: number;
   indentLeft: number;
   italics?: boolean;
+  /** Вложенность списка: 0 — вне списка. */
+  listDepth?: number;
   /** Первый абзац главы — без красной строки. */
   firstParagraph: { done: boolean };
 }
 
-function paragraphOpts(runs: Run[], ctx: BlockCtx, align?: Align, prefix?: string): IParagraphOptions {
+function paragraphOpts(runs: Run[], ctx: BlockCtx, align?: Align): IParagraphOptions {
   const hasIndent = ctx.paragraphStyle === 'indent' || ctx.paragraphStyle === 'both';
   // Выключка по ширине — обычный книжный набор, красная строка ей не мешает.
   const useFirstLine = hasIndent && !ctx.indentLeft && ctx.firstParagraph.done && (!align || align === 'justify');
   ctx.firstParagraph.done = true;
   const spacingAfter = ctx.paragraphStyle === 'spacing' ? 200 : ctx.paragraphStyle === 'both' ? 160 : 40;
-  const children = [
-    ...(prefix ? [new TextRun({ text: prefix })] : []),
-    ...runsToDocx(runs, { italics: ctx.italics }),
-  ];
+  const children = runsToDocx(runs, { italics: ctx.italics });
   return {
     children: children.length ? children : [new TextRun('')],
     indent: {
@@ -140,19 +163,23 @@ function renderBlocks(b: DocBuilder, blocks: Block[], ctx: BlockCtx, images?: Ma
       renderBlocks(b, bl.blocks, { ...ctx, indentLeft: ctx.indentLeft + 720, italics: true }, images);
     } else if (bl.kind === 'list') {
       const left = ctx.indentLeft + 360;
-      bl.items.forEach((item, i) => {
-        const marker = bl.ordered ? `${bl.start + i}.\t` : '•\t';
+      const depth = ctx.listDepth ?? 0;
+      const level = Math.min(LIST_LEVELS.length - 1, depth);
+      const marker: IParagraphOptions = bl.ordered
+        ? { numbering: { reference: b.orderedList(bl.start), level } }
+        : { bullet: { level } };
+      bl.items.forEach((item) => {
         let first = true;
         for (const sub of item) {
           if (sub.kind === 'p') {
-            const o = paragraphOpts(sub.runs, { ...ctx, indentLeft: left }, sub.align, first ? marker : undefined);
-            b.push({ ...o, indent: { left: left + 360, hanging: first ? 360 : 0 } });
+            const o = paragraphOpts(sub.runs, { ...ctx, indentLeft: left }, sub.align);
+            b.push({ ...o, ...(first ? marker : {}), indent: { left: left + 360, hanging: first ? 360 : 0 } });
           } else {
-            renderBlocks(b, [sub], { ...ctx, indentLeft: left }, images);
+            renderBlocks(b, [sub], { ...ctx, indentLeft: left, listDepth: depth + 1 }, images);
           }
           first = false;
         }
-        if (first) b.push({ children: [new TextRun({ text: marker })], indent: { left: left + 360, hanging: 360 } });
+        if (first) b.push({ ...marker, children: [new TextRun('')], indent: { left: left + 360, hanging: 360 } });
       });
     } else if (bl.kind === 'code') {
       for (const line of bl.lines) {
@@ -315,6 +342,7 @@ export async function buildDocxDocument(book: Book, chapters: Chapter[], opts: B
     creator: book.author ?? ' ',
     keywords: OWN_EXPORT_MARK,
     description: book.genre ?? undefined,
+    numbering: b.numbering(),
     styles: {
       default: {
         document: { run: { font: 'Times New Roman', size: 24, language: { value: opts.language } } },

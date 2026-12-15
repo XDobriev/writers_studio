@@ -4,8 +4,11 @@
 
 type Mark = 'b' | 'i' | 'u' | 's' | 'sub' | 'sup' | 'code';
 
+/** Оформление куска вне начертаний: ссылка, цвет текста и заливка (hex без «#»). */
+interface RunStyle { href?: string; color?: string; highlight?: string }
+
 export type Run =
-  | { kind: 'text'; text: string; marks: Mark[]; href?: string }
+  | { kind: 'text'; text: string; marks: Mark[] } & RunStyle
   | { kind: 'br' };
 
 export type Align = 'center' | 'right' | 'justify';
@@ -42,12 +45,20 @@ const MARK_BY_TAG: Record<string, Mark> = {
   sub: 'sub', sup: 'sup', code: 'code',
 };
 
-function collectRuns(nodes: Iterable<Node>, marks: Mark[] = [], href?: string, out: Run[] = []): Run[] {
+/** Цвет из редактора в виде `rrggbb`; браузер отдаёт его из style уже как `rgb(…)`. */
+function hexColor(value: string | null | undefined): string | undefined {
+  const v = (value ?? '').trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(v)) return v.slice(1);
+  const rgb = v.match(/^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)$/);
+  return rgb?.slice(1).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
+}
+
+function collectRuns(nodes: Iterable<Node>, marks: Mark[] = [], style: RunStyle = {}, out: Run[] = []): Run[] {
   for (const n of nodes) {
     if (n.nodeType === Node.TEXT_NODE) {
       // Перевод строки в HTML-разметке — это пробел, а не разрыв.
       const text = (n.textContent ?? '').replace(/[\r\n\t]+/g, ' ');
-      if (text) out.push({ kind: 'text', text, marks, ...(href ? { href } : {}) });
+      if (text) out.push({ kind: 'text', text, marks, ...style });
       continue;
     }
     if (n.nodeType !== Node.ELEMENT_NODE) continue;
@@ -57,12 +68,19 @@ function collectRuns(nodes: Iterable<Node>, marks: Mark[] = [], href?: string, o
     if (tag === 'br') { out.push({ kind: 'br' }); continue; }
     const m = MARK_BY_TAG[tag];
     const nextMarks = m && !marks.includes(m) ? [...marks, m] : marks;
-    let nextHref = href;
+    const next: RunStyle = { ...style };
     if (tag === 'a') {
       const h = el.getAttribute('href') ?? '';
-      if (/^(https?:|mailto:)/i.test(h)) nextHref = h;
+      if (/^(https?:|mailto:)/i.test(h)) next.href = h;
     }
-    collectRuns(el.childNodes, nextMarks, nextHref, out);
+    const inline = (el as HTMLElement).style;
+    const color = hexColor(inline?.color);
+    if (color) next.color = color;
+    if (tag === 'mark') {
+      const highlight = hexColor(el.getAttribute('data-color')) ?? hexColor(inline?.backgroundColor);
+      if (highlight) next.highlight = highlight;
+    }
+    collectRuns(el.childNodes, nextMarks, next, out);
   }
   return out;
 }
