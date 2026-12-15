@@ -133,3 +133,14 @@ describe('тарифы лендинга', () => {
     expect(trackGoal).toHaveBeenCalledWith('cta_pricing_lifetime');
   });
 });
+
+it('в тарифах названы все форматы экспорта: Markdown — на Free, PDF — на Pro', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(createElement(MemoryRouter, null, createElement(LandingPricing)));
+  });
+  expect(host.textContent).toContain('Экспорт: TXT, HTML и Markdown');
+  expect(host.textContent).toContain('DOCX и PDF');
+  act(() => root.unmount());
+});
