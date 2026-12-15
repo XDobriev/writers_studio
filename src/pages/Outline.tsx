@@ -29,9 +29,11 @@ import { useAuth } from '../lib/auth';
 import { wordsOfGoalLabel } from '../lib/books';
 import { type ChapterMeta, type ChapterStatus } from '../lib/chapters';
 import { useBook, useChapters, useCharacters, useChapterPovMap } from '../lib/queries';
+import type { Character } from '../lib/characters';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { computeChapterRanks, getChaptersNeedingRenumber, type ChapterType, type ChapterRankInfo } from '../lib/chapterNumbering';
 import { getCharacterColor, setPovCharacter, removePovCharacter, setPovForAllChapters } from '../lib/pov';
+import { characterLabel } from '../lib/characterNames';
 import { plural } from '../lib/i18n';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { DELETE_CHAPTER_CONFIRM, useDeletedChapters } from '../lib/deletedChapters';
@@ -51,7 +53,7 @@ function BulkPovButton({
   setError,
 }: {
   chapters: ChapterMeta[];
-  characters: Array<{ id: string; name: string; position: number }>;
+  characters: Character[];
   onDone: () => void;
   setError: (msg: string) => void;
 }) {
@@ -118,7 +120,7 @@ function BulkPovButton({
               <div style={{ overflowY: 'auto', maxHeight: 240 }}>
               {characters.map((char) => {
                 const color = getCharacterColor(char.position);
-                const displayName = char.name || 'Без имени';
+                const displayName = characterLabel(char, characters);
                 return (
                   <button
                     key={char.id}
@@ -146,7 +148,7 @@ function BulkPovButton({
 interface PovBadgeProps {
   chapterId: string;
   povEntries: Array<{ character_id: string; character_name: string; character_index: number }>;
-  allCharacters: Array<{ id: string; name: string; position: number }>;
+  allCharacters: Character[];
   onChanged: () => void;
   setError: (msg: string) => void;
   /** На мобиле — только аватар-кружок, без имени; тап открывает дропдаун. */
@@ -306,7 +308,7 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
           {allCharacters.map((char) => {
             const isPov = povEntries.some((e) => e.character_id === char.id);
             const color = getCharacterColor(char.position);
-            const displayName = char.name || 'Без имени';
+            const displayName = characterLabel(char, allCharacters);
             return (
               <button
                 key={char.id}
@@ -352,7 +354,7 @@ interface RowProps {
   onRename: (id: string, title: string) => void;
   maxWords: number;
   povEntries: Array<{ character_id: string; character_name: string; character_index: number }>;
-  allCharacters: Array<{ id: string; name: string; position: number }>;
+  allCharacters: Character[];
   onPovChanged: () => void;
   setError: (msg: string) => void;
   compact: boolean;

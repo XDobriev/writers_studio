@@ -4,7 +4,9 @@ import type { Character } from '../lib/characters';
 interface ChapterCharacterPickerProps {
   label: string;
   children: ReactNode;
-  choices: readonly Pick<Character, 'id' | 'name'>[];
+  choices: readonly Character[];
+  /** Подпись пункта: различает тёзок. */
+  labelFor?: (character: Character) => string;
   disabled: boolean;
   loading: boolean;
   loadMore?: () => void;
@@ -13,7 +15,7 @@ interface ChapterCharacterPickerProps {
 }
 
 export function ChapterCharacterPicker({
-  label, children, choices, disabled, loading, loadMore, onChoose, emptyMessage,
+  label, children, choices, labelFor, disabled, loading, loadMore, onChoose, emptyMessage,
 }: ChapterCharacterPickerProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -73,7 +75,7 @@ export function ChapterCharacterPicker({
                 onChoose(character.id);
               }}
             >
-              <span className="rp-member-name">{character.name || 'Без имени'}</span>
+              <span className="rp-member-name">{labelFor?.(character) ?? (character.name || 'Без имени')}</span>
             </button>
           ))}
           {loadMore && (

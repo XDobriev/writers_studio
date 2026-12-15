@@ -17,6 +17,7 @@ import { getCharacterColor, removePovCharacter, setChapterMember, setPovCharacte
 import type { ChapterMemberRow } from '../lib/crossrefs';
 import { onTablistKeyDown } from '../lib/tablistKeys';
 import { ROLE_LABELS, displayQuote, type Character } from '../lib/characters';
+import { characterLabel } from '../lib/characterNames';
 
 const VersionsPanel = lazy(() => import('./VersionsPanel').then(m => ({ default: m.VersionsPanel })));
 import { useErrorState } from '../lib/useErrorState';
@@ -150,6 +151,7 @@ export function RightPanel({
     [chapterId, chapterMembers, relationships, relationshipEvents, bookChapters],
   );
   const memberNames = useMemo(() => new Map(chapterMembers.map((m) => [m.character_id, m.characters?.name || 'Без имени'])), [chapterMembers]);
+  const labelFor = (character: Character) => characterLabel(character, bookCharacters);
   const loadMore = hasNextPage ? () => { if (!charactersLoading) void fetchNextPage(); } : undefined;
   // Ошибка действия показывается в том блоке, где его выполнили; ошибки загрузки — у списка сцены.
   const actionError = isCurrentLinkMutation ? characterLink.error : null;
@@ -341,6 +343,7 @@ export function RightPanel({
                     {canEditLinks ? (
                       <ChapterCharacterPicker
                         label={`Сменить POV: ${name}`}
+                        labelFor={labelFor}
                         choices={bookCharacters.filter((character) => character.id !== member.character_id)}
                         disabled={linksUpdating}
                         loading={charactersLoading}
@@ -368,6 +371,7 @@ export function RightPanel({
                 <ChapterCharacterPicker
                   key={chapterId}
                   label="Назначить POV"
+                  labelFor={labelFor}
                   choices={bookCharacters}
                   disabled={linksUpdating || membersLoading}
                   loading={charactersLoading}
@@ -383,10 +387,15 @@ export function RightPanel({
             </section>
             <section ref={sceneSection} className="rp-members" aria-label="Персонажи главы">
               <div className="rp-members-head">Персонажи главы</div>
-              {canEditLinks && (
+              {canEditLinks && !charactersLoading && bookCharacters.length === 0 ? (
+                <button type="button" className="rp-member-btn rp-character-picker-trigger" onClick={() => navigate(`/books/${bookId}/characters?create=true`)}>
+                  + Создать персонажа
+                </button>
+              ) : canEditLinks && (
                 <ChapterCharacterPicker
                   key={chapterId}
                   label="Добавить персонажа"
+                  labelFor={labelFor}
                   choices={addChoices}
                   disabled={linksUpdating || membersLoading}
                   loading={charactersLoading}

@@ -2,18 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildCharacterMatchers, type MatchSource } from '../lib/characterMatching';
 import { useChapterTexts, useMatchableCharacters } from '../lib/queries';
 import { hasFormsToSuggest, suggestNameFormsAsync, type NameSuggestion } from '../lib/nameSuggestions';
-
-const NAME_SETTLE_MS = 600;
-
-/** Имя в поле набирают по буквам: считаем формы, когда ввод остановился. */
-function useSettled(value: string): string {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setSettled(value), NAME_SETTLE_MS);
-    return () => clearTimeout(id);
-  }, [value]);
-  return settled;
-}
+import { normalizeName } from '../lib/nameForms';
+import { useSettled } from '../lib/useSettled';
 
 /**
  * Предложения в «другие имена». Монтировать с `key` по id персонажа.
@@ -93,17 +83,25 @@ export function NameSuggestionList({ character, bookId, searchSignal, onAdd }: {
   );
 
   if (hiddenAt === searchSignal) return null;
+  const fullName = normalizeName(name.trim());
+  const namesake = fullName !== '' && !!others?.some((o) => normalizeName(o.name.trim()) === fullName);
   const showList = suggestions.length > 0 && (searching || suggestions.some((s) => s.selected));
   let note: string | null = null;
   if (searching && failed) note = 'Не удалось прочитать главы. Проверьте подключение к сети.';
   else if (searching && (!texts || !characters || computing)) note = 'Поиск…';
   else if (searching && suggestions.length === 0) note = 'Вариантов не найдено';
-  if (!showList && !note && shared.length === 0) return null;
+  if (!showList && !note && !namesake && shared.length === 0) return null;
 
   const chosen = suggestions.filter((s) => ticks[s.form] ?? s.selected).map((s) => s.form);
 
   return (
     <div className="name-forms">
+      {namesake && (
+        <p className="name-forms__note">
+          Есть ещё один персонаж с именем «{name.trim()}»: в тексте их не различить, и в главе отмечаются оба.
+          Если это разные герои, дайте одному из них более полное имя.
+        </p>
+      )}
       {shared.map((word) => (
         <p key={word} className="name-forms__note">
           «{word}» есть и у другого персонажа, поэтому отдельно не засчитывается. Добавьте это имя в «другие имена» тому, о ком речь.

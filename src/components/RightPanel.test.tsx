@@ -425,3 +425,17 @@ describe('RightPanel: история отношений не загрузила�
     expect(group?.textContent).not.toContain('к концу главы');
   });
 });
+
+describe('RightPanel: первый герой книги', () => {
+  it('создаётся прямо из блока «Персонажи главы»', () => {
+    const saved = mockCharacters.splice(0);
+    try {
+      const el = mount();
+      const button = [...el.querySelectorAll('button')].find((b) => b.textContent === '+ Создать персонажа')!;
+      act(() => { button.click(); });
+      expect(mockNavigate).toHaveBeenLastCalledWith('/books/book-1/characters?create=true');
+    } finally {
+      mockCharacters.push(...saved);
+    }
+  });
+});

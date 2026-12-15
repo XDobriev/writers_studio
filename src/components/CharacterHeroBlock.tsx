@@ -11,6 +11,8 @@ import {
 import { Icon } from './Icon';
 import { NameSuggestionList } from './NameSuggestionList';
 import { useOfflineNow } from '../lib/useMutationEnv';
+import { OldNameNotice } from './OldNameNotice';
+import { hasAlias } from '../lib/characterNames';
 
 const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -80,7 +82,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
 
   const addAlias = (val: string) => {
     const trimmed = val.trim();
-    if (!trimmed || aliases.includes(trimmed)) { setAliasInput(''); return; }
+    if (!trimmed || hasAlias(aliases, trimmed)) { setAliasInput(''); return; }
     const next = [...aliases, trimmed];
     setAliases(next);
     onChange({ aliases: next });
@@ -88,7 +90,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   };
 
   const addAliases = (values: string[]) => {
-    const added = values.filter((v) => !aliases.includes(v));
+    const added = values.filter((v) => !hasAlias(aliases, v));
     if (added.length === 0) return;
     const next = [...aliases, ...added];
     setAliases(next);
@@ -113,7 +115,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
       let current = aliases;
       parts.slice(0, -1).forEach((p) => {
         const trimmed = p.trim();
-        if (trimmed && !current.includes(trimmed)) current = [...current, trimmed];
+        if (trimmed && !hasAlias(current, trimmed)) current = [...current, trimmed];
       });
       if (current !== aliases) { setAliases(current); onChange({ aliases: current }); }
       setAliasInput(parts[parts.length - 1]);
@@ -304,6 +306,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             searchSignal={searchSignal}
             onAdd={addAliases}
           />}
+          {!readOnly && <OldNameNotice key={character.id} name={character.name} aliases={aliases} bookId={bookId} />}
         </div>
 
         {readOnly ? (
