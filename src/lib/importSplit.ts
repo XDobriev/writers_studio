@@ -154,7 +154,8 @@ function tocEntries(els: HTMLElement[]): Set<HTMLElement> {
   for (const { el, key } of rest) {
     const n = seen.get(key) ?? 0;
     // Половина повторов названия — в оглавлении, половина — в тексте.
-    if (n >= Math.floor(total.get(key)! / 2)) break;
+    // Заголовок — уже сама книга: в оглавлении лежат обычные абзацы.
+    if (headingLevel(el) || n >= Math.floor(total.get(key)! / 2)) break;
     seen.set(key, n + 1);
     found.add(el);
   }
