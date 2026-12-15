@@ -242,7 +242,7 @@
 .rel-atlas__edge--neighbor .rel-atlas__edge-line { stroke-width: 1; opacity: .5; }
 .rel-atlas__edge--neighbor .rel-atlas__edge-label { fill: var(--atlas-muted); }
 .rel-atlas__edge-caption { fill: var(--surface); stroke: var(--rel-tone); stroke-opacity: .25; stroke-width: .7; transition: fill .2s, stroke-opacity .2s; }
-.rel-atlas .rel-atlas__edge-label { fill: var(--atlas-ink); font: 400 var(--fs-ui) var(--font-ui); }
+.rel-atlas .rel-atlas__edge-label { fill: var(--atlas-ink); font: 400 var(--fs-ui) var(--font-ui); font-size: calc(var(--fs-ui) * var(--rel-boost, 1)); }
 .rel-atlas__lock { color: var(--accent-2); pointer-events: none; }
 .rel-atlas__edge--secret .rel-atlas__edge-caption { stroke-opacity: .45; }
 .rel-atlas--dense .rel-atlas__edge:not(.rel-atlas__edge--lit) .rel-atlas__edge-caption,
@@ -258,9 +258,9 @@
 .rel-atlas__node--hero .rel-atlas__node-rim { stroke-width: 1.4; }
 .rel-atlas__node--hero .rel-atlas__node-aura { opacity: .07; }
 .rel-atlas__node--hero .rel-atlas__monogram { font-size: var(--fs-display); }
-.rel-atlas .rel-atlas__hero-name { fill: var(--atlas-ink); font: 500 var(--fs-label) var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
-.rel-atlas .rel-atlas__name { fill: var(--atlas-ink); font: 600 var(--fs-title) var(--font-ui); letter-spacing: -.01em; }
-.rel-atlas .rel-atlas__surname { fill: var(--atlas-muted); font: 400 var(--fs-ui) var(--font-ui); letter-spacing: .02em; }
+.rel-atlas .rel-atlas__hero-name { fill: var(--atlas-ink); font: 500 var(--fs-label) var(--font-mono); font-size: calc(var(--fs-label) * var(--rel-boost, 1)); letter-spacing: .12em; text-transform: uppercase; }
+.rel-atlas .rel-atlas__name { fill: var(--atlas-ink); font: 600 var(--fs-title) var(--font-ui); font-size: calc(var(--fs-title) * var(--rel-boost, 1)); letter-spacing: -.01em; }
+.rel-atlas .rel-atlas__surname { fill: var(--atlas-muted); font: 400 var(--fs-ui) var(--font-ui); font-size: calc(var(--fs-ui) * var(--rel-boost, 1)); letter-spacing: .02em; }
 .rel-atlas__node-pin { fill: var(--rel-tone); stroke: var(--atlas-ground); stroke-width: 3; }
 .rel-atlas--focused .rel-atlas__edge:not(.rel-atlas__edge--lit) { opacity: .16; }
 .rel-atlas--focused .rel-atlas__node:not(.rel-atlas__node--lit):not(.rel-atlas__node--hero) { opacity: .4; }

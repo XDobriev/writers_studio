@@ -20,6 +20,7 @@ vi.mock('../lib/queries', () => {
     useStamps: () => ({ data: data.stamps }),
   };
 });
+vi.mock('../lib/useLocationChapters', () => ({ useLocationChapters: () => ({ byLocation: new Map(), isPending: false }) }));
 vi.mock('../lib/useMapMutations', () => ({ useMapMutations: () => ({ onCreate }) }));
 vi.mock('../components/Chrome', () => ({
   WithMode: (p: { children: ReactNode }) => createElement('div', null, p.children),

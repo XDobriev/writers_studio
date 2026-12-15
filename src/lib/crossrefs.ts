@@ -89,6 +89,16 @@ export async function loadChapterTexts(bookId: string): Promise<string[]> {
   return (data ?? []).map((chapter) => htmlToText(chapter.content ?? ''));
 }
 
+/** Тексты глав с id и названием: для «в каких главах упоминается место». */
+export async function loadChapterTextEntries(bookId: string): Promise<{ id: string; title: string; position: number; text: string }[]> {
+  const { data, error } = await supabase
+    .from('chapters')
+    .select('id, title, position, content')
+    .eq('book_id', bookId);
+  if (error) throw error;
+  return (data ?? []).map((c) => ({ id: c.id, title: c.title, position: c.position, text: htmlToText(c.content ?? '') }));
+}
+
 export type MatchableCharacter = Pick<Character, 'id' | 'user_id' | 'name' | 'aliases'>;
 
 // Все персонажи книги, только поля для сопоставления. Список в UI грузится
