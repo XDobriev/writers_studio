@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { revealVariants } from '../lib/motion';
@@ -8,6 +8,7 @@ import { SectionLabel } from './LandingSectionLabel';
 import { BillingIntervalToggle } from './BillingIntervalToggle';
 import { RecurringConsent } from './RecurringConsent';
 import { useAuth } from '../lib/auth';
+import { trackGoal } from '../lib/analytics';
 import { checkCheckoutPlan, PENDING_CONSENT_KEY, isRecurringPlan, startCheckout } from '../lib/checkout';
 import { plural } from '../lib/i18n';
 import type { BillingInterval } from '../lib/pricing';
@@ -24,6 +25,9 @@ export function LandingPricing() {
   const [loadingPlan, setLoadingPlan] = useState<'pro' | 'pro_annual' | 'lifetime' | null>(null);
   const [billingInterval, setBillingInterval] = useState<BillingInterval>('monthly');
   const [proConsent, setProConsent] = useState(false);
+  // Кнопка Pro не блокируется молча: по нажатию без согласия подсвечиваем чекбокс и говорим, чего не хватает.
+  const [consentMissing, setConsentMissing] = useState(false);
+  const consentRef = useRef<HTMLDivElement>(null);
   const [checkoutError, setCheckoutError] = useState<{ plan: PlanKey; message: string } | null>(null);
   const { session } = useAuth();
   const navigate = useNavigate();
@@ -48,11 +52,18 @@ export function LandingPricing() {
 
   const handleCtaClick = async (planKey: 'pro' | 'pro_annual' | 'lifetime' | null) => {
     if (!planKey) {
+      trackGoal('cta_pricing_free');
       navigate('/login?tab=signup');
       return;
     }
     const recurring = isRecurringPlan(planKey);
-    if (recurring && !proConsent) return;
+    if (recurring && !proConsent) {
+      trackGoal('pricing_pro_consent_missing');
+      setConsentMissing(true);
+      consentRef.current?.querySelector('input')?.focus();
+      return;
+    }
+    trackGoal(planKey === 'lifetime' ? 'cta_pricing_lifetime' : 'cta_pricing_pro');
     setCheckoutError(null);
     if (!session) {
       sessionStorage.setItem('pending_plan', planKey);
@@ -72,9 +83,10 @@ export function LandingPricing() {
     }
   };
 
+  // Пока число не пришло (или запрос не удался), остаток не показываем вовсе: «Осталось …» выглядит сломанным.
   const slotsText = lifetimeSlots !== null
     ? `${lifetimeSlots} ${plural(lifetimeSlots, 'место', 'места', 'мест')}`
-    : '…';
+    : null;
 
   const tiers = [
     {
@@ -109,11 +121,12 @@ export function LandingPricing() {
         ['Приоритетная поддержка', true],
         ['Доступ к закрытому чату автора', true],
       ] as [string, boolean][],
-      cta: 'Перейти на Pro', accent: true, tag: 'Чаще выбирают', planKey: planKeyFor(billingInterval) as PlanKey,
+      // Не «Чаще выбирают»: оплат ещё нет, такая статистика была бы выдумкой. Ярлык называет причину платить.
+      cta: 'Перейти на Pro', accent: true, tag: 'Для большой книги', planKey: planKeyFor(billingInterval) as PlanKey,
     },
     {
       name: 'Lifetime', price: formatRub(LIFETIME_PRICE), sub: 'один раз · навсегда',
-      summary: `Разовая оплата. Все обновления Pro — на всю жизнь. Осталось ${slotsText}.`,
+      summary: `Разовая оплата. Все обновления Pro — на всю жизнь.${slotsText ? ` Осталось ${slotsText}.` : ''}`,
       features: [
         ['Всё из тарифа Pro', true],
         ['Все будущие обновления', true],
@@ -123,7 +136,7 @@ export function LandingPricing() {
         ['Закрытое сообщество авторов', true],
         [`Только первые 50 покупателей`, true],
       ] as [string, boolean][],
-      cta: 'Купить Lifetime', accent: false, tag: `Осталось ${slotsText}`, planKey: 'lifetime' as PlanKey,
+      cta: 'Купить Lifetime', accent: false, tag: slotsText ? `Осталось ${slotsText}` : null, planKey: 'lifetime' as PlanKey,
     },
   ];
 
@@ -187,12 +200,26 @@ export function LandingPricing() {
               </ul>
               {t.name === 'Pro' && (
                 <div style={{ marginBottom: 12 }}>
-                  <RecurringConsent interval={billingInterval} checked={proConsent} onChange={setProConsent} />
+                  <div
+                    ref={consentRef}
+                    style={consentMissing ? { outline: '1px solid var(--danger)', outlineOffset: 6, borderRadius: 6 } : undefined}
+                  >
+                    <RecurringConsent
+                      interval={billingInterval}
+                      checked={proConsent}
+                      onChange={(value) => { setProConsent(value); if (value) setConsentMissing(false); }}
+                    />
+                  </div>
+                  {consentMissing && (
+                    <p role="alert" style={{ margin: '10px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--danger)', lineHeight: 1.5 }}>
+                      Отметьте согласие на автоматические списания: без него оплата не начнётся.
+                    </p>
+                  )}
                 </div>
               )}
               <button
                 onClick={() => void handleCtaClick(t.planKey)}
-                disabled={loadingPlan !== null || (t.planKey === 'lifetime' && !slotsLoaded) || (t.name === 'Pro' && !proConsent)}
+                disabled={loadingPlan !== null || (t.planKey === 'lifetime' && !slotsLoaded)}
                 className={t.accent ? 'btn btn--primary' : 'btn'}
                 style={{ height: 44, fontSize: 'var(--fs-md)', justifyContent: 'center', width: '100%', display: 'flex', alignItems: 'center' }}
               >
