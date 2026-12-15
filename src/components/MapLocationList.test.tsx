@@ -62,3 +62,32 @@ describe('MapLocationList', () => {
     expect(h.onAdd).toHaveBeenCalled();
   });
 });
+
+describe('MapLocationList: главы с упоминанием места', () => {
+  const chapters = ['c1', 'c2', 'c3', 'c4', 'c5'].map((id, i) => ({ id, title: `Глава ${i + 1}`, position: i }));
+  function mountWithChapters(mode: MapMode, onOpenChapter = vi.fn()) {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    root = createRoot(el);
+    act(() => root!.render(createElement(MapLocationList, {
+      locations: [loc('a', 'Север', 0.5, 0.5)],
+      mode, selectedId: null, connectFrom: null, pendingPlaceId: null, ...handlers(),
+      chaptersByLocation: new Map([['a', chapters]]), onOpenChapter,
+    })));
+    return { el, onOpenChapter };
+  }
+
+  it('показывает первые главы и остаток, переход работает даже в режиме без выбора локаций', () => {
+    const { el, onOpenChapter } = mountWithChapters('pan');
+    const buttons = el.querySelectorAll<HTMLButtonElement>('.map-loclist__chapter');
+    expect(buttons).toHaveLength(4);
+    expect(el.querySelector('.map-loclist__more')?.textContent).toBe('+1');
+    act(() => { buttons[1].click(); });
+    expect(onOpenChapter).toHaveBeenCalledWith('c2');
+  });
+
+  it('без упоминаний ничего не рисует', () => {
+    const { el } = mount('place');
+    expect(el.querySelector('.map-loclist__chapters')).toBeNull();
+  });
+});

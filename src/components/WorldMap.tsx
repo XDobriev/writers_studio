@@ -9,6 +9,7 @@ import { connectionGeometry, pinLabel, PIN_LABEL_MAX } from '../lib/mapGeometry'
 import type { MapMode } from '../pages/Map';
 import { MapStampsLayer } from './MapStampsLayer';
 import { MapLocationList } from './MapLocationList';
+import type { ChapterRef } from '../lib/locationMentions';
 import { StampPopup } from './StampPopup';
 import { type MapStamp, type StampPatch } from '../lib/mapStamps';
 
@@ -34,6 +35,11 @@ interface WorldMapProps {
   onCreateStamp: (x: number, y: number) => void;
   onUpdateStamp: (id: string, patch: StampPatch) => void;
   onDeleteStamp: (id: string) => void;
+  /** Места, упомянутые в главах, и переход в главу (список локаций). */
+  chaptersByLocation?: Map<string, ChapterRef[]>;
+  onOpenChapter?: (chapterId: string) => void;
+  /** Локация, выбранная при открытии (из ссылки редактора). */
+  initialSelectedId?: string | null;
   /** Слой поверх холста (без списка локаций). Свой интерактив обязан гасить pointerdown. */
   children?: ReactNode;
 }
@@ -134,6 +140,7 @@ export function WorldMap({
   onCreateConnection, onDeleteConnection, onUpdateConnection,
   stamps,
   onCreateStamp, onUpdateStamp, onDeleteStamp,
+  chaptersByLocation, onOpenChapter, initialSelectedId,
   children,
 }: WorldMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -148,7 +155,7 @@ export function WorldMap({
   useEffect(() => { panValRef.current = pan; }, [pan]);
 
   // ── Selection state ──────────────────────────────────────────────────────
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null);
   const [selectedConnId, setSelectedConnId] = useState<string | null>(null);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
   const [dragPinPos, setDragPinPos] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -626,7 +633,8 @@ export function WorldMap({
             const x2 = to.x   * CW, y2 = to.y   * CH;
             const cs = CONNECTION_STYLES[conn.style];
             const isSel = selectedConnId === conn.id;
-            const pathD = connectionGeometry(conn, x1, y1, x2, y2).d;
+            const geo = connectionGeometry(conn, x1, y1, x2, y2);
+            const pathD = geo.d;
             return (
               <g key={conn.id} data-conn-id={conn.id} style={{ cursor: 'pointer' }}>
                 <path d={pathD} fill="none"
@@ -639,6 +647,19 @@ export function WorldMap({
                 <path d={pathD} fill="none"
                   stroke="transparent" strokeWidth={16} pointerEvents="stroke"
                 />
+                {/* Подпись дороги: раньше была только в PNG-экспорте (B-27). */}
+                {conn.label && (
+                  <text
+                    x={geo.midX} y={geo.midY - 8}
+                    textAnchor="middle" fontSize={12} fontStyle="italic"
+                    fill={isLightMap ? '#3a2810' : '#e4dac8'}
+                    stroke={isLightMap ? 'rgba(232, 220, 198, 0.9)' : 'rgba(34, 27, 21, 0.85)'}
+                    strokeWidth={3.5} strokeLinejoin="round" paintOrder="stroke"
+                    fontFamily="var(--font-ui)" pointerEvents="none" style={{ userSelect: 'none' }}
+                  >
+                    {conn.label}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -885,6 +906,8 @@ export function WorldMap({
           onPlaceCenter={handleListPlaceCenter}
           onAdd={handleListAdd}
           onMove={handleListMove}
+          chaptersByLocation={chaptersByLocation}
+          onOpenChapter={onOpenChapter}
         />
       )}
 

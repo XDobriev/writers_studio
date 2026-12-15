@@ -66,6 +66,10 @@ const mockMembers: ChapterMemberRow[] = mockCharacters.map((character, index) =>
   manually_added: index === 1,
   characters: character,
 }));
+const mockRelationships = [{
+  id: 'rel-1', book_id: 'book-1', user_id: 'user-1', char_a_id: 'char-alexey', char_b_id: 'char-anna',
+  label_a: 'любовник', label_b: 'любимый', is_secret: true, created_at: '', updated_at: '',
+}];
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('../lib/supabase', async (original) => ({
   ...(await original<typeof import('../lib/supabase')>()),
@@ -106,6 +110,14 @@ vi.mock('../lib/queries', async (original) => ({
   useNotes: () => ({ data: mockNotes }),
   useChapterMembers: () => ({ data: mockMembers }),
   useCharacters: () => ({ data: mockCharacters }),
+  useRelationships: () => ({ data: mockRelationships }),
+  useLocations: () => ({ data: [{ id: 'loc-rivendell', name: 'Ривенделл', type: 'city' }, { id: 'loc-none', name: 'Мордор', type: 'city' }] }),
+  useChapters: () => ({ data: [{ id: 'chap-1', title: 'Глава 1', position: 0, created_at: '2026-01-01' }] }),
+}));
+
+const historyState = vi.hoisted(() => ({ data: [] as unknown[] | undefined }));
+vi.mock('../lib/useRelationshipHistory', () => ({
+  useRelationshipHistory: () => ({ data: historyState.data }),
 }));
 
 vi.mock('../lib/useNoteMutations', () => ({
@@ -138,6 +150,7 @@ function mount(props?: Partial<Parameters<typeof RightPanel>[0]>): HTMLElement {
 }
 
 beforeEach(() => {
+  historyState.data = [];
   mockNavigate.mockClear();
   rpc.mockReset().mockResolvedValue({ error: null });
   queryClient = new QueryClient();
@@ -363,5 +376,52 @@ describe('RightPanel: оживление блока «Персонажи гла�
     });
     expect(el.textContent).toContain('История версий доступна только для глав книги');
     expect(el.textContent).not.toContain('Выберите главу');
+  });
+});
+
+describe('RightPanel: отношения героев главы', () => {
+  it('показывает связь между героями главы с подписями и пометкой секрета', () => {
+    const el = mount();
+    const group = el.querySelector('[aria-label="Отношения героев в этой главе"]');
+    expect(group).not.toBeNull();
+    expect(group?.textContent).toContain('Анна Каренина');
+    expect(group?.textContent).toContain('Алексей Вронский');
+    expect(group?.querySelector('button')?.getAttribute('aria-label')).toContain('секретная связь');
+  });
+
+  it('открывает граф на состоянии этой главы', () => {
+    const el = mount();
+    act(() => { el.querySelector<HTMLButtonElement>('.rp-rel')!.click(); });
+    const url = mockNavigate.mock.calls.at(-1)![0] as string;
+    expect(url).toContain('/books/book-1/characters?');
+    expect(url).toContain('view=relationships');
+    expect(url).toContain('chapter=chap-1');
+    expect(url).toContain('from=editor');
+  });
+});
+
+describe('RightPanel: места в главе', () => {
+  it('показывает только места, упомянутые в тексте главы, и ведёт на карту с выбранным местом', () => {
+    const el = mount({ currentContent: '<p>Они пришли в Ривенделле к вечеру.</p>' });
+    const group = el.querySelector('[aria-label="Места в этой главе"]');
+    expect(group?.textContent).toContain('Ривенделл');
+    expect(group?.textContent).not.toContain('Мордор');
+    act(() => { group!.querySelector<HTMLButtonElement>('button')!.click(); });
+    expect(mockNavigate).toHaveBeenLastCalledWith('/books/book-1/map?loc=loc-rivendell');
+  });
+
+  it('без упоминаний блока нет', () => {
+    const el = mount({ currentContent: '<p>Просто текст.</p>' });
+    expect(el.querySelector('[aria-label="Места в этой главе"]')).toBeNull();
+  });
+});
+
+describe('RightPanel: история отношений не загрузилась', () => {
+  it('не называет состояние «к концу главы»', () => {
+    historyState.data = undefined;
+    const el = mount();
+    const group = el.querySelector('[aria-label="Отношения героев в этой главе"]');
+    expect(group?.textContent).toContain('Отношения');
+    expect(group?.textContent).not.toContain('к концу главы');
   });
 });

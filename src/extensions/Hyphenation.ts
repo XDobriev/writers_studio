@@ -6,7 +6,9 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import Hypher from 'hypher';
 import russian from 'hyphenation.ru';
 import type { Character } from '../lib/characters';
+import type { Location } from '../lib/locations';
 import { findCharacterMatches, CHARACTER_HIGHLIGHT_KEY } from './CharacterHighlight';
+import { findLocationMatches } from './LocationHighlight';
 
 export interface ExclusionRange {
   from: number;
@@ -15,6 +17,8 @@ export interface ExclusionRange {
 
 export interface HyphenationOptions {
   getCharacters?: () => Character[];
+  /** Места карты: их названия, как имена героев, не переносятся. */
+  getLocations?: () => Location[];
   getExclusions?: (doc: PmNode, state?: EditorState) => ExclusionRange[];
 }
 
@@ -41,6 +45,15 @@ export function collectExclusions(
           ranges.push({ from: m.pmFrom, to: m.pmTo });
         }
       }
+    } catch {
+      // Игнорируем ошибки доступа
+    }
+  }
+
+  // 1б. Из мест карты: название не должно разваливаться на слоги
+  if (options?.getLocations) {
+    try {
+      for (const m of findLocationMatches(doc, options.getLocations())) ranges.push({ from: m.pmFrom, to: m.pmTo });
     } catch {
       // Игнорируем ошибки доступа
     }
@@ -185,6 +198,7 @@ export const Hyphenation = Extension.create<HyphenationOptions>({
   addOptions() {
     return {
       getCharacters: undefined,
+      getLocations: undefined,
       getExclusions: undefined,
     };
   },

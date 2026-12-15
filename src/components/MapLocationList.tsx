@@ -1,6 +1,9 @@
 import type { KeyboardEvent } from 'react';
 import { TYPE_GLYPHS, type Location } from '../lib/locations';
 import type { MapMode } from '../pages/Map';
+import type { ChapterRef } from '../lib/locationMentions';
+
+const MAX_CHAPTERS_SHOWN = 4;
 
 const STEP = 0.01;
 const STEP_BIG = 0.05;
@@ -16,6 +19,9 @@ interface MapLocationListProps {
   onPlaceCenter: (id: string) => void;
   onAdd: () => void;
   onMove: (id: string, dx: number, dy: number) => void;
+  /** В каких главах упоминается место (по тексту) и переход в главу. */
+  chaptersByLocation?: Map<string, ChapterRef[]>;
+  onOpenChapter?: (chapterId: string) => void;
 }
 
 // Клавиатурный путь к карте: холст управляется указателем, поэтому все локации
@@ -23,7 +29,7 @@ interface MapLocationListProps {
 // разместить, добавить. Только UI: состояние и мутации — в WorldMap.
 export function MapLocationList({
   locations, mode, selectedId, connectFrom, pendingPlaceId,
-  onActivate, onTogglePlace, onPlaceCenter, onAdd, onMove,
+  onActivate, onTogglePlace, onPlaceCenter, onAdd, onMove, chaptersByLocation, onOpenChapter,
 }: MapLocationListProps) {
   const mapped = locations.filter((l) => l.x != null && l.y != null);
   const unmapped = locations.filter((l) => l.x == null || l.y == null);
@@ -73,6 +79,7 @@ export function MapLocationList({
                   <span className="map-loclist__glyph" aria-hidden="true">{TYPE_GLYPHS[loc.type]}</span>
                   <span className="map-loclist__name">{loc.name}</span>
                 </button>
+                <LocationChapters chapters={chaptersByLocation?.get(loc.id)} onOpenChapter={onOpenChapter} />
               </li>
             ))}
           </ul>
@@ -110,5 +117,23 @@ export function MapLocationList({
         <p id="map-loclist-hint" className="map-loclist__hint">Enter — править · стрелки — сдвинуть, Shift — крупнее</p>
       )}
     </aside>
+  );
+}
+
+// Главы, где название места встречается в тексте. Кнопки рядом с пином, а не внутри него:
+// кнопка локации бывает отключена (режимы «Рельеф» и «Перемещение»), переход в главу — нет.
+function LocationChapters({ chapters, onOpenChapter }: { chapters?: ChapterRef[]; onOpenChapter?: (id: string) => void }) {
+  if (!chapters?.length || !onOpenChapter) return null;
+  const shown = chapters.slice(0, MAX_CHAPTERS_SHOWN);
+  const rest = chapters.length - shown.length;
+  return (
+    <div className="map-loclist__chapters" role="group" aria-label="Упоминается в главах">
+      {shown.map((c) => (
+        <button key={c.id} type="button" className="map-loclist__chapter" title={c.title || 'Без названия'} onClick={() => onOpenChapter(c.id)}>
+          {c.title || 'Без названия'}
+        </button>
+      ))}
+      {rest > 0 && <span className="map-loclist__more">+{rest}</span>}
+    </div>
   );
 }

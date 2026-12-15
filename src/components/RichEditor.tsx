@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
@@ -30,6 +30,8 @@ import {
   findCharacterDecorations,
   findCharacterMatches,
 } from '../extensions/CharacterHighlight';
+import { LocationHighlight, LOCATION_HIGHLIGHT_KEY, findLocationDecorations, findLocationMatches } from '../extensions/LocationHighlight';
+import { PlaceMentionsContext } from '../lib/placeMentions';
 import type { Character } from '../lib/characters';
 import { DecorationSet } from '@tiptap/pm/view';
 
@@ -143,6 +145,10 @@ export function RichEditor({
   const highlightEnabledRef = useRef<boolean>(highlightCharacters !== false);
   useEffect(() => { highlightEnabledRef.current = highlightCharacters !== false; }, [highlightCharacters]);
 
+  const places = useContext(PlaceMentionsContext);
+  const placesRef = useRef(places);
+  useEffect(() => { placesRef.current = places; }, [places]);
+
   const onMentionClickRef = useRef(onMentionClick);
   useEffect(() => { onMentionClickRef.current = onMentionClick; }, [onMentionClick]);
 
@@ -155,6 +161,7 @@ export function RichEditor({
   const hyphenationExt = useMemo(
     () => Hyphenation.configure({
       getCharacters: () => charsRef.current,
+      getLocations: () => placesRef.current,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [contentKey],
@@ -165,6 +172,15 @@ export function RichEditor({
       getCharacters: () => charsRef.current,
       getEnabled: () => highlightEnabledRef.current,
       onMentionClick: (id) => onMentionClickRef.current?.(id),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contentKey],
+  );
+
+  const placeHighlightExt = useMemo(
+    () => LocationHighlight.configure({
+      getLocations: () => placesRef.current,
+      getEnabled: () => highlightEnabledRef.current,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [contentKey],
@@ -194,6 +210,7 @@ export function RichEditor({
       Placeholder.configure({ placeholder: placeholder ?? 'Начните писать…' }),
       Focus.configure({ className: 'has-focus', mode: 'shallowest' }),
       charHighlightExt,
+      placeHighlightExt,
       hyphenationExt,
       langToolExt,
     ],
@@ -221,11 +238,18 @@ export function RichEditor({
     editor.view.dispatch(editor.state.tr.setMeta(CHARACTER_HIGHLIGHT_KEY, decos));
 
     const exclusions = isEnabled
-      ? findCharacterMatches(editor.state.doc, charsRef.current).map((m) => ({ from: m.pmFrom, to: m.pmTo }))
+      ? [...findCharacterMatches(editor.state.doc, charsRef.current), ...findLocationMatches(editor.state.doc, placesRef.current)].map((m) => ({ from: m.pmFrom, to: m.pmTo }))
       : [];
     const hyphDecos = buildHyphenationDecos(editor.state.doc, exclusions);
     editor.view.dispatch(editor.state.tr.setMeta(HYPH_KEY, hyphDecos));
-  }, [characters, highlightCharacters, editor]);
+  }, [characters, places, highlightCharacters, editor]);
+
+  // Места подгружаются после редактора и меняются на карте: пересчитываем подсветку.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const decos = highlightCharacters !== false ? findLocationDecorations(editor.state.doc, places) : DecorationSet.empty;
+    editor.view.dispatch(editor.state.tr.setMeta(LOCATION_HIGHLIGHT_KEY, decos));
+  }, [editor, places, highlightCharacters]);
 
   useEffect(() => {
     onEditor?.(editor);
@@ -274,6 +298,7 @@ export function RichEditor({
       : DecorationSet.empty;
     const exclusions = collectExclusions(editor.state.doc, editor.state, {
       getCharacters: () => charList,
+      getLocations: () => places,
     });
     const hyphDecos = buildHyphenationDecos(editor.state.doc, exclusions);
 
@@ -282,7 +307,7 @@ export function RichEditor({
         .setMeta(CHARACTER_HIGHLIGHT_KEY, charDecos)
         .setMeta(HYPH_KEY, hyphDecos),
     );
-  }, [editor, contentReady, characters, highlightCharacters]);
+  }, [editor, contentReady, characters, places, highlightCharacters]);
 
   const bubbleStateRef = useRef<'hidden' | 'visible' | 'leaving'>('hidden');
   const bubbleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

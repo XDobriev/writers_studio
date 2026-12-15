@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { useResponsive } from '../lib/useResponsive';
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { WithMode, Sidebar } from '../components/Chrome';
 import { Icon, type IconName } from '../components/Icon';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
@@ -20,6 +20,9 @@ import {
   type StampType,
 } from '../lib/mapStamps';
 import { useMapMutations } from '../lib/useMapMutations';
+import { useLocationChapters } from '../lib/useLocationChapters';
+
+const NO_LOCATIONS: never[] = [];
 
 export type MapMode = 'place' | 'connect' | 'pan' | 'stamp';
 
@@ -34,6 +37,11 @@ export default function MapScreen() {
   const { data: locations, error: locErr } = useLocations(bookId);
   const { data: connections, error: connErr } = useConnections(bookId);
   const { data: stamps = [] } = useStamps(bookId);
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
+  // `loc` — ссылка «Места в главе» из редактора: карта открывается с выбранной локацией.
+  const initialLocationId = search.get('loc');
+  const { byLocation: chaptersByLocation } = useLocationChapters(bookId, locations ?? NO_LOCATIONS);
   const [selectedStampType, setSelectedStampType] = useState<StampType>('mountain');
 
   const { error: mutationError, setError, clearError } = useErrorState();
@@ -262,6 +270,9 @@ export default function MapScreen() {
               onCreateStamp={(x, y) => { void onCreateStamp(x, y); }}
               onUpdateStamp={onUpdateStamp}
               onDeleteStamp={(id) => { void onDeleteStamp(id); }}
+              chaptersByLocation={chaptersByLocation}
+              onOpenChapter={(chapterId) => navigate(`/books/${bookId}/editor?chapter=${chapterId}`)}
+              initialSelectedId={initialLocationId}
             >
               {/* Слой пропускает клики к холсту: тот сам переводит точку клика в доли 0–1.
                   Сама карточка клики ловит, поэтому при расстановке рельефа её нет. */}

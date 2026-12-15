@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { Schema } from '@tiptap/pm/model';
 import type { Character } from '../lib/characters';
+import type { Location } from '../lib/locations';
 import {
   buildHyphenationDecos,
   isPositionExcluded,
@@ -157,3 +158,17 @@ describe('Hyphenation переносы и исключение сущносте�
     }
   });
 });
+
+describe('Hyphenation: места карты', () => {
+  it('название места не получает мягких переносов (иначе подсветка рвётся на куски)', () => {
+    const place = { id: 'loc-1', name: 'Зарнеград', type: 'city', role: '', description: '' } as unknown as Location;
+    const doc = createDoc('Он пришёл в Зарнеград к вечеру.');
+    const withoutPlace = buildHyphenationDecos(doc, collectExclusions(doc, undefined, {})).find();
+    const withPlace = buildHyphenationDecos(doc, collectExclusions(doc, undefined, { getLocations: () => [place] })).find();
+    // «Зарнеград» начинается с позиции 13 и занимает 9 знаков.
+    const inside = (w: { from: number }) => w.from > 13 && w.from < 22;
+    expect(withoutPlace.some(inside)).toBe(true);
+    expect(withPlace.some(inside)).toBe(false);
+  });
+});
+
