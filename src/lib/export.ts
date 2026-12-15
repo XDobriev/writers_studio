@@ -468,7 +468,10 @@ function blocksToText(blocks: Block[], indent = ''): string {
 
 function mdEscape(s: string): string {
   // Хвостовой «#» экранируем: иначе «# Язык C#» читается как закрывающая последовательность заголовка.
-  return s.replace(/([\\*_`[\]])/g, '\\$1').replace(/#+$/, (hashes) => hashes.replace(/#/g, '\\#'));
+  return s.replace(/([\\*_`[\]])/g, '\\$1')
+    // Набранный автором «<sup>» не должен при импорте стать индексом.
+    .replace(/<(?=\/?su[bp]>)/g, '\\<')
+    .replace(/#+$/, (hashes) => hashes.replace(/#/g, '\\#'));
 }
 
 /**

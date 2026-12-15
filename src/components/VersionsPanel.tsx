@@ -364,7 +364,7 @@ function triggerChip(t: string, isPro: boolean): string {
     beforeunload: 'при закрытии',
     chapter_switch: 'смена главы',
     timer: isPro ? 'каждые 30 мин' : 'каждые 2 ч',
-    manual: 'вручную',
+    manual: 'перед откатом',
   };
   return map[t] ?? 'авто';
 }

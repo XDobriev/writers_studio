@@ -487,7 +487,7 @@ function MockDashboard() {
     <div style={{ height: '100%', padding: '14px 14px 10px', background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 7, overflow: 'hidden' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexShrink: 0 }}>
         <span style={{ font: '500 var(--fs-meta) var(--font-ui)', color: 'var(--ink)' }}>История активности</span>
-        <span style={{ font: '400 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em' }}>рекорд: 2 341 слов</span>
+        <span style={{ font: '400 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em' }}>рекорд: 2 341 слово</span>
       </div>
 
       <div style={{ display: 'flex', gap: GAP, paddingLeft: DAY_W + GAP, flexShrink: 0, height: 11 }}>

@@ -133,6 +133,34 @@ function chunkElements(
   return chunks;
 }
 
+const TOC_HEADING_RE = /^(оглавление|содержание)$/i;
+
+/** Строка для сравнения с оглавлением: без номера страницы, который дописывает Word. */
+function tocKey(text: string): string {
+  return normalizeForCompare(text.trim().replace(/(\t|\.{2,}|…)[\s.…]*\d+$/, ''));
+}
+
+/** Строки оглавления: каждая повторяется дальше, в самой книге. Началом главы они не считаются. */
+function tocEntries(els: HTMLElement[]): Set<HTMLElement> {
+  const found = new Set<HTMLElement>();
+  const at = els.findIndex((el) => TOC_HEADING_RE.test((el.textContent ?? '').trim()));
+  if (at < 0) return found;
+  const rest = els.slice(at + 1)
+    .map((el) => ({ el, key: tocKey(el.textContent ?? '') }))
+    .filter((x) => x.key);
+  const total = new Map<string, number>();
+  for (const { key } of rest) total.set(key, (total.get(key) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  for (const { el, key } of rest) {
+    const n = seen.get(key) ?? 0;
+    // Половина повторов названия — в оглавлении, половина — в тексте.
+    if (n >= Math.floor(total.get(key)! / 2)) break;
+    seen.set(key, n + 1);
+    found.add(el);
+  }
+  return found;
+}
+
 /**
  * Титульный лист с оглавлением (так выгружает DOCX сама Студия): пара строк об авторе, «Оглавление»
  * и только названия следующих глав. Всё до него — обложка и карта.
@@ -142,11 +170,11 @@ function dropTitlePage(chunks: Chunk[], bookTitle: string): Chunk[] {
   const page = chunks[at];
   if (!page || (page.title && normalizeForCompare(page.title) !== normalizeForCompare(bookTitle))) return chunks;
   const lines = page.nodes.map((n) => (n.textContent ?? '').trim()).filter(Boolean);
-  const toc = lines.findIndex((l) => /^(оглавление|содержание)$/i.test(l));
+  const toc = lines.findIndex((l) => TOC_HEADING_RE.test(l));
   if (toc < 0 || toc > 2) return chunks;
   const later = new Set(chunks.slice(at + 1).map((c) => normalizeForCompare(c.title ?? '')));
   const entries = lines.slice(toc + 1);
-  const isToc = entries.length > 0 && entries.every((e) => later.has(normalizeForCompare(e)));
+  const isToc = entries.length > 0 && entries.every((e) => later.has(tocKey(e)));
   return isToc ? chunks.slice(at + 1) : chunks;
 }
 
@@ -226,8 +254,9 @@ export function splitManuscript(units: ImportUnit[], mode: SplitMode, bookTitle:
   }
   if (mode === 'pattern') {
     const els = unitElements(units.map((u) => u.html).join(''));
+    const toc = tocEntries(els);
     const isBoundary = (el: HTMLElement) =>
-      (el.tagName === 'P' || headingLevel(el) > 0) && isChapterLine(el.textContent ?? '');
+      !toc.has(el) && (el.tagName === 'P' || headingLevel(el) > 0) && isChapterLine(el.textContent ?? '');
     return toChapters(mergeChunks(chunkElements(els, isBoundary), bookTitle));
   }
   const levels = new Set(chooseSplitLevels(units));

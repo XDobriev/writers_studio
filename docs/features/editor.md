@@ -30,6 +30,8 @@ TextStyle, Color, Highlight (multicolor), Link, TextAlign (heading+paragraph), T
 
 ## Загрузка главы
 
+Если в адресе нет главы (ссылка «Манускрипт») или её больше нет, открывается последняя открытая (`lastChapter_<bookId>` в `localStorage`), а без неё — первая.
+
 Метаданные глав приходят раньше контента (`useChapterContent`). Пока `contentReady === false`, `RichEditor` показывает `Skeleton` вместо пустого редактора (иначе видно «Начните писать…» — как будто глава пустая); на листе — `loadingTone="paper"`. Кнопка «Следующая глава» до загрузки скрыта.
 
 ## Свободные сцены: перенос в книгу

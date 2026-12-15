@@ -73,6 +73,32 @@ describe('splitManuscript and analyzeSplits', () => {
   });
 });
 
+describe('оглавление при разбивке по «Глава N»', () => {
+  const titles = ['Глава 1. Перевал', 'Глава 2. Мост'];
+  const toc = (lines: string[]) => '<p>Иван Петров</p><p>Оглавление</p>' + lines.map((t) => `<p>${t}</p>`).join('');
+  const body = (tag: string, list = titles) => list.map((t, i) => `<${tag}>${t}</${tag}><p>Текст ${i + 1}.</p>`).join('');
+  const run = (html: string) =>
+    splitManuscript([{ html }], 'pattern', 'Роман').map((c) => [c.title, c.html]);
+  const expected = [[titles[0], '<p>Текст 1.</p>'], [titles[1], '<p>Текст 2.</p>']];
+
+  it('титул с оглавлением не становится главами', () => {
+    expect(run(toc(titles) + body('h1'))).toEqual(expected);
+  });
+
+  it('то же, когда главы — обычные абзацы, а в оглавлении номера страниц', () => {
+    expect(run(toc([`${titles[0]}\t3`, `${titles[1]}\t12`]) + body('p'))).toEqual(expected);
+  });
+
+  it('одинаковые названия глав в оглавлении', () => {
+    const twins = ['Пролог', 'Пролог'];
+    expect(run(toc(twins) + body('h1', twins))).toEqual([['Пролог', '<p>Текст 1.</p>'], ['Пролог', '<p>Текст 2.</p>']]);
+  });
+
+  it('слово «Содержание» без повторяющихся дальше строк ничего не меняет', () => {
+    expect(run('<p>Содержание</p>' + body('p'))).toEqual([['Без названия', '<p>Содержание</p>'], ...expected]);
+  });
+});
+
 describe('joinChapters', () => {
   const chapters: ImportedChapter[] = [
     { title: 'Глава 1', html: '<p>Текст первой главы.</p>', words: 3 },

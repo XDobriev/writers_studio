@@ -1,6 +1,7 @@
 import {
   AlignmentType,
   Document,
+  ExternalHyperlink,
   HeadingLevel,
   ImageRun,
   Packer,
@@ -57,20 +58,35 @@ class DocBuilder {
   }
 }
 
-function runsToDocx(runs: Run[], extra: { italics?: boolean } = {}): ParagraphChild[] {
-  return runs.map((r) => {
-    if (r.kind === 'br') return new TextRun({ break: 1 });
-    return new TextRun({
-      text: r.text,
-      bold: r.marks.includes('b') || undefined,
-      italics: r.marks.includes('i') || extra.italics || undefined,
-      underline: r.marks.includes('u') || r.href ? {} : undefined,
-      strike: r.marks.includes('s') || undefined,
-      subScript: r.marks.includes('sub') || undefined,
-      superScript: r.marks.includes('sup') || undefined,
-      font: r.marks.includes('code') ? 'Courier New' : undefined,
-    });
+function runToDocx(r: Run, extra: { italics?: boolean }): TextRun {
+  if (r.kind === 'br') return new TextRun({ break: 1 });
+  return new TextRun({
+    text: r.text,
+    bold: r.marks.includes('b') || undefined,
+    italics: r.marks.includes('i') || extra.italics || undefined,
+    underline: r.marks.includes('u') || r.href ? {} : undefined,
+    strike: r.marks.includes('s') || undefined,
+    subScript: r.marks.includes('sub') || undefined,
+    superScript: r.marks.includes('sup') || undefined,
+    font: r.marks.includes('code') ? 'Courier New' : undefined,
   });
+}
+
+function hrefOf(r: Run | undefined): string | undefined {
+  return r?.kind === 'text' ? r.href : undefined;
+}
+
+function runsToDocx(runs: Run[], extra: { italics?: boolean } = {}): ParagraphChild[] {
+  const out: ParagraphChild[] = [];
+  for (let i = 0; i < runs.length;) {
+    const href = hrefOf(runs[i]);
+    if (!href) { out.push(runToDocx(runs[i++], extra)); continue; }
+    // Куски одной ссылки с разным начертанием — одна ссылка Word.
+    const children: TextRun[] = [];
+    while (hrefOf(runs[i]) === href) children.push(runToDocx(runs[i++], extra));
+    out.push(new ExternalHyperlink({ link: href, children }));
+  }
+  return out;
 }
 
 interface BlockCtx {

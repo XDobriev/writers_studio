@@ -25,18 +25,28 @@ vi.mock('./imageOptimize', () => ({
 import { initialsFromName, ROLE_LABELS, searchCharactersServer, uploadCharacterAvatar } from './characters';
 
 describe('searchCharactersServer', () => {
-  it.each([
-    ['  Анна  ', 'ilike.%Анна%'],
-    ['%', 'ilike.%\\%%'],
-    ['_', 'ilike.%\\_%'],
-    ['\\', 'ilike.%\\\\%'],
-    ['_%\\', 'ilike.%\\_\\%\\\\%'],
-  ])('передаёт буквальный поиск по части имени для %j', async (query, expectedFilter) => {
-    await searchCharactersServer('book-1', query, 'all');
+  const people = [
+    { id: '1', name: 'Рута Ворон', role: 'protagonist', aliases: ['Иней Ворон'] },
+    { id: '2', name: 'Стен Кальм', role: 'secondary', aliases: [] },
+    { id: '3', name: '100% Лето', role: 'minor', aliases: null },
+  ];
+  const find = async (query: string, role: 'all' | 'secondary' = 'all') => {
+    fetchSearch.mockResolvedValueOnce(Response.json(people));
+    return (await searchCharactersServer('book-1', query, role)).map((c) => c.id);
+  };
 
-    const [request] = fetchSearch.mock.lastCall!;
-    const url = new URL(request instanceof Request ? request.url : request);
-    expect(url.searchParams.get('name')).toBe(expectedFilter);
+  it('ищет по имени и по другим именам, без учёта регистра и пробелов по краям', async () => {
+    expect(await find('  иней ')).toEqual(['1']);
+    expect(await find('КАЛЬМ')).toEqual(['2']);
+  });
+
+  it('знаки шаблона — обычные символы', async () => {
+    expect(await find('%')).toEqual(['3']);
+    expect(await find('_')).toEqual([]);
+  });
+
+  it('учитывает фильтр по роли', async () => {
+    expect(await find('', 'secondary')).toEqual(['2']);
   });
 });
 

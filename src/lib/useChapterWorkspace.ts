@@ -108,7 +108,7 @@ export function useChapterWorkspace({
   const autosave = useChapterAutosave({ bookId, userId, isPro, isOfflineSession });
   const { flush, flushDraft, scheduleDraft, cancelDraft } = autosave;
 
-  // Нет открытой главы или сцена пропала — открыть первую главу.
+  // Нет открытой главы — вернуть в последнюю открытую, иначе в первую. Сцена пропала — в первую.
   useEffect(() => {
     if (activeDraftId) {
       if (activeDraftId === movingDraftRef.current) return;
@@ -123,9 +123,10 @@ export function useChapterWorkspace({
     if (deletingChapterId && activeId === deletingChapterId) return;
     const exists = activeId && chapters.some((c) => c.id === activeId);
     if (!exists) {
-      const firstId = chapters[0].id;
-      if (bookId) localStorage.setItem(lastChapterStorageKey(bookId), firstId);
-      setSearch(withParams(search, { chapter: firstId }), { replace: true });
+      const storedId = bookId ? localStorage.getItem(lastChapterStorageKey(bookId)) : null;
+      const nextId = (chapters.find((c) => c.id === storedId) ?? chapters[0]).id;
+      if (bookId) localStorage.setItem(lastChapterStorageKey(bookId), nextId);
+      setSearch(withParams(search, { chapter: nextId }), { replace: true });
     }
   }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId]);
 
