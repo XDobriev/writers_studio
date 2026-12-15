@@ -262,7 +262,7 @@ function MockPaper({ wide }: { wide?: boolean }) {
   return (
     <div style={{ background: 'var(--bg)', display: 'flex', justifyContent: 'center', padding: wide ? '22px 10%' : '22px 18px 14px', overflow: 'hidden', height: '100%' }}>
       <div style={{ background: 'var(--paper)', width: '100%', maxWidth: wide ? 560 : 440, borderRadius: '2px 2px 0 0', padding: '26px 30px 20px', boxShadow: '0 4px 28px oklch(0 0 0 / 0.32)', overflow: 'hidden', flexShrink: 0 }}>
-        <div style={{ font: '400 8.5px var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 6, opacity: 0.7 }}>Глава первая</div>
+        <div style={{ font: '400 var(--fs-label) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 6 }}>Глава первая</div>
         <div style={{ font: '700 20px var(--font-serif)', color: 'var(--paper-ink)', letterSpacing: '-0.01em', marginBottom: 18, lineHeight: 1.1 }}>Исчезновение</div>
         <div style={{ font: '400 var(--fs-sm)/1.85 var(--font-serif)', color: 'var(--paper-ink)', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <p style={{ margin: 0 }}>Иней Ворон получила письмо утром третьего октября — за час до того, как закрыли архив.</p>

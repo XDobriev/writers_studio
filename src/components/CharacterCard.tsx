@@ -89,7 +89,7 @@ export function CharacterCard({ character, onOpen, style, onMouseEnter, onMouseL
             {character.name}
           </div>
           <div style={{
-            font: '500 var(--fs-label) var(--font-mono)',
+            font: '500 var(--fs-meta) var(--font-mono)',
             color: 'var(--ink-3)',
             letterSpacing: '0.1em',
             textTransform: 'uppercase',
@@ -124,10 +124,13 @@ export function CharacterCard({ character, onOpen, style, onMouseEnter, onMouseL
         style={{
           background: 'none',
           border: 'none',
-          padding: 0,
+          // Зона нажатия 25 px (WCAG 2.5.8: не меньше 24) без сдвига вёрстки: отступ гасит margin.
+          padding: '6px 0',
+          margin: '-6px 0',
           cursor: 'pointer',
-          font: '500 var(--fs-label) var(--font-mono)',
-          color: 'var(--accent)',
+          font: '500 var(--fs-meta) var(--font-mono)',
+          // Карточка лежит на приподнятой поверхности: чистый accent даёт там 4.2:1, подмешанный ink — выше 4.5:1.
+          color: 'color-mix(in oklch, var(--accent) 70%, var(--ink))',
           letterSpacing: '0.06em',
         }}
       >

@@ -43,3 +43,20 @@ it('кнопка бесплатного тарифа ведёт гостя на 
   act(() => root.unmount());
   host.remove();
 });
+
+it('плашка «Чаще выбирают» залита accent-deep: на чистом accent белый текст даёт 3.1:1 (аудит лендинга, F2)', async () => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(createElement(MemoryRouter, null, createElement(LandingPricing)));
+  });
+
+  const tag = [...host.querySelectorAll('div')].find((d) => d.textContent === 'Чаще выбирают');
+  expect(tag).toBeDefined();
+  const style = tag!.getAttribute('style') ?? '';
+  expect(style).toContain('var(--accent-deep)');
+  expect(style).toContain('var(--on-accent)');
+  act(() => root.unmount());
+  host.remove();
+});
