@@ -9,6 +9,7 @@ import { connectionGeometry, pinLabel, PIN_LABEL_MAX } from '../lib/mapGeometry'
 import type { MapMode } from '../pages/Map';
 import { MapStampsLayer } from './MapStampsLayer';
 import { MapLocationList } from './MapLocationList';
+import type { ChapterRef } from '../lib/locationMentions';
 import { StampPopup } from './StampPopup';
 import { type MapStamp, type StampPatch } from '../lib/mapStamps';
 
@@ -34,6 +35,11 @@ interface WorldMapProps {
   onCreateStamp: (x: number, y: number) => void;
   onUpdateStamp: (id: string, patch: StampPatch) => void;
   onDeleteStamp: (id: string) => void;
+  /** Места, упомянутые в главах, и переход в главу (список локаций). */
+  chaptersByLocation?: Map<string, ChapterRef[]>;
+  onOpenChapter?: (chapterId: string) => void;
+  /** Локация, выбранная при открытии (из ссылки редактора). */
+  initialSelectedId?: string | null;
   /** Слой поверх холста (без списка локаций). Свой интерактив обязан гасить pointerdown. */
   children?: ReactNode;
 }
@@ -134,6 +140,7 @@ export function WorldMap({
   onCreateConnection, onDeleteConnection, onUpdateConnection,
   stamps,
   onCreateStamp, onUpdateStamp, onDeleteStamp,
+  chaptersByLocation, onOpenChapter, initialSelectedId,
   children,
 }: WorldMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -148,7 +155,7 @@ export function WorldMap({
   useEffect(() => { panValRef.current = pan; }, [pan]);
 
   // ── Selection state ──────────────────────────────────────────────────────
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null);
   const [selectedConnId, setSelectedConnId] = useState<string | null>(null);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
   const [dragPinPos, setDragPinPos] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -899,6 +906,8 @@ export function WorldMap({
           onPlaceCenter={handleListPlaceCenter}
           onAdd={handleListAdd}
           onMove={handleListMove}
+          chaptersByLocation={chaptersByLocation}
+          onOpenChapter={onOpenChapter}
         />
       )}
 

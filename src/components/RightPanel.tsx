@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext, useMemo, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useContext, useDeferredValue, useMemo, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from './Icon';
@@ -6,9 +6,12 @@ import { ChapterCharacterPicker } from './ChapterCharacterPicker';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { Note, NoteKind } from '../lib/notes';
 import { useNoteMutations } from '../lib/useNoteMutations';
-import { invalidateChapterCharacterLinks, useNotes, useChapterMembers, useCharacters, useChapters, useRelationships } from '../lib/queries';
+import { invalidateChapterCharacterLinks, useNotes, useChapterMembers, useCharacters, useChapters, useLocations, useRelationships } from '../lib/queries';
 import { useRelationshipHistory } from '../lib/useRelationshipHistory';
 import { chapterRelationPairs } from '../lib/chapterRelations';
+import { mentionedLocationIds } from '../lib/locationMentions';
+import { htmlToText } from '../lib/htmlUtils';
+import { TYPE_GLYPHS } from '../lib/locations';
 import { DemoCastContext } from '../lib/demoCast';
 import { getCharacterColor, removePovCharacter, setChapterMember, setPovCharacter } from '../lib/pov';
 import type { ChapterMemberRow } from '../lib/crossrefs';
@@ -107,6 +110,14 @@ export function RightPanel({
   const { data: relationships = [] } = useRelationships(relationsBook);
   const { data: relationshipEvents = [] } = useRelationshipHistory(relationsBook, userId, !!relationsBook && !!chapterId);
   const { data: bookChapters = [] } = useChapters(relationsBook);
+  const { data: bookLocations = [] } = useLocations(relationsBook);
+  // Текст меняется с каждой буквой: места ищем с задержкой, чтобы не тормозить набор.
+  const deferredContent = useDeferredValue(currentContent ?? '');
+  const chapterPlaces = useMemo(() => {
+    if (!chapterId || !bookLocations.length) return [];
+    const ids = new Set(mentionedLocationIds(htmlToText(deferredContent), bookLocations));
+    return bookLocations.filter((l) => ids.has(l.id));
+  }, [chapterId, bookLocations, deferredContent]);
   const currentChapter = useRef(chapterId);
   currentChapter.current = chapterId;
   const povSection = useRef<HTMLElement>(null);
@@ -437,6 +448,23 @@ export function RightPanel({
                       </button>
                     );
                   })}
+                </div>
+              )}
+
+              {chapterPlaces.length > 0 && bookId && (
+                <div className="rp-rels" role="group" aria-label="Места в этой главе">
+                  <div className="rp-rels-head">Места в главе</div>
+                  {chapterPlaces.map((place) => (
+                    <button
+                      key={place.id}
+                      type="button"
+                      className="rp-rel"
+                      aria-label={`${place.name}: показать на карте`}
+                      onClick={() => openSection(`/books/${bookId}/map?loc=${place.id}`)}
+                    >
+                      <span className="rp-rel-names"><span aria-hidden="true">{TYPE_GLYPHS[place.type]} </span>{place.name}</span>
+                    </button>
+                  ))}
                 </div>
               )}
 

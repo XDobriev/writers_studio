@@ -4173,3 +4173,14 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .spell-offer__actions { display: flex; gap: 8px; }
 .spell-offer__actions .btn { min-height: 36px; font-size: var(--fs-sm); }
 @media (pointer: coarse) { .spell-offer__actions .btn { min-height: 44px; } }
+
+/* Главы, где упоминается место (список локаций карты) */
+.map-loclist__chapters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 8px 6px 34px; }
+.map-loclist__chapter {
+  max-width: 100%; min-height: 24px; padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: var(--r-2);
+  color: var(--ink-2); font: 400 var(--fs-sm) var(--font-ui); cursor: pointer;
+}
+.map-loclist__chapter:hover { color: var(--ink-1); border-color: var(--border); }
+.map-loclist__chapter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.map-loclist__more { color: var(--ink-3); font: 400 var(--fs-sm) var(--font-ui); }

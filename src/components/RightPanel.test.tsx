@@ -111,6 +111,7 @@ vi.mock('../lib/queries', async (original) => ({
   useChapterMembers: () => ({ data: mockMembers }),
   useCharacters: () => ({ data: mockCharacters }),
   useRelationships: () => ({ data: mockRelationships }),
+  useLocations: () => ({ data: [{ id: 'loc-rivendell', name: 'Ривенделл', type: 'city' }, { id: 'loc-none', name: 'Мордор', type: 'city' }] }),
   useChapters: () => ({ data: [{ id: 'chap-1', title: 'Глава 1', position: 0, created_at: '2026-01-01' }] }),
 }));
 
@@ -394,5 +395,21 @@ describe('RightPanel: отношения героев главы', () => {
     expect(url).toContain('view=relationships');
     expect(url).toContain('chapter=chap-1');
     expect(url).toContain('from=editor');
+  });
+});
+
+describe('RightPanel: места в главе', () => {
+  it('показывает только места, упомянутые в тексте главы, и ведёт на карту с выбранным местом', () => {
+    const el = mount({ currentContent: '<p>Они пришли в Ривенделле к вечеру.</p>' });
+    const group = el.querySelector('[aria-label="Места в этой главе"]');
+    expect(group?.textContent).toContain('Ривенделл');
+    expect(group?.textContent).not.toContain('Мордор');
+    act(() => { group!.querySelector<HTMLButtonElement>('button')!.click(); });
+    expect(mockNavigate).toHaveBeenLastCalledWith('/books/book-1/map?loc=loc-rivendell');
+  });
+
+  it('без упоминаний блока нет', () => {
+    const el = mount({ currentContent: '<p>Просто текст.</p>' });
+    expect(el.querySelector('[aria-label="Места в этой главе"]')).toBeNull();
   });
 });
