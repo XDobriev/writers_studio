@@ -22,14 +22,18 @@ function sourcesOf(locations: Location[]): MatchSource[] {
   return sources;
 }
 
+/** Диапазоны упоминаний мест: подсветка и защита названий от мягких переносов берут их отсюда. */
+export function findLocationMatches(doc: PmNode, locations: Location[]) {
+  return locations.length ? findCharacterMatches(doc, sourcesOf(locations)) : [];
+}
+
 /**
  * Упоминания мест карты в документе: тот же поиск, что у героев (падежи, заглавная буква),
  * название места на части не режется. Первое упоминание в главе — `.loc-mention-first`
  * (тонкое подчёркивание), остальные — `.loc-mention` (подчёркивание только при наведении).
  */
 export function findLocationDecorations(doc: PmNode, locations: Location[]): DecorationSet {
-  if (!locations.length) return DecorationSet.empty;
-  const matches = findCharacterMatches(doc, sourcesOf(locations));
+  const matches = findLocationMatches(doc, locations);
   if (!matches.length) return DecorationSet.empty;
   const seen = new Set<string>();
   return DecorationSet.create(doc, matches.map((m) => {
