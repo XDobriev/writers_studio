@@ -104,6 +104,7 @@ export function Sidebar({
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+  const [confirmingShare, setConfirmingShare] = useState(false);
   const { enabled: shareEnabled } = useFeatureFlag('share_book_enabled');
   const { error: shareError, setError: setShareError, clearError: clearShareError } = useErrorState();
 
@@ -212,7 +213,7 @@ export function Sidebar({
             ) : (
               <button
                 type="button"
-                onClick={() => void handleShare()}
+                onClick={() => setConfirmingShare(true)}
                 disabled={sharing}
                 className="sb-share-btn"
                 style={{ color: 'var(--ink-3)', width: '100%' }}
@@ -226,6 +227,18 @@ export function Sidebar({
           <ErrorBanner message={shareError} onDismiss={clearShareError} size="sm" style={{ marginTop: 8 }} />
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmingShare}
+        message="Книгу сможет прочитать любой, у кого есть ссылка, — без входа в аккаунт. Будут видны все главы, включая незаконченные, и правки, которые вы внесёте позже. Заметки, герои и свободные сцены не показываются. Доступ можно отозвать."
+        confirmLabel="Создать ссылку"
+        tone="primary"
+        onCancel={() => setConfirmingShare(false)}
+        onConfirm={async () => {
+          await handleShare();
+          setConfirmingShare(false);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmingRevoke}
