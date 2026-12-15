@@ -108,7 +108,10 @@ export function RightPanel({
   // Связи героев главы: в демо героев подменяет учебный набор, запросов о связях нет.
   const relationsBook = demoCast || demo ? undefined : bookId;
   const { data: relationships = [] } = useRelationships(relationsBook);
-  const { data: relationshipEvents = [] } = useRelationshipHistory(relationsBook, userId, !!relationsBook && !!chapterId);
+  const history = useRelationshipHistory(relationsBook, userId, !!relationsBook && !!chapterId);
+  const relationshipEvents = useMemo(() => history.data ?? [], [history.data]);
+  // Без загруженной истории (первый запуск офлайн) состояние на главу не известно: показываем текущее и не называем его «к концу главы».
+  const historyReady = history.data !== undefined;
   const { data: bookChapters = [] } = useChapters(relationsBook);
   const { data: bookLocations = [] } = useLocations(relationsBook);
   // Текст меняется с каждой буквой: места ищем с задержкой, чтобы не тормозить набор.
@@ -427,7 +430,7 @@ export function RightPanel({
 
               {relationPairs.length > 0 && bookId && (
                 <div className="rp-rels" role="group" aria-label="Отношения героев в этой главе">
-                  <div className="rp-rels-head">Отношения к концу главы</div>
+                  <div className="rp-rels-head">{historyReady ? 'Отношения к концу главы' : 'Отношения'}</div>
                   {relationPairs.map((pair) => {
                     const first = memberNames.get(pair.firstId) ?? 'Без имени';
                     const second = memberNames.get(pair.secondId) ?? 'Без имени';

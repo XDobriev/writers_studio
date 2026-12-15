@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense, type ReactNode } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense, type ReactNode, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toastVariants } from '../lib/motion';
 import { useGoalToast } from '../lib/useGoalToast';
@@ -24,10 +24,13 @@ import { ConvertDraftModal, InsertDraftModal } from './DraftModals';
 import { useWritingStats } from '../lib/useWritingStats';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useAuth } from '../lib/auth';
-import { useProfile, QUERY_KEYS, useCharacters } from '../lib/queries';
+import { useProfile, QUERY_KEYS, useCharacters, useLocations } from '../lib/queries';
+import { PlaceMentionsContext } from '../lib/placeMentions';
+import { useLocationHover } from '../lib/useLocationHover';
 import { useCharacterHover } from '../lib/useCharacterHover';
 import { useAutoResize } from '../lib/useAutoResize';
 import { trapTab } from '../lib/useModalFocus';
+const LocationHoverCard = lazy(() => import('./LocationHoverCard').then(m => ({ default: m.LocationHoverCard })));
 const CharacterHoverCard = lazy(() => import('./CharacterHoverCard').then(m => ({ default: m.CharacterHoverCard })));
 import { addWordToDictionary, type Profile } from '../lib/profiles';
 import { plural } from '../lib/i18n';
@@ -519,6 +522,9 @@ export function EditorHybrid({
   const { isPro } = useBookEntitlements(demo ? undefined : book?.id);
 
   const { data: characters = [] } = useCharacters(book?.id);
+  // Места карты: подсветка названий в тексте и карточка по наведению. В демо карты нет.
+  const { data: bookLocations } = useLocations(demo ? undefined : book?.id);
+  const places = useMemo(() => bookLocations ?? [], [bookLocations]);
   const [focusedChar, setFocusedChar] = useState<{ id: string; ts: number } | null>(null);
 
   const handleFocusCharacter = useCallback((charId: string) => {
@@ -536,6 +542,8 @@ export function EditorHybrid({
     focusMode || isPage ? null : editorDom,
     characters,
   );
+
+  const placeHover = useLocationHover(focusMode || isPage ? null : editorDom, places);
 
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -577,6 +585,7 @@ export function EditorHybrid({
   const { toast: goalToast } = useGoalToast({ todayWords: writingStats.todayWords, dailyGoal, isLoading: writingStats.isLoading });
 
   return (
+    <PlaceMentionsContext.Provider value={places}>
     <div className="as" style={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--bg)', position: 'relative' }}>
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: cols, overflow: 'hidden' }}>
       {isPage && !isMobile && <RailNav active="editor" bookId={book?.id} style={{ position: 'relative', height: '100%' }} />}
@@ -897,6 +906,17 @@ export function EditorHybrid({
         </>
       )}
 
+      {placeHover.shown && book?.id && !hoveredChar && (
+        <Suspense fallback={null}>
+          <LocationHoverCard
+            state={placeHover.shown}
+            bookId={book.id}
+            onMouseEnter={placeHover.onCardEnter}
+            onMouseLeave={placeHover.onCardLeave}
+          />
+        </Suspense>
+      )}
+
       {hoveredChar && book?.id && (
         <Suspense fallback={null}>
           <CharacterHoverCard
@@ -974,5 +994,6 @@ export function EditorHybrid({
         )}
       </AnimatePresence>
     </div>
+    </PlaceMentionsContext.Provider>
   );
 }

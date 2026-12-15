@@ -4184,3 +4184,31 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .map-loclist__chapter:hover { color: var(--ink-1); border-color: var(--border); }
 .map-loclist__chapter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .map-loclist__more { color: var(--ink-3); font: 400 var(--fs-sm) var(--font-ui); }
+
+/* Места в тексте: подсветка названий и карточка по наведению */
+.loc-mention-first {
+  cursor: pointer;
+  text-decoration: underline dashed var(--ink-3);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.loc-mention-first:hover, .loc-mention:hover {
+  text-decoration: underline solid var(--ink-3);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.focus-mode .loc-mention-first, .focus-mode .loc-mention,
+.focus-page .loc-mention-first, .focus-page .loc-mention { text-decoration: none; }
+.loc-card {
+  width: 256px; padding: 12px 14px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--r-10); box-shadow: var(--shadow-pop);
+}
+.loc-card__kind { color: var(--ink-3); font: 500 var(--fs-label) var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+.loc-card__name { margin-top: 2px; color: var(--ink); font: 600 var(--fs-md) var(--font-serif); overflow-wrap: anywhere; }
+.loc-card__text {
+  margin: 6px 0 0; color: var(--ink-3); font: 12px/1.5 var(--font-ui);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.loc-card__open { margin-top: 10px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--accent); font: 500 var(--fs-label) var(--font-mono); letter-spacing: 0.06em; }
+.loc-card__open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -115,8 +115,9 @@ vi.mock('../lib/queries', async (original) => ({
   useChapters: () => ({ data: [{ id: 'chap-1', title: 'Глава 1', position: 0, created_at: '2026-01-01' }] }),
 }));
 
+const historyState = vi.hoisted(() => ({ data: [] as unknown[] | undefined }));
 vi.mock('../lib/useRelationshipHistory', () => ({
-  useRelationshipHistory: () => ({ data: [] }),
+  useRelationshipHistory: () => ({ data: historyState.data }),
 }));
 
 vi.mock('../lib/useNoteMutations', () => ({
@@ -149,6 +150,7 @@ function mount(props?: Partial<Parameters<typeof RightPanel>[0]>): HTMLElement {
 }
 
 beforeEach(() => {
+  historyState.data = [];
   mockNavigate.mockClear();
   rpc.mockReset().mockResolvedValue({ error: null });
   queryClient = new QueryClient();
@@ -411,5 +413,15 @@ describe('RightPanel: места в главе', () => {
   it('без упоминаний блока нет', () => {
     const el = mount({ currentContent: '<p>Просто текст.</p>' });
     expect(el.querySelector('[aria-label="Места в этой главе"]')).toBeNull();
+  });
+});
+
+describe('RightPanel: история отношений не загрузилась', () => {
+  it('не называет состояние «к концу главы»', () => {
+    historyState.data = undefined;
+    const el = mount();
+    const group = el.querySelector('[aria-label="Отношения героев в этой главе"]');
+    expect(group?.textContent).toContain('Отношения');
+    expect(group?.textContent).not.toContain('к концу главы');
   });
 });

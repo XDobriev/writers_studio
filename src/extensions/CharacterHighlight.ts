@@ -3,7 +3,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { DecorationSet, Decoration } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Character } from '../lib/characters';
-import { buildCharacterMatchers, characterRegExp } from '../lib/characterMatching';
+import { buildCharacterMatchers, characterRegExp, type MatchSource } from '../lib/characterMatching';
 import { getCharacterColor } from '../lib/pov';
 
 export const CHARACTER_HIGHLIGHT_KEY = new PluginKey<DecorationSet>('characterHighlight');
@@ -14,13 +14,13 @@ export interface CharacterHighlightOptions {
   onMentionClick?: (characterId: string) => void;
 }
 
-interface Matcher {
-  character: Character;
+interface Matcher<C extends MatchSource> {
+  character: C;
   regex: RegExp;
 }
 
-interface CandidateMatch {
-  character: Character;
+interface CandidateMatch<C extends MatchSource> {
+  character: C;
   start: number;
   end: number;
   length: number;
@@ -28,8 +28,8 @@ interface CandidateMatch {
   pmTo: number;
 }
 
-export interface DocMatch {
-  character: Character;
+export interface DocMatch<C extends MatchSource = Character> {
+  character: C;
   pmFrom: number;
   pmTo: number;
   length: number;
@@ -38,14 +38,14 @@ export interface DocMatch {
 /**
  * Чистая функция поиска диапазонов упоминаний персонажей в ProseMirror документе.
  */
-export function findCharacterMatches(doc: PmNode, characters: Character[]): DocMatch[] {
+export function findCharacterMatches<C extends MatchSource = Character>(doc: PmNode, characters: C[]): DocMatch<C>[] {
   if (!characters || characters.length === 0) {
     return [];
   }
 
   // 1. По одному регулярному выражению на персонажа (правила — в characterMatching.ts)
   const bodies = buildCharacterMatchers(characters);
-  const matchers: Matcher[] = [];
+  const matchers: Matcher<C>[] = [];
   for (const char of characters) {
     const body = bodies.get(char.id)?.body;
     if (char.id && body) matchers.push({ character: char, regex: characterRegExp(body, 'gu') });
@@ -56,7 +56,7 @@ export function findCharacterMatches(doc: PmNode, characters: Character[]): DocM
   }
 
   // 2. Сканируем текстовые блоки документа (параграфы, заголовки и т.д.)
-  const allDocMatches: DocMatch[] = [];
+  const allDocMatches: DocMatch<C>[] = [];
 
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return;
@@ -77,7 +77,7 @@ export function findCharacterMatches(doc: PmNode, characters: Character[]): DocM
     if (!blockText) return;
 
     // Ищем совпадения всех псевдонимов в текущем блоке
-    const blockCandidates: CandidateMatch[] = [];
+    const blockCandidates: CandidateMatch<C>[] = [];
 
     for (const matcher of matchers) {
       matcher.regex.lastIndex = 0;
@@ -110,7 +110,7 @@ export function findCharacterMatches(doc: PmNode, characters: Character[]): DocM
     blockCandidates.sort((a, b) => b.length - a.length || a.start - b.start);
 
     const occupied = new Uint8Array(blockText.length);
-    const acceptedInBlock: DocMatch[] = [];
+    const acceptedInBlock: DocMatch<C>[] = [];
 
     for (const cand of blockCandidates) {
       let overlaps = false;

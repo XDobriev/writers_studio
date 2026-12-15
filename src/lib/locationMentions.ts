@@ -6,7 +6,7 @@ import type { Location } from './locations';
  * но название идёт как «другое имя»: оно не режется на части. Иначе «Северный перевал» находился бы
  * по слову «Северный» в любом предложении.
  */
-function locationMatchSources(locations: Pick<Location, 'id' | 'name'>[]): MatchSource[] {
+export function locationMatchSources(locations: Pick<Location, 'id' | 'name'>[]): MatchSource[] {
   return locations
     .filter((l) => l.name.trim())
     .map((l) => ({ id: l.id, name: '', aliases: [l.name.trim()] }));
