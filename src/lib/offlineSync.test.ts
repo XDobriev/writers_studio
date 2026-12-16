@@ -21,7 +21,11 @@ const net = {
   updateTimelineEvent: vi.fn(),
   createCharacter: vi.fn(),
   updateCharacter: vi.fn(),
+  updateLocation: vi.fn(),
+  updateConnection: vi.fn(),
 };
+vi.mock('./locations', () => ({ updateLocation: (...a: unknown[]) => net.updateLocation(...a) }));
+vi.mock('./connections', () => ({ updateConnection: (...a: unknown[]) => net.updateConnection(...a) }));
 vi.mock('./notes', () => ({
   createNote: (...a: unknown[]) => net.createNote(...a),
   updateNote: (...a: unknown[]) => net.updateNote(...a),
@@ -47,7 +51,10 @@ vi.mock('./chapters', async (orig) => ({
 }));
 
 import { registerActiveAutosaveBook, replayOutboxItem } from './offlineSync';
-import { clearOfflineStore, getCachedChapterContent, listOutboxItems, upsertOutboxItem } from './offlineStore';
+import {
+  clearOfflineStore, ensureOfflineStoreOwner, getCachedChapterContent, keepEditForNextLaunch, listOutboxItems,
+  upsertOutboxItem,
+} from './offlineStore';
 import { offlineChapters, offlineCharacters, offlineNotes, offlineTimeline } from './offlineEntities';
 import { listLostTexts } from './chapterDrafts';
 import { htmlToText } from './htmlUtils';
@@ -265,6 +272,37 @@ describe('книга стала недоступна', () => {
     await replayOutboxItem(await queueNote('a < b\nвторая'), ctx());
     // У заметки поле одно: подпись «Текст» в копию не идёт.
     expect(htmlToText(listLostTexts()[0].content)).toBe('a < b\nвторая');
+  });
+});
+
+describe('правка, отложенная при уходе со страницы (L-35)', () => {
+  const kept = (kind: string, entityId: string, patch: object, seen?: object) => keepEditForNextLaunch({
+    id: `${kind.replace('_update', '')}:${entityId}`, kind, entityId, bookId: 'b1', patch, seen, queuedAt: 1,
+  } as never);
+
+  it.each([
+    ['character_update', net.updateCharacter, { appearance: 'рыжая' }, { appearance: '' }, 'character'],
+    ['location_update', net.updateLocation, { description: 'в тумане' }, { description: '' }, 'location'],
+  ])('%s после запуска уходит с точкой отсчёта', async (kind, request, patch, seen, entity) => {
+    kept(kind, 'x1', patch, seen);
+    await ensureOfflineStoreOwner('u1');
+    const [item] = await listOutboxItems('b1');
+
+    await expect(replayOutboxItem(item, ctx())).resolves.toBe(entity);
+    expect(request).toHaveBeenCalledWith('x1', patch, seen);
+    expect(await listOutboxItems('b1')).toEqual([]);
+  });
+
+  it('подпись и вид связи мест уходят одной записью', async () => {
+    kept('connection_update', 'k1', { label: 'тракт' });
+    await ensureOfflineStoreOwner('u1');
+    await upsertOutboxItem({
+      id: 'connection:k1', kind: 'connection_update', entityId: 'k1', bookId: 'b1', patch: { style: 'river' }, queuedAt: 2,
+    });
+    const [item] = await listOutboxItems('b1');
+
+    await expect(replayOutboxItem(item, ctx())).resolves.toBe('connection');
+    expect(net.updateConnection).toHaveBeenCalledWith('k1', { label: 'тракт', style: 'river' });
   });
 });
 

@@ -25,6 +25,8 @@ import { createCharacter, deleteCharacter, updateCharacter, type Character } fro
 import { readCharacterNames, syncCharacterAcrossAllChapters } from './crossrefs';
 import { captureException } from './monitoring';
 import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent, type TimelineEvent } from './timeline';
+import { updateLocation, type Location } from './locations';
+import { updateConnection } from './connections';
 import { QUERY_KEYS } from './queries';
 import {
   OFFLINE_OUTBOX_EVENT,
@@ -74,6 +76,8 @@ const SYNC_PRIORITY: Record<OutboxItem['kind'], number> = {
   note_update: 4,
   character_update: 4,
   timeline_update: 4,
+  location_update: 4,
+  connection_update: 4,
   note_delete: 5,
   timeline_delete: 5,
   draft_delete: 5,
@@ -115,6 +119,7 @@ const LOST_SOURCES = {
   note: { table: 'notes', kind: 'note' },
   character: { table: 'characters', kind: 'character' },
   timeline: { table: 'timeline_events', kind: 'event' },
+  location: { table: 'locations', kind: 'location' },
 } as const;
 
 // Не escapeHtml из export.ts: он потянул бы экспорт в основной бандл.
@@ -124,7 +129,7 @@ const textToHtml = (s: string) =>
 /** Длинный текст записи, которую некуда отправить. null — откладывать нечего. */
 function lostTextOf(item: OutboxItem, cachedTitle?: string): Parameters<typeof keepLostText>[0] | null {
   const entity = entityOf(item);
-  if (entity !== 'note' && entity !== 'character' && entity !== 'timeline') return null;
+  if (entity !== 'note' && entity !== 'character' && entity !== 'timeline' && entity !== 'location') return null;
   const source = 'payload' in item ? item.payload : 'patch' in item ? item.patch : null;
   if (!source) return null;
   const { table, kind } = LOST_SOURCES[entity];
@@ -407,10 +412,24 @@ const REPLAY: ReplayTable = {
     await deleteTimelineEvent(item.entityId);
     return 'sent';
   },
+
+  async location_update(item, { queryClient }) {
+    await sendOrDrop(item, () => updateLocation(item.entityId, item.patch, item.seen), 'PGRST116', null, () =>
+      queryClient.getQueryData<Location[]>(QUERY_KEYS.locations(item.bookId))
+        ?.find((l) => l.id === item.entityId)?.name);
+    return 'sent';
+  },
+  async connection_update(item) {
+    await sendOrDrop(item, () => updateConnection(item.entityId, item.patch), 'PGRST116', null);
+    return 'sent';
+  },
 };
 
+/** Что бывает в очереди: офлайн-сущности и то, что переехало из копии при уходе со страницы. */
+type SyncedName = OfflineEntityName | 'location' | 'connection';
+
 /** Какие кэши освежить после успешной отправки записей сущности. */
-const AFTER_SYNC: Record<OfflineEntityName, (qc: QueryClient, bookId: string) => void> = {
+const AFTER_SYNC: Record<SyncedName, (qc: QueryClient, bookId: string) => void> = {
   chapter: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.chapters(b) }); },
   draft: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(b) }); },
   note: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.notes(b) }); },
@@ -419,16 +438,18 @@ const AFTER_SYNC: Record<OfflineEntityName, (qc: QueryClient, bookId: string) =>
     invalidateCharacterDerived(qc, b);
   },
   timeline: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.timelineEvents(b) }); },
+  location: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.locations(b) }); },
+  connection: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.connections(b) }); },
 };
 
 const entityOf = (item: OutboxItem) =>
-  item.kind.slice(0, item.kind.lastIndexOf('_')) as OfflineEntityName;
+  item.kind.slice(0, item.kind.lastIndexOf('_')) as SyncedName;
 
 /**
  * Отправляет одну запись outbox. Возвращает сущность, кэши которой надо освежить,
  * или null, если запись осталась в очереди. Ошибка сети или сервера пробрасывается.
  */
-export async function replayOutboxItem(item: OutboxItem, ctx: ReplayContext): Promise<OfflineEntityName | null> {
+export async function replayOutboxItem(item: OutboxItem, ctx: ReplayContext): Promise<SyncedName | null> {
   if (isEditorManagedItem(item) && isBookOwnedByActiveEditor(item.bookId)) return null;
   const replay = REPLAY[item.kind] as (it: OutboxItem, c: ReplayContext) => Promise<ReplayOutcome>;
   const resyncMentions = await prepareMentionsResync(item, ctx);
@@ -540,7 +561,7 @@ export function useGlobalOfflineSync(): void {
           items.filter((it) => it.kind === 'chapter_create').map((it) => it.entityId),
         );
 
-        const dirty = new Map<OfflineEntityName, Set<string>>();
+        const dirty = new Map<SyncedName, Set<string>>();
         for (const item of items) {
           if (cancelled || isNavigatorOffline()) break;
           try {

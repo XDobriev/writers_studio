@@ -125,6 +125,15 @@ export function shouldDehydrateAppQuery(query: Query): boolean {
 }
 
 /**
+ * Кэш с устройства пишется с задержкой и может отставать от сервера, но по времени выглядит
+ * свежим: после восстановления списки с числом слов перечитываются (B-50).
+ */
+export function revalidateRestoredCounts(client: QueryClient) {
+  const roots = new Set<unknown>([QUERY_KEYS.chapters('')[0], QUERY_KEYS.book('')[0], QUERY_KEYS.books('')[0]]);
+  return client.invalidateQueries({ predicate: (query) => roots.has(query.queryKey[0]) });
+}
+
+/**
  * Всё, что в кэше зависит от числа слов книги: сама книга, списки книг и график письма.
  * Вызывать, когда слова пересчитал сервер (восстановление версии, вставка и конвертация сцены).
  */

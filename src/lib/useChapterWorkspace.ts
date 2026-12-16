@@ -121,13 +121,12 @@ export function useChapterWorkspace({
     movingDraftRef.current = null;
     if (!chapters || chapters.length === 0) return;
     if (deletingChapterId && activeId === deletingChapterId) return;
-    const exists = activeId && chapters.some((c) => c.id === activeId);
-    if (!exists) {
-      const storedId = bookId ? localStorage.getItem(lastChapterStorageKey(bookId)) : null;
-      const nextId = (chapters.find((c) => c.id === storedId) ?? chapters[0]).id;
-      if (bookId) localStorage.setItem(lastChapterStorageKey(bookId), nextId);
-      setSearch(withParams(search, { chapter: nextId }), { replace: true });
-    }
+    const exists = chapters.some((c) => c.id === activeId);
+    const storedId = bookId ? localStorage.getItem(lastChapterStorageKey(bookId)) : null;
+    const nextId = exists ? activeId! : (chapters.find((c) => c.id === storedId) ?? chapters[0]).id;
+    // Последней считается и глава, открытая по ссылке (заметки, структура), а не только из панели.
+    if (bookId) localStorage.setItem(lastChapterStorageKey(bookId), nextId);
+    if (!exists) setSearch(withParams(search, { chapter: nextId }), { replace: true });
   }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId]);
 
   const activeChapter = useMemo(
@@ -396,6 +395,7 @@ export function useChapterWorkspace({
     content: session.content,
     contentReady: session.ready && !(insertingInto && insertingInto === activeId),
     contentSeeded: session.onSeed,
+    onExternalText: session.onExternalText,
     draftSeeded,
     saveState: activeDraft ? autosave.draftSaveState : autosave.saveState,
     savedAt: activeDraft ? autosave.draftSavedAt : autosave.savedAt,

@@ -34,6 +34,8 @@ import { LocationHighlight, LOCATION_HIGHLIGHT_KEY, findLocationDecorations, fin
 import { PlaceMentionsContext } from '../lib/placeMentions';
 import type { Character } from '../lib/characters';
 import { DecorationSet } from '@tiptap/pm/view';
+import { replaceKeepingCursor } from '../lib/replaceKeepingCursor';
+import type { ExternalTextSource } from '../lib/chapterSignal';
 
 export type { Editor };
 
@@ -108,6 +110,7 @@ interface RichEditorProps {
   contentReady?: boolean;
   /** Редактор получил готовый `value` (один раз на инстанс): то, что теперь видит автор. */
   onSeed?: () => void;
+  onExternalText?: ExternalTextSource;
   /** Тон заглушки, пока `contentReady === false`: `paper` — на светлом листе главы. */
   loadingTone?: 'surface' | 'paper';
   /** Персонажи книги для умной подсветки */
@@ -131,6 +134,7 @@ export function RichEditor({
   onAddWord,
   contentReady = true,
   onSeed,
+  onExternalText,
   loadingTone = 'surface',
   characters,
   highlightCharacters = true,
@@ -287,6 +291,16 @@ export function RichEditor({
     }
     onSeedRef.current?.();
   }, [editor, value, contentReady, highlightCharacters]);
+
+  // Текст переписали не здесь, а здесь ничего не набрано: берём его, не пересоздавая редактор.
+  useEffect(() => {
+    if (!editor || !contentReady || !onExternalText) return;
+    return onExternalText((id, html) => {
+      if (id !== contentKey || editor.isDestroyed || !seededRef.current) return false;
+      replaceKeepingCursor(editor, stripSoftHyphensFromHtml(html));
+      return true;
+    });
+  }, [editor, contentReady, contentKey, onExternalText]);
 
   // При асинхронной загрузке или обновлении списка персонажей — синхронно обновляем
   // декорации подсветки и пересчитываем исключения для мягких переносов,

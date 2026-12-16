@@ -20,7 +20,8 @@ import { useChapterSession } from './useChapterSession';
 import type { ChapterAutosave } from './useChapterAutosave';
 
 const scheduleContent = vi.fn();
-const autosave = { scheduleContent } as unknown as ChapterAutosave;
+const refreshShownChapter = vi.fn((_id: string, _show: (content: string) => boolean) => Promise.resolve());
+const autosave = { scheduleContent, refreshShownChapter } as unknown as ChapterAutosave;
 
 type Session = ReturnType<typeof useChapterSession>;
 let root: Root;
@@ -70,6 +71,18 @@ describe('useChapterSession', () => {
     current.skipSwitchSnapshot('c1');
     render('c2');
     expect(onChapterSwitch).not.toHaveBeenCalled();
+  });
+
+  it('возвращение на страницу перечитывает открытую главу и отдаёт новый текст редактору', () => {
+    render('c1');
+    const listener = vi.fn(() => true);
+    current.onExternalText(listener);
+    window.dispatchEvent(new Event('focus'));
+
+    expect(refreshShownChapter).toHaveBeenCalledExactlyOnceWith('c1', expect.any(Function));
+    const show = refreshShownChapter.mock.calls[0][1];
+    expect(show('<p>чужой</p>')).toBe(true);
+    expect(listener).toHaveBeenCalledWith('c1', '<p>чужой</p>');
   });
 
   it('если удаление не удалось, откат возвращает снимок при следующем уходе', () => {

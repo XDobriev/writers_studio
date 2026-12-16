@@ -10,6 +10,7 @@ import {
   useBookOfflineStats,
   useOfflineConflicts,
   useOfflinePendingCount,
+  useOfflineStorageLost,
   type OfflineConflictRecord,
 } from '../lib/offlineStore';
 import { preloadBookChaptersOffline } from '../lib/offlinePreload';
@@ -119,23 +120,30 @@ export function OfflineBookCard({
     }
   };
 
-  const dotColor = pendingCount > 0
+  // Без локального хранилища «доступна офлайн» и «на устройстве» были бы неправдой (L-32).
+  const storageLost = useOfflineStorageLost();
+
+  const dotColor = storageLost || pendingCount > 0
     ? 'var(--warn)'
     : isReady
       ? 'var(--ok)'
       : 'var(--accent-2)';
 
-  const title = pendingCount > 0
-    ? 'Есть локальные правки'
-    : isReady
-      ? 'Доступна офлайн'
-      : 'Подготовка к офлайну';
+  const title = storageLost
+    ? 'Офлайн-доступ не работает'
+    : pendingCount > 0
+      ? 'Есть локальные правки'
+      : isReady
+        ? 'Доступна офлайн'
+        : 'Подготовка к офлайну';
 
   const pendingSuffix = (waiting > 0
     ? ` · ${waiting} ${plural(waiting, 'правка ждёт', 'правки ждут', 'правок ждут')} сети`
     : '') + (rejectedCount > 0 ? ` · ${rejectedCount} не отправлено: лимит тарифа` : '');
 
-  const summary = totalChapters === 0
+  const summary = storageLost
+    ? `Браузер не даёт сохранять на устройстве: неотправленное держится только в этой вкладке${pendingSuffix}`
+    : totalChapters === 0
     ? (pendingCount > 0
       ? `Локальные правки сохранены на устройстве${pendingSuffix}`
       : 'Новые главы будут сохраняться на устройстве автоматически.')
@@ -207,7 +215,7 @@ export function OfflineBookCard({
           <button
             type="button"
             className="btn btn--ghost"
-            disabled={!isOnline || syncing || totalChapters === 0}
+            disabled={!isOnline || syncing || totalChapters === 0 || storageLost}
             onClick={() => { void handlePrepare(); }}
             style={{ fontSize: 'var(--fs-sm)', border: '1px solid var(--border-soft)' }}
           >

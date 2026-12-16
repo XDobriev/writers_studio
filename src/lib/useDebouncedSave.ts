@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { registerOfflineClearHook, registerUnsavedProbe } from './offlineStore';
+import {
+  forgetKeptEdit, keepEditForNextLaunch, registerOfflineClearHook, registerUnsavedProbe, type KeptEdit,
+} from './offlineStore';
 import { mergeSeen, type SeenText } from './longText';
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
@@ -7,18 +9,33 @@ const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 /** `seen` — что длинные поля показывали до первой несохранённой правки (foreignText.ts). */
 type Entry<P> = { patch: P; seen?: SeenText };
 
+/** Куда переедет незаписанная правка, если страница уйдёт раньше ответа сервера. */
+export type KeepAs = { kind: Exclude<KeptEdit['kind'], 'draft_update'>; bookId: string };
+
+/** Более поздняя правка поверх более ранней. */
+function layer<P>(older: Entry<P> | undefined, newer: Entry<P> | undefined): Entry<P> {
+  return { patch: { ...older?.patch, ...newer?.patch } as P, seen: mergeSeen(older?.seen, newer?.seen) };
+}
+
 // Отложенное сохранение сущностей (персонажи, локации, связи, события, замысел).
 // Очередь по id: смена сущности не выбрасывает незаписанный патч предыдущей.
 // Один запрос в полёте: ответы не приходят «не по порядку».
 // Ошибка — патч возвращается в очередь, повтор с нарастающей паузой.
+// Уход со страницы: незаписанное синхронно откладывается в localStorage (`keepAs`), потому что
+// асинхронные шаги записи уходящая страница уже не выполнит (L-35).
 // pendingPatchRef/targetIdRef — патч и id последней правки, для keepalive (Plan).
 export function useDebouncedSave<P extends object>(
   onFlush: (id: string, patch: P, seen?: SeenText) => Promise<void>,
   delay = 700,
+  keepAs?: (id: string) => KeepAs | null,
 ) {
   const onFlushRef = useRef(onFlush);
   onFlushRef.current = onFlush;
+  const keepAsRef = useRef(keepAs);
+  keepAsRef.current = keepAs;
 
+  const inFlightRef = useRef<[string, Entry<P>] | null>(null);
+  const keptRef = useRef(new Map<string, KeepAs['kind']>());
   const queueRef = useRef(new Map<string, Entry<P>>());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loopRef = useRef<Promise<void> | null>(null);
@@ -36,10 +53,29 @@ export function useDebouncedSave<P extends object>(
 
   /** Кладёт в очередь более позднюю правку поверх более ранней. */
   const put = useCallback((id: string, older: Entry<P> | undefined, newer: Entry<P> | undefined) => {
-    queueRef.current.set(id, {
-      patch: { ...older?.patch, ...newer?.patch } as P,
-      seen: mergeSeen(older?.seen, newer?.seen),
-    });
+    queueRef.current.set(id, layer(older, newer));
+  }, []);
+
+  const forget = useCallback((id: string) => {
+    const kind = keptRef.current.get(id);
+    if (!kind) return;
+    keptRef.current.delete(id);
+    forgetKeptEdit(kind, id);
+  }, []);
+
+  /** Синхронно, пока страница ещё жива: и то, что в полёте, и то, что ждёт своей очереди. */
+  const keepForNextLaunch = useCallback(() => {
+    const unsaved = new Map<string, Entry<P>>(inFlightRef.current ? [inFlightRef.current] : []);
+    for (const [id, entry] of queueRef.current) unsaved.set(id, layer(unsaved.get(id), entry));
+    for (const [id, entry] of unsaved) {
+      const target = keepAsRef.current?.(id);
+      if (!target) continue;
+      const name = target.kind.slice(0, -'_update'.length);
+      keepEditForNextLaunch({
+        ...target, id: `${name}:${id}`, entityId: id, patch: entry.patch, seen: entry.seen, queuedAt: Date.now(),
+      } as KeptEdit);
+      keptRef.current.set(id, target.kind);
+    }
   }, []);
 
   const drain = useCallback(async () => {
@@ -48,6 +84,7 @@ export function useDebouncedSave<P extends object>(
       queueRef.current.delete(id);
       syncMirror();
       const generation = generationRef.current;
+      inFlightRef.current = [id, entry];
       try {
         await (entry.seen ? onFlushRef.current(id, entry.patch, entry.seen) : onFlushRef.current(id, entry.patch));
       } catch (e) {
@@ -55,9 +92,12 @@ export function useDebouncedSave<P extends object>(
         put(id, entry, queueRef.current.get(id));
         syncMirror();
         throw e;
+      } finally {
+        inFlightRef.current = null;
       }
+      if (!queueRef.current.has(id)) forget(id);
     }
-  }, [put, syncMirror]);
+  }, [put, syncMirror, forget]);
 
   const flush = useCallback(async (): Promise<void> => {
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
@@ -82,6 +122,7 @@ export function useDebouncedSave<P extends object>(
   // Без id — сбросить всю очередь; с id — только патч этой сущности (удаление).
   const cancel = useCallback((id?: string) => {
     if (id !== undefined) {
+      forget(id);
       queueRef.current.delete(id);
       if (targetIdRef.current === id) targetIdRef.current = null;
       syncMirror();
@@ -92,11 +133,13 @@ export function useDebouncedSave<P extends object>(
       return;
     }
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+    for (const kept of [...keptRef.current.keys()]) forget(kept);
     queueRef.current.clear();
+    inFlightRef.current = null;
     generationRef.current += 1;
     pendingPatchRef.current = null;
     targetIdRef.current = null;
-  }, [syncMirror]);
+  }, [syncMirror, forget]);
 
   const scheduleSave = useCallback((id: string, patch: P, seen?: SeenText) => {
     // Смена сущности: незаписанный патч прежней отправляется сразу, а не ждёт таймер.
@@ -118,30 +161,36 @@ export function useDebouncedSave<P extends object>(
     const onOnline = () => { failuresRef.current = 0; void flush(); };
     window.addEventListener('online', onOnline);
     // Перезагрузка и закрытие вкладки не ждут паузы набора: отправляем сразу и, пока правка
-    // не подтверждена, просим браузер спросить перед уходом.
+    // не подтверждена, откладываем копию и просим браузер спросить перед уходом.
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (queueRef.current.size === 0 && loopRef.current === null) return;
+      keepForNextLaunch();
       void flush();
       event.preventDefault();
       event.returnValue = '';
     };
     const onHidden = () => { if (document.visibilityState === 'hidden') void flush(); };
     window.addEventListener('beforeunload', onBeforeUnload);
+    // Мобильные браузеры beforeunload не присылают. Своя функция на запуск эффекта: отложенное
+    // снятие прошлого запуска (StrictMode) не должно снять нынешний обработчик.
+    const onPageHide = () => keepForNextLaunch();
+    window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onHidden);
     return () => {
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onHidden);
       mountedRef.current = false;
       if (timerRef.current) clearTimeout(timerRef.current);
-      // Пока уходящая отправка не закончена, выход из аккаунта должен о ней знать, а закрытие
-      // вкладки — по-прежнему спрашивать.
+      // Пока уходящая отправка не закончена, о ней должны знать выход из аккаунта и уход со
+      // страницы: вкладка по-прежнему спрашивает перед закрытием.
       void flush().finally(() => {
         window.removeEventListener('beforeunload', onBeforeUnload);
+        window.removeEventListener('pagehide', onPageHide);
         unregisterProbe();
         unregisterClear();
       });
     };
-  }, [flush, cancel]);
+  }, [flush, cancel, keepForNextLaunch]);
 
   return { scheduleSave, flush, cancel };
 }

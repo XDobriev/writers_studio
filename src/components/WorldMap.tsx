@@ -168,7 +168,8 @@ export function WorldMap({
   const [unmappedSheetOpen, setUnmappedSheetOpen] = useState(false);
 
   // ── Interaction refs ─────────────────────────────────────────────────────
-  const panRef = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
+  // connId — связь под указателем на нажатии: после захвата указателя pointerup приходит холсту.
+  const panRef = useRef<{ px: number; py: number; ox: number; oy: number; connId: string | null } | null>(null);
   const pinDragRef = useRef<{ id: string; startPX: number; startPY: number } | null>(null);
   const touchRef = useRef<{ dist: number; scale: number; cx: number; cy: number } | null>(null);
 
@@ -358,10 +359,16 @@ export function WorldMap({
   const { scheduleSave: scheduleUpdate } = useDebouncedSave<LocationPatch>(async (id, p, seen) => {
     const saved = await (seen ? onUpdateRef.current(id, p, seen) : onUpdateRef.current(id, p));
     if (saved === false) throw new Error('location save failed');
-  }, 500);
+  }, 500, (id) => {
+    const bookId = locations.find((l) => l.id === id)?.book_id;
+    return bookId ? { kind: 'location_update', bookId } : null;
+  });
   const { scheduleSave: scheduleConnUpdate } = useDebouncedSave<ConnectionPatch>(async (id, p) => {
     if ((await onUpdateConnRef.current(id, p)) === false) throw new Error('connection save failed');
-  }, 500);
+  }, 500, (id) => {
+    const bookId = connections.find((c) => c.id === id)?.book_id;
+    return bookId ? { kind: 'connection_update', bookId } : null;
+  });
 
 
   const pickForConnection = (id: string) => {
@@ -455,7 +462,8 @@ export function WorldMap({
       setSelectedId(null);
       setSelectedConnId(null);
       setSelectedStampId(null);
-      panRef.current = { px: e.clientX, py: e.clientY, ox: panValRef.current.x, oy: panValRef.current.y };
+      const connId = target.closest('[data-conn-id]')?.getAttribute('data-conn-id') ?? null;
+      panRef.current = { px: e.clientX, py: e.clientY, ox: panValRef.current.x, oy: panValRef.current.y, connId };
     }
   };
 
@@ -474,7 +482,6 @@ export function WorldMap({
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as Element;
     const locEl  = target.closest('[data-loc-id]');
-    const connEl = target.closest('[data-conn-id]');
 
     if (stampDragRef.current) {
       const { id, startPX, startPY } = stampDragRef.current;
@@ -516,8 +523,8 @@ export function WorldMap({
       const dx = Math.abs(e.clientX - panRef.current.px);
       const dy = Math.abs(e.clientY - panRef.current.py);
       if (dx <= DRAG_THRESHOLD && dy <= DRAG_THRESHOLD) {
-        if (connEl && mode !== 'stamp') {
-          const id = connEl.getAttribute('data-conn-id')!;
+        const id = panRef.current.connId;
+        if (id && mode !== 'stamp') {
           setSelectedConnId(prev => prev === id ? null : id);
           setSelectedId(null);
         } else if (mode === 'stamp') {

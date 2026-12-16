@@ -17,8 +17,9 @@ import { RichEditor, stripSoftHyphensFromHtml, type Editor } from './RichEditor'
 import { EditorToolbar, ModeSegment } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import type { Book } from '../lib/supabase';
-import { countChars, type ChapterMeta, type ChapterActions, type SaveState } from '../lib/chapters';
+import { countChars, countWords, type ChapterMeta, type ChapterActions, type SaveState } from '../lib/chapters';
 import { saveStatusLabel } from '../lib/saveStatus';
+import type { ExternalTextSource } from '../lib/chapterSignal';
 import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConvertDraftModal, InsertDraftModal } from './DraftModals';
@@ -46,6 +47,7 @@ interface ChapterSheetProps {
   content: string;
   contentReady?: boolean;
   onSeed?: () => void;
+  onExternalText?: ExternalTextSource;
   onContentChange: (html: string) => void;
   onTitleChange: (title: string) => void;
   onEditor: (editor: Editor | null) => void;
@@ -70,6 +72,7 @@ interface ManuscriptSheetProps {
   contentPlaceholder?: string;
   contentKey?: string;
   onSeed?: () => void;
+  onExternalText?: ExternalTextSource;
   onContentChange: (html: string) => void;
   onTitleChange: (title: string) => void;
   onEditor: (editor: Editor | null) => void;
@@ -96,6 +99,7 @@ function ManuscriptSheet({
   contentPlaceholder = 'Начните писать главу…',
   contentKey,
   onSeed,
+  onExternalText,
   onContentChange,
   onTitleChange,
   onEditor,
@@ -160,6 +164,7 @@ function ManuscriptSheet({
         contentKey={contentKey ?? id}
         contentReady={contentReady}
         onSeed={onSeed}
+        onExternalText={onExternalText}
         loadingTone="paper"
         placeholder={contentPlaceholder}
         className="sheet-body"
@@ -281,6 +286,7 @@ function ChapterSheet({
   content,
   contentReady,
   onSeed,
+  onExternalText,
   onContentChange,
   onTitleChange,
   onEditor,
@@ -313,6 +319,7 @@ function ChapterSheet({
       contentPlaceholder="Начните писать главу…"
       contentKey={chapter.id}
       onSeed={onSeed}
+      onExternalText={onExternalText}
       onContentChange={onContentChange}
       onTitleChange={onTitleChange}
       onEditor={onEditor}
@@ -419,6 +426,7 @@ interface EditorHybridProps {
   activeContentReady?: boolean;
   /** Редактор получил текст активной главы / свободной сцены. */
   onContentSeed?: () => void;
+  onExternalText?: ExternalTextSource;
   onDraftSeed?: (scene: DraftScene) => void;
   activeDraftReady?: boolean;
   onContentChange?: (html: string) => void;
@@ -451,6 +459,7 @@ export function EditorHybrid({
   activeContentReady = true,
   chapterActions,
   onContentSeed,
+  onExternalText,
   onDraftSeed,
   activeDraftReady = true,
   onContentChange,
@@ -527,6 +536,11 @@ export function EditorHybrid({
     return idx !== -1 && idx < chapters.length - 1 ? chapters[idx + 1] : null;
   })();
   const writingStats = useWritingStats(demo ? undefined : book?.id, book?.imported_words ?? 0);
+  // Слова открытой главы — по тексту на экране, как и знаки: список глав может отставать (B-50).
+  const shownWords = useMemo(
+    () => (activeContentReady ? countWords(activeContent) : undefined),
+    [activeContent, activeContentReady],
+  );
   const { isPro } = useBookEntitlements(demo ? undefined : book?.id);
 
   const { data: characters = [] } = useCharacters(book?.id);
@@ -764,6 +778,7 @@ export function EditorHybrid({
                 content={activeContent}
                 contentReady={activeContentReady}
                 onSeed={onContentSeed}
+                onExternalText={onExternalText}
                 onContentChange={(html) => onContentChange?.(html)}
                 onTitleChange={(title) => onTitleChange?.(title)}
                 onEditor={setEditor}
@@ -820,7 +835,7 @@ export function EditorHybrid({
       {!isPage && (
         isReal ? (
           <StatusBar
-            words={activeDraft ? activeDraft.words : (activeChapter?.words ?? 0)}
+            words={activeDraft ? activeDraft.words : (shownWords ?? activeChapter?.words ?? 0)}
             chars={(activeDraft ? activeDraftReady : activeContentReady) ? countChars(activeDraft ? activeDraft.content : activeContent) : undefined}
             statusLabel={saveStatusLabel('studio', saveState, savedAt).text}
             saveState={saveState}

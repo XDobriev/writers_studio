@@ -58,11 +58,18 @@ describe('saveStatusLabel', () => {
   it('studio: тексты статусной плашки', () => {
     expect(saveStatusLabel('studio', 'saving').text).toBe('Сохранение…');
     expect(saveStatusLabel('studio', 'error').text).toBe('Изменения не отправлены');
-    expect(saveStatusLabel('studio', 'offline').text).toBe('Офлайн · на устройстве');
-    expect(saveStatusLabel('studio', 'offline', at).text).toBe('Сохранено локально · 09:05');
+    expect(saveStatusLabel('studio', 'offline', null, true).text).toBe('Офлайн · на устройстве');
+    expect(saveStatusLabel('studio', 'offline', at, true).text).toBe('Сохранено локально · 09:05');
     expect(saveStatusLabel('studio', 'saved', at).text).toBe('Сохранено · 09:05');
     expect(saveStatusLabel('studio', 'idle', at).text).toBe('Сохранено · 09:05');
     expect(saveStatusLabel('studio', 'idle').text).toBe('Готов к работе');
+  });
+  it('офлайн без локального хранилища: не обещает ни диск, ни устройство (L-32)', () => {
+    for (const variant of ['studio', 'focus', 'split'] as const) {
+      const { text } = saveStatusLabel(variant, 'offline', at, false);
+      expect(text).toContain('только в этой вкладке');
+      expect(text).not.toMatch(/устройств|диск|локально/i);
+    }
   });
   it('focus: текст и цвет', () => {
     expect(saveStatusLabel('focus', 'idle').text).toBe('');

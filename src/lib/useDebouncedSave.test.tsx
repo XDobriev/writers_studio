@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-import { describe, it, expect, vi } from 'vitest';
-import { act, createElement } from 'react';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, createElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useDebouncedSave } from './useDebouncedSave';
 import { clearOfflineStore, hasUnsavedInMemory } from './offlineStore';
@@ -145,6 +145,93 @@ describe('useDebouncedSave и перезагрузка вкладки', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     expect(onFlush).toHaveBeenCalledTimes(1);
+    await act(async () => { root.unmount(); });
+  });
+});
+
+describe('useDebouncedSave и уход до конца записи (L-35)', () => {
+  type Patch = { appearance?: string; name?: string };
+  const KEY = 'as-draft:character:c1';
+  const kept = () => JSON.parse(localStorage.getItem(KEY) ?? 'null') as { patch: Patch; seen?: Record<string, string>; bookId: string; kind: string } | null;
+
+  async function mount(onFlush: (id: string, patch: Patch) => Promise<void>) {
+    let api!: ReturnType<typeof useDebouncedSave<Patch>>;
+    function Harness() {
+      api = useDebouncedSave<Patch>(onFlush, 700, () => ({ kind: 'character_update', bookId: 'b1' }));
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(createElement(Harness)); });
+    return { root, api: () => api };
+  }
+
+  const leave = (type: 'beforeunload' | 'pagehide' = 'beforeunload') => {
+    window.dispatchEvent(new Event(type, { cancelable: true }));
+  };
+
+  beforeEach(() => localStorage.clear());
+
+  it('уход во время записи синхронно откладывает правку на следующий запуск', async () => {
+    let done!: () => void;
+    const { root, api } = await mount(() => new Promise<void>((ok) => { done = ok; }));
+    act(() => api().scheduleSave('c1', { appearance: 'рыжая' }, { appearance: '' }));
+
+    leave();
+    expect(kept()).toMatchObject({ kind: 'character_update', bookId: 'b1', patch: { appearance: 'рыжая' }, seen: { appearance: '' } });
+
+    // Вопрос браузера отменили, страница жива: запись дошла — откладывать больше нечего.
+    await act(async () => { done(); });
+    expect(kept()).toBeNull();
+    await act(async () => { root.unmount(); });
+  });
+
+  it('откладывается и то, что в полёте, и набранное следом; точка отсчёта — от первой правки', async () => {
+    const { root, api } = await mount(() => new Promise<void>(() => {}));
+    act(() => api().scheduleSave('c1', { appearance: 'рыжая' }, { appearance: '' }));
+    act(() => { void api().flush(); });
+    act(() => api().scheduleSave('c1', { name: 'Мира' }));
+    act(() => api().scheduleSave('c1', { appearance: 'рыжая, высокая' }, { appearance: 'рыжая' }));
+
+    leave('pagehide');
+    expect(kept()).toMatchObject({ patch: { appearance: 'рыжая, высокая', name: 'Мира' }, seen: { appearance: '' } });
+    await act(async () => { root.unmount(); });
+  });
+
+  it('после перехода в другой раздел незаконченная запись всё ещё откладывается', async () => {
+    let done!: () => void;
+    const { root, api } = await mount(() => new Promise<void>((ok) => { done = ok; }));
+    act(() => api().scheduleSave('c1', { appearance: 'рыжая' }));
+    await act(async () => { root.unmount(); });
+
+    leave();
+    expect(kept()).not.toBeNull();
+    await act(async () => { done(); });
+    expect(kept()).toBeNull();
+  });
+
+  it('повторный запуск эффектов (StrictMode) не снимает обработчик ухода', async () => {
+    let schedule!: () => void;
+    function Harness() {
+      const api = useDebouncedSave<Patch>(() => new Promise<void>(() => {}), 700, () => ({ kind: 'character_update', bookId: 'b1' }));
+      // Свой id: обработчики незаконченных записей из соседних тестов ещё висят на window.
+      schedule = () => api.scheduleSave('strict', { appearance: 'рыжая' });
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(createElement(StrictMode, null, createElement(Harness))); });
+    act(() => schedule());
+
+    leave('pagehide');
+    expect(localStorage.getItem('as-draft:character:strict')).not.toBeNull();
+    await act(async () => { root.unmount(); });
+  });
+
+  it('удалённая запись не возвращается после перезагрузки', async () => {
+    const { root, api } = await mount(() => new Promise<void>(() => {}));
+    act(() => api().scheduleSave('c1', { appearance: 'рыжая' }));
+    leave();
+    act(() => api().cancel('c1'));
+    expect(kept()).toBeNull();
     await act(async () => { root.unmount(); });
   });
 });
