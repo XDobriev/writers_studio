@@ -212,7 +212,7 @@ export function VersionModal({
                   background: delta > 0 ? 'oklch(from var(--accent) l c h / 0.1)' : 'oklch(from var(--danger) l c h / 0.1)',
                   padding: '1px 6px', borderRadius: 'var(--r-1)',
                 }}>
-                  {delta > 0 ? '+' : ''}{delta} сл.
+                  на {Math.abs(delta)} сл. {delta > 0 ? 'больше' : 'меньше'}, чем сейчас
                 </span>
               )}
             </div>
