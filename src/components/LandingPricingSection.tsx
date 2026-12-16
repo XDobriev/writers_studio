@@ -34,6 +34,13 @@ export function LandingPricing() {
 
   const early = isGrandfatheringActive();
 
+  const chooseInterval = (interval: BillingInterval) => {
+    if (interval === billingInterval) return;
+    setBillingInterval(interval);
+    // Согласие давали на прежний текст («ежемесячные» / «ежегодные»).
+    setProConsent(false);
+  };
+
   useEffect(() => {
     let mounted = true;
     getLifetimeSlotsRemaining()
@@ -165,7 +172,7 @@ export function LandingPricing() {
               <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: t.accent ? 'var(--accent)' : 'var(--ink-3)', marginBottom: 14 }}>{t.name}</div>
               {t.name === 'Pro' && (
                 <div style={{ marginBottom: 14 }}>
-                  <BillingIntervalToggle value={billingInterval} onChange={setBillingInterval} grandfathered={early} />
+                  <BillingIntervalToggle value={billingInterval} onChange={chooseInterval} grandfathered={early} />
                 </div>
               )}
               <div style={{ marginBottom: 6 }}>

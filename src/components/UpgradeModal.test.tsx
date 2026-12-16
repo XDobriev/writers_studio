@@ -254,7 +254,7 @@ describe('UpgradeModal', () => {
     expect(subBtn?.disabled).toBe(true);
   });
 
-  it('активирует подписку Pro после выбора согласия и поддерживает переключение периода', async () => {
+  it('согласие на списания относится к выбранному периоду: при переключении его нужно дать заново', async () => {
     mockStartCheckout.mockResolvedValue('https://auth.robokassa.ru/test');
     const el = await mount({});
 
@@ -278,6 +278,18 @@ describe('UpgradeModal', () => {
     act(() => {
       annualBtn.click();
     });
+    // Текст согласия сменился на «ежегодные» — прежняя галочка к нему не относится.
+    expect(checkbox.checked).toBe(false);
+    expect(subBtn.disabled).toBe(true);
+
+    act(() => {
+      checkbox.click();
+    });
+    // Повторный щелчок по уже выбранному периоду текст не меняет и галочку не снимает.
+    act(() => {
+      annualBtn.click();
+    });
+    expect(checkbox.checked).toBe(true);
 
     await act(async () => {
       subBtn.click();

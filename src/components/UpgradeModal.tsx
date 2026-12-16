@@ -57,8 +57,11 @@ export function UpgradeModal({ onClose, skipPro = false }: Props) {
   const paidPro = profile?.plan === 'pro' && hasPaidSubscription(profile) ? profile : null;
 
   function chooseInterval(interval: BillingInterval) {
+    if (interval === billingInterval) return;
     lastInterval = interval;
     setBillingInterval(interval);
+    // Согласие давали на прежний текст («ежемесячные» / «ежегодные»).
+    setRecurringConsent(false);
   }
 
   async function handlePurchase(plan: 'pro' | 'pro_annual' | 'lifetime') {
