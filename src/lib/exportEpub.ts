@@ -49,9 +49,10 @@ function chapterHtmlToXhtml(html: string, demoteHeadings: boolean, findImage: (s
   for (const img of Array.from(frag.querySelectorAll('img'))) {
     const image = findImage(img.getAttribute('src') ?? '');
     if (!image) { img.remove(); continue; }
+    const alt = img.getAttribute('alt') ?? '';
     for (const a of Array.from(img.attributes)) img.removeAttribute(a.name);
     img.setAttribute('src', image.href);
-    img.setAttribute('alt', '');
+    img.setAttribute('alt', alt);
     // Paged readers can split an unconstrained portrait image across pages.
     const { width: originalWidth, height: originalHeight } = image.img;
     const { width, height } = scaleToFit(

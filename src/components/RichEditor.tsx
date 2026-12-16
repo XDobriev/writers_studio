@@ -6,6 +6,9 @@ import { Icon } from './Icon';
 import { SpellerCredit } from './SpellerCredit';
 import { SpellcheckOffer } from './SpellcheckOffer';
 import { Skeleton } from './Skeleton';
+import { ImageAltField } from './ImageAltField';
+import { NodeSelection } from '@tiptap/pm/state';
+import { useEscapeToClose } from '../lib/useEscapeToClose';
 import StarterKit from '@tiptap/starter-kit';
 import { Extension, textInputRule } from '@tiptap/core';
 import { BulletList } from '@tiptap/extension-bullet-list';
@@ -116,6 +119,8 @@ interface RichEditorProps {
   highlightCharacters?: boolean;
   /** Клик по индикатору или Alt+клик по упоминанию персонажа */
   onMentionClick?: (characterId: string) => void;
+  /** Имя поля текста для программы чтения с экрана. */
+  ariaLabel?: string;
 }
 
 export function RichEditor({
@@ -135,6 +140,7 @@ export function RichEditor({
   characters,
   highlightCharacters = true,
   onMentionClick,
+  ariaLabel,
 }: RichEditorProps) {
   const dictRef = useRef<string[]>(userDictionary ?? []);
   useEffect(() => { dictRef.current = userDictionary ?? []; }, [userDictionary]);
@@ -224,6 +230,10 @@ export function RichEditor({
       },
       transformPastedText: stripSoftHyphensFromText,
       transformPastedHTML: stripSoftHyphensFromHtml,
+      // ProseMirror помечает Escape обработанным, и страница не выходила из «Фокуса», пока курсор в тексте (B-55).
+      handleDOMEvents: {
+        keydown: (_view, event) => event.key === 'Escape' && !event.isComposing,
+      },
     },
     onUpdate: ({ editor }) => {
       onChange(stripSoftHyphensFromHtml(editor.getHTML()));
@@ -256,6 +266,15 @@ export function RichEditor({
     onEditor?.(editor);
     return () => onEditor?.(null);
   }, [editor, onEditor]);
+
+  // Имя поля для программы чтения с экрана (B-55). Название главы меняется без пересоздания редактора.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !ariaLabel) return;
+    const { dom } = editor.view;
+    dom.setAttribute('role', 'textbox');
+    dom.setAttribute('aria-multiline', 'true');
+    dom.setAttribute('aria-label', ariaLabel);
+  }, [editor, ariaLabel]);
 
   // Посев реального контента главы ровно один раз на инстанс редактора.
   // Сбрасывается при пересоздании редактора (смена главы через contentKey) и когда
@@ -317,7 +336,9 @@ export function RichEditor({
   useEffect(() => {
     if (!editor) return;
     const check = () => {
-      const hasSelection = !editor.state.selection.empty;
+      // Выделенной картинке форматирование не нужно: панель только закрыла бы строку над ней.
+      const { selection } = editor.state;
+      const hasSelection = !selection.empty && !(selection instanceof NodeSelection);
       const cur = bubbleStateRef.current;
       if (hasSelection && cur !== 'visible') {
         if (bubbleTimerRef.current) { clearTimeout(bubbleTimerRef.current); bubbleTimerRef.current = null; }
@@ -389,6 +410,9 @@ export function RichEditor({
     document.addEventListener('mousedown', dismiss);
     return () => document.removeEventListener('mousedown', dismiss);
   }, [spellPopup]);
+
+  // Escape сначала закрывает подсказку орфографии и только потом выходит из «Фокуса» (B-55).
+  useEscapeToClose(spellPopup !== null, () => setSpellPopup(null));
 
   const applySuggestion = useCallback((suggestion: string) => {
     if (!spellPopup || !editor) return;
@@ -507,6 +531,7 @@ export function RichEditor({
       )}
       {contentReady && <SpellcheckOffer />}
       <EditorContent editor={editor} className={className} style={contentReady ? style : { ...style, display: 'none' }} />
+      {editor && contentReady && <ImageAltField editor={editor} />}
       {spellPopup && createPortal(
         <div
           ref={spellPopupRef}

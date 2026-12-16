@@ -38,7 +38,7 @@ test.describe('Удаление и меню статуса главы в сай�
     const menu = sidebar.locator('div[role="menu"]');
     await expect(menu).toBeVisible({ timeout: 5_000 });
     await menu.getByRole('button', { name: /В работе/ }).click();
-    await expect(statusBtn).toHaveAttribute('aria-label', 'Статус главы: В работе', { timeout: 5_000 });
+    await expect(statusBtn).toHaveAttribute('aria-label', /: В работе$/, { timeout: 5_000 });
 
     // Проверяем сохранение статуса после перезагрузки
     await page.waitForTimeout(1_000);
@@ -46,7 +46,7 @@ test.describe('Удаление и меню статуса главы в сай�
     const rowAfterReload = page.locator('aside.sb .sb-list > div', { hasText: uniqueTitle });
     await expect(rowAfterReload).toBeVisible({ timeout: 15_000 });
     const statusBtnAfterReload = rowAfterReload.locator('button[aria-label^="Статус главы"]');
-    await expect(statusBtnAfterReload).toHaveAttribute('aria-label', 'Статус главы: В работе');
+    await expect(statusBtnAfterReload).toHaveAttribute('aria-label', /: В работе$/);
 
     // 2. Удаление главы через кружок статуса
     await statusBtnAfterReload.click();

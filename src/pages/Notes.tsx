@@ -88,7 +88,7 @@ interface SortableNoteCardProps {
 }
 
 function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, label, onOpen }: SortableNoteCardProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: note.id, attributes: sortableRoleDescription });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: note.id, attributes: sortableRoleDescription, data: { label: note.text.slice(0, 40) } });
 
   return (
     <div

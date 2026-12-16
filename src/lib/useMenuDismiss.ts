@@ -26,7 +26,12 @@ export function useMenuDismiss(
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onCloseRef.current(); return; }
+      if (e.key === 'Escape') {
+        // Пункт с фокусом сейчас исчезнет — вернуть фокус на кнопку, открывшую меню.
+        if (containerRef.current?.contains(document.activeElement)) containerRef.current.querySelector('button')?.focus();
+        onCloseRef.current();
+        return;
+      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const items = containerRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');

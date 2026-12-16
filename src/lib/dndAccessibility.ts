@@ -7,17 +7,29 @@ function position(over: DragOverEvent['over']): string | null {
   return sortable ? `${sortable.index + 1} из ${sortable.items.length}` : null;
 }
 
+// Название кладётся в `useSortable({ data: { label } })`.
+function name(active: DragOverEvent['active']): string | null {
+  const label = active.data.current?.label as string | undefined;
+  return label ? `«${label}»` : null;
+}
+
 const announcements: Announcements = {
-  onDragStart: () => 'Элемент взят.',
-  onDragOver: ({ over }) => {
+  onDragStart: ({ active }) => `${name(active) ?? 'Элемент'} взят.`,
+  onDragOver: ({ active, over }) => {
     const at = position(over);
-    return at ? `Позиция ${at}.` : over ? 'Элемент над новым местом.' : 'Элемент вне списка.';
+    const who = name(active);
+    if (at) return who ? `${who}: позиция ${at}.` : `Позиция ${at}.`;
+    return `${who ?? 'Элемент'} ${over ? 'над новым местом' : 'вне списка'}.`;
   },
-  onDragEnd: ({ over }) => {
+  onDragEnd: ({ active, over }) => {
     const at = position(over);
-    return at ? `Элемент поставлен на позицию ${at}.` : over ? 'Элемент перемещён.' : 'Элемент возвращён на место.';
+    const who = name(active) ?? 'Элемент';
+    return at ? `${who} поставлен на позицию ${at}.` : over ? `${who} перемещён.` : `${who} возвращён на место.`;
   },
-  onDragCancel: () => 'Перемещение отменено.',
+  onDragCancel: ({ active }) => {
+    const who = name(active);
+    return who ? `Перемещение ${who} отменено.` : 'Перемещение отменено.';
+  },
 };
 
 const screenReaderInstructions: ScreenReaderInstructions = {

@@ -204,3 +204,27 @@ describe('VersionModal: направление разницы в словах', 
     container.remove();
   });
 });
+
+describe('VersionModal: сравнение подписано (B-55)', () => {
+  it('убранное и новое названы «В копии» и «Сейчас», а не читаются слитно', async () => {
+    getVersionContentMock.mockResolvedValue('<p>Корабль A13 причалил</p>');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <VersionModal open version={version('v1', 3)} chapterId="c1" bookId="b1" userId="u1"
+            currentContent="<p>Корабль C13 причалил</p>" onClose={() => {}} onRestored={() => {}} />
+        </QueryClientProvider>,
+      );
+    });
+    const toggle = Array.from(container.querySelectorAll('button')).find((b) => b.textContent!.startsWith('Изменения'))!;
+    act(() => toggle.click());
+    expect(container.querySelector('del')!.textContent).toBe('В копии: A13 ');
+    expect(container.querySelector('mark')!.textContent).toBe('Сейчас: C13 ');
+    expect(container.textContent).toContain('Зачёркнуто — было в копии, подсвечено — стоит сейчас');
+    act(() => root.unmount());
+    container.remove();
+  });
+});

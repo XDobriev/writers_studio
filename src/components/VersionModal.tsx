@@ -51,6 +51,17 @@ function diffWords(before: string, after: string): WordDiff[] {
   return result;
 }
 
+// Соседние слова одного вида — одним куском: подпись «В копии» или «Сейчас» звучит раз на кусок.
+function groupWords(parts: WordDiff[]): WordDiff[] {
+  const groups: WordDiff[] = [];
+  for (const part of parts) {
+    const last = groups[groups.length - 1];
+    if (last?.type === part.type) last.text += ` ${part.text}`;
+    else groups.push({ ...part });
+  }
+  return groups;
+}
+
 function computeDiff(snapHtml: string, curHtml: string): ParaDiff[] {
   const snapParas = extractParas(snapHtml);
   const curParas = extractParas(curHtml);
@@ -251,6 +262,9 @@ export function VersionModal({
             }
             return (
               <div style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--fs-lg)', lineHeight: 1.78 }}>
+                <p style={{ margin: '0 0 1em', font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)' }}>
+                  Зачёркнуто — было в копии, подсвечено — стоит сейчас
+                </p>
                 {diff.map((part, i) => {
                   if (part.type === 'same') {
                     return <p key={i} style={{ margin: '0 0 0.75em', color: 'var(--ink-3)' }}>{part.text}</p>;
@@ -258,26 +272,26 @@ export function VersionModal({
                   if (part.type === 'added') {
                     return (
                       <p key={i} style={{ margin: '0 0 0.75em', background: 'oklch(0.5 0.18 145 / 0.22)', borderRadius: 3, padding: '2px 6px' }}>
-                        {part.text}
+                        <span className="sr-only">Сейчас: </span>{part.text}
                       </p>
                     );
                   }
                   if (part.type === 'removed') {
                     return (
                       <p key={i} style={{ margin: '0 0 0.75em', background: 'oklch(0.5 0.18 25 / 0.18)', borderRadius: 3, padding: '2px 6px', textDecoration: 'line-through', color: 'var(--ink-3)' }}>
-                        {part.text}
+                        <span className="sr-only">В копии: </span>{part.text}
                       </p>
                     );
                   }
                   return (
                     <p key={i} style={{ margin: '0 0 0.75em' }}>
-                      {part.parts.map((w, wi) => {
+                      {groupWords(part.parts).map((w, wi) => {
                         if (w.type === 'same') return <span key={wi}>{w.text} </span>;
                         if (w.type === 'added') return (
-                          <mark key={wi} style={{ background: 'oklch(0.5 0.2 145 / 0.25)', color: 'inherit', borderRadius: 2, padding: '1px 2px' }}>{w.text} </mark>
+                          <mark key={wi} style={{ background: 'oklch(0.5 0.2 145 / 0.25)', color: 'inherit', borderRadius: 2, padding: '1px 2px' }}><span className="sr-only">Сейчас: </span>{w.text} </mark>
                         );
                         return (
-                          <del key={wi} style={{ background: 'oklch(0.5 0.2 25 / 0.2)', color: 'var(--ink-3)', textDecoration: 'line-through', borderRadius: 2, padding: '1px 2px' }}>{w.text} </del>
+                          <del key={wi} style={{ background: 'oklch(0.5 0.2 25 / 0.2)', color: 'var(--ink-3)', textDecoration: 'line-through', borderRadius: 2, padding: '1px 2px' }}><span className="sr-only">В копии: </span>{w.text} </del>
                         );
                       })}
                     </p>

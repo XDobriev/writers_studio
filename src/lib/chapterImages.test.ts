@@ -153,7 +153,7 @@ describe('экспорт глав с картинками', () => {
     expect(zip.file('OEBPS/images/ch-1.png')).toBeTruthy();
     expect(await zip.file('OEBPS/content.opf')!.async('string')).toContain('href="images/ch-1.png" media-type="image/png"');
     const xhtml = await zip.file('OEBPS/ch001.xhtml')!.async('string');
-    expect(xhtml).toContain('<img src="images/ch-1.png" alt="" width="1" height="1"/>');
+    expect(xhtml).toContain('<img src="images/ch-1.png" alt="" width="1" height="1"/>'); // без описания alt пустой
     expect(xhtml).not.toContain('missing.png');
   });
 
@@ -184,5 +184,30 @@ describe('экспорт глав с картинками', () => {
     expect(html).toContain('src="data:image/png;base64,');
     expect(html).not.toContain(URL_1);
     expect(buildMarkdownDoc(book, chapters, opts)).toContain(`![](${URL_1})`);
+  });
+});
+
+describe('описание картинки доходит до файла (B-55)', () => {
+  const book = { id: 'b1', title: 'Книга', author: 'Автор', cover: null } as unknown as Book;
+  const chapters = [{
+    id: 'c1', title: 'Глава', position: 0, words: 1,
+    content: `<p>Текст</p><img src="${URL_1}" alt="Маяк &amp; шторм &quot;ночью&quot;">`,
+  } as unknown as Chapter];
+  const img: ChapterImage = { data: PNG.buffer.slice(0) as ArrayBuffer, mime: 'image/png', ext: 'png', width: 1, height: 1 };
+  const opts: BuildOpts = {
+    includeChapterTitles: true, includeTitlePage: false, language: 'ru-RU', includeNotes: false, notes: [],
+    paragraphStyle: 'indent', chapterImages: new Map([[URL_1, img]]),
+  };
+  const escaped = 'alt="Маяк &amp; шторм &quot;ночью&quot;"';
+
+  it('EPUB, FB2 и HTML', async () => {
+    expect(await buildEpubZip(book, chapters, opts).file('OEBPS/ch001.xhtml')!.async('string')).toContain(escaped);
+    expect(buildFb2Doc(book, chapters, opts)).toContain(`<image l:href="#chimg-1" ${escaped}/>`);
+    expect(buildHtmlDoc(book, chapters, opts)).toContain('Маяк &amp; шторм');
+  });
+
+  it('DOCX', async () => {
+    const zip = await JSZip.loadAsync(await Packer.toBuffer(await buildDocxDocument(book, chapters, opts)));
+    expect(await zip.file('word/document.xml')!.async('string')).toContain('descr="Маяк &amp; шторм &quot;ночью&quot;"');
   });
 });
