@@ -135,7 +135,7 @@ export default function Focus() {
         <AmbientSoundControl variant="focus" />
       </div>
 
-      <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', padding: '80px 40px 60px', overflow: 'auto' }}>
+      <div className="editor-stack" style={{ flex: 1, padding: '80px 40px 60px', overflow: 'auto' }}>
         <RichEditor
           value={activeContent}
           onChange={onContentChange}
@@ -144,7 +144,7 @@ export default function Focus() {
           onSeed={onSeed}
           placeholder="Только текст и вы. Печатайте…"
           attributesStyle={focusEditorStyle}
-          style={{ width: 720, maxWidth: '100%', minHeight: 'calc(100dvh - 200px)' }}
+          style={{ width: 720, maxWidth: '100%', flexShrink: 0, minHeight: 'calc(100dvh - 200px)' }}
           highlightCharacters={false}
         />
       </div>

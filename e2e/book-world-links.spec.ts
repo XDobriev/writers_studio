@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Page } from '@playwright/test';
 import { test, expect, loginAndGetBookHref } from './fixtures';
 import { createChapterWithText, serverClient } from './chapters';
 
@@ -22,8 +23,18 @@ test.afterEach(async () => {
   connectionIds = [];
 });
 
-test('связи и места: редактор → панель → карточка места → карта → граф', async ({ page }) => {
-  test.setTimeout(240_000);
+/** Вопрос об орфографии стоит над листом и не отнимает у него ширину (в новом контексте на него ещё не ответили). */
+async function expectOfferAboveSheet(page: Page) {
+  const offer = page.locator('.spell-offer').first();
+  await expect(offer).toBeVisible({ timeout: 15_000 });
+  const offerBox = (await offer.boundingBox())!;
+  const textBox = (await page.locator('.tiptap').first().boundingBox())!;
+  expect(offerBox.y + offerBox.height).toBeLessThanOrEqual(textBox.y);
+  expect(textBox.width).toBeGreaterThanOrEqual(350);
+}
+
+test('связи и места: редактор → панель → карточка места → карта → граф', async ({ page, browser }) => {
+  test.setTimeout(420_000);
   const stamp = Date.now().toString().slice(-6);
   const city = `Зарнеград`;
   const town = `Лунный Брод`;
@@ -117,8 +128,8 @@ test('связи и места: редактор → панель → карто
   const graphUrl = page.url();
 
   // ── 6. Граф на планшете и телефоне: подписи не мельче порога, граф не вылезает ─
-  // Минимум подписи связи: до правки на планшете было около 6,6 px.
-  for (const [name, w, h, minLabel] of [['tablet', 820, 1180, 9], ['phone', 390, 844, 7]] as const) {
+  // Минимум подписи связи: до правок было около 6,6 px на планшете и 8,2 px на телефоне.
+  for (const [name, w, h, minLabel] of [['tablet', 820, 1180, 9], ['phone', 390, 844, 9.5]] as const) {
     await page.setViewportSize({ width: w, height: h });
     await page.goto(graphUrl);
     await expect(page.locator('.rel-atlas__edge-label').first()).toBeVisible({ timeout: 20_000 });
@@ -133,5 +144,60 @@ test('связи и места: редактор → панель → карто
     expect(metrics.overflowX, `${name}: страница не должна прокручиваться вбок`).toBeLessThanOrEqual(1);
     expect(metrics.label, `${name}: подпись связи`).toBeGreaterThanOrEqual(minLabel);
     if (SHOTS) await page.locator('.rel-atlas').screenshot({ path: `${SHOTS}/4-graph-${name}.png` });
+    const covered = await page.evaluate(() => {
+      const tools = document.querySelector('.rel-atlas__tools')!.getBoundingClientRect();
+      return [...document.querySelectorAll('.rel-atlas__portrait, .rel-atlas__name, .rel-atlas__surname')]
+        .filter((el) => { const r = el.getBoundingClientRect(); return r.right > tools.left && r.left < tools.right && r.bottom > tools.top && r.top < tools.bottom; })
+        .map((el) => el.textContent || el.getAttribute('class'));
+    });
+    expect(covered, `${name}: кнопки масштаба не закрывают героев`).toEqual([]);
   }
+
+  // ── 7. Split: героев и места подсвечивают обе панели, карточки открываются ──
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const secondId = await createChapterWithText(page, sb, bookHref, `${title} вторая`, `${talen.name} вернулся в ${town}.`);
+  await page.goto(`${bookHref}/split?left=${chapterId}&right=${secondId}`);
+  const inSplit = page.locator('.loc-mention-first', { hasText: town });
+  await expect(page.locator('.loc-mention-first', { hasText: city })).toHaveCount(1, { timeout: 20_000 });
+  await expect(inSplit).toHaveCount(1, { timeout: 15_000 });
+  const hero = page.locator('.char-mention-first', { hasText: talen.name }).last();
+  await expect(hero).toBeVisible();
+  await expectOfferAboveSheet(page);
+  await inSplit.hover();
+  await expect(page.locator('.loc-card')).toContainText(town, { timeout: 5_000 });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/5-split.png` });
+  // Открытая карточка лежит поверх текста: уводим мышь, как сделал бы автор.
+  await page.mouse.move(5, 5);
+  await expect(page.locator('.loc-card')).toBeHidden({ timeout: 5_000 });
+  await hero.hover();
+  await expect(page.locator('body > .ym-hide-content:not(.loc-card)', { hasText: talen.name })).toBeVisible({ timeout: 5_000 });
+
+  await page.goto(`${bookHref}/focus?chapter=${chapterId}`);
+  await expect(page.locator('.sheet, .tiptap').first()).toBeVisible({ timeout: 20_000 });
+  await expectOfferAboveSheet(page);
+  await expect(page.locator('.loc-mention-first, .char-mention-first')).toHaveCount(0); // в фокусе подсветки нет
+
+  // ── 8. Телефон: карточка места по касанию, в пределах экрана ────────────────
+  const phone = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const touch = await phone.newPage();
+  await loginAndGetBookHref(touch);
+  await touch.goto(`${bookHref}/editor?chapter=${chapterId}`);
+  // Только касания: после клика мышью виртуальный курсор остаётся на месте и «уводит» наведение из текста.
+  await touch.getByRole('button', { name: 'Принять' }).tap({ timeout: 3_000 }).catch(() => {});
+  const tapped = touch.locator('.loc-mention-first', { hasText: city });
+  await expect(tapped).toBeVisible({ timeout: 30_000 });
+  await tapped.tap();
+  const touchCard = touch.locator('.loc-card');
+  await expect(touchCard).toBeVisible({ timeout: 5_000 });
+  const cardBox = (await touchCard.boundingBox())!;
+  expect(cardBox.x).toBeGreaterThanOrEqual(0);
+  expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(390);
+  expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(844);
+  if (SHOTS) await touch.screenshot({ path: `${SHOTS}/6-phone-card.png` });
+  await touch.locator('textarea.sheet-title').first().tap();
+  await expect(touchCard).toBeHidden({ timeout: 5_000 });
+  await tapped.tap();
+  await touchCard.getByRole('button', { name: /Показать на карте/ }).tap();
+  await expect(touch).toHaveURL(new RegExp(`/map\\?loc=${cityId}`));
+  await phone.close();
 });

@@ -171,7 +171,8 @@ export function RichEditor({
     () => CharacterHighlight.configure({
       getCharacters: () => charsRef.current,
       getEnabled: () => highlightEnabledRef.current,
-      onMentionClick: (id) => onMentionClickRef.current?.(id),
+      // Без обработчика (Split, демо) расширение не перехватывает клик по метке.
+      onMentionClick: onMentionClickRef.current ? (id) => onMentionClickRef.current?.(id) : undefined,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [contentKey],

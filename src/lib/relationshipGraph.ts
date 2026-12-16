@@ -3,19 +3,24 @@ import type { CharacterRelationship } from './relationships';
 
 type Point = { x: number; y: number };
 
-export function getRelationshipLayout(characters: Character[]) {
+/** `portrait` — узкий экран: окружение вытянуто по вертикали, иначе граф сжимается под ширину и подписи мельчают. */
+export function getRelationshipLayout(characters: Character[], portrait = false) {
   const count = Math.max(0, characters.length - 1);
-  const radiusX = Math.max(350, count * 34);
-  const radiusY = Math.max(230, count * 24);
+  const radiusX = portrait ? Math.max(190, count * 20) : Math.max(350, count * 34);
+  const radiusY = portrait ? Math.max(330, count * 34) : Math.max(230, count * 24);
   const width = radiusX * 2 + 360;
   const height = radiusY * 2 + 240;
-  const center = { x: count === 1 ? width * 0.34 : width / 2, y: height / 2 - 10 };
-  const phase = count === 1 ? 0 : count === 2 ? Math.PI : -Math.PI / 2 + (count % 2 === 0 ? Math.PI / count : 0);
+  // Единственный сосед встаёт сбоку от героя, на узком экране — под ним.
+  const center = count !== 1 ? { x: width / 2, y: height / 2 - 10 }
+    : portrait ? { x: width / 2, y: height * 0.3 } : { x: width * 0.34, y: height / 2 - 10 };
+  const phase = count === 1 ? (portrait ? Math.PI / 2 : 0)
+    : count === 2 ? (portrait ? -Math.PI / 2 : Math.PI)
+    : -Math.PI / 2 + (count % 2 === 0 ? Math.PI / count : 0);
   const points = new Map(characters.map((c, i) => {
     const angle = phase + (i - 1) / Math.max(1, count) * Math.PI * 2;
     return [c.id, i === 0 ? center : { x: center.x + Math.cos(angle) * radiusX, y: center.y + Math.sin(angle) * radiusY }];
   }));
-  return { width, height, center, points };
+  return { width, height, center, points, radiusX, radiusY };
 }
 
 export function getRelationshipEdge(a: Point, b: Point, central: boolean, center: Point) {

@@ -20,6 +20,23 @@ describe('getRelationshipGraph', () => {
       expect(Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y)).toBeGreaterThan(125);
     }
   });
+  it.each([2, 3, 5, 8, 24])('на узком экране окружение из %i персонажей вытянуто по вертикали и не теснится', (count) => {
+    const characters = Array.from({ length: count }, (_, i) => ({ id: String(i) } as Character));
+    const layout = getRelationshipLayout(characters, true);
+    const points = [...layout.points.values()];
+    const span = (values: number[]) => Math.max(...values) - Math.min(...values);
+    expect(span(points.map((p) => p.x))).toBeLessThan(span(points.map((p) => p.y)));
+    if (count <= 8) expect(span(points.map((p) => p.x))).toBeLessThanOrEqual(420);
+    for (const point of points) {
+      expect(point.x).toBeGreaterThanOrEqual(110);
+      expect(point.x).toBeLessThanOrEqual(layout.width - 110);
+      expect(point.y).toBeGreaterThanOrEqual(90);
+      expect(point.y).toBeLessThanOrEqual(layout.height - 120);
+    }
+    for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) {
+      expect(Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y)).toBeGreaterThan(125);
+    }
+  });
   it('взаимное ребро противоположных соседей и его подпись обходят центрального героя', () => {
     const geometry = getRelationshipEdge({ x: 280, y: 90 }, { x: 280, y: 470 }, false, { x: 280, y: 280 });
     expect(geometry.label.x).not.toBe(280);

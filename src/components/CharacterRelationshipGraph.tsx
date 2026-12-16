@@ -13,15 +13,17 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
   onSelectCharacter: (id: string) => void; onSelectRelationship: (id: string) => void;
 }) {
   const graph = getRelationshipGraph(activeId, characters, relationships);
-  const { width, height, center, points } = getRelationshipLayout(graph.characters);
+  const [portrait, setPortrait] = useState(false);
+  const { width, height, center, points, radiusX, radiusY } = getRelationshipLayout(graph.characters, portrait);
   const coords = [...points.values()];
   const minX = coords.reduce((m, p) => Math.min(m, p.x), center.x);
   const maxX = coords.reduce((m, p) => Math.max(m, p.x), center.x);
   const minY = coords.reduce((m, p) => Math.min(m, p.y), center.y);
   const maxY = coords.reduce((m, p) => Math.max(m, p.y), center.y);
-  const boxX = Math.max(0, minX - 104);
   const boxY = Math.max(0, minY - 96);
   const boxW = Math.min(width, Math.max(420, maxX - minX + 208));
+  // Рамка по центру окружения: на узком экране соседи стоят над и под героем, и отступ слева смещал картинку.
+  const boxX = Math.max(0, (minX + maxX - boxW) / 2);
   const boxH = Math.min(height, Math.max(360, maxY - minY + 216));
   const uid = useId().replace(/:/g, '');
   const viewport = useRef<HTMLDivElement>(null);
@@ -46,8 +48,11 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
     if (!element) return;
     const frame = () => {
       if (!element.clientWidth || !element.clientHeight) return;
+      setPortrait(element.clientWidth < 480);
       const topInset = parseFloat(getComputedStyle(element).getPropertyValue('--atlas-top-inset')) || 0;
-      const availH = Math.max(240, element.clientHeight - topInset - 36);
+      // На узком экране под графом оставлено место для кнопок масштаба.
+      const bottomInset = parseFloat(getComputedStyle(element).getPropertyValue('--atlas-bottom-inset')) || 0;
+      const availH = Math.max(240, element.clientHeight - topInset - bottomInset - 36);
       const nextFit = Math.min(1, element.clientWidth / boxW, availH / boxH);
       const nextScale = zoom ?? nextFit;
       setFitScale(nextFit);
@@ -105,8 +110,8 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
         </defs>
         <g aria-hidden="true" className="rel-atlas__construction">
           <circle cx={center.x} cy={center.y} r={225} fill={`url(#${uid}-halo)`} stroke="none" />
-          <ellipse cx={center.x} cy={center.y} rx={Math.max(350, (width - 360) / 2)} ry={Math.max(230, (height - 240) / 2)} />
-          <ellipse cx={center.x} cy={center.y} rx={Math.max(270, (width - 520) / 2)} ry={Math.max(170, (height - 360) / 2)} strokeDasharray="2 12" />
+          <ellipse cx={center.x} cy={center.y} rx={radiusX} ry={radiusY} />
+          <ellipse cx={center.x} cy={center.y} rx={radiusX - 80} ry={radiusY - 60} strokeDasharray="2 12" />
           <path d={`M ${center.x - 120} ${center.y} h 240 M ${center.x} ${center.y - 120} v 240`} strokeDasharray="2 8" />
         </g>
         {graph.relationships.map((r, index) => {
