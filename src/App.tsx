@@ -4,7 +4,7 @@ import { AnimatePresence } from 'framer-motion';
 import { QueryClient, useIsRestoring, useQueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createIndexedDbQueryPersister } from './lib/queryPersister';
-import { shouldDehydrateAppQuery } from './lib/queries';
+import { revalidateRestoredCounts, shouldDehydrateAppQuery } from './lib/queries';
 import { AuthProvider, useAuth } from './lib/auth';
 import { AuthGuard } from './components/AuthGuard';
 import { PageMotion } from './components/PageMotion';
@@ -194,6 +194,7 @@ export default function App() {
   return (
     <PersistQueryClientProvider
       client={queryClient}
+      onSuccess={() => { void revalidateRestoredCounts(queryClient); }}
       persistOptions={{
           persister,
           maxAge: OFFLINE_CACHE_MAX_AGE,

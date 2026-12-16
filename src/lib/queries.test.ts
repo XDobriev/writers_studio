@@ -10,7 +10,7 @@ vi.mock(import('./chapters'), async (importOriginal) => ({
 }));
 
 import { QueryClient } from '@tanstack/react-query';
-import { QUERY_KEYS, fetchChapterList, invalidateBookStats, isBookScopedKey, shouldDehydrateAppQuery } from './queries';
+import { QUERY_KEYS, fetchChapterList, invalidateBookStats, isBookScopedKey, revalidateRestoredCounts, shouldDehydrateAppQuery } from './queries';
 import { listChaptersMeta, type ChapterMeta } from './chapters';
 import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
 import { offlineChapters } from './offlineEntities';
@@ -120,6 +120,23 @@ describe('invalidateBookStats', () => {
 
     for (const key of touched) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
     for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    client.clear();
+  });
+});
+
+describe('revalidateRestoredCounts — числа слов с диска перепроверяются (B-50)', () => {
+  it('списки глав и книги после восстановления кэша считаются устаревшими, даже свежие по времени', async () => {
+    const client = new QueryClient();
+    const touched = [QUERY_KEYS.chapters('b1'), QUERY_KEYS.book('b1'), QUERY_KEYS.books('u1')];
+    const untouched = [QUERY_KEYS.characters('b1'), QUERY_KEYS.writingSnapshots('b1')];
+    for (const key of [...touched, ...untouched]) client.setQueryData(key, []);
+
+    await revalidateRestoredCounts(client);
+
+    for (const key of touched) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    // Показать есть что сразу: данные с диска остаются до ответа сервера.
+    expect(client.getQueryData(QUERY_KEYS.chapters('b1'))).toEqual([]);
     client.clear();
   });
 });
