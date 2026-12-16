@@ -113,6 +113,30 @@ describe('useDebouncedSave и перезагрузка вкладки', () => {
     await act(async () => { root.unmount(); });
   });
 
+  it('предупреждение держится и после ухода со страницы, пока отправка не закончена', async () => {
+    let resolve!: () => void;
+    const host = document.createElement('div');
+    let schedule!: (id: string, patch: { description: string }) => void;
+    const onFlush = () => new Promise<void>((ok) => { resolve = ok; });
+    function Harness() {
+      schedule = useDebouncedSave<{ description: string }>(onFlush).scheduleSave;
+      return null;
+    }
+    const root = createRoot(host);
+    await act(async () => { root.render(createElement(Harness)); });
+    act(() => schedule('l1', { description: 'имя героя' }));
+    await act(async () => { root.unmount(); });
+
+    const ask = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(ask()).toBe(true);
+    await act(async () => { resolve(); });
+    expect(ask()).toBe(false);
+  });
+
   it('переход на другую вкладку отправляет правку без ожидания', async () => {
     const onFlush = vi.fn(async () => {});
     const { root, schedule } = await mount(onFlush);
