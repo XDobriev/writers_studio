@@ -21,7 +21,7 @@ import {
   getBookOfflineStats,
   getCachedChapterContent,
   getOutboxItem,
-  keepSceneForNextLaunch,
+  keepEditForNextLaunch,
   listCachedChaptersForBook,
   listOfflineConflicts,
   listOutboxItems,
@@ -235,7 +235,7 @@ describe('offlineStore', () => {
     it('при следующем запуске дописывается в очередь поверх отставшей записи', async () => {
       await ensureOfflineStoreOwner('user-A');
       await upsertOutboxItem(edit('<p>Начало. Набрано </p>', 'v1'));
-      keepSceneForNextLaunch(edit('<p>Начало. Набрано всё.</p>', 'v2'));
+      keepEditForNextLaunch(edit('<p>Начало. Набрано всё.</p>', 'v2'));
 
       await ensureOfflineStoreOwner('user-A');
 
@@ -250,7 +250,7 @@ describe('offlineStore', () => {
 
     it('другому пользователю на этом устройстве не достаётся', async () => {
       await ensureOfflineStoreOwner('user-A');
-      keepSceneForNextLaunch(edit('<p>Чужая сцена</p>', 'v1'));
+      keepEditForNextLaunch(edit('<p>Чужая сцена</p>', 'v1'));
 
       await ensureOfflineStoreOwner('user-B');
 
@@ -261,7 +261,7 @@ describe('offlineStore', () => {
     it('удаление из очереди не воскрешается', async () => {
       await ensureOfflineStoreOwner('user-A');
       await queueOfflineDelete({ id: offlineDrafts.key('s1'), kind: 'draft_delete', entityId: 's1', bookId: 'book-1', queuedAt: 1 });
-      keepSceneForNextLaunch(edit('<p>Начало. Набрано всё.</p>', 'v1'));
+      keepEditForNextLaunch(edit('<p>Начало. Набрано всё.</p>', 'v1'));
 
       await ensureOfflineStoreOwner('user-A');
 
@@ -274,7 +274,7 @@ describe('offlineStore', () => {
         id: offlineDrafts.key('s1'), kind: 'draft_create', entityId: 's1', bookId: 'book-1', queuedAt: 1,
         payload: { id: 's1', title: 'Сцена', content: '<p>Начало.</p>', words: 1, position: 0 },
       });
-      keepSceneForNextLaunch(edit('<p>Начало.</p>', 'v1'));
+      keepEditForNextLaunch(edit('<p>Начало.</p>', 'v1'));
       const [sent] = await listOutboxItems('book-1');
 
       await completeOutboxItem(sent);

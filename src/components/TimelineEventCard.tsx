@@ -35,6 +35,7 @@ export function TimelineEventCard({
   const { scheduleSave, flush } = useDebouncedSave<TimelineEventPatch>(
     async (_id, patch, seen) => { await (seen ? onUpdateRef.current(patch, seen) : onUpdateRef.current(patch)); },
     700,
+    () => ({ kind: 'timeline_update', bookId: event.book_id }),
   );
   const containerRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);

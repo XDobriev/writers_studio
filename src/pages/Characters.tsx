@@ -138,6 +138,7 @@ export default function Characters() {
       }
     },
     700,
+    () => (bookId ? { kind: 'character_update', bookId } : null),
   );
 
   const scheduleSave = useCallback((id: string, patch: CharacterPatch) => {

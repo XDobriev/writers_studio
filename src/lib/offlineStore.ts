@@ -14,6 +14,8 @@ import type { DraftScenePatch } from './draftScenes';
 import type { NoteKind } from './notes';
 import type { CharacterPatch, CharacterRole } from './characters';
 import type { TimelineEventPatch, TimelineEventType } from './timeline';
+import type { LocationPatch } from './locations';
+import type { ConnectionPatch } from './connections';
 import { clearAllDrafts, clearDraft, forgetLostText, listLostTexts } from './chapterDrafts';
 import { forgetSpellcheckChoice } from './spellcheckSetting';
 import { longTextOf, mergeSeen, type SeenText } from './longText';
@@ -279,6 +281,24 @@ export type OutboxItem = (
       kind: 'timeline_delete';
       entityId: string;
       bookId: string;
+      queuedAt: number;
+    }
+  // Карта офлайн не правится: сюда попадает только то, что не успело уйти до ухода со страницы.
+  | {
+      id: string;
+      kind: 'location_update';
+      entityId: string;
+      bookId: string;
+      patch: LocationPatch;
+      seen?: SeenText;
+      queuedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'connection_update';
+      entityId: string;
+      bookId: string;
+      patch: ConnectionPatch;
       queuedAt: number;
     }
 ) & { rev?: number };
@@ -702,6 +722,17 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
       queuedAt: existing.queuedAt,
     };
   }
+  if (existing.kind === 'location_update' && next.kind === 'location_update') {
+    return {
+      ...next,
+      patch: { ...existing.patch, ...next.patch },
+      seen: mergeSeen(existing.seen, next.seen),
+      queuedAt: existing.queuedAt,
+    };
+  }
+  if (existing.kind === 'connection_update' && next.kind === 'connection_update') {
+    return { ...next, patch: { ...existing.patch, ...next.patch }, queuedAt: existing.queuedAt };
+  }
   return next;
 }
 
@@ -938,7 +969,7 @@ function keepUnsentChapter(existing: OutboxItem | undefined, item: ChapterDelete
 export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
   const sentRev = sentItem.rev ?? 0;
   // И после создания: копия сцены, ещё не бывшей на сервере, иначе вернулась бы при запуске.
-  if (sentItem.kind === 'draft_update' || sentItem.kind === 'draft_create') forgetKeptScene(sentItem.entityId);
+  if (sentItem.kind === 'draft_update' || sentItem.kind === 'draft_create') forgetKeptEdit('draft_update', sentItem.entityId);
   return mutateOutboxKey(sentItem.id, (existing) => {
     if (!existing) return { delete: true };
     if ((existing.rev ?? 0) === sentRev) return { delete: true };
@@ -955,11 +986,19 @@ export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
   });
 }
 
+const SEEN_TABLES = {
+  note_update: 'notes',
+  character_update: 'characters',
+  timeline_update: 'timeline_events',
+  location_update: 'locations',
+} as const;
+
 /** Отправленный текст теперь на сервере: для оставшегося в очереди он и есть точка отсчёта. */
 function rebaseSeen(item: OutboxItem, sent: OutboxItem): OutboxItem {
-  if (item.kind !== 'note_update' && item.kind !== 'character_update' && item.kind !== 'timeline_update') return item;
+  if (item.kind !== 'note_update' && item.kind !== 'character_update' && item.kind !== 'timeline_update'
+    && item.kind !== 'location_update') return item;
   const data = 'payload' in sent ? sent.payload : 'patch' in sent ? sent.patch : {};
-  const table = item.kind === 'note_update' ? 'notes' : item.kind === 'character_update' ? 'characters' : 'timeline_events';
+  const table = SEEN_TABLES[item.kind];
   const delivered = longTextOf(table, data);
   return Object.keys(delivered).length ? { ...item, seen: { ...item.seen, ...delivered } } : item;
 }
@@ -1043,7 +1082,7 @@ export function removeOutboxItem(id: string): Promise<void> {
   const removal = Symbol();
   pendingRemovals.set(id, removal);
   // Правка сцены больше не нужна — не нужна и её синхронная копия.
-  if (id.startsWith('draft:')) forgetKeptScene(id.slice('draft:'.length));
+  if (id.startsWith('draft:')) forgetKeptEdit('draft_update', id.slice('draft:'.length));
 
   return enqueueByKey(id, async () => {
     try {
@@ -1326,41 +1365,47 @@ async function clearStoresRaw(): Promise<void> {
   notifyConflictsChanged();
 }
 
-// ── Свободная сцена на случай закрытия вкладки ─────────────────────
-// IndexedDB пишется асинхронно и на быстром вводе отстаёт: после перезагрузки отставшая запись
-// откатывала сцену. Поэтому при уходе со страницы правка пишется ещё и синхронно (у глав для
-// этого chapterDrafts), а при следующем запуске переезжает в outbox. Префикс `as-draft:` —
-// чтобы выход из аккаунта стирал и её.
-const KEPT_SCENE_PREFIX = 'as-draft:scene:';
+// ── Правки на случай закрытия вкладки ──────────────────────────────
+// IndexedDB и сеть асинхронны и при уходе со страницы не успевают: у свободной сцены отставшая
+// запись откатывала текст после перезагрузки, а перед записью длинного поля карточки, места или
+// события идёт чтение, ответ на которое уходящая страница уже не получит (L-35). Поэтому правка
+// пишется ещё и синхронно (у глав для этого chapterDrafts), а при следующем запуске переезжает
+// в outbox. Префикс `as-draft:` — чтобы выход из аккаунта стирал и эти копии.
+export type KeptEdit = Extract<OutboxItem, {
+  kind: 'draft_update' | 'character_update' | 'timeline_update' | 'location_update' | 'connection_update';
+}>;
 
-type KeptScene = Extract<OutboxItem, { kind: 'draft_update' }>;
+const KEPT_KEY = /^as-draft:(scene|character|timeline|location|connection):/;
 
-export function keepSceneForNextLaunch(item: KeptScene): void {
+const keptKey = (kind: KeptEdit['kind'], entityId: string) =>
+  `as-draft:${kind === 'draft_update' ? 'scene' : kind.slice(0, -'_update'.length)}:${entityId}`;
+
+export function keepEditForNextLaunch(item: KeptEdit): void {
   try {
-    localStorage.setItem(KEPT_SCENE_PREFIX + item.entityId, JSON.stringify(item));
-  } catch { /* квота или приватный режим: остаются outbox и keepalive */ }
+    localStorage.setItem(keptKey(item.kind, item.entityId), JSON.stringify(item));
+  } catch { /* квота или приватный режим: остаются обычные пути отправки */ }
 }
 
-export function forgetKeptScene(sceneId: string): void {
-  try { localStorage.removeItem(KEPT_SCENE_PREFIX + sceneId); } catch { /* noop */ }
+export function forgetKeptEdit(kind: KeptEdit['kind'], entityId: string): void {
+  try { localStorage.removeItem(keptKey(kind, entityId)); } catch { /* noop */ }
 }
 
-function listKeptScenes(): KeptScene[] {
-  const found: KeptScene[] = [];
+function listKeptEdits(): KeptEdit[] {
+  const found: KeptEdit[] = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (!key?.startsWith(KEPT_SCENE_PREFIX)) continue;
-      const item = JSON.parse(localStorage.getItem(key) ?? 'null') as KeptScene | null;
-      if (item?.kind === 'draft_update' && typeof item.patch?.content === 'string') found.push(item);
+      if (!key || !KEPT_KEY.test(key)) continue;
+      const item = JSON.parse(localStorage.getItem(key) ?? 'null') as KeptEdit | null;
+      if (item?.patch && keptKey(item.kind, item.entityId) === key) found.push(item);
     }
   } catch { /* повреждённая запись или нет доступа */ }
   return found;
 }
 
 /** Только внутри цепочки ownerBarrier: обычная запись в outbox сама ждёт этот барьер. */
-async function restoreKeptScenesRaw(): Promise<void> {
-  const kept = listKeptScenes();
+async function restoreKeptEditsRaw(): Promise<void> {
+  const kept = listKeptEdits();
   if (kept.length === 0) return;
   const db = await openDb();
   for (const item of kept) {
@@ -1372,7 +1417,7 @@ async function restoreKeptScenesRaw(): Promise<void> {
       continue; // запись остаётся до следующего запуска
     }
     applyDecisionToMemory(item.id, decision);
-    forgetKeptScene(item.entityId);
+    forgetKeptEdit(item.kind, item.entityId);
   }
   notifyOutboxChanged();
 }
@@ -1383,7 +1428,7 @@ export async function forgetBookOnDevice(bookId: string, chapterIds: readonly st
   // Черновики лежат по id главы, а не книги.
   const ids = [...chapterIds, ...cached.map((c) => c.id), ...items.map((i) => i.entityId)];
   for (const id of ids) clearDraft(id);
-  for (const scene of listKeptScenes()) if (scene.bookId === bookId) forgetKeptScene(scene.entityId);
+  for (const edit of listKeptEdits()) if (edit.bookId === bookId) forgetKeptEdit(edit.kind, edit.entityId);
   for (const text of listLostTexts()) if (text.bookId === bookId) forgetLostText(text.key);
   await Promise.all([
     ...items.map((i) => removeOutboxItem(i.id)),
@@ -1406,7 +1451,7 @@ export function ensureOfflineStoreOwner(userId: string): Promise<void> {
     if (prev !== userId) {
       await setMetaRaw('ownerUserId', userId);
     }
-    await restoreKeptScenesRaw();
+    await restoreKeptEditsRaw();
   });
   ownerBarrier = check;
   return check;
