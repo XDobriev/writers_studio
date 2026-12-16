@@ -4182,6 +4182,11 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .spell-offer__actions { display: flex; gap: 8px; }
 .spell-offer__actions .btn { min-height: 36px; font-size: var(--fs-sm); }
 @media (pointer: coarse) { .spell-offer__actions .btn { min-height: 44px; } }
+/* Focus и Split: вопрос стоит над листом, а не рядом с ним отдельным столбцом. */
+.editor-stack { display: flex; flex-direction: column; align-items: center; }
+.editor-stack > .spell-offer { width: min(100%, 520px); flex-shrink: 0; }
+/* Здесь клик по метке героя ничего не открывает — курсор обычный. */
+.editor-stack .char-mention-first { cursor: text; }
 
 /* Главы, где упоминается место (список локаций карты) */
 .map-loclist__chapters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 8px 6px 34px; }

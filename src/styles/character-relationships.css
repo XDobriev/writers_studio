@@ -199,6 +199,7 @@
   --atlas-accent: var(--accent);
   --atlas-ground: var(--bg-deep);
   --atlas-top-inset: 0px;
+  --atlas-bottom-inset: 0px;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -232,7 +233,7 @@
 .rel-atlas__tools > span { color: var(--atlas-muted); font: 500 var(--fs-label)/1.6 var(--font-mono); text-align: center; margin-top: 5px; }
 .rel-atlas .rel-graph-scroll { height: 620px; display: flex; align-items: center; justify-content: center; overflow: auto; border: 0; border-radius: inherit; background: transparent; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 .rel-atlas .rel-graph-scroll:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -4px; }
-.rel-atlas .rel-graph { display: block; width: 100%; margin-top: var(--atlas-top-inset); }
+.rel-atlas .rel-graph { display: block; width: 100%; margin: var(--atlas-top-inset) 0 var(--atlas-bottom-inset); }
 .rel-atlas .rel-graph text { pointer-events: none; fill: var(--atlas-ink); }
 .rel-atlas__construction { fill: none; stroke: var(--border); stroke-opacity: .35; stroke-width: 1; pointer-events: none; }
 .rel-atlas__edge, .rel-atlas__node { cursor: pointer; outline: none; transition: opacity .22s ease; animation: rel-atlas-reveal .6s both; animation-delay: var(--reveal-delay); }
@@ -296,7 +297,8 @@
   .rel-atlas__instruction { display: none; }
 }
 @media (max-width: 639px) {
-  .rel-atlas { --atlas-top-inset: 72px; }
+  /* --atlas-portrait: окружение раскладывается по вертикали только здесь, где под это есть поля. */
+  .rel-atlas { --atlas-top-inset: 72px; --atlas-bottom-inset: 60px; --atlas-portrait: 1; }
   .rel-history { padding: 14px; }
   .rel-workspace .rel-row__body { flex-basis: calc(100% - 50px); }
   .rel-row__actions { width: 100%; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--border-soft); }
@@ -309,7 +311,7 @@
   }
   .rel-view-switch { margin-left: auto; }
   .rel-dropdown-option { min-height: 40px; }
-  .rel-atlas .rel-graph-scroll { height: 480px; }
+  .rel-atlas .rel-graph-scroll { height: 640px; }
   .rel-atlas__heading { inset: 0 0 auto; padding: 16px 18px 20px; gap: 12px; background: linear-gradient(var(--atlas-ground) 65%, transparent); }
   .rel-workspace .rel-atlas__heading h4 { max-width: 195px; font-size: var(--fs-title); }
   .rel-atlas__numbers { gap: 9px; }

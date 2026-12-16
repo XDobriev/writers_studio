@@ -1,12 +1,20 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Editor } from '@tiptap/react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useResponsive } from '../lib/useResponsive';
 import { Icon } from '../components/Icon';
 import { RichEditor } from '../components/RichEditor';
+import { CharacterHoverCard } from '../components/CharacterHoverCard';
+import { LocationHoverCard } from '../components/LocationHoverCard';
+import type { Character } from '../lib/characters';
+import type { Location } from '../lib/locations';
+import { PlaceMentionsContext } from '../lib/placeMentions';
+import { useCharacterHover } from '../lib/useCharacterHover';
+import { useLocationHover } from '../lib/useLocationHover';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { type ChapterMeta } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
-import { useBook, useChapters } from '../lib/queries';
+import { useBook, useChapters, useCharacters, useLocations } from '../lib/queries';
 import { useAuth } from '../lib/auth';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterAutosave, type ChapterAutosave } from '../lib/useChapterAutosave';
@@ -14,6 +22,10 @@ import { useChapterSession } from '../lib/useChapterSession';
 import { saveStatusLabel, useSaveShortcut } from '../lib/saveStatus';
 
 type Side = 'left' | 'right';
+
+// Постоянные ссылки: поиск имён кэшируется по массиву.
+const NO_CHARACTERS: Character[] = [];
+const NO_PLACES: Location[] = [];
 
 export default function Split() {
   const { id: bookId } = useParams<{ id: string }>();
@@ -32,6 +44,9 @@ export default function Split() {
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const loadError = (bookError ?? chaptersError)?.message ?? null;
+  // Подсветка героев и мест — та же, что в редакторе.
+  const { data: characters = NO_CHARACTERS } = useCharacters(bookId);
+  const { data: places = NO_PLACES } = useLocations(bookId);
 
   const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
@@ -131,20 +146,24 @@ export default function Split() {
         {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
 
         <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, background: 'var(--border-soft)', overflow: 'hidden' }}>
-          {(['left', 'right'] as const).map((side) => (
-            <Pane
-              key={side}
-              side={side}
-              chapter={side === 'left' ? leftChapter : rightChapter}
-              otherId={side === 'left' ? rightId : leftId}
-              chapters={chapters}
-              chapterRanks={chapterRanks}
-              autosave={autosave}
-              userId={user?.id}
-              isPro={isPro}
-              onSelect={(id) => select(side, id)}
-            />
-          ))}
+          <PlaceMentionsContext.Provider value={places}>
+            {(['left', 'right'] as const).map((side) => (
+              <Pane
+                key={side}
+                side={side}
+                chapter={side === 'left' ? leftChapter : rightChapter}
+                otherId={side === 'left' ? rightId : leftId}
+                chapters={chapters}
+                chapterRanks={chapterRanks}
+                autosave={autosave}
+                userId={user?.id}
+                isPro={isPro}
+                characters={characters}
+                places={places}
+                onSelect={(id) => select(side, id)}
+              />
+            ))}
+          </PlaceMentionsContext.Provider>
         </div>
 
         <div className="status">
@@ -159,7 +178,7 @@ export default function Split() {
   );
 }
 
-function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId, isPro, onSelect }: {
+function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId, isPro, characters, places, onSelect }: {
   chapterRanks?: ReturnType<typeof computeChapterRanks>;
   side: Side;
   chapter: ChapterMeta | null;
@@ -168,8 +187,15 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
   autosave: ChapterAutosave;
   userId: string | undefined;
   isPro: boolean;
+  characters: Character[];
+  places: Location[];
   onSelect: (id: string) => void;
 }) {
+  const [editor, setEditor] = useState<Editor | null>(null);
+  // У уничтоженного редактора чтение view.dom бросает исключение.
+  const editorDom = editor && !editor.isDestroyed ? (editor.view.dom as HTMLElement) : null;
+  const charHover = useCharacterHover(editorDom, characters);
+  const placeHover = useLocationHover(editorDom, places);
   const { content, ready, onSeed, onEdit: onContentChange } = useChapterSession(autosave, {
     chapterId: chapter?.id ?? null,
     bookId: chapter?.book_id,
@@ -199,7 +225,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
         </select>
         <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', flexShrink: 0 }}>{chapter ? `${chapter.words.toLocaleString('ru-RU')} сл` : ''}</span>
       </div>
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', justifyContent: 'center', padding: '28px 24px 60px', background: 'var(--bg)' }}>
+      <div className="editor-stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '28px 24px 60px', background: 'var(--bg)' }}>
         {chapter && (
           <RichEditor
             value={content}
@@ -210,10 +236,18 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
             placeholder="Печатайте…"
             attributesStyle={paneEditorStyle}
             className="sheet"
-            style={{ width: 520, padding: '40px 48px 60px' }}
+            style={{ width: 520, maxWidth: '100%', flex: '1 0 auto', padding: '40px 48px 60px' }}
+            characters={characters}
+            onEditor={setEditor}
           />
         )}
       </div>
+      {placeHover.shown && chapter && !charHover.shown && (
+        <LocationHoverCard state={placeHover.shown} bookId={chapter.book_id} onMouseEnter={placeHover.onCardEnter} onMouseLeave={placeHover.onCardLeave} />
+      )}
+      {charHover.shown && chapter && (
+        <CharacterHoverCard state={charHover.shown} bookId={chapter.book_id} onMouseEnter={charHover.onCardEnter} onMouseLeave={charHover.onCardLeave} />
+      )}
     </div>
   );
 }

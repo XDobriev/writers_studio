@@ -8,7 +8,7 @@
 - `src/components/RichEditor.tsx` — TipTap wrapper (StarterKit + Underline + Placeholder + все расширения).
 - `src/components/EditorToolbar.tsx` — полноценный тулбар, `variant="pill"` для режима Страница.
 - `src/pages/Focus.tsx` — фуллскрин focus-режим, тёмный фон, ESC → `/editor`.
-- `src/pages/Split.tsx` — две панели рядом, независимый автосейв, защита при <2 главах.
+- `src/pages/Split.tsx` — две панели рядом, независимый автосейв, защита при <2 главах. Герои и места подсвечиваются и открывают карточки, как в редакторе (в Focus подсветки нет).
 - `src/pages/Outline.tsx` — структура/план глав. Удалённые главы возвращаются из [корзины](trash.md).
 - `src/pages/Corkboard.tsx` — карточки глав (пробковая доска).
 - `src/lib/chapters.ts` — CRUD глав + `countWords`.
