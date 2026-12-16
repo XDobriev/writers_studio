@@ -1,15 +1,17 @@
 import { findMentionedCharacters, type MatchSource } from './characterMatching';
+import { placeWordForms } from './nameForms';
 import type { Location } from './locations';
 
 /**
  * Места ищутся в тексте теми же правилами, что и герои (падежи, заглавная буква, части слов),
  * но название идёт как «другое имя»: оно не режется на части. Иначе «Северный перевал» находился бы
- * по слову «Северный» в любом предложении.
+ * по слову «Северный» в любом предложении. Названия часто нарицательные («Деревня», «Замок»), поэтому
+ * сравниваются целые формы слова, а не основа с любым хвостом.
  */
 export function locationMatchSources(locations: Pick<Location, 'id' | 'name'>[]): MatchSource[] {
   return locations
     .filter((l) => l.name.trim())
-    .map((l) => ({ id: l.id, name: '', aliases: [l.name.trim()] }));
+    .map((l) => ({ id: l.id, name: '', aliases: [l.name.trim()], wordForms: placeWordForms }));
 }
 
 /** id мест, упомянутых в plain-тексте. */

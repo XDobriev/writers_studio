@@ -56,6 +56,40 @@ export function nameWordForms(word: string, { surname = false } = {}): string[] 
   return [...new Set([tail, ...caseForms(tail, surname)])].map((form) => head + form);
 }
 
+/**
+ * Формы слова из названия места. Только целые формы: основа с произвольным хвостом находила
+ * «Деревню» в «деревьях». Сверх падежей имени — средний род, множественное число и беглая гласная.
+ */
+export function placeWordForms(word: string): string[] {
+  const normalized = normalizeName(word);
+  const cut = normalized.lastIndexOf('-') + 1;
+  const head = normalized.slice(0, cut);
+  const tail = normalized.slice(cut);
+  const base = tail.slice(0, -1);
+  const add = (stem: string, ...endings: string[]) => endings.map((e) => head + stem + e);
+  const forms = nameWordForms(normalized);
+  if (!/^[а-я]{3,}$/.test(tail)) return forms;
+
+  if (/(ое|ее)$/.test(tail)) {
+    return [...forms, ...add(tail.slice(0, -2), 'ого', 'ому', 'ым', 'им', 'ом', 'его', 'ему', 'ем')];
+  }
+  if (tail.endsWith('о')) return [...forms, ...add(base, 'а', 'у', 'ом', 'е', 'ым')];
+  if (tail.endsWith('е')) return [...forms, ...add(base, 'я', 'ю', 'а', 'у', 'ем', 'е', 'и')];
+  if (/[ыи]$/.test(tail)) {
+    return [
+      ...forms,
+      ...add(base, '', 'ам', 'ами', 'ах', 'ов', 'ей', 'ев', 'ям', 'ями', 'ях'),
+      ...add(base, 'х', 'м', 'ми'),
+      ...add(tail, 'х', 'м', 'ми'),
+    ];
+  }
+  if (/(ова|ева)$/.test(tail)) return [...forms, ...add(base, 'ы', 'е')];
+  if (/(ок|ек|ец)$/.test(tail)) {
+    return [...forms, ...add(tail.slice(0, -2) + tail.slice(-1), 'а', 'у', 'ом', 'ем', 'е')];
+  }
+  return forms;
+}
+
 /** Разговорное обращение: «Ань», «Саш», «Мир». */
 export function vocativeForm(word: string): string | null {
   const normalized = normalizeName(word);
