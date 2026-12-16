@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Dialog } from './Dialog';
 import { UpgradeModal } from './UpgradeModal';
-import { isGrandfatheringActive } from '../lib/pricing';
 import { useAuth } from '../lib/auth';
 import { useProfile, QUERY_KEYS } from '../lib/queries';
 import { canStartTrial, startProTrial, type Profile } from '../lib/profiles';
@@ -197,7 +196,7 @@ export function UpgradePrompt({
       )}
     </Dialog>
     {showUpgradeModal && (
-      <UpgradeModal grandfathered={isGrandfatheringActive()} onClose={() => setShowUpgradeModal(false)} />
+      <UpgradeModal onClose={() => setShowUpgradeModal(false)} />
     )}
     </>
   );

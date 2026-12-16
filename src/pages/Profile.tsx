@@ -118,7 +118,9 @@ export default function ProfilePage() {
   const validInitials = initials && initials !== '?' ? initials : null;
   const fallback = validInitials || (displayName?.trim() ? displayName.trim()[0]?.toUpperCase() : null);
   const avatarBusy = avatarMutation.isPending || deleteAvatarMutation.isPending;
-  const isTrial = isTrialActive(profile);
+  const trialLabel = isTrialActive(profile) && profile?.trial_ends_at
+    ? `Пробный Pro до ${new Date(profile.trial_ends_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}`
+    : null;
 
   const isTelegram = user?.user_metadata?.provider === 'telegram';
   const isVk = user?.user_metadata?.provider === 'vk';
@@ -194,7 +196,7 @@ export default function ProfilePage() {
               {displayName || '—'}
             </div>
             <div className="profile-header-meta">
-              {planLoaded ? (isTrial ? 'Pro · триал' : (PLAN_LABEL[plan] ?? plan)) : '…'}
+              {planLoaded ? (trialLabel ?? PLAN_LABEL[plan] ?? plan) : '…'}
             </div>
             <div className="profile-avatar-actions">
               <button
@@ -260,11 +262,12 @@ export default function ProfilePage() {
         <div className="profile-field" style={{ marginBottom: 0 }}>
           <div className="label">Тариф</div>
           <div className="profile-readonly">
-            <span>{planLoaded ? (isTrial ? 'Пробный период Pro' : (PLAN_LABEL[plan] ?? plan)) : '…'}</span>
-            {planLoaded && (plan === 'free' || isTrial) && (
+            <span>{planLoaded ? (trialLabel ?? PLAN_LABEL[plan] ?? plan) : '…'}</span>
+            {planLoaded && (plan === 'free' || trialLabel) && (
               <button
                 type="button"
                 className="btn btn--primary btn--sm"
+                style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                 onClick={() => setShowUpgradeModal(true)}
               >
                 Перейти на Pro

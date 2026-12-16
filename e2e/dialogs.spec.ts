@@ -64,7 +64,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     const settings = page.locator('.dialog').first();
     await page.locator('#sm-tab-subscription').click();
-    const upgrade = page.getByRole('button', { name: 'Апгрейд до Pro' });
+    const upgrade = page.getByRole('button', { name: 'Перейти на Pro' });
     await expect(upgrade).toBeVisible({ timeout: 15_000 });
     const planCard = page.locator('#sm-panel-subscription > div').filter({ has: upgrade });
     expect(await background(planCard)).not.toBe(await background(settings));
