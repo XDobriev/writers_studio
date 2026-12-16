@@ -139,27 +139,22 @@ export async function deleteCharacterAvatar(characterId: string, avatarUrl: stri
   await updateCharacter(characterId, { avatar_url: null });
 }
 
+/** Отбор героев для поиска: по имени или другому имени. */
+export function filterCharacters(characters: Character[], role: CharacterRole | 'all', query: string): Character[] {
+  const q = query.trim().toLowerCase();
+  return characters.filter((c) =>
+    (role === 'all' || c.role === role)
+    && (!q || c.name.toLowerCase().includes(q) || !!c.aliases?.some((a) => a.toLowerCase().includes(q))));
+}
+
+/** Поиск по всей книге, а не только по загруженным страницам списка. */
 export async function searchCharactersServer(
   bookId: string,
   query: string,
   role: CharacterRole | 'all',
 ): Promise<Character[]> {
-  let q = supabase
-    .from('characters')
-    .select('*')
-    .eq('book_id', bookId)
-    .order('position', { ascending: true })
-    .order('created_at', { ascending: true })
-    .limit(200);
-  if (role !== 'all') q = q.eq('role', role);
-  const term = query.trim();
-  if (term) {
-    const literal = term.replace(/[\\%_]/g, '\\$&');
-    q = q.ilike('name', `%${literal}%`);
-  }
-  const { data, error } = await q;
-  if (error) throw new DbError(error.message, error.code, 'characters');
-  return (data ?? []) as Character[];
+  // Отбор здесь, а не в запросе: часть элемента массива aliases PostgREST искать не умеет.
+  return filterCharacters(await listAllCharacters(bookId), role, query);
 }
 
 export function initialsFromName(name: string): string {

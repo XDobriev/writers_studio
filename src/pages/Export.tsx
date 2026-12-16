@@ -479,7 +479,7 @@ export default function Export() {
               <ToggleRow
                 label="Примечания автора в конце глав"
                 hint={notes.length
-                  ? `— ${chapterNotesCount} к главам${bookNotesCount ? `, ${bookNotesCount} общих — отдельным разделом` : ''}`
+                  ? `— ${chapterNotesCount} к главам${bookNotesCount ? `, ${bookNotesCount} ${plural(bookNotesCount, 'общая', 'общие', 'общих')} — отдельным разделом` : ''}`
                   : '— нет заметок'}
                 isOn={includeNotes && notes.length > 0}
                 onChange={(v) => notes.length > 0 && setIncludeNotes(v)}
@@ -627,7 +627,7 @@ export default function Export() {
             <div style={{ font: '500 var(--fs-sm) var(--font-mono)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{filename}</div>
             <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', marginTop: 1 }}>
               {format === 'pdf'
-                ? `~${Math.round(totalWords / 250)} стр. · ${pdfPageSize.toUpperCase()}`
+                ? `~${selectedChapters.length ? Math.max(1, Math.round(totalWords / 250)) : 0} стр. · ${pdfPageSize.toUpperCase()}`
                 : estimateSize(format, selectedChapters)}
             </div>
           </div>

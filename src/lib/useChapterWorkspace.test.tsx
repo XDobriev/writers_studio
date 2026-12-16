@@ -97,6 +97,20 @@ describe('useChapterWorkspace', () => {
     expect(localStorage.getItem('lastChapter_b1')).toBe('c1');
   });
 
+  it('без chapter в URL возвращает в последнюю открытую главу', () => {
+    localStorage.setItem('lastChapter_b1', 'c2');
+    mount('/books/b1/editor');
+    expect(new URLSearchParams(search).get('chapter')).toBe('c2');
+    expect(ws.activeChapter?.id).toBe('c2');
+  });
+
+  it('последней главы больше нет — открывает первую', () => {
+    localStorage.setItem('lastChapter_b1', 'gone');
+    mount('/books/b1/editor');
+    expect(new URLSearchParams(search).get('chapter')).toBe('c1');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c1');
+  });
+
   it('несуществующая глава заменяется первой', () => {
     mount('/books/b1/editor?chapter=nope');
     expect(new URLSearchParams(search).get('chapter')).toBe('c1');

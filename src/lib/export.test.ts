@@ -239,6 +239,19 @@ describe('DOCX', () => {
   });
 });
 
+describe('DOCX: ссылки', () => {
+  it('сохраняет адрес; соседние куски одной ссылки — одна ссылка', async () => {
+    const text = '<p><a href="https://example.com/?a=1&amp;b=2">сайт <strong>автора</strong></a> и <a href="mailto:a@b.ru">почта</a></p>';
+    const docx = await buildDocxDocument(book, [chapter('l1', 'Ссылки', text, 0)], opts);
+    const zip = await JSZip.loadAsync(await Packer.toBuffer(docx));
+    const rels = await zip.file('word/_rels/document.xml.rels')!.async('string');
+    expect(rels).toContain('Target="https://example.com/?a=1&amp;b=2" TargetMode="External"');
+    expect(rels).toContain('Target="mailto:a@b.ru" TargetMode="External"');
+    const xml = await zip.file('word/document.xml')!.async('string');
+    expect(xml.match(/<w:hyperlink /g)).toHaveLength(2);
+  });
+});
+
 describe('TXT / Markdown', () => {
   it('код, списки и примечания попадают в текстовые форматы', () => {
     const txt = buildTextDoc(book, chapters, opts);

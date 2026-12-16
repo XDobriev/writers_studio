@@ -26,6 +26,7 @@ const dummyBook: Book = {
   updated_at: '2026-01-01T00:00:00Z',
 } as Book;
 
+let mockNotes: { id: string; chapter_id: string | null; text: string; type: string }[] = [];
 const dummyChapters = [
   { id: 'ch-1', book_id: 'book-123', title: 'Глава 1', position: 1, words: 1200, status: 'done', pov_character_id: null, created_at: '2026-01-01' },
 ];
@@ -41,7 +42,7 @@ vi.mock('../lib/queries', () => ({
   useBook: () => ({ data: dummyBook }),
   useChapters: () => ({ data: dummyChapters }),
   useCharacters: () => ({ data: [] }),
-  useNotes: () => ({ data: [] }),
+  useNotes: () => ({ data: mockNotes }),
   useLocations: () => ({ data: [] }),
   useConnections: () => ({ data: [] }),
   useStamps: () => ({ data: [] }),
@@ -231,5 +232,23 @@ describe('Export page (G-9: интерактивный предпросмотр 
     });
 
     expect(layout?.getAttribute('data-view')).toBe('preview');
+  });
+});
+
+describe('Export page: подписи', () => {
+  it('короткая книга в PDF — не меньше одной страницы', () => {
+    dummyChapters[0].words = 37;
+    const el = mount();
+    const pdf = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('PDF'))!;
+    act(() => { pdf.click(); });
+    expect(el.querySelector('.export-footer-info')!.textContent).toContain('~1 стр.');
+    dummyChapters[0].words = 1200;
+  });
+
+  it('число общих заметок согласовано со словом', () => {
+    mockNotes = [{ id: 'n1', chapter_id: null, text: 'общая', type: 'note' }];
+    const el = mount();
+    expect(el.textContent).toContain('1 общая — отдельным разделом');
+    mockNotes = [];
   });
 });

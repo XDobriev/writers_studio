@@ -20,7 +20,7 @@ const FEATURE_TEXT: Record<string, { title: string; body: string }> = {
   },
   export: {
     title: 'Экспорт недоступен',
-    body: 'Экспорт в EPUB, FB2 и DOCX доступен на плане Pro.',
+    body: 'Экспорт в EPUB, FB2, DOCX и PDF доступен на плане Pro.',
   },
   import: {
     title: 'Импорт FB2 и EPUB — в Pro',

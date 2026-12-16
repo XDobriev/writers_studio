@@ -8,6 +8,7 @@ let ownerPlan: 'paid' | 'free' | 'unknown' | null = null;
 let ownPro = false;
 let hasNamed = true;
 let emergency: string[] = [];
+let unlabeled = false;
 const version = (id: string, label: string) =>
   ({ id, chapter_id: 'c1', user_id: 'me', word_count: 5, label, trigger: 'manual', created_at: '2026-12-01T10:00:00Z' });
 
@@ -19,6 +20,7 @@ vi.mock('../lib/queries', () => ({
     isLoading: false,
     data: [
       ...(hasNamed ? [version('v1', 'Моя редакция')] : []),
+      ...(unlabeled ? [{ ...version('u1', ''), label: null }] : []),
       ...emergency.map((label, i) => version(`e${i}`, label)),
     ],
   }),
@@ -40,7 +42,7 @@ function mount(isPro: boolean) {
   return el.textContent ?? '';
 }
 
-beforeEach(() => { ownerPlan = null; ownPro = false; hasNamed = true; emergency = []; });
+beforeEach(() => { ownerPlan = null; ownPro = false; hasNamed = true; emergency = []; unlabeled = false; });
 afterEach(() => act(() => root?.unmount()));
 
 describe('VersionsPanel: тариф книги', () => {
@@ -119,5 +121,15 @@ describe('VersionsPanel: аварийные копии', () => {
     expect(text).toContain(COPIES[0]);
     expect(text).toContain('Моя редакция');
     expect(text).not.toContain('Аварийные копии');
+  });
+});
+
+describe('VersionsPanel: подписи копий', () => {
+  it('копия без названия, сделанная вручную, — это точка отмены перед откатом', () => {
+    hasNamed = false;
+    unlabeled = true;
+    const text = mount(true);
+    expect(text).toContain('перед откатом');
+    expect(text).not.toContain('вручную');
   });
 });

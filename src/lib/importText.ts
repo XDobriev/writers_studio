@@ -136,19 +136,20 @@ export function readOwnHeader(text: string, format: 'txt' | 'md'): TextHeader {
 function mdInline(src: string): string {
   // Экранированные символы прячем от разметки.
   const escapes: string[] = [];
-  let s = src.replace(/\\([\\`*_{}[\]()#+\-.!~>])/g, (_, c: string) => {
-    escapes.push(c);
-    return `\u0000${escapes.length - 1}\u0000`;
-  });
+  const hide = (text: string) => `\u0000${escapes.push(text) - 1}\u0000`;
+  let s = src.replace(/\\([\\`*_{}[\]()#+\-.!~<>])/g, (_, c: string) => hide(c));
+  // Внутри кода разметки нет: набранный там «<sup>» остаётся текстом.
+  s = s.replace(/`([^`]+)`/g, (_, code: string) => hide(code.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => escapes[Number(i)])));
   s = escapeText(s);
   s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
-  s = s.replace(/`([^`]+)`/g, '$1');
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)\)/g, '<a href="$2">$1</a>');
   s = s.replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/(^|[^\p{L}\p{N}_])__([^_]+?)__(?=$|[^\p{L}\p{N}_])/gu, '$1<strong>$2</strong>');
   s = s.replace(/\*([^*\s][^*]*?)\*/g, '<em>$1</em>');
   s = s.replace(/(^|[^\p{L}\p{N}_])_([^_\s][^_]*?)_(?=$|[^\p{L}\p{N}_])/gu, '$1<em>$2</em>');
   s = s.replace(/~~([^~]+?)~~/g, '<s>$1</s>');
+  // Индексы: в Markdown для них нет своего знака, экспорт пишет их HTML-тегами.
+  s = s.replace(/&lt;(su[bp])&gt;([\s\S]*?)&lt;\/\1&gt;/g, '<$1>$2</$1>');
    
   return s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => escapeText(escapes[Number(i)]));
 }

@@ -318,6 +318,7 @@ describe('UpgradePrompt', () => {
     const el = mount({ open: true, feature: 'export' });
 
     expect(el.textContent).toContain('Экспорт недоступен');
+    expect(el.textContent).toContain('EPUB, FB2, DOCX и PDF');
     expect(el.textContent).toContain('Перейти на Pro →');
     expect(el.textContent).not.toContain('Включить 7 дней Pro бесплатно');
   });

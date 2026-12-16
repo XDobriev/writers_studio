@@ -56,6 +56,19 @@ async function roundtrip(ext: string, o: Partial<BuildOpts> = {}, b: Book = book
   return { parsed, chapters: splitManuscript(parsed.units, defaultMode, parsed.title) };
 }
 
+describe('Markdown: индексы переживают повторный перенос', () => {
+  it('sup и sub остаются разметкой, а набранные автором теги — текстом', async () => {
+    const content = '<p>H<sub>2</sub>O, 24 м<sup>2</sup>, сноска<sup>[1]</sup>.</p>'
+      + '<p>Тег &lt;sup&gt;2&lt;/sup&gt; и <code>&lt;sub&gt;x&lt;/sub&gt;</code></p>';
+    const first = await roundtrip('md', {}, book, [chapter('s1', 'Индексы', content, 0)]);
+    const second = await roundtrip('md', {}, book, [chapter('s1', 'Индексы', first.chapters[0].html, 0)]);
+    for (const { chapters: [got] } of [first, second]) {
+      expect(got.html).toContain('H<sub>2</sub>O, 24 м<sup>2</sup>, сноска<sup>[1]</sup>.');
+      expect(got.html).toContain('Тег &lt;sup&gt;2&lt;/sup&gt; и &lt;sub&gt;x&lt;/sub&gt;');
+    }
+  });
+});
+
 /** [тег, выравнивание, текст] всех выровненных блоков. */
 function aligned(list: { content?: string | null; html?: string }[]) {
   return list.flatMap((c) => {
