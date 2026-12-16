@@ -25,6 +25,9 @@ import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from './ErrorBanner';
 import { toUserMessage } from '../lib/errors';
 
+/** Нажатие мышью не уводит курсор из текста. */
+const keepTextFocus = (e: { preventDefault: () => void }) => e.preventDefault();
+
 function ChapterCharacterName({ member }: { member: ChapterMemberRow }) {
   const name = member.characters?.name || 'Без имени';
   const initials = name.trim().split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase();
@@ -236,6 +239,20 @@ export function RightPanel({
     setShowForm(true);
   }, [showNoteForm]);
 
+  // Писатель добавляет заметку посреди фразы: после формы курсор возвращается туда же.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const openForm = () => {
+    if (demo) { navigate('/login?tab=signup'); return; }
+    const active = document.activeElement;
+    returnFocusRef.current = active instanceof HTMLElement && active.closest('[contenteditable="true"]') ? active : null;
+    setShowForm(true);
+  };
+  useEffect(() => {
+    if (showForm) return;
+    if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus();
+    returnFocusRef.current = null;
+  }, [showForm]);
+
   const handleAdd = async () => {
     const note = await onAdd(formKind, formText,
       formKind === 'custom' ? formCustomLabel || undefined : undefined,
@@ -297,7 +314,7 @@ export function RightPanel({
         </button>
         <span style={{ flex: 1 }} />
         {activeTab === 'notes' && (
-          <button className="tb-btn" onClick={() => (demo ? navigate('/login?tab=signup') : setShowForm((v) => !v))} title="Добавить заметку" aria-label="Добавить заметку">
+          <button className="tb-btn" onMouseDown={keepTextFocus} onClick={() => (showForm ? setShowForm(false) : openForm())} title="Добавить заметку" aria-label="Добавить заметку">
             <Icon name="plus" size={14} />
           </button>
         )}
@@ -620,7 +637,7 @@ export function RightPanel({
             {notes.length === 0 && !showForm && (
               <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                 {chapterId ? 'Заметок для этой главы нет' : isDraftScene ? 'Заметок для этого черновика нет' : 'Нет заметок'}
-                <button className="btn btn--primary" style={{ fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => (demo ? navigate('/login?tab=signup') : setShowForm(true))}>
+                <button className="btn btn--primary" style={{ fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 6 }} onMouseDown={keepTextFocus} onClick={openForm}>
                   <Icon name="plus" size={13} /> Добавить заметку
                 </button>
               </div>
@@ -726,7 +743,7 @@ export function RightPanel({
           </div>
           ))}
           {notes.length > 0 && !showForm && !editingId && (
-            <button className="btn rp-add-note" onClick={() => (demo ? navigate('/login?tab=signup') : setShowForm(true))}>
+            <button className="btn rp-add-note" onMouseDown={keepTextFocus} onClick={openForm}>
               <Icon name="plus" size={13} /> Добавить заметку
             </button>
           )}

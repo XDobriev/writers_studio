@@ -439,3 +439,24 @@ describe('RightPanel: первый герой книги', () => {
     }
   });
 });
+
+describe('RightPanel: курсор возвращается в текст после заметки', () => {
+  it('кнопка не забирает фокус, после «Отмена» он снова в редакторе', () => {
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    editor.tabIndex = 0;
+    document.body.appendChild(editor);
+    const el = mount();
+    editor.focus();
+
+    const add = el.querySelector<HTMLButtonElement>('.rp-add-note')!;
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => { add.dispatchEvent(down); add.click(); });
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).not.toBe(editor);
+
+    const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
+    act(() => { cancel.click(); });
+    expect(document.activeElement).toBe(editor);
+  });
+});
