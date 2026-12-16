@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from './Dialog';
 
-export function ConfirmDialog({ message, onConfirm, onCancel, open, confirmLabel = 'Удалить' }: {
+export function ConfirmDialog({ message, onConfirm, onCancel, open, confirmLabel = 'Удалить', tone = 'danger' }: {
   message: string;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
   open: boolean;
   confirmLabel?: string;
+  /** primary — действие не разрушает данные (например, создать ссылку). */
+  tone?: 'danger' | 'primary';
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [clicked, setClicked] = useState(false);
@@ -40,9 +42,9 @@ export function ConfirmDialog({ message, onConfirm, onCancel, open, confirmLabel
         <button
           onClick={() => { void handleConfirm(); }}
           disabled={clicked}
-          className="btn btn--danger-ghost"
+          className={'btn ' + (tone === 'danger' ? 'btn--danger-ghost' : 'btn--primary')}
         >
-          {clicked && <span className="btn-spinner btn-spinner--danger" />}
+          {clicked && <span className={'btn-spinner' + (tone === 'danger' ? ' btn-spinner--danger' : '')} />}
           {clicked ? `${confirmLabel}…` : confirmLabel}
         </button>
       </div>

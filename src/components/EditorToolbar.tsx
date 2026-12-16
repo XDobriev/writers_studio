@@ -43,6 +43,8 @@ export function ModeSegment({ mode, setMode, rightAsDrawer = false }: {
         <button
           key={k}
           type="button"
+          // Мышью режим переключают, не выходя из текста: курсор остаётся на месте.
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => setMode(k)}
           title={tip}
           aria-label={tip}

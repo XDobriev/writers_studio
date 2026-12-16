@@ -17,6 +17,7 @@ import {
   sortableKeyboardCoordinates,
   rectSortingStrategy,
 } from '@dnd-kit/sortable';
+import { dndAccessibility, sortableRoleDescription } from '../lib/dndAccessibility';
 import { CSS } from '@dnd-kit/utilities';
 import { Icon } from '../components/Icon';
 import { SectionEmptyState } from '../components/SectionEmptyState';
@@ -90,7 +91,7 @@ function SortableCorkCard({
     if (e.key === 'Escape') { setEditingSynopsis(false); }
   };
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id, attributes: sortableRoleDescription });
 
   useEffect(() => {
     if (!menuOpen) {
@@ -357,7 +358,7 @@ export default function Corkboard() {
   }, [noMatches]);
 
   const grid = useMemo(() => (
-    <DndContext
+    <DndContext accessibility={dndAccessibility}
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={gridFilter === 'all' ? onDragEnd : undefined}

@@ -53,6 +53,8 @@ export interface ParsedManuscript {
   units: ImportUnit[];
   /** Картинки по метке `data-import-id`; у TXT/MD пусто. */
   images: ImportImages;
+  /** Предупреждения о переносе; показываются до создания книги. */
+  notices: string[];
 }
 
 export function detectImportFormat(fileName: string): ImportFormat | null {
@@ -95,6 +97,7 @@ export async function parseManuscript(data: ArrayBuffer, fileName: string): Prom
   let author: string | null = null;
   let units: ImportUnit[];
   let images: ImportImages = new Map();
+  let notices: string[] = [];
 
   if (format === 'docx') {
     const { parseDocx } = await import('./importDocx');
@@ -107,6 +110,7 @@ export async function parseManuscript(data: ArrayBuffer, fileName: string): Prom
     ({ title, author } = r);
     units = [{ html: r.html, ownExport: r.ownExport, ownDocxTitlePage: r.ownExport ? r.hasTitlePage : undefined }];
     images = r.images;
+    notices = r.notices;
   } else if (format === 'fb2') {
     const { parseFb2 } = await import('./importFb2');
     const r = await parseFb2(data);
@@ -130,5 +134,6 @@ export async function parseManuscript(data: ArrayBuffer, fileName: string): Prom
     author: author?.trim().slice(0, 120) || null,
     units: normalized,
     images,
+    notices,
   };
 }

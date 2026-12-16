@@ -144,3 +144,12 @@ it('в тарифах названы все форматы экспорта: Mar
   expect(host.textContent).toContain('DOCX и PDF');
   act(() => root.unmount());
 });
+
+describe('условия рядом с ценой', () => {
+  it('говорит, что учебная книга не занимает бесплатное место и когда доступны пробные 7 дней', async () => {
+    await renderPricing();
+
+    expect(host.textContent).toContain('учебная книга в этот лимит не входит');
+    expect(host.textContent).toContain('7 дней Pro без карты можно включить один раз, когда не хватит персонажей, событий или второй книги');
+  });
+});

@@ -201,3 +201,13 @@ describe('NameSuggestionList', () => {
     }
   });
 });
+
+describe('NameSuggestionList: полный тёзка', () => {
+  it('объясняет, что в тексте их не различить', async () => {
+    db.listMatchableCharacters.mockResolvedValue([{ id: 'other', user_id: 'u', name: 'мира соколова', aliases: [] }]);
+    db.loadChapterTexts.mockResolvedValue([]);
+    await render('Мира Соколова');
+
+    expect(el.textContent).toContain('Есть ещё один персонаж с именем «Мира Соколова»');
+  });
+});

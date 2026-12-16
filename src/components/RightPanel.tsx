@@ -17,12 +17,16 @@ import { getCharacterColor, removePovCharacter, setChapterMember, setPovCharacte
 import type { ChapterMemberRow } from '../lib/crossrefs';
 import { onTablistKeyDown } from '../lib/tablistKeys';
 import { ROLE_LABELS, displayQuote, type Character } from '../lib/characters';
+import { characterLabel } from '../lib/characterNames';
 
 const VersionsPanel = lazy(() => import('./VersionsPanel').then(m => ({ default: m.VersionsPanel })));
 import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from './ErrorBanner';
 import { toUserMessage } from '../lib/errors';
+
+/** Нажатие мышью не уводит курсор из текста. */
+const keepTextFocus = (e: { preventDefault: () => void }) => e.preventDefault();
 
 function ChapterCharacterName({ member }: { member: ChapterMemberRow }) {
   const name = member.characters?.name || 'Без имени';
@@ -150,6 +154,7 @@ export function RightPanel({
     [chapterId, chapterMembers, relationships, relationshipEvents, bookChapters],
   );
   const memberNames = useMemo(() => new Map(chapterMembers.map((m) => [m.character_id, m.characters?.name || 'Без имени'])), [chapterMembers]);
+  const labelFor = (character: Character) => characterLabel(character, bookCharacters);
   const loadMore = hasNextPage ? () => { if (!charactersLoading) void fetchNextPage(); } : undefined;
   // Ошибка действия показывается в том блоке, где его выполнили; ошибки загрузки — у списка сцены.
   const actionError = isCurrentLinkMutation ? characterLink.error : null;
@@ -234,6 +239,20 @@ export function RightPanel({
     setShowForm(true);
   }, [showNoteForm]);
 
+  // Писатель добавляет заметку посреди фразы: после формы курсор возвращается туда же.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const openForm = () => {
+    if (demo) { navigate('/login?tab=signup'); return; }
+    const active = document.activeElement;
+    returnFocusRef.current = active instanceof HTMLElement && active.closest('[contenteditable="true"]') ? active : null;
+    setShowForm(true);
+  };
+  useEffect(() => {
+    if (showForm) return;
+    if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus();
+    returnFocusRef.current = null;
+  }, [showForm]);
+
   const handleAdd = async () => {
     const note = await onAdd(formKind, formText,
       formKind === 'custom' ? formCustomLabel || undefined : undefined,
@@ -295,7 +314,7 @@ export function RightPanel({
         </button>
         <span style={{ flex: 1 }} />
         {activeTab === 'notes' && (
-          <button className="tb-btn" onClick={() => (demo ? navigate('/login?tab=signup') : setShowForm((v) => !v))} title="Добавить заметку" aria-label="Добавить заметку">
+          <button className="tb-btn" onMouseDown={keepTextFocus} onClick={() => (showForm ? setShowForm(false) : openForm())} title="Добавить заметку" aria-label="Добавить заметку">
             <Icon name="plus" size={14} />
           </button>
         )}
@@ -341,6 +360,7 @@ export function RightPanel({
                     {canEditLinks ? (
                       <ChapterCharacterPicker
                         label={`Сменить POV: ${name}`}
+                        labelFor={labelFor}
                         choices={bookCharacters.filter((character) => character.id !== member.character_id)}
                         disabled={linksUpdating}
                         loading={charactersLoading}
@@ -368,6 +388,7 @@ export function RightPanel({
                 <ChapterCharacterPicker
                   key={chapterId}
                   label="Назначить POV"
+                  labelFor={labelFor}
                   choices={bookCharacters}
                   disabled={linksUpdating || membersLoading}
                   loading={charactersLoading}
@@ -383,10 +404,15 @@ export function RightPanel({
             </section>
             <section ref={sceneSection} className="rp-members" aria-label="Персонажи главы">
               <div className="rp-members-head">Персонажи главы</div>
-              {canEditLinks && (
+              {canEditLinks && !charactersLoading && bookCharacters.length === 0 ? (
+                <button type="button" className="rp-member-btn rp-character-picker-trigger" onClick={() => navigate(`/books/${bookId}/characters?create=true`)}>
+                  + Создать персонажа
+                </button>
+              ) : canEditLinks && (
                 <ChapterCharacterPicker
                   key={chapterId}
                   label="Добавить персонажа"
+                  labelFor={labelFor}
                   choices={addChoices}
                   disabled={linksUpdating || membersLoading}
                   loading={charactersLoading}
@@ -611,7 +637,7 @@ export function RightPanel({
             {notes.length === 0 && !showForm && (
               <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                 {chapterId ? 'Заметок для этой главы нет' : isDraftScene ? 'Заметок для этого черновика нет' : 'Нет заметок'}
-                <button className="btn btn--primary" style={{ fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => (demo ? navigate('/login?tab=signup') : setShowForm(true))}>
+                <button className="btn btn--primary" style={{ fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 6 }} onMouseDown={keepTextFocus} onClick={openForm}>
                   <Icon name="plus" size={13} /> Добавить заметку
                 </button>
               </div>
@@ -717,7 +743,7 @@ export function RightPanel({
           </div>
           ))}
           {notes.length > 0 && !showForm && !editingId && (
-            <button className="btn rp-add-note" onClick={() => (demo ? navigate('/login?tab=signup') : setShowForm(true))}>
+            <button className="btn rp-add-note" onMouseDown={keepTextFocus} onClick={openForm}>
               <Icon name="plus" size={13} /> Добавить заметку
             </button>
           )}

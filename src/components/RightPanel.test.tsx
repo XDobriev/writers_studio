@@ -425,3 +425,38 @@ describe('RightPanel: история отношений не загрузила�
     expect(group?.textContent).not.toContain('к концу главы');
   });
 });
+
+describe('RightPanel: первый герой книги', () => {
+  it('создаётся прямо из блока «Персонажи главы»', () => {
+    const saved = mockCharacters.splice(0);
+    try {
+      const el = mount();
+      const button = [...el.querySelectorAll('button')].find((b) => b.textContent === '+ Создать персонажа')!;
+      act(() => { button.click(); });
+      expect(mockNavigate).toHaveBeenLastCalledWith('/books/book-1/characters?create=true');
+    } finally {
+      mockCharacters.push(...saved);
+    }
+  });
+});
+
+describe('RightPanel: курсор возвращается в текст после заметки', () => {
+  it('кнопка не забирает фокус, после «Отмена» он снова в редакторе', () => {
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    editor.tabIndex = 0;
+    document.body.appendChild(editor);
+    const el = mount();
+    editor.focus();
+
+    const add = el.querySelector<HTMLButtonElement>('.rp-add-note')!;
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => { add.dispatchEvent(down); add.click(); });
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).not.toBe(editor);
+
+    const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
+    act(() => { cancel.click(); });
+    expect(document.activeElement).toBe(editor);
+  });
+});

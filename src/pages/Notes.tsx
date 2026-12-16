@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useResponsive } from '../lib/useResponsive';
-import { Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { normalizeName } from '../lib/nameForms';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
 import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
@@ -22,6 +23,7 @@ import {
   sortableKeyboardCoordinates,
   rectSortingStrategy,
 } from '@dnd-kit/sortable';
+import { dndAccessibility, sortableRoleDescription } from '../lib/dndAccessibility';
 import { CSS } from '@dnd-kit/utilities';
 import { Icon } from '../components/Icon';
 import { SectionEmptyState } from '../components/SectionEmptyState';
@@ -78,14 +80,15 @@ function noteLabel(n: Note): string {
 interface SortableNoteCardProps {
   note: Note;
   chapterTitle: string | null;
+  chapterHref: string;
   color: string;
   colorSoft: string;
   label: string;
   onOpen: (n: Note) => void;
 }
 
-function SortableNoteCard({ note, chapterTitle, color, colorSoft, label, onOpen }: SortableNoteCardProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: note.id });
+function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, label, onOpen }: SortableNoteCardProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: note.id, attributes: sortableRoleDescription });
 
   return (
     <div
@@ -122,13 +125,18 @@ function SortableNoteCard({ note, chapterTitle, color, colorSoft, label, onOpen 
           {label}
         </span>
         {chapterTitle && (
-          <span style={{
-            fontSize: 'var(--fs-meta)', color: 'var(--ink-4)',
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            marginLeft: 'auto', paddingRight: 20,
-          }}>
+          <Link
+            to={chapterHref}
+            onClick={(e) => e.stopPropagation()}
+            title="Открыть главу"
+            style={{
+              fontSize: 'var(--fs-meta)', color: 'var(--ink-3)',
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              marginLeft: 'auto', marginRight: 20,
+            }}
+          >
             {chapterTitle}
-          </span>
+          </Link>
         )}
         <button
           {...attributes}
@@ -170,7 +178,8 @@ const NOTE_GRID_GAP = 12;
 const NOTE_CARD_MIN_WIDTH = 260;
 const NOTE_GRID_PADDING = 24;
 
-function NotesGrid({ notes, chapterMap, onOpen }: {
+function NotesGrid({ bookId, notes, chapterMap, onOpen }: {
+  bookId: string;
   notes: Note[];
   chapterMap: Map<string, string>;
   onOpen: (n: Note) => void;
@@ -225,6 +234,7 @@ function NotesGrid({ notes, chapterMap, onOpen }: {
                     key={n.id}
                     note={n}
                     chapterTitle={n.chapter_id ? (chapterMap.get(n.chapter_id) ?? 'Глава') : null}
+                    chapterHref={`/books/${bookId}/editor?chapter=${n.chapter_id}`}
                     color={noteColor(n)}
                     colorSoft={noteColorSoft(n)}
                     label={noteLabel(n)}
@@ -282,6 +292,7 @@ export default function Notes() {
   useModalFocus(modalNote !== null, modalPanelRef);
 
   const [filterKind, setFilterKind] = useState<NoteKind | 'all'>('all');
+  const [query, setQuery] = useState('');
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const lastActiveChapterTitleRef = useRef<{ id: string | null; title: string | null }>({ id: null, title: null });
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; text: string } | null>(null);
@@ -398,7 +409,9 @@ export default function Notes() {
   }
 
   const chapterFiltered = activeChapterId ? notes.filter(n => n.chapter_id === activeChapterId) : notes;
-  const filtered = filterKind === 'all' ? chapterFiltered : chapterFiltered.filter((n) => n.kind === filterKind);
+  const kindFiltered = filterKind === 'all' ? chapterFiltered : chapterFiltered.filter((n) => n.kind === filterKind);
+  const wanted = normalizeName(query.trim());
+  const filtered = wanted ? kindFiltered.filter((n) => normalizeName(`${n.text} ${n.custom_label ?? ''}`).includes(wanted)) : kindFiltered;
   const liveChapterTitle = activeChapterId ? chapterMap.get(activeChapterId) : undefined;
   if (activeChapterId && liveChapterTitle !== undefined) {
     lastActiveChapterTitleRef.current = { id: activeChapterId, title: liveChapterTitle };
@@ -522,6 +535,14 @@ export default function Notes() {
                   </button>
                 ))}
               </div>
+              <input
+                type="search"
+                className="input collection-toolbar__search"
+                aria-label="Поиск по заметкам"
+                placeholder="Поиск по заметкам…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
             </div>
           </header>
 
@@ -592,7 +613,11 @@ export default function Notes() {
 
           {/* основной контент: заглушка пустого состояния или виртуализированная сетка */}
           {filtered.length === 0 && !showForm ? (
-            filterKind !== 'all' ? (
+            wanted ? (
+              <SectionEmptyState title="Ничего не нашлось.">
+                <button className="btn btn--ghost" onClick={() => setQuery('')}>Очистить поиск</button>
+              </SectionEmptyState>
+            ) : filterKind !== 'all' ? (
               <SectionEmptyState title={`Нет заметок типа «${KIND_LABELS[filterKind]}».`}>
                 <button className="btn btn--ghost" onClick={() => setFilterKind('all')}>Сбросить фильтр</button>
               </SectionEmptyState>
@@ -610,8 +635,8 @@ export default function Notes() {
               </SectionEmptyState>
             )
           ) : (
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-              <NotesGrid notes={filtered} chapterMap={chapterMap} onOpen={openModal} />
+            <DndContext accessibility={dndAccessibility} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <NotesGrid bookId={book.id} notes={filtered} chapterMap={chapterMap} onOpen={openModal} />
             </DndContext>
           )}
         </main>
@@ -728,9 +753,9 @@ export default function Notes() {
                     flexShrink: 0,
                   }}>
                     {modalNote.chapter_id && (
-                      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
+                      <Link to={`/books/${book.id}/editor?chapter=${modalNote.chapter_id}`} style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
                         {chapterMap.get(modalNote.chapter_id) ?? 'Глава'}
-                      </span>
+                      </Link>
                     )}
                     <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-4)' }}>
                       {new Date(modalNote.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}

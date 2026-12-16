@@ -28,10 +28,10 @@ export const FORMAT_MAIN: { value: Format; label: string; ext: string; desc: str
   { value: 'pdf', label: 'PDF', ext: 'pdf', desc: 'Печать · редактор' },
 ];
 
-export const FORMAT_TEXT: { value: Format; label: string; ext: string; desc?: string }[] = [
+export const FORMAT_TEXT: { value: Format; label: string; ext: string; desc?: string; loses?: string }[] = [
   { value: 'html', label: 'HTML', ext: 'html', desc: 'для публикации на сайте' },
-  { value: 'md', label: 'Markdown', ext: 'md' },
-  { value: 'txt', label: 'TXT', ext: 'txt' },
+  { value: 'md', label: 'Markdown', ext: 'md', loses: 'Картинки останутся ссылками на файлы в Студии: без интернета и после удаления книги они не откроются.' },
+  { value: 'txt', label: 'TXT', ext: 'txt', loses: 'Только текст. Картинки не попадают в файл, оформление пропадает. Зачёркнутый текст станет обычным, и читатель его увидит.' },
 ];
 
 export const FORMAT_EXT: Record<Format, string> = {
@@ -430,7 +430,7 @@ export function buildHtmlDoc(book: Book, chapters: Chapter[], opts: BuildOpts): 
 <body>
 <h1 class="book-title">${escapeHtml(book.title)}</h1>
 ${meta ? `<div class="book-meta">${meta}</div>` : ''}
-${book.cover && isImageUrl(book.cover) ? `<img class="cover-img" src="${escapeHtml(book.cover)}" alt="${escapeHtml(book.title)}">` : ''}
+${book.cover && isImageUrl(book.cover) ? `<img class="cover-img" src="${opts.cover ? `data:${opts.cover.mime};base64,${arrayBufferToBase64(opts.cover.data)}` : escapeHtml(book.cover)}" alt="${escapeHtml(book.title)}">` : ''}
 ${mapHtml}${body}
 ${appendices}
 ${bookNotesHtml}

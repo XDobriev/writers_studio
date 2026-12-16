@@ -601,15 +601,18 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   grid-template-columns: auto auto minmax(0, 1fr);
   grid-template-areas: "title action filters";
 }
+.notes-toolbar { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "title action filters search"; }
 .notes-toolbar .collection-toolbar__filters { justify-content: flex-end; }
+.notes-toolbar .collection-toolbar__search { grid-area: search; align-self: center; width: 200px; max-width: 100%; height: 32px; padding: 0 10px; font-size: var(--fs-sm); }
 .notes-toolbar:has(.collection-toolbar__chapter) {
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "title action" "chapter chapter" "filters filters";
-  grid-template-rows: 44px auto auto;
+  grid-template-areas: "title action" "chapter chapter" "filters filters" "search search";
+  grid-template-rows: 44px auto auto auto;
   row-gap: 6px;
   padding-bottom: 6px;
 }
 .notes-toolbar:has(.collection-toolbar__chapter) .collection-toolbar__filters { justify-content: flex-start; margin-top: 0; }
+.notes-toolbar:has(.collection-toolbar__chapter) .collection-toolbar__search { width: 100%; }
 .collection-toolbar__chapter {
   grid-area: chapter;
   display: flex; align-items: center; justify-content: space-between; min-width: 0; gap: 4px;
@@ -636,6 +639,12 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   }
   .collection-toolbar__filters { margin-top: 6px; }
   .notes-toolbar .collection-toolbar__filters, .character-toolbar .collection-toolbar__filters { justify-content: flex-start; }
+  .notes-toolbar:not(:has(.collection-toolbar__chapter)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title action" "filters filters" "search search";
+    grid-template-rows: 44px auto auto;
+  }
+  .notes-toolbar .collection-toolbar__search { width: 100%; height: 44px; margin-top: 6px; }
 }
 @container (max-width: 24rem) {
   .notes-toolbar .collection-filter { padding-inline: 3px; }
@@ -803,11 +812,16 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   position: relative;
   letter-spacing: 0.005em;
 }
+.chapter-number-hint { margin: 0 0 12px; font: 400 var(--fs-sm) var(--font-ui); color: var(--paper-ink-2); }
+.chapter-number-hint__action { background: none; border: 0; padding: 0; font: inherit; color: var(--paper-ink); cursor: pointer; text-decoration: underline; }
 .sheet-title {
   display: block; width: 100%; margin: 0 0 22px; padding: 0;
   background: transparent; border: none; outline: none; resize: none; overflow: hidden;
   font: 600 30px var(--font-serif); letter-spacing: -0.012em; color: var(--paper-ink);
 }
+/* Лист остаётся светлым и в тёмной теме: кнопка на нём берёт цвета бумаги, а не интерфейса. */
+.sheet .sheet-next { color: var(--paper-ink-2); }
+.sheet .sheet-next:hover { color: var(--paper-ink); background: color-mix(in oklch, var(--paper-ink) 7%, var(--paper)); }
 .sheet h1, .sheet .ch-title {
   font-family: var(--font-editor);
   color: var(--paper-ink);
@@ -3926,6 +3940,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   opacity: 0.5;
   cursor: default;
 }
+.import-notices { margin: 0; padding: 8px 12px 8px 28px; background: var(--bg-deep); border-radius: var(--r-6); font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--ink-2); }
 .import-summary { font: 400 var(--fs-sm) var(--font-mono); color: var(--ink-3); }
 .import-status { display: flex; align-items: center; gap: 10px; padding: 24px 4px; font: 400 var(--fs-ui) var(--font-ui); color: var(--ink-2); }
 

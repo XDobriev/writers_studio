@@ -117,8 +117,21 @@ export function useDebouncedSave<P extends object>(
     const unregisterClear = registerOfflineClearHook(() => cancel());
     const onOnline = () => { failuresRef.current = 0; void flush(); };
     window.addEventListener('online', onOnline);
+    // Перезагрузка и закрытие вкладки не ждут паузы набора: отправляем сразу и, пока правка
+    // не подтверждена, просим браузер спросить перед уходом.
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (queueRef.current.size === 0 && loopRef.current === null) return;
+      void flush();
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    const onHidden = () => { if (document.visibilityState === 'hidden') void flush(); };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    document.addEventListener('visibilitychange', onHidden);
     return () => {
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      document.removeEventListener('visibilitychange', onHidden);
       mountedRef.current = false;
       if (timerRef.current) clearTimeout(timerRef.current);
       // Пока уходящая отправка не закончена, выход из аккаунта должен о ней знать.

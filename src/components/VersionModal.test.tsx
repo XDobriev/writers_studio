@@ -184,3 +184,23 @@ describe('VersionModal restore', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('VersionModal: направление разницы в словах', () => {
+  it('говорит, что в версии меньше или больше, чем сейчас', async () => {
+    getVersionContentMock.mockResolvedValue('<p>Один</p>');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <VersionModal open version={version('v1', 1)} chapterId="c1" bookId="b1" userId="u1"
+            currentContent="<p>Один два три четыре</p>" onClose={() => {}} onRestored={() => {}} />
+        </QueryClientProvider>,
+      );
+    });
+    expect(container.textContent).toContain('на 3 сл. меньше, чем сейчас');
+    act(() => root.unmount());
+    container.remove();
+  });
+});

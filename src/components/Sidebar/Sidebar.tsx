@@ -104,8 +104,19 @@ export function Sidebar({
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+  const [confirmingShare, setConfirmingShare] = useState(false);
+  // Кэш книги обновляется раньше ответа сервера: до подтверждения ссылка ещё действует.
+  const [revoking, setRevoking] = useState(false);
   const { enabled: shareEnabled } = useFeatureFlag('share_book_enabled');
   const { error: shareError, setError: setShareError, clearError: clearShareError } = useErrorState();
+
+  // Браузер может не дать буфер обмена: тогда «Скопировано» не пишем, кнопка «Ссылка» остаётся.
+  function copyShareLink(token: string) {
+    navigator.clipboard.writeText(`${window.location.origin}/share/${token}`).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }, () => {});
+  }
 
   async function handleShare() {
     if (!book?.id || sharing) return;
@@ -115,9 +126,7 @@ export function Sidebar({
     try {
       await bookMutations.update(book.id, { share_token: token });
       setShareToken(token);
-      void navigator.clipboard.writeText(`${window.location.origin}/share/${token}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      copyShareLink(token);
     } catch (e) {
       setShareError(e instanceof Error ? e.message : 'Не удалось создать ссылку');
     } finally {
@@ -126,15 +135,13 @@ export function Sidebar({
   }
 
   async function handleCopy() {
-    if (!shareToken) return;
-    void navigator.clipboard.writeText(`${window.location.origin}/share/${shareToken}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (shareToken) copyShareLink(shareToken);
   }
 
   async function handleDisable() {
     if (!book?.id || sharing) return;
     setSharing(true);
+    setRevoking(true);
     clearShareError();
     try {
       await bookMutations.update(book.id, { share_token: null });
@@ -144,6 +151,7 @@ export function Sidebar({
       setShareError(e instanceof Error ? e.message : 'Не удалось отозвать доступ');
     } finally {
       setSharing(false);
+      setRevoking(false);
     }
   }
 
@@ -186,12 +194,13 @@ export function Sidebar({
         </div>
         {!demo && book?.id && shareEnabled && isOwner && (
           <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-            {shareToken ? (
+            {shareToken || revoking ? (
               <>
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
                   title="Скопировать ссылку"
+                  disabled={revoking}
                   className="sb-share-btn"
                   style={{ flex: 1, color: copied ? 'var(--ok)' : 'var(--ink-2)', transition: 'color var(--dur-fast)', animation: copied ? 'scale-flash 0.2s ease-out' : undefined }}
                 >
@@ -202,17 +211,17 @@ export function Sidebar({
                   onClick={() => setConfirmingRevoke(true)}
                   disabled={sharing}
                   title="Отозвать доступ — ссылка перестанет работать безвозвратно"
-                  aria-label="Отозвать доступ по ссылке"
+                  aria-label={revoking ? undefined : 'Отозвать доступ по ссылке'}
                   className="sb-share-btn"
                   style={{ color: 'var(--danger)' }}
                 >
-                  Отозвать
+                  {revoking ? 'Отзываем доступ…' : 'Отозвать'}
                 </button>
               </>
             ) : (
               <button
                 type="button"
-                onClick={() => void handleShare()}
+                onClick={() => setConfirmingShare(true)}
                 disabled={sharing}
                 className="sb-share-btn"
                 style={{ color: 'var(--ink-3)', width: '100%' }}
@@ -226,6 +235,18 @@ export function Sidebar({
           <ErrorBanner message={shareError} onDismiss={clearShareError} size="sm" style={{ marginTop: 8 }} />
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmingShare}
+        message="Книгу сможет прочитать любой, у кого есть ссылка, — без входа в аккаунт. Будут видны все главы, включая незаконченные, и правки, которые вы внесёте позже. Заметки, герои и свободные сцены не показываются. Доступ можно отозвать."
+        confirmLabel="Создать ссылку"
+        tone="primary"
+        onCancel={() => setConfirmingShare(false)}
+        onConfirm={async () => {
+          await handleShare();
+          setConfirmingShare(false);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmingRevoke}

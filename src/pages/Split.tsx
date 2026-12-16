@@ -139,7 +139,7 @@ export default function Split() {
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <Link to={`/books/${bookId}/editor${leftId ? `?chapter=${leftId}` : ''}`} className="tb-btn" style={{ textDecoration: 'none' }} title="Редактор" aria-label="Редактор"><Icon name="book" size={15} /></Link>
-            <Link to={`/books/${bookId}/focus${leftId ? `?chapter=${leftId}` : ''}`} className="tb-btn" style={{ textDecoration: 'none' }} title="Фокус" aria-label="Фокус"><Icon name="focus" size={15} /></Link>
+            <Link to={`/books/${bookId}/focus${leftId ? `?chapter=${leftId}` : ''}`} className="tb-btn" style={{ textDecoration: 'none' }} title="Фокус на весь экран" aria-label="Фокус на весь экран"><Icon name="focus" size={15} /></Link>
           </div>
         </div>
         {saveState === 'error' && <UnsavedBanner onRetry={() => { void flush(); }} />}

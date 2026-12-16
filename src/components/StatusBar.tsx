@@ -170,9 +170,10 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
       )}
       {!isNarrow && onToggleFocusMode && (
         <button
+          onMouseDown={(e) => e.preventDefault()}
           onClick={onToggleFocusMode}
-          title={focusMode ? 'Выключить режим фокуса' : 'Режим фокуса'}
-          aria-label={focusMode ? 'Выключить режим фокуса' : 'Режим фокуса'}
+          title={focusMode ? 'Выключить подсветку абзаца' : 'Подсветка текущего абзаца — остальной текст приглушён'}
+          aria-label={focusMode ? 'Выключить подсветку абзаца' : 'Подсветка текущего абзаца'}
           className="status-icon-btn"
           style={{ color: focusMode ? 'var(--accent)' : 'var(--ink-3)' }}
         >
