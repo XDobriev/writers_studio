@@ -8,7 +8,7 @@
 // - meta: служебные данные (владелец кэша, статус предзагрузки книги, кэш React Query,
 //   журнал конфликтов после офлайн-синхронизации).
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ChapterPatch, ChapterStatus } from './chapters';
 import type { DraftScenePatch } from './draftScenes';
 import type { NoteKind } from './notes';
@@ -18,6 +18,7 @@ import type { LocationPatch } from './locations';
 import type { ConnectionPatch } from './connections';
 import { clearAllDrafts, clearDraft, forgetLostText, listLostTexts } from './chapterDrafts';
 import { forgetSpellcheckChoice } from './spellcheckSetting';
+import { htmlToText } from './htmlUtils';
 import { longTextOf, mergeSeen, type SeenText } from './longText';
 
 const DB_NAME = 'avtorstudio-offline';
@@ -339,6 +340,11 @@ const inFlightCreateKeys = new Set<string>();
 const keyChains = new Map<string, Promise<void>>();
 let ownerBarrier: Promise<void> = Promise.resolve();
 let idbWriteFailed = false;
+let idbOpened = false;
+// Записи очереди, чья последняя запись в базу не прошла: они только в памяти вкладки, и успех
+// другой записи (кэш, служебные данные) этого не отменяет.
+const memoryOnlyKeys = new Set<string>();
+let reportedState: OfflineStorageState | null = null;
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
 export function markOutboxCreateInFlight(id: string): void {
@@ -369,8 +375,47 @@ export function newClientUuid(): string {
   });
 }
 
+const OFFLINE_STORAGE_EVENT = 'as-offline-storage-change';
+
+/** Локального хранилища нет; база ещё открывается; пишет; не пишет. */
+export type OfflineStorageState = 'absent' | 'opening' | 'ready' | 'failed';
+
+export function getOfflineStorageState(): OfflineStorageState {
+  if (!hasIndexedDb()) return 'absent';
+  if (idbWriteFailed || memoryOnlyKeys.size > 0) return 'failed';
+  return idbOpened ? 'ready' : 'opening';
+}
+
+/** Можно ли обещать, что неотправленное переживёт закрытие вкладки. */
 export function isOfflineStoragePersistent(): boolean {
-  return !idbWriteFailed;
+  return getOfflineStorageState() === 'ready';
+}
+
+function reportStorageState(): void {
+  const state = getOfflineStorageState();
+  if (state === reportedState) return;
+  reportedState = state;
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OFFLINE_STORAGE_EVENT));
+}
+
+function setWriteFailed(failed: boolean): void {
+  idbWriteFailed = failed;
+  reportStorageState();
+}
+
+const storageLost = () => {
+  const state = getOfflineStorageState();
+  return state === 'absent' || state === 'failed';
+};
+
+const subscribeStorage = (onChange: () => void) => {
+  window.addEventListener(OFFLINE_STORAGE_EVENT, onChange);
+  return () => window.removeEventListener(OFFLINE_STORAGE_EVENT, onChange);
+};
+
+/** true, когда неотправленное живёт только в этой вкладке (пока база открывается — false). */
+export function useOfflineStorageLost(): boolean {
+  return useSyncExternalStore(subscribeStorage, storageLost);
 }
 
 export function hasOutboxItemSync(id: string): boolean {
@@ -413,12 +458,16 @@ function openDb(): Promise<IDBDatabase | null> {
         db.onversionchange = () => {
           db.close();
           dbPromise = null;
+          idbOpened = false;
+          reportStorageState();
         };
+        idbOpened = true;
+        reportStorageState();
         resolve(db);
       };
       req.onerror = () => {
         dbPromise = null;
-        idbWriteFailed = true;
+        setWriteFailed(true);
         resolve(null);
       };
       req.onblocked = () => {
@@ -427,7 +476,7 @@ function openDb(): Promise<IDBDatabase | null> {
       };
     } catch {
       dbPromise = null;
-      idbWriteFailed = true;
+      setWriteFailed(true);
       resolve(null);
     }
   });
@@ -511,9 +560,9 @@ export async function putCachedChapterContent(record: CachedChapterRecord): Prom
     const tx = db.transaction(STORE_CHAPTERS, 'readwrite');
     tx.objectStore(STORE_CHAPTERS).put(record);
     await txDone(tx);
-    idbWriteFailed = false;
+    setWriteFailed(false);
   } catch {
-    idbWriteFailed = true;
+    setWriteFailed(true);
   }
   if (!existed) notifyCacheChanged();
 }
@@ -532,9 +581,9 @@ export async function putCachedChapterContentsBulk(records: CachedChapterRecord[
     const store = tx.objectStore(STORE_CHAPTERS);
     for (const r of records) store.put(r);
     await txDone(tx);
-    idbWriteFailed = false;
+    setWriteFailed(false);
   } catch {
-    idbWriteFailed = true;
+    setWriteFailed(true);
   }
   notifyCacheChanged();
 }
@@ -889,10 +938,13 @@ function mutateOutboxKey(
     } else {
       try {
         decision = await decideInIndexedDb(db, id, decide);
-        idbWriteFailed = false;
+        memoryOnlyKeys.delete(id);
+        setWriteFailed(false);
       } catch {
-        idbWriteFailed = true;
         decision = decide(memOutbox.get(id));
+        if (decision && 'put' in decision) memoryOnlyKeys.add(id);
+        else memoryOnlyKeys.delete(id);
+        setWriteFailed(true);
       }
     }
     applyDecisionToMemory(id, decision);
@@ -1192,9 +1244,9 @@ async function setMetaRaw(key: string, value: unknown): Promise<void> {
     const tx = db.transaction(STORE_META, 'readwrite');
     tx.objectStore(STORE_META).put({ key, value } satisfies MetaRecord);
     await txDone(tx);
-    idbWriteFailed = false;
+    setWriteFailed(false);
   } catch {
-    idbWriteFailed = true;
+    setWriteFailed(true);
   }
 }
 
@@ -1206,9 +1258,9 @@ async function deleteMetaRaw(key: string): Promise<void> {
     const tx = db.transaction(STORE_META, 'readwrite');
     tx.objectStore(STORE_META).delete(key);
     await txDone(tx);
-    idbWriteFailed = false;
+    setWriteFailed(false);
   } catch {
-    idbWriteFailed = true;
+    setWriteFailed(true);
   }
 }
 
@@ -1342,7 +1394,8 @@ async function clearStoresRaw(): Promise<void> {
   memMeta.clear();
   knownOutboxKeys.clear();
   inFlightCreateKeys.clear();
-  idbWriteFailed = false;
+  memoryOnlyKeys.clear();
+  setWriteFailed(false);
   clearAllDrafts();
   forgetSpellcheckChoice();
   try { localStorage.removeItem('REACT_QUERY_OFFLINE_CACHE'); } catch { /* noop */ }
@@ -1644,6 +1697,24 @@ export function useOfflineConflicts(bookId?: string): OfflineConflictRecord[] {
 }
 
 // ── Локальный экстренный бэкап несинхронизированной очереди ────────
+
+// Поля очереди, в которых набранное автором. Числа (position главы) отсеиваются по типу.
+const TEXT_FIELDS = [
+  'title', 'name', 'age', 'position', 'synopsis', 'content', 'text', 'quote', 'appearance', 'personality',
+  'interior_life', 'exterior_life', 'gap', 'backstory', 'notes', 'description',
+];
+
+/** Набранное из очереди простым текстом — чтобы автор мог унести его из вкладки. */
+export function outboxPlainText(items: OutboxItem[]): string {
+  return items.map((item) => {
+    const fields = ('payload' in item ? item.payload : 'patch' in item ? item.patch : {}) as Record<string, unknown>;
+    return TEXT_FIELDS.map((key) => {
+      const value = fields[key];
+      if (typeof value !== 'string') return '';
+      return (key === 'content' ? htmlToText(value) : value).trim();
+    }).filter(Boolean).join('\n\n');
+  }).filter(Boolean).join('\n\n———\n\n');
+}
 
 export async function buildOfflineBackupSnapshot(
   bookId?: string,

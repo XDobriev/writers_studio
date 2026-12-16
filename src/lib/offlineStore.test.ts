@@ -904,6 +904,7 @@ describe('getChapterContentOfflineAware', () => {
       id: 'ch-fb',
       content: '<p>Из draft</p>',
       updatedAt: 'v1',
+      fromDraft: true,
     });
 
     // 3. Появился кэш IndexedDB → перекрывает старый draft

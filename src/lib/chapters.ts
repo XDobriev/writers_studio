@@ -169,6 +169,8 @@ export interface ChapterText {
   id: string;
   content: string;
   updatedAt?: string | null;
+  /** Текст взят из локального черновика: на сервере его может не быть, а updatedAt — версия, поверх которой он набран. */
+  fromDraft?: boolean;
 }
 
 async function readLocalChapterFallback(id: string): Promise<ChapterText | null> {
@@ -182,7 +184,7 @@ async function readLocalChapterFallback(id: string): Promise<ChapterText | null>
   const cached = await getCachedChapterContent(id);
   if (cached) return { id, content: cached.content, updatedAt: cached.updatedAt };
   const draft = readDraft(id);
-  if (draft) return { id, content: draft.content, updatedAt: draft.base };
+  if (draft) return { id, content: draft.content, updatedAt: draft.base, fromDraft: true };
   return null;
 }
 

@@ -35,7 +35,7 @@ import { CharacterHeroBlock } from '../components/CharacterHeroBlock';
 import { CharacterRelationshipsSection } from '../components/CharacterRelationsBlock';
 import { CharacterChaptersTab } from '../components/CharacterChaptersTab';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
-import { useOutboxBookItems } from '../lib/offlineStore';
+import { isOfflineStoragePersistent, useOutboxBookItems } from '../lib/offlineStore';
 import type { SeenText } from '../lib/longText';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
@@ -252,7 +252,7 @@ export default function Characters() {
     idle: '',
     saving: 'Сохранение…',
     saved: 'Сохранено',
-    offline: 'Сохранено локально',
+    offline: isOfflineStoragePersistent() ? 'Сохранено локально' : 'Только в этой вкладке',
     error: 'Ошибка сохранения',
   };
 

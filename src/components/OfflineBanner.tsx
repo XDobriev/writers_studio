@@ -3,7 +3,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { FOREIGN_TEXT_EVENT } from '../lib/foreignText';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
-import { OFFLINE_OUTBOX_EVENT, listOutboxItems, useOfflinePendingCount } from '../lib/offlineStore';
+import {
+  OFFLINE_OUTBOX_EVENT,
+  isOfflineStoragePersistent,
+  listOutboxItems,
+  outboxPlainText,
+  useOfflinePendingCount,
+  useOfflineStorageLost,
+} from '../lib/offlineStore';
 import { charactersMutations, timelineMutations } from '../lib/offlineAdapters';
 import { trackPlanLimit, usePlanLimitRejections, useSendingCount, type RejectedCreate } from '../lib/planLimitRejections';
 import { QUERY_KEYS, useBook } from '../lib/queries';
@@ -175,6 +182,19 @@ export function OfflineBanner() {
     return () => window.removeEventListener(FOREIGN_TEXT_EVENT, onKept);
   }, [queryClient]);
 
+  // Заметки, персонажи и события ждут сети только в очереди: без хранилища закрытие вкладки
+  // их теряет (L-32). Главы и сцены в открытом редакторе спрашивает ещё и автосохранение.
+  useEffect(() => {
+    if (pendingCount === 0) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isOfflineStoragePersistent()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [pendingCount]);
+
   return (
     <>
       {keptBookId ? (
@@ -196,17 +216,34 @@ export function OfflineBanner() {
 
 function StatusPill({ isOnline, pendingCount, sendingCount }: { isOnline: boolean; pendingCount: number; sendingCount: number }) {
   const [dismissed, setDismissed] = useState(false);
-  // Показываем баннер заново при смене режима (онлайн ↔ офлайн) или появлении очереди синка.
+  const [copy, setCopy] = useState<'copied' | 'failed' | null>(null);
+  const storageLost = useOfflineStorageLost();
+  // Показываем баннер заново при смене режима (онлайн ↔ офлайн) или появлении очереди синка,
+  // а также когда хранилище перестало писать.
   useEffect(() => {
     setDismissed(false);
-  }, [isOnline]);
+    setCopy(null);
+  }, [isOnline, storageLost]);
+  // Набрали ещё что-то: «Скопировано» уже не про весь текст.
+  useEffect(() => { setCopy(null); }, [pendingCount]);
 
   if (isOnline && sendingCount === 0) return null;
   if (dismissed && !isOnline) return null;
 
   const isSyncing = isOnline;
+  const tabOnly = !isSyncing && storageLost;
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(outboxPlainText(await listOutboxItems()));
+      setCopy('copied');
+    } catch {
+      setCopy('failed');
+    }
+  };
   const text = isSyncing
     ? `Синхронизация офлайн-правок (${sendingCount})…`
+    : tabOnly
+      ? `Офлайн-режим · Изменения пока только в этой вкладке${copy === 'failed' ? '. Не удалось скопировать — выделите текст вручную' : ''}`
     : pendingCount > 0
       ? `Офлайн-режим · на устройстве (${pendingCount} ${plural(pendingCount, 'правка ждёт', 'правки ждут', 'правок ждут')} сети)`
       : 'Офлайн-режим · изменения сохраняются на устройстве';
@@ -237,6 +274,11 @@ function StatusPill({ isOnline, pendingCount, sendingCount }: { isOnline: boolea
         }}
       />
       <span>{text}</span>
+      {tabOnly && pendingCount > 0 && (
+        <button type="button" className="btn btn--ghost" style={{ flexShrink: 0 }} onClick={() => { void copyText(); }}>
+          {copy === 'copied' ? 'Скопировано' : 'Скопировать текст'}
+        </button>
+      )}
       {!isSyncing && (
         <button
           type="button"

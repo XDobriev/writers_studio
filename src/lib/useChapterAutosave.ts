@@ -80,8 +80,9 @@ const UNKNOWN_BASE = '1970-01-01T00:00:00Z';
 
 const BOOK_UNAVAILABLE_NOTICE = 'Эта книга вам больше недоступна: вас убрали из соавторов или книгу удалили. Правки в неё не сохраняются.';
 
-type ShownText = { content: string; updatedAt?: string | null };
-type ContentCache = { id: string; content: string; updatedAt?: string | null };
+// fromDraft — текст из локального черновика (chapters.ts): на сервере его может не быть.
+type ShownText = { content: string; updatedAt?: string | null; fromDraft?: boolean };
+type ContentCache = { id: string; content: string; updatedAt?: string | null; fromDraft?: boolean };
 
 const timeLabel = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
@@ -490,10 +491,11 @@ export function useChapterAutosave({
       const currentWords = cachedContent ? countWords(cachedContent.content) : metaOf(id)?.words;
       chapterProgressRef.current.set(id, progressDocument(b, 'chapter', id, currentWords));
     }
-    // До перезаписи кэша текста: пока мы ничего не записывали, в нём лежит то, что отдал сервер.
-    if (!knownContentRef.current.has(id)) {
-      const loaded = queryClient.getQueryData<{ id: string; content: string }>(QUERY_KEYS.chapterContent(id));
-      if (loaded) knownContentRef.current.set(id, loaded.content);
+    // До перезаписи кэша текста: пока мы ничего не записывали, в нём лежит то, что отдал сервер —
+    // кроме текста из черновика, которого сервер мог и не видеть.
+    const loaded = queryClient.getQueryData<ContentCache>(QUERY_KEYS.chapterContent(id));
+    if (!knownContentRef.current.has(id) && loaded && !loaded.fromDraft) {
+      knownContentRef.current.set(id, loaded.content);
     }
     if (b) {
       const { content: _c, ...metaPatch } = patch;
@@ -511,7 +513,8 @@ export function useChapterAutosave({
       );
     }
     if (!baseRef.current.has(id)) {
-      const known = metaOf(id)?.updated_at;
+      // Черновик набран поверх версии, записанной в нём, а не поверх той, что в списке глав.
+      const known = loaded?.fromDraft ? loaded.updatedAt ?? UNKNOWN_BASE : metaOf(id)?.updated_at;
       if (known) baseRef.current.set(id, known);
     }
     chapterQueue.put(id, patch);
@@ -535,7 +538,8 @@ export function useChapterAutosave({
     if (chapterQueue.pending.has(id) || chapterQueue.liveInFlight()?.id === id
       || hasOutboxItemSync(offlineChapters.key(id))) return;
     baseRef.current.set(id, shown.updatedAt ?? UNKNOWN_BASE);
-    knownContentRef.current.set(id, shown.content);
+    if (shown.fromDraft) knownContentRef.current.delete(id);
+    else knownContentRef.current.set(id, shown.content);
     sentContentRef.current.delete(id);
     const doc = chapterProgressRef.current.get(id);
     if (doc) doc.words = countWords(shown.content);
@@ -1265,6 +1269,16 @@ export function useChapterAutosave({
 
 export type ChapterAutosave = ReturnType<typeof useChapterAutosave>;
 
+// Показан сам черновик (больше на устройстве ничего не нашлось): это неотправленная правка,
+// а не «совпадает с сервером». Без этого после перезапуска без сети он не уходил сам (L-32).
+function decideLoaded(chapterId: string, loaded: ContentCache, listUpdatedAt: string | null | undefined): DraftDecision {
+  const draft = readDraft(chapterId);
+  if (loaded.fromDraft) {
+    return draft && draft.content === loaded.content ? { kind: 'restore', draft } : { kind: 'none' };
+  }
+  return decideDraft(draft, loaded.content, loaded.updatedAt ?? listUpdatedAt ?? null);
+}
+
 // Текст главы для посева в редактор с учётом локального черновика.
 // Решение принимается один раз на открытие главы (до посева), побочные эффекты — после.
 export function useRecoveredChapterContent(
@@ -1287,7 +1301,7 @@ export function useRecoveredChapterContent(
       id: chapterId,
       decision: inOutbox
         ? { kind: 'none' }
-        : decideDraft(readDraft(chapterId), serverData.content, serverData.updatedAt ?? serverUpdatedAt ?? null),
+        : decideLoaded(chapterId, serverData, serverUpdatedAt),
     };
   }
   const decision = loaded && decisionRef.current?.id === chapterId ? decisionRef.current.decision : null;

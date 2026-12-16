@@ -24,6 +24,11 @@ vi.mock('./chapters', async (orig) => ({
   createChapter: (...a: unknown[]) => createChapterMock(...a),
   getChapterState: () => Promise.resolve(null),
 }));
+const storage = vi.hoisted(() => ({ persistent: true }));
+vi.mock('./offlineStore', async (orig) => ({
+  ...(await orig<typeof import('./offlineStore')>()),
+  isOfflineStoragePersistent: () => storage.persistent,
+}));
 vi.mock('./versions', () => ({ createVersion: () => Promise.resolve() }));
 vi.mock('./crossrefs', () => ({
   listMatchableCharacters: () => Promise.resolve([]),
@@ -68,6 +73,7 @@ beforeEach(async () => {
   localStorage.clear();
   await clearOfflineStore();
   setOnline(true);
+  storage.persistent = true;
   updateChapterMeta.mockReset();
   createChapterMock.mockReset();
   updateDraftScene.mockReset();
@@ -118,6 +124,13 @@ describe('beforeunload: keepalive', () => {
     const e = fire();
     expect(patchCalls()).toHaveLength(0);
     expect(e.defaultPrevented).toBe(false);
+  });
+
+  it('офлайн без локального хранилища: закрытие спрашивает подтверждение', () => {
+    storage.persistent = false;
+    setOnline(false);
+    act(() => api.scheduleContent('c1', '<p>текст</p>'));
+    expect(fire().defaultPrevented).toBe(true);
   });
 
   it('глава ждёт chapter_create: keepalive PATCH не шлётся, текст остаётся в очереди', async () => {

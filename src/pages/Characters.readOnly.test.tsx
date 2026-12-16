@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+// Обычный браузер: без IndexedDB подпись была бы «Только в этой вкладке» (L-32).
+import 'fake-indexeddb/auto';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';

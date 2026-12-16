@@ -52,6 +52,7 @@ vi.mock('./books', async (orig) => ({
 
 import { useChapterAutosave, useRecoveredChapterContent, type ChapterAutosave } from './useChapterAutosave';
 import { decideDraft, readDraft, writeDraft } from './chapterDrafts';
+import { getChapterContentOfflineAware, type ChapterText } from './chapters';
 import { QUERY_KEYS } from './queries';
 import {
   clearOfflineStore,
@@ -115,6 +116,61 @@ describe('decideDraft', () => {
     expect(decideDraft({ content: 'b', base: 'v1', savedAt: 1 }, 'a', 'v1').kind).toBe('restore');
     expect(decideDraft({ content: 'b', base: 'v1', savedAt: 1 }, 'a', 'v2').kind).toBe('conflict');
     expect(decideDraft({ content: 'b', base: null, savedAt: 1 }, 'a', 'v1').kind).toBe('conflict');
+  });
+});
+
+describe('перезапуск без сети: от набранного остался только черновик (L-32)', () => {
+  const online = (v: boolean) => Object.defineProperty(navigator, 'onLine', { value: v, configurable: true });
+  let shown = '';
+  function Reopened({ data }: { data: ChapterText }) {
+    shown = useRecoveredChapterContent('c1', data, 'v1', api, { userId: 'u1', isPro: true }).content;
+    return null;
+  }
+  const reopen = async (base: string) => {
+    writeDraft('c1', '<p>набрано без сети</p>', base);
+    online(false);
+    const data = await getChapterContentOfflineAware('c1', 'b1');
+    qc.setQueryData(QUERY_KEYS.chapterContent('c1'), data); // так же он лежит в кэше у редактора
+    await act(async () => {
+      root.render(createElement(QueryClientProvider, { client: qc },
+        createElement(Harness), createElement(Reopened, { data })));
+    });
+    act(() => api.trackShownChapter('c1', data));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    return data;
+  };
+  const reconnect = () => act(async () => {
+    online(true);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+
+  it('черновик возвращается и уходит на сервер один раз', async () => {
+    updateChapterMeta.mockResolvedValue(meta('c1', 'v2'));
+    await reopen('v1');
+    expect(shown).toBe('<p>набрано без сети</p>');
+    expect(updateChapterMeta).not.toHaveBeenCalled();
+
+    await reconnect();
+    await reconnect();
+
+    expect(updateChapterMeta).toHaveBeenCalledExactlyOnceWith(
+      'c1', { content: '<p>набрано без сети</p>', words: 3 }, 'v1',
+    );
+  });
+
+  it('отсчёт от версии черновика, а не от списка глав: чужой вариант уходит в версии', async () => {
+    updateChapterMeta.mockImplementation(async (_id, _patch, expected) => (expected === 'v1' ? meta('c1', 'v2') : null));
+    getChapterState.mockResolvedValue({ content: '<p>с телефона</p>', updated_at: 'v1' });
+    await reopen('v0');
+
+    await reconnect();
+
+    // Первая запись — с условием на версию черновика; после копии чужого — без условия.
+    expect(updateChapterMeta.mock.calls.map((c) => c[2])).toEqual(['v0', undefined]);
+    expect(createVersion).toHaveBeenCalledExactlyOnceWith(
+      'c1', 'u1', '<p>с телефона</p>', 2, 'manual', expect.any(String),
+    );
   });
 });
 
