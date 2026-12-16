@@ -42,16 +42,22 @@ describe('Sidebar — публичная ссылка', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
+    client = new QueryClient();
+    render(BOOK);
+  });
+
+  let client: QueryClient;
+  const render = (book: Book) => {
     act(() => {
       root.render(
         createElement(
           QueryClientProvider,
-          { client: new QueryClient() },
-          createElement(MemoryRouter, null, createElement(Sidebar, { book: BOOK })),
+          { client },
+          createElement(MemoryRouter, null, createElement(Sidebar, { book })),
         ),
       );
     });
-  });
+  };
 
   afterEach(() => {
     act(() => root.unmount());
@@ -90,5 +96,23 @@ describe('Sidebar — публичная ссылка', () => {
     expect(update).toHaveBeenCalledWith('b1', { share_token: expect.any(String) });
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/share/'));
     expect(button('Отозвать')).toBeTruthy();
+  });
+
+  it('пока сервер не подтвердил отзыв, «Поделиться» не появляется', async () => {
+    await click('Поделиться');
+    await click('Создать ссылку');
+    render({ ...BOOK, share_token: 'token' });
+    let confirm!: () => void;
+    update.mockImplementationOnce(() => new Promise<void>((resolve) => { confirm = resolve; }));
+    await click('Отозвать');
+    await click('Отозвать доступ');
+    // Оптимистичное обновление книги в кэше приходит раньше ответа сервера.
+    render({ ...BOOK, share_token: null });
+
+    expect(button('Поделиться')).toBeUndefined();
+    expect(button('Отзываем доступ…')).toBeTruthy();
+
+    await act(async () => { confirm(); });
+    expect(button('Поделиться')).toBeTruthy();
   });
 });

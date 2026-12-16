@@ -105,6 +105,8 @@ export function Sidebar({
   const [sharing, setSharing] = useState(false);
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
   const [confirmingShare, setConfirmingShare] = useState(false);
+  // Кэш книги обновляется раньше ответа сервера: до подтверждения ссылка ещё действует.
+  const [revoking, setRevoking] = useState(false);
   const { enabled: shareEnabled } = useFeatureFlag('share_book_enabled');
   const { error: shareError, setError: setShareError, clearError: clearShareError } = useErrorState();
 
@@ -136,6 +138,7 @@ export function Sidebar({
   async function handleDisable() {
     if (!book?.id || sharing) return;
     setSharing(true);
+    setRevoking(true);
     clearShareError();
     try {
       await bookMutations.update(book.id, { share_token: null });
@@ -145,6 +148,7 @@ export function Sidebar({
       setShareError(e instanceof Error ? e.message : 'Не удалось отозвать доступ');
     } finally {
       setSharing(false);
+      setRevoking(false);
     }
   }
 
@@ -187,12 +191,13 @@ export function Sidebar({
         </div>
         {!demo && book?.id && shareEnabled && isOwner && (
           <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-            {shareToken ? (
+            {shareToken || revoking ? (
               <>
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
                   title="Скопировать ссылку"
+                  disabled={revoking}
                   className="sb-share-btn"
                   style={{ flex: 1, color: copied ? 'var(--ok)' : 'var(--ink-2)', transition: 'color var(--dur-fast)', animation: copied ? 'scale-flash 0.2s ease-out' : undefined }}
                 >
@@ -203,11 +208,11 @@ export function Sidebar({
                   onClick={() => setConfirmingRevoke(true)}
                   disabled={sharing}
                   title="Отозвать доступ — ссылка перестанет работать безвозвратно"
-                  aria-label="Отозвать доступ по ссылке"
+                  aria-label={revoking ? undefined : 'Отозвать доступ по ссылке'}
                   className="sb-share-btn"
                   style={{ color: 'var(--danger)' }}
                 >
-                  Отозвать
+                  {revoking ? 'Отзываем доступ…' : 'Отозвать'}
                 </button>
               </>
             ) : (
