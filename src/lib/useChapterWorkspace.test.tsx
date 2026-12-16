@@ -104,6 +104,12 @@ describe('useChapterWorkspace', () => {
     expect(ws.activeChapter?.id).toBe('c2');
   });
 
+  it('глава, открытая по ссылке, становится последней открытой', () => {
+    localStorage.setItem('lastChapter_b1', 'c1');
+    mount('/books/b1/editor?chapter=c2');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c2');
+  });
+
   it('последней главы больше нет — открывает первую', () => {
     localStorage.setItem('lastChapter_b1', 'gone');
     mount('/books/b1/editor');
