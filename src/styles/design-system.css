@@ -804,6 +804,8 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   position: relative;
   letter-spacing: 0.005em;
 }
+.chapter-number-hint { margin: 0 0 12px; font: 400 var(--fs-sm) var(--font-ui); color: var(--ink-3); }
+.chapter-number-hint__action { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
 .sheet-title {
   display: block; width: 100%; margin: 0 0 22px; padding: 0;
   background: transparent; border: none; outline: none; resize: none; overflow: hidden;

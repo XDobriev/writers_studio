@@ -8,6 +8,7 @@ import { usePageHint } from '../lib/usePageHint';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEditorLayout } from '../lib/useEditorLayout';
 import { Icon } from './Icon';
+import { ChapterNumberHint } from './ChapterNumberHint';
 import { Sidebar, RailNav } from './Chrome';
 import { StatusBar } from './StatusBar';
 import { RightPanel } from './RightPanel';
@@ -40,6 +41,7 @@ import type { Character } from '../lib/characters';
 type Mode = 'studio' | 'left' | 'right' | 'page';
 
 interface ChapterSheetProps {
+  chapters: ReadonlyArray<{ id: string; title: string }>;
   chapter: ChapterMeta;
   content: string;
   contentReady?: boolean;
@@ -79,6 +81,8 @@ interface ManuscriptSheetProps {
   highlightCharacters?: boolean;
   onMentionClick?: (characterId: string) => void;
   headerSlot?: React.ReactNode;
+  /** Пояснение под названием. */
+  titleNote?: React.ReactNode;
   footerSlot?: React.ReactNode;
 }
 
@@ -103,6 +107,7 @@ function ManuscriptSheet({
   highlightCharacters,
   onMentionClick,
   headerSlot,
+  titleNote,
   footerSlot,
 }: ManuscriptSheetProps) {
   const titleRef = useAutoResize(title);
@@ -148,6 +153,7 @@ function ManuscriptSheet({
         aria-label={titleAriaLabel}
         maxLength={200}
       />
+      {titleNote}
       <RichEditor
         value={content}
         onChange={onContentChange}
@@ -271,6 +277,7 @@ export function DraftSceneBridgeBar({
 
 function ChapterSheet({
   chapter,
+  chapters,
   content,
   contentReady,
   onSeed,
@@ -317,6 +324,7 @@ function ChapterSheet({
       highlightCharacters={highlightCharacters}
       onMentionClick={onMentionClick}
       footerSlot={footerSlot}
+      titleNote={<ChapterNumberHint key={chapter.id} chapterId={chapter.id} title={chapter.title} chapters={chapters} onRestore={onTitleChange} />}
     />
   );
 }
@@ -752,6 +760,7 @@ export function EditorHybrid({
             ) : activeChapter ? (
               <ChapterSheet
                 chapter={activeChapter}
+                chapters={chapters ?? []}
                 content={activeContent}
                 contentReady={activeContentReady}
                 onSeed={onContentSeed}
