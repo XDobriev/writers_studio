@@ -11,11 +11,13 @@ import type { SaveState } from '../lib/chapters';
 
 interface StatusBarProps {
   words?: number;
+  /** undefined — текст главы ещё не пришёл. */
   chars?: number;
   savedAt?: string;
   statusLabel?: string;
   saveState?: SaveState;
-  todayWords?: number;
+  /** null — статистика ещё не пришла; undefined — блока нет. */
+  todayWords?: number | null;
   goalWords?: number;
   streak?: number;
   bookTitle?: string;
@@ -25,7 +27,7 @@ interface StatusBarProps {
   onToggleFocusMode?: () => void;
 }
 
-export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, saveState, todayWords, goalWords = 1000, streak, bookTitle, totalWords, onGoalChange, focusMode, onToggleFocusMode }: StatusBarProps) {
+export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveState, todayWords, goalWords = 1000, streak, bookTitle, totalWords, onGoalChange, focusMode, onToggleFocusMode }: StatusBarProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState(false);
   const [goalInput, setGoalInput] = useState('');
@@ -100,7 +102,7 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
       {!isNarrow && (
         <>
           <span style={{ color: 'var(--ink-4)' }}>·</span>
-          <span>Знаков: {chars.toLocaleString('ru')}</span>
+          <span>Знаков: {chars?.toLocaleString('ru') ?? '—'}</span>
           <span style={{ color: 'var(--ink-4)' }}>·</span>
           <span>{words < READING_WPM ? '< 1 мин чтения' : `~${Math.round(words / READING_WPM)} мин чтения`}</span>
         </>
@@ -110,7 +112,7 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
         <>
           {editingGoal ? (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-              <span>сегодня · {todayWords.toLocaleString('ru')}/</span>
+              <span>сегодня · {todayWords?.toLocaleString('ru') ?? '—'}/</span>
               <input
                 autoFocus
                 aria-label="Дневная цель, слов"
@@ -139,7 +141,7 @@ export function StatusBar({ words = 0, chars = 0, savedAt = '', statusLabel, sav
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGoalInput(String(goalWords)); setEditingGoal(true); } }}
               style={{ cursor: 'pointer', borderBottom: '1px dashed var(--border)', display: 'inline-flex', alignItems: 'center', alignSelf: 'stretch', padding: '0 2px' }}
             >
-              сегодня · {todayWords.toLocaleString('ru')}/{goalWords.toLocaleString('ru')} {plural(goalWords, 'слово', 'слова', 'слов')}
+              сегодня · {todayWords?.toLocaleString('ru') ?? '—'}/{goalWords.toLocaleString('ru')} {plural(goalWords, 'слово', 'слова', 'слов')}
             </span>
           )}
           {streak !== undefined && streak > 0 && (

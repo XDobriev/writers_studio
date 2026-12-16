@@ -14,7 +14,7 @@ export interface WritingStats {
 export function useWritingStats(
   bookId: string | undefined,
   startWords = 0,
-): WritingStats & { refetch: () => void; isLoading: boolean } {
+): WritingStats & { refetch: () => void; isLoading: boolean; pending: boolean } {
   const queryClient = useQueryClient();
   const { data, isLoading } = useWritingSnapshots(bookId);
   const todayKey = useLocalDateKey();
@@ -30,5 +30,6 @@ export function useWritingStats(
     return { todayWords, streak };
   }, [data, startWords, todayKey]);
 
-  return { ...stats, refetch, isLoading };
+  // pending — цифр ещё нет (в том числе пока кэш читается с устройства): нули показывать рано.
+  return { ...stats, refetch, isLoading, pending: !!bookId && data === undefined };
 }

@@ -158,7 +158,8 @@ export function useCharacterRelationships({
     pushTrail,
     historyError: (relationHistory.error?.message ?? null) || (relationChapters.error?.message ?? null),
     error: error || (relationHistory.error?.message ?? null) || (relationChapters.error?.message ?? null),
-    isLoading: relsQuery.isLoading || relationHistory.isLoading || relationChapters.isLoading,
+    // isPending, а не isLoading: пока кэш читается с устройства, «связей нет» писать рано.
+    isLoading: relsQuery.isPending || (enabled && (relationHistory.isPending || relationChapters.isPending)),
     refetchHistory: () => {
       void relationHistory.refetch();
       void relationChapters.refetch();

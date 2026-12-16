@@ -821,10 +821,10 @@ export function EditorHybrid({
         isReal ? (
           <StatusBar
             words={activeDraft ? activeDraft.words : (activeChapter?.words ?? 0)}
-            chars={countChars(activeDraft ? activeDraft.content : activeContent)}
+            chars={(activeDraft ? activeDraftReady : activeContentReady) ? countChars(activeDraft ? activeDraft.content : activeContent) : undefined}
             statusLabel={saveStatusLabel('studio', saveState, savedAt).text}
             saveState={saveState}
-            todayWords={writingStats.todayWords}
+            todayWords={writingStats.pending ? null : writingStats.todayWords}
             goalWords={book?.daily_goal ?? 1000}
             streak={writingStats.streak}
             bookTitle={book?.title}

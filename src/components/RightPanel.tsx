@@ -104,10 +104,13 @@ export function RightPanel({
     todo: 'var(--note-todo-soft)', important: 'var(--note-important-soft)',
   };
   const { error: noteError, setError: setNoteError, clearError: clearNoteError } = useErrorState();
-  const { data: allNotes = [] } = useNotes(bookId);
+  const { data: allNotes = [], isPending: notesPending } = useNotes(bookId);
   const { onAdd, onUpdate, onDelete: handleDelete, isSaving: saving } = useNoteMutations({ bookId, userId, setError: setNoteError });
   const { data: chapterMembers = [], isPending: membersLoading, error: membersError } = useChapterMembers(chapterId);
-  const { data: bookCharacters = [], isFetching: charactersLoading, error: charactersError, hasNextPage, fetchNextPage } = useCharacters(bookId);
+  const { data: charactersData, isFetching: charactersFetching, error: charactersError, hasNextPage, fetchNextPage } = useCharacters(bookId);
+  const bookCharacters = useMemo(() => charactersData ?? [], [charactersData]);
+  // Пока героев не прислали (в том числе читается кэш), «в книге их нет» писать рано.
+  const charactersLoading = charactersFetching || (charactersData === undefined && !charactersError);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
   // Связи героев главы: в демо героев подменяет учебный набор, запросов о связях нет.
   const relationsBook = demoCast || demo ? undefined : bookId;
@@ -634,7 +637,10 @@ export function RightPanel({
                 </div>
               </div>
             )}
-            {notes.length === 0 && !showForm && (
+            {notesPending && !demo && notes.length === 0 && !showForm && (
+              <p style={{ padding: '24px 14px', margin: 0, color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }} role="status">Загрузка…</p>
+            )}
+            {!(notesPending && !demo) && notes.length === 0 && !showForm && (
               <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                 {chapterId ? 'Заметок для этой главы нет' : isDraftScene ? 'Заметок для этого черновика нет' : 'Нет заметок'}
                 <button className="btn btn--primary" style={{ fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 6 }} onMouseDown={keepTextFocus} onClick={openForm}>

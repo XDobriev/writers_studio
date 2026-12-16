@@ -35,7 +35,7 @@ export function ActivityHeatmap({ activityData }: ActivityHeatmapProps) {
 
       {!activityData || activityData.cells.every(c => c.delta === 0 || c.future) ? (
         <div style={{ color: 'var(--ink-3)', fontSize: 13, padding: '8px 0' }}>
-          Данных пока нет — начните писать, и здесь появится график активности.
+          {activityData ? 'Данных пока нет — начните писать, и здесь появится график активности.' : 'Загрузка…'}
         </div>
       ) : (() => {
         const visibleWeeks = isMobile ? MOBILE_WEEKS : HEATMAP_WEEKS;
