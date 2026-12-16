@@ -143,6 +143,23 @@ describe('EPUB', () => {
     expect(nav).toContain('Локации');
   });
 
+  it('dcterms:modified — момент сборки: две выгрузки за минуту различаются, identifier тот же', async () => {
+    const opfAt = async (moment: string) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(moment));
+      try {
+        return await buildEpubZip(book, chapters, opts).file('OEBPS/content.opf')!.async('string');
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    const first = await opfAt('2026-12-15T10:20:30.456Z');
+    const second = await opfAt('2026-12-15T10:21:30.456Z');
+    expect(first).toContain('<meta property="dcterms:modified">2026-12-15T10:20:30Z</meta>');
+    expect(second).toContain('<meta property="dcterms:modified">2026-12-15T10:21:30Z</meta>');
+    expect(second).toContain(`urn:uuid:${book.id}`);
+  });
+
   it('глава без названия: в оглавлении и <title> есть подпись, в тексте нет пустого заголовка', async () => {
     const zip = buildEpubZip(book, [chapter('c1', '  ', '<p>Текст</p>', 0)], opts);
     const read = (name: string) => zip.file(`OEBPS/${name}`)!.async('string');
