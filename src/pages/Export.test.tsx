@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Export from './Export';
+import { downloadText } from '../lib/export';
 import type { Book } from '../lib/supabase';
 import type { Profile } from '../lib/profiles';
 
@@ -56,6 +57,11 @@ vi.mock('../lib/queries', () => ({
     booksAll: () => ['books'],
   },
   isBookScopedKey: () => false,
+}));
+
+vi.mock('../lib/chapters', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/chapters')>()),
+  listChapters: vi.fn(async () => []),
 }));
 
 vi.mock('../lib/export', async (importOriginal) => {
@@ -266,11 +272,22 @@ describe('Export page: что теряется в текстовых форма�
     expect(el.textContent).toContain('Картинки не попадают');
   });
 
-  it('Markdown и HTML: картинки остаются ссылками на файлы Студии', () => {
+  it('Markdown: картинки остаются ссылками на файлы Студии', () => {
     const el = mount();
-    for (const label of ['Markdown', 'HTML']) {
-      pick(el, label);
-      expect(el.textContent).toContain('Картинки останутся ссылками');
-    }
+    pick(el, 'Markdown');
+    expect(el.textContent).toContain('Картинки останутся ссылками');
+  });
+
+  it('HTML — самостоятельный файл: про ссылки не предупреждаем, обложка внутри', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(jpeg)));
+    const el = mount();
+    pick(el, 'HTML');
+    expect(el.textContent).not.toContain('Картинки останутся ссылками');
+
+    await act(async () => { (el.querySelector('.export-footer-actions .btn--primary') as HTMLButtonElement).click(); });
+    await vi.waitFor(() => expect(downloadText).toHaveBeenCalled());
+    expect(vi.mocked(downloadText).mock.calls[0][0]).toContain('class="cover-img" src="data:image/jpeg;base64,');
+    vi.unstubAllGlobals();
   });
 });

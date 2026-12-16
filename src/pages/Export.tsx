@@ -196,7 +196,7 @@ export default function Export() {
       }
 
       let coverData: CoverData | undefined;
-      if (bookWithAuthor.cover && isImageUrl(bookWithAuthor.cover) && format !== 'html' && format !== 'pdf') {
+      if (bookWithAuthor.cover && isImageUrl(bookWithAuthor.cover) && format !== 'pdf') {
         const raw = await fetchCoverData(bookWithAuthor.cover);
         coverData = format === 'epub' || format === 'fb2' ? await toEbookCover(raw) : raw;
       }
@@ -411,7 +411,7 @@ export default function Export() {
                 {FORMAT_TEXT.find(f => f.value === format)?.desc ?? 'текстовые форматы'}
               </span>
             </div>
-            {FORMAT_TEXT.some(f => f.value === format) && (
+            {FORMAT_TEXT.find(f => f.value === format)?.loses && (
               <p role="note" style={{ margin: '-10px 0 20px', font: '400 var(--fs-meta)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>
                 {FORMAT_TEXT.find(f => f.value === format)!.loses}
               </p>

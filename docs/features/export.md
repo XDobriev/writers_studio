@@ -53,8 +53,8 @@
 - Попадает в экспорт только загруженное изображение (`isImageUrl(book.cover)`), не цветовой свотч из `CoverPicker`. Скачивается через `fetch()` в `Export.tsx`; при ошибке (сеть/CORS/404) молча пропускается.
 - **EPUB / FB2** — встраивается (включая WebP): отдельная страница «Обложка» + метаданные (EPUB), base64 в `<binary>` + `<coverpage>` (FB2).
 - **DOCX** — встраивается. Обложки хранятся в Storage как **WebP** (`optimizeImage` + `COVER_OPTS`), а `docx`/`ImageRun` WebP не поддерживает → `buildDocxBlob` перекодирует WebP в PNG через canvas (`bitmapToPngBytes`). png/jpg передаются как есть.
-- **HTML** — вставляется ссылкой `<img src="URL">` на удалённый файл, не вшивается в документ.
-- При выбранном HTML, Markdown или TXT страница экспорта называет потери формата (`FORMAT_TEXT[].loses` в `export.ts`).
+- **HTML** — встраивается как data URI: файл открывается без сети. Не скачалась — остаётся ссылка.
+- При выбранном Markdown или TXT страница экспорта называет потери формата (`FORMAT_TEXT[].loses` в `export.ts`).
 - **TXT / Markdown** — обложка не выводится.
 
 ## Конвертер HTML → DOCX
