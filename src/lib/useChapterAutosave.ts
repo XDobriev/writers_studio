@@ -16,11 +16,11 @@ import { createVersion } from './versions';
 import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import type { DraftScene, DraftScenePatch } from './draftScenes';
 import {
-  forgetKeptScene,
+  forgetKeptEdit,
   getOutboxItem,
   hasOutboxItemSync,
   isOfflineStoragePersistent,
-  keepSceneForNextLaunch,
+  keepEditForNextLaunch,
   listOutboxItems,
   putCachedChapterContent,
   removeOutboxItem,
@@ -762,7 +762,7 @@ export function useChapterAutosave({
       );
     }
     // Синхронная копия с прошлого ухода со страницы старее того, что набирают сейчас.
-    if (patch.content !== undefined) forgetKeptScene(id);
+    if (patch.content !== undefined) forgetKeptEdit('draft_update', id);
     draftQueue.put(id, patch);
     void upsertOutboxItem({
       id: offlineDrafts.key(id),
@@ -786,7 +786,7 @@ export function useChapterAutosave({
     if (id !== undefined) {
       removedRef.current.add(id);
       draftQueue.drop(id);
-      forgetKeptScene(id);
+      forgetKeptEdit('draft_update', id);
       if (shouldClear) void removeOutboxItem(offlineDrafts.key(id));
       draftProgressRef.current.delete(id);
       draftBaseRef.current.delete(id);
@@ -814,7 +814,7 @@ export function useChapterAutosave({
     for (const { id, patch } of draftQueue.outstanding()) {
       if (patch.content === undefined) continue;
       const base = draftBaseRef.current.get(id);
-      keepSceneForNextLaunch({
+      keepEditForNextLaunch({
         id: offlineDrafts.key(id),
         kind: 'draft_update',
         entityId: id,

@@ -68,7 +68,7 @@ export interface LostText {
   /** id главы, свободной сцены, заметки, персонажа или события. */
   id: string;
   bookId: string;
-  kind: 'chapter' | 'scene' | 'note' | 'character' | 'event';
+  kind: 'chapter' | 'scene' | 'note' | 'character' | 'event' | 'location';
   title: string;
   content: string;
   savedAt: number;

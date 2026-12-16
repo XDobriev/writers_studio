@@ -358,10 +358,16 @@ export function WorldMap({
   const { scheduleSave: scheduleUpdate } = useDebouncedSave<LocationPatch>(async (id, p, seen) => {
     const saved = await (seen ? onUpdateRef.current(id, p, seen) : onUpdateRef.current(id, p));
     if (saved === false) throw new Error('location save failed');
-  }, 500);
+  }, 500, (id) => {
+    const bookId = locations.find((l) => l.id === id)?.book_id;
+    return bookId ? { kind: 'location_update', bookId } : null;
+  });
   const { scheduleSave: scheduleConnUpdate } = useDebouncedSave<ConnectionPatch>(async (id, p) => {
     if ((await onUpdateConnRef.current(id, p)) === false) throw new Error('connection save failed');
-  }, 500);
+  }, 500, (id) => {
+    const bookId = connections.find((c) => c.id === id)?.book_id;
+    return bookId ? { kind: 'connection_update', bookId } : null;
+  });
 
 
   const pickForConnection = (id: string) => {
