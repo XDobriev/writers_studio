@@ -196,7 +196,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
   const editorDom = editor && !editor.isDestroyed ? (editor.view.dom as HTMLElement) : null;
   const charHover = useCharacterHover(editorDom, characters);
   const placeHover = useLocationHover(editorDom, places);
-  const { content, ready, onSeed, onEdit: onContentChange } = useChapterSession(autosave, {
+  const { content, ready, onSeed, onEdit: onContentChange, onExternalText } = useChapterSession(autosave, {
     chapterId: chapter?.id ?? null,
     bookId: chapter?.book_id,
     updatedAt: chapter?.updated_at,
@@ -233,6 +233,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
             contentKey={chapter.id}
             contentReady={ready}
             onSeed={onSeed}
+            onExternalText={onExternalText}
             placeholder="Печатайте…"
             attributesStyle={paneEditorStyle}
             className="sheet"

@@ -395,6 +395,7 @@ export function useChapterWorkspace({
     content: session.content,
     contentReady: session.ready && !(insertingInto && insertingInto === activeId),
     contentSeeded: session.onSeed,
+    onExternalText: session.onExternalText,
     draftSeeded,
     saveState: activeDraft ? autosave.draftSaveState : autosave.saveState,
     savedAt: activeDraft ? autosave.draftSavedAt : autosave.savedAt,

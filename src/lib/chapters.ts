@@ -15,6 +15,7 @@ import {
 import { offlineChapters } from './offlineEntities';
 import { isNavigatorOffline } from './useOnlineStatus';
 import { createVersion } from './versions';
+import { announceChapterSaved } from './chapterSignal';
 
 export type ChapterStatus = 'draft' | 'progress' | 'done';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
@@ -379,6 +380,7 @@ export async function updateChapter(id: string, patch: ChapterPatch): Promise<Ch
     .select('*')
     .single();
   if (error) throw error;
+  if (patch.content !== undefined) announceChapterSaved(id);
   return data as Chapter;
 }
 
@@ -394,7 +396,20 @@ export async function updateChapterMeta(
   if (expectedUpdatedAt) q = q.eq('updated_at', expectedUpdatedAt);
   const { data, error } = await q.select(META_COLUMNS).maybeSingle();
   if (error) throw error;
+  if (data && patch.content !== undefined) announceChapterSaved(id);
   return (data as ChapterMeta | null) ?? null;
+}
+
+/** Текст главы, только если её меняли после `since`; иначе null — ничего не скачивается. */
+export async function getChapterStateIfChanged(id: string, since: string): Promise<{ content: string; updated_at: string } | null> {
+  const { data, error } = await supabase
+    .from('chapters')
+    .select('content, updated_at')
+    .eq('id', id)
+    .neq('updated_at', since)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 export async function getChapterState(id: string): Promise<{ content: string; updated_at: string } | null> {

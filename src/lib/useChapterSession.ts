@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useChapterContent } from './queries';
 import { useChapterVersioning } from './useChapterVersioning';
 import { useRecoveredChapterContent, type ChapterAutosave } from './useChapterAutosave';
+import { watchChapter, type ExternalTextListener, type ExternalTextSource } from './chapterSignal';
 
 interface ChapterSessionOptions {
   chapterId: string | null;
@@ -38,11 +39,29 @@ export function useChapterSession(autosave: ChapterAutosave, {
   // Редактор вызывает onSeed из своего эффекта в том же коммите, где получил текст.
   const dataRef = useRef(data);
   dataRef.current = data;
-  const { trackShownChapter } = autosave;
+  const { trackShownChapter, refreshShownChapter } = autosave;
+  // Редактор подписывается на текст, переписанный не здесь.
+  const listenersRef = useRef(new Set<ExternalTextListener>());
+  const onExternalText = useCallback<ExternalTextSource>((listener) => {
+    listenersRef.current.add(listener);
+    return () => { listenersRef.current.delete(listener); };
+  }, []);
+  const refresh = useCallback(() => {
+    if (!chapterId) return;
+    void refreshShownChapter(chapterId, (html) => {
+      let taken = false;
+      for (const listener of listenersRef.current) taken = listener(chapterId, html) || taken;
+      return taken;
+    });
+  }, [chapterId, refreshShownChapter]);
+  useEffect(() => (chapterId ? watchChapter(chapterId, refresh) : undefined), [chapterId, refresh]);
   const onSeed = useCallback(() => {
     const shown = dataRef.current;
-    if (chapterId && shown?.id === chapterId) trackShownChapter(chapterId, shown);
-  }, [chapterId, trackShownChapter]);
+    if (!chapterId || shown?.id !== chapterId) return;
+    trackShownChapter(chapterId, shown);
+    // Текст мог прийти из кэша, отставшего от сервера.
+    refresh();
+  }, [chapterId, trackShownChapter, refresh]);
   const { onContentTracked, onChapterSwitch } = useChapterVersioning({ chapterId, userId, isPro, onVersionCreated });
 
   const beforeSwitchRef = useRef(onBeforeSwitch);
@@ -78,5 +97,5 @@ export function useChapterSession(autosave: ChapterAutosave, {
     };
   }, []);
 
-  return { content, ready, onSeed, onEdit, skipSwitchSnapshot };
+  return { content, ready, onSeed, onEdit, onExternalText, skipSwitchSnapshot };
 }

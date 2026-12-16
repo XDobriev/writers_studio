@@ -104,6 +104,7 @@ export default function Editor() {
         activeContent={workspace.content}
         activeContentReady={workspace.contentReady}
         onContentSeed={workspace.contentSeeded}
+        onExternalText={workspace.onExternalText}
         onDraftSeed={workspace.draftSeeded}
         // Лист сцены засеивается один раз: ждём очередь и ответ сервера (без сети — сразу кэш).
         activeDraftReady={autosave.outboxRestored && draftsChecked}
