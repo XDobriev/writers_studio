@@ -46,6 +46,32 @@ export function getRelationshipEdge(a: Point, b: Point, central: boolean, center
     label: { x: (mid.x + control.x) / 2, y: (mid.y + control.y) / 2 } };
 }
 
+/** Во сколько раз подписи увеличиваются на узком экране, не больше: дальше они налезают друг на друга. */
+export const MAX_LABEL_BOOST = 1.6;
+
+/** Ширина плашки подписи связи без увеличения. */
+export function getEdgeLabelWidth(label: string, secret: boolean) {
+  return Math.min(208, Math.max(100, label.length * 6.4 + (secret ? 44 : 28)));
+}
+
+/**
+ * Рамка графа (viewBox): все портреты с именами и все подписи связей в полном увеличении.
+ * Подпись связи между двумя соседями стоит сбоку от героя и выходит за портреты.
+ * По горизонтали рамка симметрична относительно окружения, чтобы картинка не съезжала.
+ */
+export function getRelationshipBox(points: Point[], center: Point, labels: (Point & { width: number })[] = []) {
+  const xs = [center.x, ...points.map((p) => p.x)];
+  const ys = [center.y, ...points.map((p) => p.y)];
+  const minX = Math.min(...xs); const maxX = Math.max(...xs);
+  const minY = Math.min(...ys); const maxY = Math.max(...ys);
+  const midX = (minX + maxX) / 2;
+  const halfHeight = 15 * MAX_LABEL_BOOST + 8;
+  const half = Math.max(210, (maxX - minX) / 2 + 104, ...labels.map((l) => Math.abs(l.x - midX) + (l.width * MAX_LABEL_BOOST) / 2 + 8));
+  const top = Math.min(minY - 96, ...labels.map((l) => l.y - halfHeight));
+  const bottom = Math.max(minY - 96 + Math.max(360, maxY - minY + 216), ...labels.map((l) => l.y + halfHeight));
+  return { x: midX - half, y: top, width: half * 2, height: bottom - top };
+}
+
 export function getRelationshipGraph(activeId: string, characters: Character[], relationships: CharacterRelationship[]) {
   const ids = new Set([activeId]);
   for (const rel of relationships) {

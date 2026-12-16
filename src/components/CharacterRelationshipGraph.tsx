@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { getRelationshipGraph, getRelationshipEdge, getRelationshipLayout } from '../lib/relationshipGraph';
+import { getRelationshipGraph, getRelationshipEdge, getRelationshipLayout, getRelationshipBox, getEdgeLabelWidth, MAX_LABEL_BOOST } from '../lib/relationshipGraph';
 import { initialsFromName, ROLE_LABELS, type Character } from '../lib/characters';
 import { getCharacterColor } from '../lib/pov';
 import type { CharacterRelationship } from '../lib/relationships';
@@ -14,17 +14,18 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
 }) {
   const graph = getRelationshipGraph(activeId, characters, relationships);
   const [portrait, setPortrait] = useState(false);
-  const { width, height, center, points, radiusX, radiusY } = getRelationshipLayout(graph.characters, portrait);
-  const coords = [...points.values()];
-  const minX = coords.reduce((m, p) => Math.min(m, p.x), center.x);
-  const maxX = coords.reduce((m, p) => Math.max(m, p.x), center.x);
-  const minY = coords.reduce((m, p) => Math.min(m, p.y), center.y);
-  const maxY = coords.reduce((m, p) => Math.max(m, p.y), center.y);
-  const boxY = Math.max(0, minY - 96);
-  const boxW = Math.min(width, Math.max(420, maxX - minX + 208));
-  // Рамка по центру окружения: на узком экране соседи стоят над и под героем, и отступ слева смещал картинку.
-  const boxX = Math.max(0, (minX + maxX - boxW) / 2);
-  const boxH = Math.min(height, Math.max(360, maxY - minY + 216));
+  const { center, points, radiusX, radiusY } = getRelationshipLayout(graph.characters, portrait);
+  const edges = graph.relationships.map((r) => {
+    const central = r.char_a_id === activeId || r.char_b_id === activeId;
+    const rawLabel = (central ? r.char_a_id === activeId ? r.label_a : r.label_b : r.label_a) || 'Без подписи';
+    const label = rawLabel.length > 26 ? `${rawLabel.slice(0, 25)}…` : rawLabel;
+    const { path, label: labelPoint } = getRelationshipEdge(points.get(r.char_a_id)!, points.get(r.char_b_id)!, central, center);
+    return { r, central, label, width: getEdgeLabelWidth(label, r.is_secret), path, labelPoint };
+  });
+  // В большом окружении подписи скрыты до наведения, место под них не резервируется.
+  const dense = graph.characters.length > 10;
+  const { x: boxX, y: boxY, width: boxW, height: boxH } = getRelationshipBox([...points.values()], center,
+    dense ? [] : edges.map((e) => ({ ...e.labelPoint, width: e.width })));
   const uid = useId().replace(/:/g, '');
   const viewport = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<Focus>(null);
@@ -33,8 +34,8 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
   const [zoom, setZoom] = useState<number | null>(null);
   const scale = zoom ?? fitScale;
   // Граф сжимается под экран вместе с текстом: на планшете подписи были мельче 10 px (B-27).
-  // Компенсируем сжатие, но не больше чем в 1,6 раза, иначе подписи налезают друг на друга.
-  const boost = Math.min(1.6, Math.max(1, 0.85 / scale));
+  // Компенсируем сжатие, но не больше чем в MAX_LABEL_BOOST раз.
+  const boost = Math.min(MAX_LABEL_BOOST, Math.max(1, 0.85 / scale));
   const names = new Map(characters.map((c) => [c.id, c.name || 'Без имени']));
   const characterMap = new Map(characters.map((c) => [c.id, c]));
   const active = characterMap.get(activeId);
@@ -48,7 +49,9 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
     if (!element) return;
     const frame = () => {
       if (!element.clientWidth || !element.clientHeight) return;
-      setPortrait(element.clientWidth < 480);
+      // Вертикальная раскладка — только там, где CSS оставил под неё поля (телефон): на планшете она залезала под заголовок и кнопки.
+      const phone = getComputedStyle(element).getPropertyValue('--atlas-portrait').trim() === '1';
+      setPortrait(phone && element.clientWidth < 480);
       const topInset = parseFloat(getComputedStyle(element).getPropertyValue('--atlas-top-inset')) || 0;
       // На узком экране под графом оставлено место для кнопок масштаба.
       const bottomInset = parseFloat(getComputedStyle(element).getPropertyValue('--atlas-bottom-inset')) || 0;
@@ -76,7 +79,7 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
 
   const activate = (action: () => void) => { if (!disabled) action(); };
 
-  return <section className={`rel-atlas${focus ? ' rel-atlas--focused' : ''}${graph.characters.length > 10 ? ' rel-atlas--dense' : ''}`} aria-label="Карта отношений">
+  return <section className={`rel-atlas${focus ? ' rel-atlas--focused' : ''}${dense ? ' rel-atlas--dense' : ''}`} aria-label="Карта отношений">
     <div className="rel-atlas__heading">
       <div><span className="rel-atlas__eyebrow">Карта отношений</span><h4>{active?.name || 'Без имени'}</h4></div>
       <div className="rel-atlas__numbers"><span><strong>{String(graph.relationships.length).padStart(2, '0')}</strong> связей</span>
@@ -114,14 +117,9 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
           <ellipse cx={center.x} cy={center.y} rx={radiusX - 80} ry={radiusY - 60} strokeDasharray="2 12" />
           <path d={`M ${center.x - 120} ${center.y} h 240 M ${center.x} ${center.y - 120} v 240`} strokeDasharray="2 8" />
         </g>
-        {graph.relationships.map((r, index) => {
-          const a = points.get(r.char_a_id)!; const b = points.get(r.char_b_id)!;
-          const central = r.char_a_id === activeId || r.char_b_id === activeId;
-          const { path, label: { x, y } } = getRelationshipEdge(a, b, central, center);
+        {edges.map(({ r, central, label, width, path, labelPoint: { x, y } }, index) => {
           const partner = r.char_a_id === activeId ? r.char_b_id : r.char_a_id;
-          const rawLabel = (central ? r.char_a_id === activeId ? r.label_a : r.label_b : r.label_a) || 'Без подписи';
-          const label = rawLabel.length > 26 ? `${rawLabel.slice(0, 25)}…` : rawLabel;
-          const labelWidth = Math.min(208, Math.max(100, label.length * 6.4 + (r.is_secret ? 44 : 28))) * boost;
+          const labelWidth = width * boost;
           const highlighted = focus?.kind === 'relationship' ? focus.id === r.id : focus?.kind === 'character' && (r.char_a_id === focus.id || r.char_b_id === focus.id);
           const accessible = `${names.get(r.char_a_id)} → ${names.get(r.char_b_id)}: ${r.label_a || 'Без подписи'}; ${names.get(r.char_b_id)} → ${names.get(r.char_a_id)}: ${r.label_b || 'Без подписи'}${r.is_secret ? '; Секретная связь' : ''}`;
           return <g key={r.id} role="button" tabIndex={disabled ? -1 : 0} aria-disabled={disabled} data-relationship-id={r.id}

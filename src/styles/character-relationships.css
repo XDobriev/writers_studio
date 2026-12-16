@@ -297,7 +297,8 @@
   .rel-atlas__instruction { display: none; }
 }
 @media (max-width: 639px) {
-  .rel-atlas { --atlas-top-inset: 72px; --atlas-bottom-inset: 60px; }
+  /* --atlas-portrait: окружение раскладывается по вертикали только здесь, где под это есть поля. */
+  .rel-atlas { --atlas-top-inset: 72px; --atlas-bottom-inset: 60px; --atlas-portrait: 1; }
   .rel-history { padding: 14px; }
   .rel-workspace .rel-row__body { flex-basis: calc(100% - 50px); }
   .rel-row__actions { width: 100%; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--border-soft); }

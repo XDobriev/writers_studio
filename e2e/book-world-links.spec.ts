@@ -54,7 +54,7 @@ test('связи и места: редактор → панель → карто
     return { book_id: BOOK, user_id: userId, char_a_id: a.id, char_b_id: b.id, label_a: straight ? la : lb, label_b: straight ? lb : la, is_secret: secret };
   };
   const { data: rels, error: relErr } = await sb.from('character_relationships')
-    .insert([pair(anei, talen, 'ученик', 'наставник', false), pair(anei, kira, 'друг детства', 'друг детства', true)])
+    .insert([pair(anei, talen, 'ученик', 'наставник', false), pair(anei, kira, 'друг детства', 'друг детства', true), pair(talen, kira, 'соперники', 'соперники', false)])
     .select('id, char_a_id, char_b_id');
   if (relErr) throw relErr;
   relationshipIds = rels!.map((r) => r.id);
@@ -129,7 +129,7 @@ test('связи и места: редактор → панель → карто
 
   // ── 6. Граф на планшете и телефоне: подписи не мельче порога, граф не вылезает ─
   // Минимум подписи связи: до правок было около 6,6 px на планшете и 8,2 px на телефоне.
-  for (const [name, w, h, minLabel] of [['tablet', 820, 1180, 9], ['phone', 390, 844, 9.5]] as const) {
+  for (const [name, w, h, minLabel] of [['tablet', 820, 1180, 9], ['tablet-small', 768, 1024, 9], ['phone', 390, 844, 9.5]] as const) {
     await page.setViewportSize({ width: w, height: h });
     await page.goto(graphUrl);
     await expect(page.locator('.rel-atlas__edge-label').first()).toBeVisible({ timeout: 20_000 });
@@ -144,13 +144,19 @@ test('связи и места: редактор → панель → карто
     expect(metrics.overflowX, `${name}: страница не должна прокручиваться вбок`).toBeLessThanOrEqual(1);
     expect(metrics.label, `${name}: подпись связи`).toBeGreaterThanOrEqual(minLabel);
     if (SHOTS) await page.locator('.rel-atlas').screenshot({ path: `${SHOTS}/4-graph-${name}.png` });
-    const covered = await page.evaluate(() => {
-      const tools = document.querySelector('.rel-atlas__tools')!.getBoundingClientRect();
-      return [...document.querySelectorAll('.rel-atlas__portrait, .rel-atlas__name, .rel-atlas__surname')]
-        .filter((el) => { const r = el.getBoundingClientRect(); return r.right > tools.left && r.left < tools.right && r.bottom > tools.top && r.top < tools.bottom; })
-        .map((el) => el.textContent || el.getAttribute('class'));
+    const problems = await page.evaluate(() => {
+      const box = (el: Element) => el.getBoundingClientRect();
+      const overlays = [...document.querySelectorAll('.rel-atlas__tools, .rel-atlas__heading > div')].map(box);
+      const covered = [...document.querySelectorAll('.rel-atlas__portrait, .rel-atlas__name, .rel-atlas__surname')]
+        .filter((el) => { const r = box(el); return overlays.some((o) => r.right > o.left && r.left < o.right && r.bottom > o.top && r.top < o.bottom); })
+        .map((el) => `закрыт: ${el.textContent || el.getAttribute('class')}`);
+      const frame = box(document.querySelector('.rel-graph')!);
+      const cut = [...document.querySelectorAll('.rel-atlas__edge-caption')]
+        .filter((el) => { const r = box(el); return r.left < frame.left - 1 || r.right > frame.right + 1 || r.top < frame.top - 1 || r.bottom > frame.bottom + 1; })
+        .map((el) => `обрезана подпись: ${el.parentElement?.querySelector('.rel-atlas__edge-label')?.textContent}`);
+      return [...covered, ...cut];
     });
-    expect(covered, `${name}: кнопки масштаба не закрывают героев`).toEqual([]);
+    expect(problems, `${name}: герои не закрыты, подписи целиком`).toEqual([]);
   }
 
   // ── 7. Split: героев и места подсвечивают обе панели, карточки открываются ──

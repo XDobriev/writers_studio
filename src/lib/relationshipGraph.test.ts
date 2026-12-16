@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getRelationshipGraph, getRelationshipEdge, getRelationshipLayout } from './relationshipGraph';
+import { getRelationshipGraph, getRelationshipEdge, getRelationshipLayout, getRelationshipBox, getEdgeLabelWidth, MAX_LABEL_BOOST } from './relationshipGraph';
 import type { Character } from './characters';
 import type { CharacterRelationship } from './relationships';
 
@@ -35,6 +35,24 @@ describe('getRelationshipGraph', () => {
     }
     for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) {
       expect(Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y)).toBeGreaterThan(125);
+    }
+  });
+  it.each([2, 3, 4, 5, 8])('подписи всех связей при %i соседях помещаются в рамку в обеих раскладках', (neighbours) => {
+    const characters = Array.from({ length: neighbours + 1 }, (_, i) => ({ id: String(i) } as Character));
+    for (const portrait of [false, true]) {
+      const { center, points } = getRelationshipLayout(characters, portrait);
+      const all = [...points.values()];
+      const width = getEdgeLabelWidth('заклятые соперники', true);
+      // Все пары в обе стороны: от порядка героев в связи зависит, с какой стороны встанет подпись.
+      const labels = all.flatMap((a, i) => all.flatMap((b, j) => (i === j ? [] : [{ ...getRelationshipEdge(a, b, i === 0 || j === 0, center).label, width }])));
+      const box = getRelationshipBox(all, center, labels);
+      for (const label of labels) {
+        expect(label.x - width * MAX_LABEL_BOOST / 2).toBeGreaterThanOrEqual(box.x);
+        expect(label.x + width * MAX_LABEL_BOOST / 2).toBeLessThanOrEqual(box.x + box.width);
+        expect(label.y - 15 * MAX_LABEL_BOOST).toBeGreaterThanOrEqual(box.y);
+        expect(label.y + 15 * MAX_LABEL_BOOST).toBeLessThanOrEqual(box.y + box.height);
+      }
+      expect(box.x + box.width / 2).toBeCloseTo((Math.min(...all.map((p) => p.x)) + Math.max(...all.map((p) => p.x))) / 2);
     }
   });
   it('взаимное ребро противоположных соседей и его подпись обходят центрального героя', () => {

@@ -11,23 +11,32 @@ const characters = ['a', 'b', 'c'].map((id, position) => ({ id, position, name: 
 const relationships = ['b', 'c'].map((other) => ({ id: `a${other}`, char_a_id: 'a', char_b_id: other, label_a: 'друг', label_b: 'друг' } as unknown as CharacterRelationship));
 
 let root: Root;
-afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.restoreAllMocks(); });
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; document.head.innerHTML = ''; vi.restoreAllMocks(); });
 
-function viewBoxOn(width: number) {
+/** `phone` — сработал ли телефонный брейкпоинт CSS (в jsdom медиазапросов нет, задаём переменную сами). */
+function viewBoxOn(width: number, phone = width < 480) {
+  if (phone) document.head.innerHTML = '<style>.rel-graph-scroll { --atlas-portrait: 1; }</style>';
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(640);
   const host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   act(() => root.render(createElement(CharacterRelationshipGraph, { activeId: 'a', characters, relationships, onSelectCharacter: vi.fn(), onSelectRelationship: vi.fn() })));
-  const [x, , boxWidth] = host.querySelector('.rel-graph')!.getAttribute('viewBox')!.split(' ').map(Number);
+  const [x, , boxWidth, boxHeight] = host.querySelector('.rel-graph')!.getAttribute('viewBox')!.split(' ').map(Number);
   const hero = Number(host.querySelector('.rel-atlas__node--hero .rel-atlas__portrait')!.getAttribute('cx'));
-  return { middle: x + boxWidth / 2, hero };
+  return { middle: x + boxWidth / 2, hero, portrait: boxHeight > boxWidth };
 }
 
 describe('граф отношений на узком экране', () => {
   it.each([358, 1000])('при ширине %i px герой стоит по центру рамки', (width) => {
     const { middle, hero } = viewBoxOn(width);
     expect(middle).toBeCloseTo(hero);
+  });
+
+  it('вертикальная раскладка — только на телефоне: узкая колонка планшета остаётся горизонтальной', () => {
+    expect(viewBoxOn(462, false).portrait).toBe(false);
+    act(() => root.unmount());
+    document.body.innerHTML = '';
+    expect(viewBoxOn(358, true).portrait).toBe(true);
   });
 });
