@@ -25,6 +25,9 @@ export interface UseCharacterRelationshipsOptions {
   enabled?: boolean;
 }
 
+/** Ответа ещё нет, но он придёт: запрос не стоит на паузе из-за отсутствия сети. */
+const waiting = (query: { isPending: boolean; fetchStatus: string }) => query.isPending && query.fetchStatus !== 'paused';
+
 export function useCharacterRelationships({
   bookId,
   userId,
@@ -159,7 +162,9 @@ export function useCharacterRelationships({
     historyError: (relationHistory.error?.message ?? null) || (relationChapters.error?.message ?? null),
     error: error || (relationHistory.error?.message ?? null) || (relationChapters.error?.message ?? null),
     // isPending, а не isLoading: пока кэш читается с устройства, «связей нет» писать рано.
-    isLoading: relsQuery.isPending || (enabled && (relationHistory.isPending || relationChapters.isPending)),
+    isLoading: waiting(relsQuery) || (enabled && (waiting(relationHistory) || waiting(relationChapters))),
+    // Без сети и без кэша связей не будет: это не «связей нет» и не «загружаются».
+    isOffline: relsQuery.isPending && relsQuery.fetchStatus === 'paused',
     refetchHistory: () => {
       void relationHistory.refetch();
       void relationChapters.refetch();

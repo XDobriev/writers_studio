@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, IsRestoringProvider, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, IsRestoringProvider, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useCharacterRelationships } from './useCharacterRelationships';
@@ -85,6 +85,18 @@ describe('useCharacterRelationships', () => {
       expect(get().isLoading).toBe(true);
     } finally {
       unmount();
+    }
+  });
+
+  it('без сети и без кэша не крутит загрузку и не выдаёт это за «связей нет» (B-53)', () => {
+    onlineManager.setOnline(false);
+    const { get, unmount } = renderHook();
+    try {
+      expect(get().isOffline).toBe(true);
+      expect(get().isLoading).toBe(false);
+    } finally {
+      unmount();
+      onlineManager.setOnline(true);
     }
   });
 

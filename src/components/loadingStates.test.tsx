@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { IsRestoringProvider, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const listChapterCharacters = vi.fn();
 const listVersions = vi.fn();
@@ -52,7 +52,7 @@ beforeEach(() => {
   host = document.createElement('div');
   root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); client.clear(); });
+afterEach(() => { act(() => root.unmount()); client.clear(); onlineManager.setOnline(true); });
 
 describe('вкладка «Главы» в карточке героя', () => {
   it('пока кэш восстанавливается, не говорит «не упомянут»', () => {
@@ -104,5 +104,26 @@ describe('цифры до загрузки', () => {
   it('дневной счётчик без статистики — прочерк, а не ноль', () => {
     mount(createElement(StatusBar, { todayWords: null, goalWords: 500 }));
     expect(host.textContent).toContain('сегодня · —/500');
+  });
+});
+
+// Без сети запрос стоит на паузе: ответа не будет, пока связь не вернётся.
+describe('без сети и без кэша', () => {
+  it.each([
+    ['вкладка «Главы»', chaptersTab, 'ещё не упомянут'],
+    ['панель версий', versionsPanel, 'Нет сохранённых копий'],
+  ])('%s не крутит «Загрузка…», а говорит, что нет сети', async (_name, ui, empty) => {
+    onlineManager.setOnline(false);
+    mount(ui);
+    await settle();
+    expect(host.textContent).toContain('Нет сети');
+    expect(host.textContent).not.toContain('Загрузка…');
+    expect(host.textContent).not.toContain(empty);
+  });
+
+  it('график активности говорит о том же', () => {
+    mount(createElement(ActivityHeatmap, { activityData: null, offline: true }));
+    expect(host.textContent).toContain('Нет сети');
+    expect(host.textContent).not.toContain('Загрузка…');
   });
 });
