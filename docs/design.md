@@ -371,6 +371,8 @@ When a workspace collection is empty, use `SectionEmptyState` in the content slo
 
 Keep list padding and virtualized containers inside the populated branch. The empty state owns its scroll area and uses automatic margins so that on short screens the heading and action remain reachable. For a filter with zero matches, use the same placement with a short explanation and a reset action.
 
+“Empty” is stated only after an answer arrives. Gate on React Query `isPending`, not `isLoading` (which is `false` while the persisted cache is being restored), and never default missing data to `[]` or `0` in the message: show «Загрузка…», or «—» in place of a number.
+
 ### Signature Component: The Manuscript Sheet
 
 The paper surface is the most important component in the product.
