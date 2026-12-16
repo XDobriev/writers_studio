@@ -47,3 +47,13 @@ describe('watchChapter', () => {
     expect(changed).not.toHaveBeenCalled();
   });
 });
+
+it('модуль грузится и без crypto.randomUUID (http, старый Safari): иначе падает всё приложение', async () => {
+  vi.resetModules();
+  vi.stubGlobal('crypto', {});
+  try {
+    await expect(import('./chapterSignal')).resolves.toBeDefined();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

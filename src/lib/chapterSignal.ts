@@ -3,7 +3,8 @@
 
 const CHANNEL = 'avtorstudio-chapter-saved';
 // Свою запись вкладка знает и так: перечитывать после каждого автосохранения незачем.
-const TAB = crypto.randomUUID();
+// Не crypto.randomUUID: его нет по http и в старом Safari, а вызов при загрузке модуля уронил бы приложение.
+const TAB = Math.random().toString(36).slice(2);
 
 /** Отдаёт открытому редактору новый текст главы; true — редактор его взял. */
 export type ExternalTextListener = (chapterId: string, html: string) => boolean;
