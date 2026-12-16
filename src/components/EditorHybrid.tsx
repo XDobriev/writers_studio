@@ -17,7 +17,7 @@ import { RichEditor, stripSoftHyphensFromHtml, type Editor } from './RichEditor'
 import { EditorToolbar, ModeSegment } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import type { Book } from '../lib/supabase';
-import { countChars, type ChapterMeta, type ChapterActions, type SaveState } from '../lib/chapters';
+import { countChars, countWords, type ChapterMeta, type ChapterActions, type SaveState } from '../lib/chapters';
 import { saveStatusLabel } from '../lib/saveStatus';
 import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -527,6 +527,11 @@ export function EditorHybrid({
     return idx !== -1 && idx < chapters.length - 1 ? chapters[idx + 1] : null;
   })();
   const writingStats = useWritingStats(demo ? undefined : book?.id, book?.imported_words ?? 0);
+  // Слова открытой главы — по тексту на экране, как и знаки: список глав может отставать (B-50).
+  const shownWords = useMemo(
+    () => (activeContentReady ? countWords(activeContent) : undefined),
+    [activeContent, activeContentReady],
+  );
   const { isPro } = useBookEntitlements(demo ? undefined : book?.id);
 
   const { data: characters = [] } = useCharacters(book?.id);
@@ -820,7 +825,7 @@ export function EditorHybrid({
       {!isPage && (
         isReal ? (
           <StatusBar
-            words={activeDraft ? activeDraft.words : (activeChapter?.words ?? 0)}
+            words={activeDraft ? activeDraft.words : (shownWords ?? activeChapter?.words ?? 0)}
             chars={countChars(activeDraft ? activeDraft.content : activeContent)}
             statusLabel={saveStatusLabel('studio', saveState, savedAt).text}
             saveState={saveState}
