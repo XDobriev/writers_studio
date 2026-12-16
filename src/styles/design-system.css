@@ -595,7 +595,8 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 .collection-toolbar__title > span:first-of-type { min-width: 0; }
 .character-toolbar .collection-toolbar__title > span { overflow: hidden; text-overflow: ellipsis; }
 .character-toolbar .collection-toolbar__action { display: flex; align-items: center; gap: 8px; }
-.character-toolbar .collection-toolbar__filters { align-items: center; justify-content: flex-end; }
+.character-toolbar .collection-toolbar__search { width: 200px; max-width: 100%; padding: 4px 10px; font-size: var(--fs-sm); }
+.collection-toolbar__filters { align-items: center; justify-content: flex-end; }
 .character-toolbar .tb-search:focus-within { outline: 2px solid var(--accent); }
 .notes-toolbar, .character-toolbar {
   grid-template-columns: auto auto minmax(0, 1fr);

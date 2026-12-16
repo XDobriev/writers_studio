@@ -33,3 +33,7 @@
 - Drag-and-drop сортировка через `@dnd-kit/sortable` (`rectSortingStrategy`). После drop — batch-update `position` через `reorderNotes`.
 - Удаление с подтверждением (`ConfirmDialog`).
 - Данные через `@tanstack/react-query` (хук `useNotes` из `queries.ts`).
+
+## Поиск и переход в главу
+
+Поле «Поиск по заметкам» ищет по тексту и названию своего типа без учёта регистра и «ё», поверх фильтров по главе и типу. Название главы в карточке и в окне заметки — ссылка `/books/:id/editor?chapter=…`.
