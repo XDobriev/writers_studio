@@ -127,9 +127,10 @@ test('связи и места: редактор → панель → карто
   await expect(page.locator('.rel-atlas__edge-label', { hasText: 'соперник' }).first()).toBeVisible();
   const graphUrl = page.url();
 
-  // ── 6. Граф на планшете и телефоне: подписи не мельче порога, граф не вылезает ─
+  // ── 6. Граф на узких экранах: подписи не мельче порога, граф не вылезает ───────
   // Минимум подписи связи: до правок было около 6,6 px на планшете и 8,2 px на телефоне.
-  for (const [name, w, h, minLabel] of [['tablet', 820, 1180, 9], ['tablet-small', 768, 1024, 9], ['phone', 390, 844, 9.5]] as const) {
+  // laptop: на 1024 px колонка кнопок масштаба ложилась на портрет соседа.
+  for (const [name, w, h, minLabel] of [['laptop', 1024, 768, 9], ['tablet', 820, 1180, 9], ['tablet-small', 768, 1024, 9], ['phone', 390, 844, 9.5]] as const) {
     await page.setViewportSize({ width: w, height: h });
     await page.goto(graphUrl);
     await expect(page.locator('.rel-atlas__edge-label').first()).toBeVisible({ timeout: 20_000 });

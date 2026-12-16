@@ -288,8 +288,11 @@
 .rel-workspace .rel-atlas__inspector p { color: var(--atlas-muted); font: 400 var(--fs-ui)/1.5 var(--font-ui); }
 .rel-atlas__inspector strong span, .rel-atlas__inspector p span { margin: 0 4px; color: var(--atlas-accent); }
 @keyframes rel-atlas-reveal { from { opacity: 0; } }
-@media (max-width: 1023px) {
-  .rel-atlas__tools { top: auto; bottom: 48px; right: 18px; flex-direction: row; }
+/* Граф вписывается во всю ширину блока, пока тот узкий: колонка кнопок справа ложилась на портреты.
+   Кнопки встают в ряд под графом, в оставленное под них поле. */
+@media (max-width: 1279px) {
+  .rel-atlas { --atlas-top-inset: 16px; --atlas-bottom-inset: 60px; }
+  .rel-atlas__tools { top: auto; bottom: 12px; right: 18px; flex-direction: row; }
   .rel-atlas__tools button { width: 40px; height: 40px; }
   .rel-atlas__tools button:first-child { border-radius: var(--r-2) 0 0 var(--r-2); }
   .rel-atlas__tools button:nth-child(3) { border-radius: 0 var(--r-2) var(--r-2) 0; }
@@ -298,7 +301,7 @@
 }
 @media (max-width: 639px) {
   /* --atlas-portrait: окружение раскладывается по вертикали только здесь, где под это есть поля. */
-  .rel-atlas { --atlas-top-inset: 72px; --atlas-bottom-inset: 60px; --atlas-portrait: 1; }
+  .rel-atlas { --atlas-top-inset: 72px; --atlas-portrait: 1; }
   .rel-history { padding: 14px; }
   .rel-workspace .rel-row__body { flex-basis: calc(100% - 50px); }
   .rel-row__actions { width: 100%; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--border-soft); }
