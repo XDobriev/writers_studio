@@ -140,6 +140,8 @@ interface UnsentChapterEdit {
   baseUpdatedAt: string | null;
   baseContent?: string | null;
   sentContent?: string | null;
+  /** Уже записана в главу перед удалением: после него текст лежит в корзине, спасать нечего. */
+  delivered?: boolean;
 }
 
 export type OutboxItem = (
@@ -870,6 +872,15 @@ function mutateOutboxKey(
 export function upsertOutboxItem(item: OutboxItem): Promise<void> {
   claimOutboxKey(item.id);
   return mutateOutboxKey(item.id, (existing) => ({ put: mergeOutboxItem(existing, item) }));
+}
+
+/** `rev` не растёт: это пометка той же отправки, а не новая запись, и `completeOutboxItem` её уберёт. */
+export function markUnsentDelivered(id: string): Promise<void> {
+  return mutateOutboxKey(id, (existing) => (
+    existing?.kind === 'chapter_delete' && existing.unsent
+      ? { put: { ...existing, unsent: { ...existing.unsent, delivered: true } } }
+      : null
+  ), 'on-change');
 }
 
 function isCreateKind(kind: OutboxItem['kind']): boolean {

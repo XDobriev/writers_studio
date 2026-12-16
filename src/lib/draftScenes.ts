@@ -291,9 +291,11 @@ async function deleteAfterKeeping(id: string, { seen, userId, onKept, mark }: De
  */
 export async function deleteChapterKeeping(
   id: string,
-  { seen, onKept, unsent }: Pick<DeleteGuard, 'seen' | 'onKept'> & {
+  { seen, onKept, unsent, onWritten }: Pick<DeleteGuard, 'seen' | 'onKept'> & {
     /** Правка из очереди: дописывается в главу перед удалением, чтобы корзина получила её. */
     unsent?: { patch: ChapterPatch; baseUpdatedAt: string | null };
+    /** `unsent` записана в главу. Ждать до удаления: его ответ может потеряться. */
+    onWritten?: () => Promise<void>;
   },
 ): Promise<boolean> {
   const wiped = watchOfflineWipe();
@@ -332,6 +334,7 @@ export async function deleteChapterKeeping(
       const written = await updateChapterMeta(id, unsent.patch, checked);
       if (!written) continue;
       checked = written.updated_at;
+      await onWritten?.();
     }
     const removed = await supabase
       .from('chapters')

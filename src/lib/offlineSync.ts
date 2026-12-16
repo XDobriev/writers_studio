@@ -32,6 +32,7 @@ import {
   deleteCachedChapterContent,
   listOutboxItems,
   markOutboxCreateInFlight,
+  markUnsentDelivered,
   putCachedChapterContent,
   unmarkOutboxCreateInFlight,
   watchOfflineWipe,
@@ -277,9 +278,10 @@ const REPLAY: ReplayTable = {
         .filter((text): text is string => typeof text === 'string');
       const found = await deleteChapterKeeping(item.entityId, {
         seen: [...(item.seen ?? []), ...own], unsent, onKept: refreshScenes,
+        onWritten: () => markUnsentDelivered(item.id),
       });
       // Главу уже удалили в другом месте: неотправленное спасается, как при обычной правке.
-      if (!found && unsent) {
+      if (!found && unsent && !unsent.delivered) {
         const result = await send({
           patch: unsent.patch, baseUpdatedAt: unsent.baseUpdatedAt, knownServerContent: unsent.baseContent ?? null,
         });
