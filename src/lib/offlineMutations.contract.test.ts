@@ -86,8 +86,6 @@ interface EntityCase {
   name: string;
   adapter: EntityAdapter<any, any, any>;
   mutations: EntityMutations<any, any, any>;
-  /** Офлайн-сущность: `null` — онлайн-сущность карты. */
-  offline: { key(id: string): string; kinds: { create: string; update: string; delete: string } } | null;
   infinite?: boolean;
   /** Поле строки, которое меняет тест, и два значения. */
   field: string;
@@ -101,10 +99,14 @@ interface EntityCase {
   extra?: Record<string, unknown>;
 }
 type Mock = ReturnType<typeof vi.fn>;
+/** Сущность с очередью: офлайн-случаи прогоняются только по ним, онлайн-случаи карты — по `mapCases`. */
+interface OfflineEntityCase extends EntityCase {
+  offline: { key(id: string): string; kinds: { create: string; update: string; delete: string } };
+}
 
 const base = { book_id: BOOK, user_id: USER, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
 
-const cases: EntityCase[] = [
+const cases: OfflineEntityCase[] = [
   {
     name: 'timeline', adapter: timelineAdapter, mutations: timelineMutations,
     offline: { key: offlineTimeline.key, kinds: { create: 'timeline_create', update: 'timeline_update', delete: 'timeline_delete' } },
@@ -155,7 +157,7 @@ const cases: EntityCase[] = [
 
 const mapCases: EntityCase[] = [
   {
-    name: 'locations', adapter: locationsAdapter, mutations: locationsMutations, offline: null,
+    name: 'locations', adapter: locationsAdapter, mutations: locationsMutations,
     field: 'name', values: ['Город', 'Река'],
     row: (id, position) => ({ ...base, id, position, name: '', type: 'city', x: 0.1, y: 0.1 }),
     payload: () => ({ position: 2, x: 0.5, y: 0.5 }),
@@ -163,7 +165,7 @@ const mapCases: EntityCase[] = [
     confirms: true,
   },
   {
-    name: 'stamps', adapter: stampsAdapter, mutations: stampsMutations, offline: null,
+    name: 'stamps', adapter: stampsAdapter, mutations: stampsMutations,
     field: 'size', values: ['2', '3'],
     row: (id, position) => ({ ...base, id, position, type: 'tree', x: 0.1, y: 0.1, size: '1' }),
     payload: () => ({ type: 'tree', x: 0.5, y: 0.5 }),
@@ -171,7 +173,7 @@ const mapCases: EntityCase[] = [
     confirms: true,
   },
   {
-    name: 'connections', adapter: connectionsAdapter, mutations: connectionsMutations, offline: null,
+    name: 'connections', adapter: connectionsAdapter, mutations: connectionsMutations,
     field: 'label', values: ['Дорога', 'Тропа'],
     row: (id) => ({ ...base, id, from_id: 'l1', to_id: 'l2', label: '', style: 'road' }),
     payload: () => ({ fromId: 'l1', toId: 'l2' }),
@@ -195,6 +197,8 @@ function read(c: EntityCase): any[] {
 const find = (c: EntityCase, id: string) => read(c).find((r) => r.id === id);
 
 beforeEach(async () => {
+  // Случай, вышедший по условию без единой проверки, не должен считаться пройденным.
+  expect.hasAssertions();
   await clearOfflineStore();
   Object.values(net).forEach((fn) => fn.mockReset());
   setOnline(true);
@@ -204,7 +208,7 @@ beforeEach(async () => {
 describe.each(cases)('контракт мутаций: $name', (c) => {
   const patch = (value: string) => ({ ...c.extra, [c.field]: value });
   const serverRow = (id: string, value: string, extra: Record<string, unknown> = {}) => ({ ...c.row(id, 0), [c.field]: value, ...extra });
-  const outbox = async (id: string) => (c.offline ? getOutboxItem(c.offline.key(id)) : null);
+  const outbox = (id: string) => getOutboxItem(c.offline.key(id));
 
   describe('update', () => {
     it('онлайн: оптимистичный патч, запись в репозиторий, очередь не используется', async () => {
@@ -230,7 +234,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('сеть недоступна: кэш обновлён, правка в outbox, репозиторий не вызывается', async () => {
-      if (!c.offline) return;
       seed(c);
       goesOffline();
       const res = await c.mutations.update(env(), 'a', patch(c.values[0]));
@@ -241,7 +244,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('офлайн-сессия при «живом» navigator: тоже в outbox', async () => {
-      if (!c.offline) return;
       seed(c);
       const res = await c.mutations.update(env({ isOfflineSession: true }), 'a', patch(c.values[0]));
       expect(res.offline).toBe(true);
@@ -250,7 +252,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('сущность ещё в очереди: правка идёт в очередь даже при сети', async () => {
-      if (!c.offline) return;
       seed(c);
       goesOffline();
       await c.mutations.create(env(), { userId: USER, payload: c.payload('n1') });
@@ -262,7 +263,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('сбой сети во время запроса: правка уходит в outbox, ошибки нет', async () => {
-      if (!c.offline) return;
       seed(c);
       c.net.update.mockImplementation(async () => { goesOffline(); throw networkError(); });
       const res = await c.mutations.update(env(), 'a', patch(c.values[0]));
@@ -271,7 +271,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('fetch оборвался, а navigator.onLine === true: правка уходит в outbox, а не теряется', async () => {
-      if (!c.offline) return;
       seed(c);
       c.net.update.mockRejectedValue(fetchFailedOnline());
       const res = await c.mutations.update(env(), 'a', patch(c.values[0]));
@@ -289,14 +288,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
       if (c.adapter.onError === 'keep') expect(find(c, 'a')[c.field]).toBe(c.values[0]);
       else expect(qc.getQueryState(key(c))?.isInvalidated).toBe(true);
     });
-
-    it('онлайн-сущность: сбой сети остаётся ошибкой, очереди нет', async () => {
-      if (c.offline) return;
-      seed(c);
-      c.net.update.mockImplementation(async () => { goesOffline(); throw networkError(); });
-      await expect(c.mutations.update(env(), 'a', patch(c.values[0]))).rejects.toThrow('Failed to fetch');
-      expect(await listOutboxItems(BOOK)).toHaveLength(0);
-    });
   });
 
   describe('create', () => {
@@ -311,7 +302,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('сеть недоступна: локальная строка в кэше и create в outbox', async () => {
-      if (!c.offline) return;
       seed(c);
       goesOffline();
       const { row, offline } = await c.mutations.create(env(), { userId: USER, payload: c.payload('n1') });
@@ -323,7 +313,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('сбой сети при создании: создание уходит в outbox с тем же id', async () => {
-      if (!c.offline) return;
       seed(c);
       c.net.create.mockImplementation(async () => { goesOffline(); throw networkError(); });
       const { row, offline } = await c.mutations.create(env(), { userId: USER, payload: c.payload('n1') });
@@ -333,7 +322,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('fetch оборвался при живом navigator: создание уходит в outbox с тем же id', async () => {
-      if (!c.offline) return;
       seed(c);
       c.net.create.mockRejectedValue(fetchFailedOnline());
       const { row, offline } = await c.mutations.create(env(), { userId: USER, payload: c.payload('n1') });
@@ -363,7 +351,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     (removable ? it : it.skip)('сеть недоступна: tombstone в outbox', async () => {
-      if (!c.offline) return;
       seed(c);
       goesOffline();
       const res = await c.mutations.remove(env(), 'a');
@@ -373,7 +360,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     (removable ? it : it.skip)('созданная офлайн и удалённая до отправки сущность аннулируется без сетевых вызовов', async () => {
-      if (!c.offline) return;
       seed(c);
       goesOffline();
       await c.mutations.create(env(), { userId: USER, payload: c.payload('n1') });
@@ -383,7 +369,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     (removable ? it : it.skip)('сбой сети при удалении: tombstone в outbox', async () => {
-      if (!c.offline) return;
       seed(c);
       c.net.remove!.mockImplementation(async () => { goesOffline(); throw networkError(); });
       const res = await c.mutations.remove(env(), 'a');
@@ -392,7 +377,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     (removable ? it : it.skip)('fetch оборвался при живом navigator: tombstone в outbox', async () => {
-      if (!c.offline) return;
       seed(c);
       c.net.remove!.mockRejectedValue(fetchFailedOnline());
       const res = await c.mutations.remove(env(), 'a');
@@ -424,7 +408,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('сеть недоступна: новый порядок ставится в outbox позиционными правками', async () => {
-      if (!c.offline) return;
       seed(c);
       goesOffline();
       const res = await c.mutations.reorder(env(), swapped(), prev());
@@ -439,7 +422,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('офлайн-сессия: порядок тоже в outbox', async () => {
-      if (!c.offline) return;
       seed(c);
       await c.mutations.reorder(env({ isOfflineSession: true }), swapped(), prev());
       expect(c.net.reorder).not.toHaveBeenCalled();
@@ -447,7 +429,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('сбой сети при перестановке: порядок уходит в outbox', async () => {
-      if (!c.offline) return;
       seed(c);
       c.net.reorder!.mockImplementation(async () => { goesOffline(); throw networkError(); });
       const res = await c.mutations.reorder(env(), swapped(), prev());
@@ -456,7 +437,6 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
     });
 
     it('fetch оборвался при живом navigator: порядок уходит в outbox', async () => {
-      if (!c.offline) return;
       seed(c);
       c.net.reorder!.mockRejectedValue(fetchFailedOnline());
       const res = await c.mutations.reorder(env(), swapped(), prev());
@@ -484,6 +464,13 @@ describe.each(mapCases)('онлайн-сущность карты: $name', (c) =
 
     c.net.update.mockRejectedValue(serverError());
     await expect(c.mutations.update(env(), 'a', { [c.field]: c.values[1] })).rejects.toThrow();
+    expect(await listOutboxItems(BOOK)).toHaveLength(0);
+  });
+
+  it('сбой сети при правке остаётся ошибкой, очереди нет', async () => {
+    seed(c);
+    c.net.update.mockImplementation(async () => { goesOffline(); throw networkError(); });
+    await expect(c.mutations.update(env(), 'a', { [c.field]: c.values[0] })).rejects.toThrow('Failed to fetch');
     expect(await listOutboxItems(BOOK)).toHaveLength(0);
   });
 
