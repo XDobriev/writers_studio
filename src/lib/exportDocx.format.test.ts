@@ -73,4 +73,10 @@ describe('DOCX: цвет и маркер', () => {
     expect(xml).toContain('<w:color w:val="0ea5e9"/>');
     expect(xml).toContain('w:fill="fee2e2"');
   });
+
+
+  it('выделение без выбранного цвета (==текст== и Ctrl+Shift+H) тоже залито', async () => {
+    const { xml } = await parts('<p>и <mark>без цвета</mark></p>');
+    expect(xml).toContain('w:fill="ffff00"');
+  });
 });

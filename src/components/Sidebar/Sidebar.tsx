@@ -110,6 +110,14 @@ export function Sidebar({
   const { enabled: shareEnabled } = useFeatureFlag('share_book_enabled');
   const { error: shareError, setError: setShareError, clearError: clearShareError } = useErrorState();
 
+  // Браузер может не дать буфер обмена: тогда «Скопировано» не пишем, кнопка «Ссылка» остаётся.
+  function copyShareLink(token: string) {
+    navigator.clipboard.writeText(`${window.location.origin}/share/${token}`).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }, () => {});
+  }
+
   async function handleShare() {
     if (!book?.id || sharing) return;
     setSharing(true);
@@ -118,9 +126,7 @@ export function Sidebar({
     try {
       await bookMutations.update(book.id, { share_token: token });
       setShareToken(token);
-      void navigator.clipboard.writeText(`${window.location.origin}/share/${token}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      copyShareLink(token);
     } catch (e) {
       setShareError(e instanceof Error ? e.message : 'Не удалось создать ссылку');
     } finally {
@@ -129,10 +135,7 @@ export function Sidebar({
   }
 
   async function handleCopy() {
-    if (!shareToken) return;
-    void navigator.clipboard.writeText(`${window.location.origin}/share/${shareToken}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (shareToken) copyShareLink(shareToken);
   }
 
   async function handleDisable() {

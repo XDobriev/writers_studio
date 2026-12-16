@@ -296,7 +296,7 @@ function ChapterSheet({
 }: ChapterSheetProps) {
   const footerSlot = contentReady !== false && nextChapter && onNextChapter ? (
     <div style={{ display: 'flex', justifyContent: 'center', marginTop: 28 }}>
-      <button type="button" className="btn btn--ghost" onClick={onNextChapter}>
+      <button type="button" className="btn btn--ghost sheet-next" onClick={onNextChapter}>
         Следующая глава: {nextChapter.title || 'Без названия'} <Icon name="chev" size={14} />
       </button>
     </div>

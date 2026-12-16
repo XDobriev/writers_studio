@@ -77,8 +77,8 @@ function collectRuns(nodes: Iterable<Node>, marks: Mark[] = [], style: RunStyle 
     const color = hexColor(inline?.color);
     if (color) next.color = color;
     if (tag === 'mark') {
-      const highlight = hexColor(el.getAttribute('data-color')) ?? hexColor(inline?.backgroundColor);
-      if (highlight) next.highlight = highlight;
+      // Без выбранного цвета (==текст==, Ctrl+Shift+H) браузер красит <mark> жёлтым.
+      next.highlight = hexColor(el.getAttribute('data-color')) ?? hexColor(inline?.backgroundColor) ?? 'ffff00';
     }
     collectRuns(el.childNodes, nextMarks, next, out);
   }

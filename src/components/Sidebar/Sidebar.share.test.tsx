@@ -98,6 +98,16 @@ describe('Sidebar — публичная ссылка', () => {
     expect(button('Отозвать')).toBeTruthy();
   });
 
+  it('браузер не дал буфер обмена: «Скопировано» не пишем и ошибка не остаётся необработанной', async () => {
+    // vitest роняет прогон на необработанном отклонении, отдельной проверки на это не нужно.
+    writeText.mockRejectedValueOnce(new Error('Write permission denied'));
+    await click('Поделиться');
+    await click('Создать ссылку');
+
+    expect(button('🔗 Ссылка')).toBeTruthy();
+    expect(button('✓ Скопировано')).toBeUndefined();
+  });
+
   it('пока сервер не подтвердил отзыв, «Поделиться» не появляется', async () => {
     await click('Поделиться');
     await click('Создать ссылку');
