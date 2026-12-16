@@ -3,19 +3,24 @@ import type { CharacterRelationship } from './relationships';
 
 type Point = { x: number; y: number };
 
-export function getRelationshipLayout(characters: Character[]) {
+/** `portrait` — узкий экран: окружение вытянуто по вертикали, иначе граф сжимается под ширину и подписи мельчают. */
+export function getRelationshipLayout(characters: Character[], portrait = false) {
   const count = Math.max(0, characters.length - 1);
-  const radiusX = Math.max(350, count * 34);
-  const radiusY = Math.max(230, count * 24);
+  const radiusX = portrait ? Math.max(190, count * 20) : Math.max(350, count * 34);
+  const radiusY = portrait ? Math.max(330, count * 34) : Math.max(230, count * 24);
   const width = radiusX * 2 + 360;
   const height = radiusY * 2 + 240;
-  const center = { x: count === 1 ? width * 0.34 : width / 2, y: height / 2 - 10 };
-  const phase = count === 1 ? 0 : count === 2 ? Math.PI : -Math.PI / 2 + (count % 2 === 0 ? Math.PI / count : 0);
+  // Единственный сосед встаёт сбоку от героя, на узком экране — под ним.
+  const center = count !== 1 ? { x: width / 2, y: height / 2 - 10 }
+    : portrait ? { x: width / 2, y: height * 0.3 } : { x: width * 0.34, y: height / 2 - 10 };
+  const phase = count === 1 ? (portrait ? Math.PI / 2 : 0)
+    : count === 2 ? (portrait ? -Math.PI / 2 : Math.PI)
+    : -Math.PI / 2 + (count % 2 === 0 ? Math.PI / count : 0);
   const points = new Map(characters.map((c, i) => {
     const angle = phase + (i - 1) / Math.max(1, count) * Math.PI * 2;
     return [c.id, i === 0 ? center : { x: center.x + Math.cos(angle) * radiusX, y: center.y + Math.sin(angle) * radiusY }];
   }));
-  return { width, height, center, points };
+  return { width, height, center, points, radiusX, radiusY };
 }
 
 export function getRelationshipEdge(a: Point, b: Point, central: boolean, center: Point) {
@@ -39,6 +44,32 @@ export function getRelationshipEdge(a: Point, b: Point, central: boolean, center
   const control = { x: mid.x + direction.x * offset, y: mid.y + direction.y * offset };
   return { path: `M ${a.x} ${a.y} Q ${control.x} ${control.y} ${b.x} ${b.y}`,
     label: { x: (mid.x + control.x) / 2, y: (mid.y + control.y) / 2 } };
+}
+
+/** Во сколько раз подписи увеличиваются на узком экране, не больше: дальше они налезают друг на друга. */
+export const MAX_LABEL_BOOST = 1.6;
+
+/** Ширина плашки подписи связи без увеличения. */
+export function getEdgeLabelWidth(label: string, secret: boolean) {
+  return Math.min(208, Math.max(100, label.length * 6.4 + (secret ? 44 : 28)));
+}
+
+/**
+ * Рамка графа (viewBox): все портреты с именами и все подписи связей в полном увеличении.
+ * Подпись связи между двумя соседями стоит сбоку от героя и выходит за портреты.
+ * По горизонтали рамка симметрична относительно окружения, чтобы картинка не съезжала.
+ */
+export function getRelationshipBox(points: Point[], center: Point, labels: (Point & { width: number })[] = []) {
+  const xs = [center.x, ...points.map((p) => p.x)];
+  const ys = [center.y, ...points.map((p) => p.y)];
+  const minX = Math.min(...xs); const maxX = Math.max(...xs);
+  const minY = Math.min(...ys); const maxY = Math.max(...ys);
+  const midX = (minX + maxX) / 2;
+  const halfHeight = 15 * MAX_LABEL_BOOST + 8;
+  const half = Math.max(210, (maxX - minX) / 2 + 104, ...labels.map((l) => Math.abs(l.x - midX) + (l.width * MAX_LABEL_BOOST) / 2 + 8));
+  const top = Math.min(minY - 96, ...labels.map((l) => l.y - halfHeight));
+  const bottom = Math.max(minY - 96 + Math.max(360, maxY - minY + 216), ...labels.map((l) => l.y + halfHeight));
+  return { x: midX - half, y: top, width: half * 2, height: bottom - top };
 }
 
 export function getRelationshipGraph(activeId: string, characters: Character[], relationships: CharacterRelationship[]) {

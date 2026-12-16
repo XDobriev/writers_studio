@@ -286,4 +286,17 @@ describe('CharacterHighlight: handleClick', () => {
 
     span.remove();
   });
+
+  it('без обработчика клик по метке не перехватывается (Split: карточки героя справа нет)', () => {
+    const ext = CharacterHighlight.configure({ getCharacters: () => [anna] });
+    const plugins = (CharacterHighlight.config.addProseMirrorPlugins as (this: unknown) => unknown[]).call({ options: ext.options }) as any[];
+    const span = document.createElement('span');
+    span.className = 'char-mention-first';
+    span.setAttribute('data-char-id', 'char-anna');
+    span.getBoundingClientRect = () => ({ left: 10 } as DOMRect);
+    const preventDefault = vi.fn();
+    const handled = plugins[0].props.handleClick!({} as any, 0, { target: span, altKey: false, ctrlKey: false, metaKey: false, clientX: 20, preventDefault, stopPropagation: vi.fn() } as unknown as MouseEvent);
+    expect(handled).toBe(false);
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
 });

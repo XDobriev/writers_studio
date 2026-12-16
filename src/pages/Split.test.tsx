@@ -21,9 +21,17 @@ vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ plan: 'pro', isPro: true }) }));
 vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ isPro: true, ownerPlan: null }) }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
-vi.mock('../components/RichEditor', () => ({
-  RichEditor: ({ contentKey }: { contentKey: string }) => <div data-testid="mock-rich-editor" data-chapter={contentKey} />,
-}));
+vi.mock('../components/RichEditor', async () => {
+  const { useContext } = await import('react');
+  const { PlaceMentionsContext } = await import('../lib/placeMentions');
+  return {
+    RichEditor: ({ contentKey, characters }: { contentKey: string; characters?: { name: string }[] }) => {
+      const places = useContext(PlaceMentionsContext);
+      return <div data-testid="mock-rich-editor" data-chapter={contentKey}
+        data-characters={(characters ?? []).map((c) => c.name).join()} data-places={places.map((p) => p.name).join()} />;
+    },
+  };
+});
 vi.mock('../lib/useChapterVersioning', () => ({
   useChapterVersioning: () => ({ onContentTracked: vi.fn(), onChapterSwitch: vi.fn() }),
 }));
@@ -57,6 +65,8 @@ function renderSplit(url: string, chapters: ChapterMeta[]) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(QUERY_KEYS.book('b1'), book);
   qc.setQueryData(QUERY_KEYS.chapters('b1'), chapters);
+  qc.setQueryData(QUERY_KEYS.characters('b1'), { pages: [[{ id: 'h1', name: 'Анна', position: 0 }]], pageParams: [0] });
+  qc.setQueryData(QUERY_KEYS.locations('b1'), [{ id: 'l1', name: 'Зарнеград', type: 'city' }]);
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -93,6 +103,13 @@ describe('Split', () => {
     expect(status).toContain('слева: Глава 1 · справа: Глава 2');
     expect(el.textContent).toContain('120 сл');
     expect(el.textContent).toContain('380 сл');
+  });
+
+  it('обе панели получают героев и места книги для подсветки', () => {
+    const el = renderSplit('/books/b1/split?left=c1&right=c2', two);
+    const editors = [...el.querySelectorAll('[data-testid="mock-rich-editor"]')];
+    expect(editors.map((n) => n.getAttribute('data-characters'))).toEqual(['Анна', 'Анна']);
+    expect(editors.map((n) => n.getAttribute('data-places'))).toEqual(['Зарнеград', 'Зарнеград']);
   });
 
   it('подпись статуса следует за состоянием автосохранения', () => {
