@@ -140,6 +140,8 @@ interface UnsentChapterEdit {
   baseUpdatedAt: string | null;
   baseContent?: string | null;
   sentContent?: string | null;
+  /** Уже записана в главу перед удалением: после него текст лежит в корзине, спасать нечего. */
+  delivered?: boolean;
 }
 
 export type OutboxItem = (
@@ -872,6 +874,15 @@ export function upsertOutboxItem(item: OutboxItem): Promise<void> {
   return mutateOutboxKey(item.id, (existing) => ({ put: mergeOutboxItem(existing, item) }));
 }
 
+/** `rev` не растёт: это пометка той же отправки, а не новая запись, и `completeOutboxItem` её уберёт. */
+export function markUnsentDelivered(id: string): Promise<void> {
+  return mutateOutboxKey(id, (existing) => (
+    existing?.kind === 'chapter_delete' && existing.unsent
+      ? { put: { ...existing, unsent: { ...existing.unsent, delivered: true } } }
+      : null
+  ), 'on-change');
+}
+
 function isCreateKind(kind: OutboxItem['kind']): boolean {
   return (
     kind === 'chapter_create'
@@ -909,8 +920,9 @@ function keepUnsentChapter(existing: OutboxItem | undefined, item: ChapterDelete
     return { ...item, unsent: { patch, baseUpdatedAt, baseContent, sentContent } };
   }
   if (existing?.kind === 'chapter_create') {
-    // Пустую новую главу досылать незачем: возвращать из корзины нечего.
-    const empty = !existing.payload.content.replace(/<\/?(p|br|div)[^>]*>/gi, '').trim();
+    // Новую главу без текста и синопсиса досылать незачем: возвращать из корзины нечего.
+    const { content, synopsis } = existing.payload;
+    const empty = !content.replace(/<\/?(p|br|div)[^>]*>/gi, '').trim() && !synopsis?.trim();
     return empty ? item : { ...item, unsentCreate: existing.payload };
   }
   if (existing?.kind !== 'chapter_delete') return item;

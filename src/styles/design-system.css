@@ -3283,8 +3283,9 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   .cookie-banner__actions .btn { flex: 1; justify-content: center; }
 }
 /* Широкий лендинг, первый экран: плашка стоит в левой колонке и не закрывает окно редактора и
-   подпись под ним. После прокрутки (.cookie-banner--scrolled) — низкая полоса по центру, как везде. */
-@media (min-width: 1200px) {
+   подпись под ним. После прокрутки (.cookie-banner--scrolled) — низкая полоса по центру, как везде.
+   На низком окне (ноутбук 1366×768 с панелями браузера) карточка накрывала строку под кнопками. */
+@media (min-width: 1200px) and (min-height: 700px) {
   body:has(.lnd-hero-grid) .cookie-banner:not(.cookie-banner--scrolled) {
     left: 16px; transform: none; width: 440px; box-sizing: border-box;
     flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px 10px 16px;

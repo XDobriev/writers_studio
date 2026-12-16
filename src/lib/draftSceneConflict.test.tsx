@@ -26,6 +26,8 @@ const server = vi.hoisted(() => ({
   failInserts: 0,
   /** Пока не выполнен, UPDATE не получает ответа. */
   slowUpdate: null as Promise<void> | null,
+  /** DELETE выполнен, а ответ до клиента не дошёл. */
+  lostDeleteResponses: 0,
   /** Что триггер положил бы в корзину: строки глав в момент удаления. */
   trash: [] as Record<string, unknown>[],
   /** Разовое событие «посреди запроса к таблице»: что происходит, пока он идёт. */
@@ -70,6 +72,10 @@ function query(table: 'draft_scenes' | 'chapters' | 'books', op: 'update' | 'sel
       for (const r of found) {
         if (table === 'chapters') server.trash.push({ ...r });
         store.delete(r.id as string);
+      }
+      if (server.lostDeleteResponses > 0) {
+        server.lostDeleteResponses -= 1;
+        return Promise.resolve({ data: null, error: { code: '', message: 'TypeError: Failed to fetch' } });
       }
       return Promise.resolve({ data: found.map((r) => ({ ...r })) as unknown as Row, error: null });
     }
@@ -206,6 +212,7 @@ beforeEach(async () => {
   server.failInserts = 0;
   server.during = null;
   server.trash.length = 0;
+  server.lostDeleteResponses = 0;
   server.slowUpdate = null;
   setError.mockClear();
   rows().set('s1', {
@@ -954,6 +961,20 @@ describe('удаление главы из устаревшего окна', () 
       await sync();
 
       expect(contents()).toContain(MINE);
+      expect(await listOutboxItems('b1')).toEqual([]);
+    });
+
+    it('ответ на удаление потерялся: повтор не плодит копию того, что уже в корзине', async () => {
+      typeChapter();
+      await remove();
+      server.lostDeleteResponses = 1;
+
+      // Первая отправка обрывается: запись остаётся в очереди.
+      await expect(sync()).rejects.toThrow();
+      await sync();
+
+      expect(trashed()).toEqual([MINE]);
+      expect(contents()).not.toContain(MINE);
       expect(await listOutboxItems('b1')).toEqual([]);
     });
   });

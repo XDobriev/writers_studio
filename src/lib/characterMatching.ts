@@ -20,6 +20,8 @@ export interface MatchSource {
   id: string;
   name: string;
   aliases?: string[] | null;
+  /** Свои формы слова вместо правил для имён героя (названия мест): ищутся только целые формы. */
+  wordForms?: (word: string) => string[];
 }
 
 export interface CharacterMatcher {
@@ -55,7 +57,7 @@ const NUMBER_WORD = /^([ivxlc]+|перв(ый|ая)|втор(ой|ая)|трет
 
 const isNumber = (word: string) => NUMBER_WORD.test(normalizeName(word));
 const tokenize = (s: string): string[] => Array.from(s.matchAll(/[\p{L}\p{N}]+(?:[-'’ʼ][\p{L}\p{N}]+)*/gu), (m) => m[0]);
-const isTitle = (word: string) => TITLE_WORDS.has(normalizeName(word));
+export const isTitle = (word: string) => TITLE_WORDS.has(normalizeName(word));
 const needsCapital = (word: string) => word[0] !== word[0].toLowerCase() && !isTitle(word);
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -106,29 +108,32 @@ function titleForms(word: string): string[] {
     : forms;
 }
 
-function singleWord(word: string, onlyExact: boolean): Alternative | null {
+function anyForm(forms: string[], capital: boolean): string {
+  return `(?:${[...forms].sort((a, b) => b.length - a.length).map((f) => textPattern(f, capital)).join('|')})`;
+}
+
+function singleWord(word: string, onlyExact: boolean, wordForms?: MatchSource['wordForms']): Alternative | null {
   if (word.length < 2) return null;
   if (onlyExact || word.length < LONG_WORD) return exact(word);
+  if (wordForms) return { pattern: anyForm(wordForms(word), needsCapital(word)), weight: word.length };
   // Звание ищется по своим падежам: основа «стар…» цепляла бы «старый», «стараясь», «старт» (B-41).
   if (isTitle(word)) {
-    const forms = titleForms(word).sort((a, b) => b.length - a.length);
-    return { pattern: `(?:${forms.map((f) => textPattern(f, false)).join('|')})`, weight: word.length };
+    return { pattern: anyForm(titleForms(word), false), weight: word.length };
   }
   const stem = normalizeName(word).slice(0, Math.max(word.length - 2, MIN_STEM));
   return { pattern: `${textPattern(stem, needsCapital(word))}${tailClass(word)}{0,4}`, weight: word.length };
 }
 
 /** Имя из нескольких слов целиком, каждое слово в любом падеже. */
-function phrase(term: string, words: string[]): Alternative {
+function phrase(term: string, words: string[], wordForms?: MatchSource['wordForms']): Alternative {
   let pattern = '';
   let rest = term;
   words.forEach((word, i) => {
     const at = rest.indexOf(word);
     if (i > 0) pattern += rest.slice(0, at).includes('.') ? '\\.?\\s*' : '[\\s«»"()]+';
     rest = rest.slice(at + word.length);
-    const forms = nameWordForms(word, { surname: i > 0 }).sort((a, b) => b.length - a.length);
-    const capital = needsCapital(word) && !isNumber(word);
-    pattern += `(?:${forms.map((f) => textPattern(f, capital)).join('|')})`;
+    const forms = wordForms ? wordForms(word) : nameWordForms(word, { surname: i > 0 });
+    pattern += anyForm(forms, needsCapital(word) && !isNumber(word));
   });
   return { pattern, weight: words.join(' ').length };
 }
@@ -169,16 +174,16 @@ export function baseWords(character: Pick<MatchSource, 'name' | 'aliases'>): str
   ].filter(needsCapital);
 }
 
-function termsOf({ id, name, aliases }: MatchSource): Terms {
+function termsOf({ id, name, aliases, wordForms }: MatchSource): Terms {
   const { nameWords, others, bases } = cardWords({ name, aliases });
   const explicit: Alternative[] = [];
   const singles: RegExp[] = [];
   const add = (term: string, words: string[], onlyExact: boolean) => {
     if (words.length > 1) {
-      explicit.push(phrase(term, words));
+      explicit.push(phrase(term, words, wordForms));
       return;
     }
-    const alternative = words.length === 1 ? singleWord(words[0], onlyExact) : null;
+    const alternative = words.length === 1 ? singleWord(words[0], onlyExact, wordForms) : null;
     if (!alternative) return;
     explicit.push(alternative);
     singles.push(characterRegExp(alternative.pattern));

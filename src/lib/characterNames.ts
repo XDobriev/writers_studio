@@ -1,4 +1,5 @@
 // Имена героев в интерфейсе: тёзки в меню, повтор «другого имени», прежнее имя в тексте.
+import { isTitle } from './characterMatching';
 import { ROLE_LABELS, type CharacterRole } from './characters';
 import { nameWordForms, normalizeName } from './nameForms';
 
@@ -21,10 +22,13 @@ export function hasAlias(aliases: readonly string[], value: string): boolean {
   return aliases.some((a) => a.toLowerCase() === wanted);
 }
 
-const words = (s: string) => s.split(/[^\p{L}\p{N}'’-]+/u).filter(Boolean);
+// Прямой, типографский («Д’Артаньян» из Word) и модифицирующий апострофы — один знак.
+const plain = (s: string) => s.replace(/[’ʼ]/g, "'").replace(/ё/g, 'е').replace(/Ё/g, 'Е');
+const words = (s: string) => plain(s).split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 
 /**
- * Главы, где после переименования осталось прежнее имя (в любом падеже). Уточнение имени
+ * Главы, где после переименования осталось прежнее имя (в любом падеже): целиком или любой частью,
+ * которой нет в новом и в «других» (в прозе героя зовут одним именем или фамилией). Уточнение имени
  * («Мира» → «Мира Орлова») и имя, оставленное в «других», переименованием не считаются.
  */
 export function oldNameChapters<T extends { position: number; text: string }>(
@@ -34,13 +38,18 @@ export function oldNameChapters<T extends { position: number; text: string }>(
   const next = words(newName).map(normalizeName);
   if (oldName.trim().length < 2 || newName.trim().length < 2) return [];
   if (hasAlias(aliases, oldName) || old.every((w) => next.includes(normalizeName(w)))) return [];
-  const pattern = old
-    .map((w, i) => `(?:${[...new Set([normalizeName(w), ...nameWordForms(w, { surname: i > 0 })])].join('|')})`)
-    .join('[\\s«»"]+');
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'giu');
+  const forms = (w: string, i: number) =>
+    `(?:${[...new Set([normalizeName(w), ...nameWordForms(w, { surname: i > 0 })])].join('|')})`;
+  const kept = new Set([...next, ...aliases.flatMap(words).map(normalizeName)]);
+  // Звание («Капитан») само по себе героя не называет, поэтому отдельно не ищется.
+  const alone = old.length < 2 ? [] : old.flatMap((w, i) => (
+    w.length >= 3 && /^\p{Lu}/u.test(w) && !isTitle(w) && !kept.has(normalizeName(w)) ? [forms(w, i)] : []
+  ));
+  const pattern = [old.map(forms).join('[\\s«»"]+'), ...alone].join('|');
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${pattern})(?![\\p{L}\\p{N}])`, 'giu');
   const capital = /^\p{Lu}/u.test(oldName.trim());
   return chapters
-    .filter((c) => (c.text.replace(/ё/g, 'е').replace(/Ё/g, 'Е').match(re) ?? [])
+    .filter((c) => (plain(c.text).match(re) ?? [])
       .some((found) => !capital || /^\p{Lu}/u.test(found)))
     .sort((a, b) => a.position - b.position);
 }

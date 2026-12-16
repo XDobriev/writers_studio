@@ -6,6 +6,7 @@ import {
   DragOverlay,
   closestCenter,
   PointerSensor,
+  KeyboardSensor,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -15,12 +16,14 @@ import {
   SortableContext,
   useSortable,
   rectSortingStrategy,
+  sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable';
 import { dndAccessibility, sortableRoleDescription } from '../lib/dndAccessibility';
 import { CSS } from '@dnd-kit/utilities';
 import { Icon } from './Icon';
 import { TYPE_COLORS, type TimelineEvent } from '../lib/timeline';
 
+const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
 const LANE_ZONE_H = 120;
 const LANE_CONN_H = 18;
 const LANE_DOT_D = 12;
@@ -66,7 +69,8 @@ export function TimelineLane({
   const draggingEvent = events.find((e) => e.id === draggingId) ?? null;
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
   );
 
   const handleDragStart = (e: DragStartEvent) => setDraggingId(String(e.active.id));
@@ -320,7 +324,12 @@ function SortableNode({
       role="button"
       tabIndex={0}
       onClick={onSelect}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } }}
+      onKeyDown={(e) => {
+        // Пробел и Enter на ручке берут событие для перемещения, а не открывают карточку.
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        onSelect();
+      }}
       style={{
         width: 148,
         background: isSelected ? 'var(--surface-2)' : 'var(--surface)',

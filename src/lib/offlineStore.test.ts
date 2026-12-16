@@ -337,6 +337,18 @@ describe('offlineStore', () => {
     await queueOfflineDelete({ id: emptyKey, kind: 'chapter_delete', entityId: 'empty-ch', bookId: 'book-1', queuedAt: 320 });
     expect(await getOutboxItem(emptyKey)).toBeNull();
 
+    // Текста нет, а синопсис написан — это тоже работа автора, ей место в корзине.
+    await upsertOutboxItem({
+      id: emptyKey,
+      kind: 'chapter_create',
+      entityId: 'empty-ch',
+      bookId: 'book-1',
+      payload: { id: 'empty-ch', title: 'Глава 4', content: '', words: 0, position: 3, status: 'draft', synopsis: 'Герой уезжает' },
+      queuedAt: 330,
+    });
+    await queueOfflineDelete({ id: emptyKey, kind: 'chapter_delete', entityId: 'empty-ch', bookId: 'book-1', queuedAt: 340 });
+    expect(await getOutboxItem(emptyKey)).toMatchObject({ unsentCreate: { synopsis: 'Герой уезжает' } });
+
     // Удаление серверной заметки/сцены кладётся как *_delete
     const nKey = offlineNotes.key('server-note-1');
     await queueOfflineDelete({

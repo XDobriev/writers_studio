@@ -130,12 +130,16 @@ export function useDebouncedSave<P extends object>(
     document.addEventListener('visibilitychange', onHidden);
     return () => {
       window.removeEventListener('online', onOnline);
-      window.removeEventListener('beforeunload', onBeforeUnload);
       document.removeEventListener('visibilitychange', onHidden);
       mountedRef.current = false;
       if (timerRef.current) clearTimeout(timerRef.current);
-      // Пока уходящая отправка не закончена, выход из аккаунта должен о ней знать.
-      void flush().finally(() => { unregisterProbe(); unregisterClear(); });
+      // Пока уходящая отправка не закончена, выход из аккаунта должен о ней знать, а закрытие
+      // вкладки — по-прежнему спрашивать.
+      void flush().finally(() => {
+        window.removeEventListener('beforeunload', onBeforeUnload);
+        unregisterProbe();
+        unregisterClear();
+      });
     };
   }, [flush, cancel]);
 

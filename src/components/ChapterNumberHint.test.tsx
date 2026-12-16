@@ -35,6 +35,23 @@ describe('ChapterNumberHint', () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ['Глава 3 Тени', 'Глава 2. Тени'],
+    ['Глава третья', 'Глава 2'],
+    ['Глава двадцать первая. Тени', 'Глава 2. Тени'],
+    ['Глава IV: Тени', 'Глава 2. Тени'],
+    ['Служебная глава', 'Глава 2'],
+    ['Глава о любви', 'Глава 2. Глава о любви'],
+  ])('«%s» при возврате номера становится «%s»', async (title, restored) => {
+    const { el, root, render, onRestore } = await mount();
+    await render('Глава 2');
+    await render(title);
+    act(() => { el.querySelector('button')!.click(); });
+    expect(onRestore).toHaveBeenCalledWith(restored);
+    await act(async () => { root.unmount(); });
+    vi.useRealTimers();
+  });
+
   it('молчит у главы, которая и так была без номера, и при «Пролог»', async () => {
     const { el, root, render } = await mount();
     await render('Заметки на полях');

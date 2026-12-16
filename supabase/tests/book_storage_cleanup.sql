@@ -1068,4 +1068,70 @@ begin
   end if;
 end $$;
 
+-- ============================================================
+-- 20261216140000: картинка, на которую ссылается только корзина глав другой книги.
+-- ============================================================
+do $$
+declare
+  x        uuid := gen_random_uuid();
+  src      uuid;
+  copy     uuid;
+  ch       uuid;
+  folder   text;
+  upper_id boolean;
+  p_text   text; -- ссылка только из текста удалённой главы
+  p_ver    text; -- ссылка только из её версии
+  p_free   text; -- ни одной ссылки
+begin
+  reset role;
+  insert into auth.users (id, email) values (x, 'x-' || x || '@example.test');
+  insert into public.profiles (user_id, plan) values (x, 'lifetime')
+  on conflict (user_id) do update set plan = excluded.plan;
+
+  -- UUID книги в пути обычный и заглавный: триггер проверяет ссылки разными ветками.
+  foreach upper_id in array array[false, true] loop
+    perform pg_temp.act(x);
+    insert into public.books (user_id, title) values (x, 'Оригинал') returning id into src;
+    insert into public.books (user_id, title) values (x, 'Копия') returning id into copy;
+    folder := x::text || '/' || case when upper_id then upper(src::text) else src::text end || '/';
+    p_text := folder || 'in-text.webp';
+    p_ver  := folder || 'in-version.webp';
+    p_free := folder || 'free.webp';
+    insert into storage.objects (bucket_id, name, owner)
+    values ('chapter-images', p_text, x), ('chapter-images', p_ver, x), ('chapter-images', p_free, x);
+
+    insert into public.chapters (book_id, user_id, title, content, position)
+    values (copy, x, 'Глава',
+      '<p><img src="https://x.test/storage/v1/object/public/chapter-images/' || p_text || '"></p>', 0)
+    returning id into ch;
+    insert into public.chapter_versions (chapter_id, user_id, content, trigger)
+    values (ch, x,
+      '<p><img src="https://x.test/storage/v1/object/public/chapter-images/' || p_ver || '"></p>', 'manual');
+    delete from public.chapters where id = ch;
+    delete from public.books where id = src;
+    reset role;
+
+    if not exists (select 1 from public.deleted_chapters d where d.chapter_id = ch) then
+      raise exception 'chapter did not reach the trash';
+    end if;
+    if exists (select 1 from private.book_storage_cleanup q
+                where q.object_name in (p_text, p_ver) and q.pending_delete) then
+      raise exception 'image of a trashed chapter is queued for deletion (upper=%)', upper_id;
+    end if;
+    if not exists (select 1 from private.book_storage_cleanup q
+                    where q.object_name = p_free and q.pending_delete) then
+      raise exception 'unreferenced image is not queued for deletion (upper=%)', upper_id;
+    end if;
+
+    perform pg_temp.act(x);
+    if private.can_delete_chapter_image(p_text) or private.can_delete_chapter_image(p_ver) then
+      raise exception 'owner may delete an image of a trashed chapter (upper=%)', upper_id;
+    end if;
+    if not private.can_delete_chapter_image(p_free) then
+      raise exception 'owner may not delete an unreferenced image (upper=%)', upper_id;
+    end if;
+    reset role;
+  end loop;
+end $$;
+
 rollback;
