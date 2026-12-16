@@ -35,6 +35,22 @@ describe('oldNameChapters: где осталось прежнее имя', () =>
   it('все падежи, главы по порядку книги', () => {
     expect(oldNameChapters(texts, 'Мира', 'Зоя', []).map((t) => t.id)).toEqual(['a', 'b']);
   });
+  it('часть прежнего имени из нескольких слов находится отдельно, оставшаяся в новом — нет', () => {
+    const t = [
+      { id: 'n', title: 'Имя', position: 0, text: 'Анна вошла. Анну ждали.' },
+      { id: 's', title: 'Фамилия', position: 1, text: 'Петрова ушла.' },
+    ];
+    expect(oldNameChapters(t, 'Анна Петрова', 'Ольга Петрова', []).map((c) => c.id)).toEqual(['n']);
+    expect(oldNameChapters(t, 'Анна Петрова', 'Анна Орлова', []).map((c) => c.id)).toEqual(['s']);
+  });
+  it('звание, убранное из имени, переименованием не считается', () => {
+    const t = [{ id: 'k', title: 'К', position: 0, text: 'Капитан вышел на мостик.' }];
+    expect(oldNameChapters(t, 'Капитан Блад', 'Питер Блад', [])).toEqual([]);
+  });
+  it('прямой и типографский апострофы — один знак', () => {
+    const t = [{ id: 'd', title: 'Д', position: 0, text: 'Д’Артаньян обнажил шпагу.' }];
+    expect(oldNameChapters(t, "Д'Артаньян", 'Арамис', []).map((c) => c.id)).toEqual(['d']);
+  });
   it('не считает переименованием уточнение имени, смену регистра и имя, оставленное в «других»', () => {
     expect(oldNameChapters(texts, 'Мира', 'Мира Орлова', [])).toEqual([]);
     expect(oldNameChapters(texts, 'Мира', 'мира', [])).toEqual([]);

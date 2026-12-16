@@ -57,7 +57,7 @@ const NUMBER_WORD = /^([ivxlc]+|перв(ый|ая)|втор(ой|ая)|трет
 
 const isNumber = (word: string) => NUMBER_WORD.test(normalizeName(word));
 const tokenize = (s: string): string[] => Array.from(s.matchAll(/[\p{L}\p{N}]+(?:[-'’ʼ][\p{L}\p{N}]+)*/gu), (m) => m[0]);
-const isTitle = (word: string) => TITLE_WORDS.has(normalizeName(word));
+export const isTitle = (word: string) => TITLE_WORDS.has(normalizeName(word));
 const needsCapital = (word: string) => word[0] !== word[0].toLowerCase() && !isTitle(word);
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
