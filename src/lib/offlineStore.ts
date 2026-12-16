@@ -920,8 +920,9 @@ function keepUnsentChapter(existing: OutboxItem | undefined, item: ChapterDelete
     return { ...item, unsent: { patch, baseUpdatedAt, baseContent, sentContent } };
   }
   if (existing?.kind === 'chapter_create') {
-    // Пустую новую главу досылать незачем: возвращать из корзины нечего.
-    const empty = !existing.payload.content.replace(/<\/?(p|br|div)[^>]*>/gi, '').trim();
+    // Новую главу без текста и синопсиса досылать незачем: возвращать из корзины нечего.
+    const { content, synopsis } = existing.payload;
+    const empty = !content.replace(/<\/?(p|br|div)[^>]*>/gi, '').trim() && !synopsis?.trim();
     return empty ? item : { ...item, unsentCreate: existing.payload };
   }
   if (existing?.kind !== 'chapter_delete') return item;
