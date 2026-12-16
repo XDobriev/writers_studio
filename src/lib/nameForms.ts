@@ -74,14 +74,13 @@ export function placeWordForms(word: string): string[] {
     return [...forms, ...add(tail.slice(0, -2), 'ого', 'ому', 'ым', 'им', 'ом', 'его', 'ему', 'ем')];
   }
   if (tail.endsWith('о')) return [...forms, ...add(base, 'а', 'у', 'ом', 'е', 'ым')];
-  if (tail.endsWith('е')) return [...forms, ...add(base, 'я', 'ю', 'а', 'у', 'ем', 'е', 'и')];
+  if (tail.endsWith('е')) {
+    // «-ые/-ие» — и прилагательное во множественном («Синие» горы), и средний род («Поместие»).
+    const plural = /(ые|ие)$/.test(tail) ? add(tail.slice(0, -2), 'ых', 'ым', 'ыми', 'их', 'им', 'ими') : [];
+    return [...forms, ...plural, ...add(base, 'я', 'ю', 'а', 'у', 'ем', 'е', 'и')];
+  }
   if (/[ыи]$/.test(tail)) {
-    return [
-      ...forms,
-      ...add(base, '', 'ам', 'ами', 'ах', 'ов', 'ей', 'ев', 'ям', 'ями', 'ях'),
-      ...add(base, 'х', 'м', 'ми'),
-      ...add(tail, 'х', 'м', 'ми'),
-    ];
+    return [...forms, ...add(base, '', 'ам', 'ами', 'ах', 'ов', 'ей', 'ев', 'ям', 'ями', 'ях')];
   }
   if (/(ова|ева)$/.test(tail)) return [...forms, ...add(base, 'ы', 'е')];
   if (/(ок|ек|ец)$/.test(tail)) {
