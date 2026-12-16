@@ -6,8 +6,8 @@ import type { Location } from './locations';
 import { QUERY_KEYS } from './queries';
 
 /**
- * Тексты глав с названиями. Ключ внутри `chapterTexts(bookId)`: те же правки глав его сбрасывают,
- * а в IndexedDB он не сохраняется.
+ * Тексты глав с названиями. Сохранение главы этот ключ не сбрасывает, поэтому при каждом открытии
+ * тексты перечитываются (прежние видны, пока идёт запрос). В IndexedDB ключ `chapterTexts(bookId)` не сохраняется.
  */
 export function useChapterTextEntries(bookId: string | undefined, enabled: boolean) {
   return useQuery({
@@ -15,6 +15,7 @@ export function useChapterTextEntries(bookId: string | undefined, enabled: boole
     queryFn: () => loadChapterTextEntries(bookId!),
     enabled: !!bookId && enabled,
     staleTime: 5 * 60_000,
+    refetchOnMount: 'always',
     gcTime: 10 * 60_000,
     refetchOnWindowFocus: false,
     retry: false,
