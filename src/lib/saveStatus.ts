@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { SaveState } from './chapters';
+import { isOfflineStoragePersistent } from './offlineStore';
 
 /**
  * Ctrl+S / ⌘+S: модификатор платформы, клавиша S по физическому коду или по символу
@@ -57,8 +58,20 @@ const SPLIT_LABELS: Record<SaveState, string> = {
   error: 'не сохранено — повтор автоматически',
 };
 
+const TAB_ONLY = 'офлайн · только в этой вкладке';
+
 /** Подпись состояния сохранения: `studio` — статусная плашка редактора, `focus` — пилюля, `split` — строка статуса. */
-export function saveStatusLabel(variant: SaveLabelVariant, state: SaveState, savedAt: Date | null = null): SaveLabel {
+export function saveStatusLabel(
+  variant: SaveLabelVariant,
+  state: SaveState,
+  savedAt: Date | null = null,
+  persistent: boolean = isOfflineStoragePersistent(),
+): SaveLabel {
+  // Без локального хранилища «на устройстве» обещать нечего (L-32).
+  if (state === 'offline' && !persistent) {
+    if (variant === 'focus') return { text: `● ${TAB_ONLY}`, color: 'var(--warn)' };
+    return { text: variant === 'split' ? `● ${TAB_ONLY}` : 'Офлайн · только в этой вкладке' };
+  }
   if (variant === 'focus') return FOCUS_LABELS[state];
   if (variant === 'split') return { text: SPLIT_LABELS[state] };
   if (state === 'saving') return { text: 'Сохранение…' };
