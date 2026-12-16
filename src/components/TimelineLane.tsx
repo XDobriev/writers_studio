@@ -16,6 +16,7 @@ import {
   useSortable,
   rectSortingStrategy,
 } from '@dnd-kit/sortable';
+import { dndAccessibility, sortableRoleDescription } from '../lib/dndAccessibility';
 import { CSS } from '@dnd-kit/utilities';
 import { Icon } from './Icon';
 import { TYPE_COLORS, type TimelineEvent } from '../lib/timeline';
@@ -114,7 +115,7 @@ export function TimelineLane({
       )}
 
       {containerWidth > 0 && (
-        <DndContext
+        <DndContext accessibility={dndAccessibility}
           sensors={sensors}
           collisionDetection={closestCenter}
           onDragStart={handleDragStart}
@@ -293,6 +294,7 @@ function SortableNode({
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: event.id,
+    attributes: sortableRoleDescription,
     disabled: !dragEnabled,
   });
 

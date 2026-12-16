@@ -23,6 +23,7 @@ import {
   sortableKeyboardCoordinates,
   rectSortingStrategy,
 } from '@dnd-kit/sortable';
+import { dndAccessibility, sortableRoleDescription } from '../lib/dndAccessibility';
 import { CSS } from '@dnd-kit/utilities';
 import { Icon } from '../components/Icon';
 import { SectionEmptyState } from '../components/SectionEmptyState';
@@ -87,7 +88,7 @@ interface SortableNoteCardProps {
 }
 
 function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, label, onOpen }: SortableNoteCardProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: note.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: note.id, attributes: sortableRoleDescription });
 
   return (
     <div
@@ -634,7 +635,7 @@ export default function Notes() {
               </SectionEmptyState>
             )
           ) : (
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <DndContext accessibility={dndAccessibility} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
               <NotesGrid bookId={book.id} notes={filtered} chapterMap={chapterMap} onOpen={openModal} />
             </DndContext>
           )}
