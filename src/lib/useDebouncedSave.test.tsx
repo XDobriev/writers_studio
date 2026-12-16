@@ -77,3 +77,50 @@ describe('useDebouncedSave и выход из аккаунта', () => {
     expect(hasUnsavedInMemory()).toBe(false);
   });
 });
+
+describe('useDebouncedSave и перезагрузка вкладки', () => {
+  async function mount(onFlush: () => Promise<void>) {
+    let schedule!: () => void;
+    function Harness() {
+      const { scheduleSave } = useDebouncedSave<{ name: string }>(onFlush);
+      schedule = () => scheduleSave('c1', { name: 'Мира' });
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(createElement(Harness)); });
+    return { root, schedule: () => act(schedule) };
+  }
+
+  const leave = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event;
+  };
+
+  it('правка, не успевшая уйти, отправляется сразу, а браузер предупреждает', async () => {
+    let done!: () => void;
+    const onFlush = vi.fn(() => new Promise<void>((resolve) => { done = resolve; }));
+    const { root, schedule } = await mount(onFlush);
+    schedule();
+
+    let event!: Event;
+    await act(async () => { event = leave(); });
+    expect(onFlush).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+
+    await act(async () => { done(); });
+    expect(leave().defaultPrevented).toBe(false);
+    await act(async () => { root.unmount(); });
+  });
+
+  it('переход на другую вкладку отправляет правку без ожидания', async () => {
+    const onFlush = vi.fn(async () => {});
+    const { root, schedule } = await mount(onFlush);
+    schedule();
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    expect(onFlush).toHaveBeenCalledTimes(1);
+    await act(async () => { root.unmount(); });
+  });
+});
