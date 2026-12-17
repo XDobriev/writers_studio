@@ -17,6 +17,8 @@ import { useOnlineStatus } from '../lib/useOnlineStatus';
 
 type RowAction = { kind: 'confirm' | 'pick'; id: string };
 
+const clampPos = (pos: number, count: number) => Math.max(0, Math.min(pos, count));
+
 interface TrashDialogProps {
   bookId: string;
   open: boolean;
@@ -35,12 +37,16 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
   const { data: items, error: loadError } = useDeletedChapters(open ? bookId : undefined);
   const [busy, setBusy] = useState<string | null>(null);
   const busyRef = useRef<string | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const sessionRef = useRef(0);
   const [rowAction, setRowAction] = useState<RowAction | null>(null);
   const [targetPos, setTargetPos] = useState(0);
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
 
   useEffect(() => {
+    sessionRef.current += 1;
     if (open) {
       // Соседние главы мог удалить соавтор в другой вкладке: освежаем список глав при открытии корзины.
       if (isOnline) void queryClient.refetchQueries({ queryKey: QUERY_KEYS.chapters(bookId), type: 'active' });
@@ -55,9 +61,11 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
     itemId: string,
     fn: () => Promise<void>,
     done: string,
-    onError?: (e: unknown) => Promise<boolean> | boolean,
+    onError?: (e: unknown, isActive: () => boolean) => Promise<boolean> | boolean,
   ) => {
     if (busyRef.current !== null) return;
+    const session = sessionRef.current;
+    const isActive = () => openRef.current && sessionRef.current === session;
     busyRef.current = itemId;
     setBusy(itemId);
     setRowAction(null);
@@ -65,10 +73,17 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
     setFailure('');
     try {
       await fn();
-      setNotice(done);
+      if (isActive()) setNotice(done);
     } catch (e) {
-      if (onError && await onError(e)) return;
-      setFailure(e instanceof Error ? e.message : 'Не получилось. Попробуйте ещё раз.');
+      let err: unknown = e;
+      if (onError) {
+        try {
+          if (await onError(e, isActive)) return;
+        } catch (nextErr) {
+          err = nextErr;
+        }
+      }
+      if (isActive()) setFailure(err instanceof Error ? err.message : 'Не получилось. Попробуйте ещё раз.');
     } finally {
       busyRef.current = null;
       setBusy(null);
@@ -89,15 +104,27 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
       : `Глава «${item.title}» возвращена на прежнее место.`;
     void runAction(
       item.id,
-      () => restoreDeletedChapter(queryClient, bookId, item.id, undefined, { requireAnchor: true }),
+      () => restoreDeletedChapter(queryClient, bookId, item.id, undefined, {
+        requireAnchor: true,
+        chapterId: item.chapterId,
+      }),
       done,
-      async (e) => {
+      async (e, isActive) => {
         if (!(e instanceof TrashError) || e.code !== 'anchor_missing') return false;
         // Пока окно было открыто, соседние главы удалил другой участник: освежаем список и спрашиваем место.
         await queryClient.refetchQueries({ queryKey: QUERY_KEYS.chapters(bookId), type: 'active' });
-        const fresh = queryClient.getQueryData<readonly { id: string; title: string }[]>(QUERY_KEYS.chapters(bookId))
-          ?? chapters
-          ?? [];
+        if (!isActive()) return true;
+        const state = queryClient.getQueryState(QUERY_KEYS.chapters(bookId));
+        if (state?.status === 'error') return false;
+        const cached = queryClient.getQueryData<readonly { id: string; title: string }[]>(QUERY_KEYS.chapters(bookId));
+        const fresh = cached ?? chapters ?? [];
+        if (fresh.length === 0) {
+          if (cached === undefined) return false;
+          // Книга уже пуста — выбирать не из чего, возвращаем сразу на позицию 0.
+          await restoreDeletedChapter(queryClient, bookId, item.id, 0, { chapterId: item.chapterId });
+          if (isActive()) setNotice(`Глава «${item.title}» возвращена в книгу.`);
+          return true;
+        }
         setRowAction({ kind: 'pick', id: item.id });
         setTargetPos(fresh.length);
         return true;
@@ -107,7 +134,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
 
   const handleConfirmPosition = (item: DeletedChapter) => {
     const list = chapters ?? [];
-    const pos = Math.max(0, Math.min(targetPos, list.length));
+    const pos = clampPos(targetPos, list.length);
     const done = list.length === 0
       ? `Глава «${item.title}» возвращена в книгу.`
       : pos === 0
@@ -115,10 +142,14 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
         : pos >= list.length
           ? `Глава «${item.title}» возвращена в конец книги.`
           : `Глава «${item.title}» возвращена после «${list[pos - 1].title}».`;
-    void runAction(item.id, () => restoreDeletedChapter(queryClient, bookId, item.id, pos), done);
+    void runAction(
+      item.id,
+      () => restoreDeletedChapter(queryClient, bookId, item.id, pos, { chapterId: item.chapterId }),
+      done,
+    );
   };
 
-  const clampedTargetPos = Math.max(0, Math.min(targetPos, (chapters ?? []).length));
+  const clampedTargetPos = clampPos(targetPos, (chapters ?? []).length);
 
   return (
     <Dialog open={open} onClose={onClose} labelledBy="trash-title" describedBy="trash-desc" width={480}>

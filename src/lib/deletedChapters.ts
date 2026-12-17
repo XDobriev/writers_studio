@@ -81,13 +81,26 @@ export function useDeletedChapters(bookId: string | undefined) {
   });
 }
 
+async function clearPendingChapterDelete(chapterId: string): Promise<void> {
+  const pending = await getOutboxItem(offlineChapters.key(chapterId));
+  if (pending?.kind === 'chapter_delete') {
+    await removeOutboxItem(pending.id);
+  }
+}
+
 export async function restoreDeletedChapter(
   client: QueryClient,
   bookId: string,
   id: string,
   position?: number,
-  options?: { requireAnchor?: boolean },
+  options?: { requireAnchor?: boolean; chapterId?: string },
 ): Promise<void> {
+  // Если главу удаляли офлайн, а ответ DELETE потерялся, в outbox мог остаться chapter_delete:
+  // убираем его ДО RPC (глава уже в корзине на сервере), чтобы фоновый offlineSync не успел
+  // повторно удалить только что возвращённую главу, пока запрос восстановления в полёте.
+  if (options?.chapterId) {
+    await clearPendingChapterDelete(options.chapterId);
+  }
   const args: { p_id: string; p_position?: number; p_require_anchor?: boolean } = { p_id: id };
   if (position !== undefined) args.p_position = position;
   else if (options?.requireAnchor) args.p_require_anchor = true;
@@ -97,11 +110,8 @@ export async function restoreDeletedChapter(
     void client.invalidateQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
     throw toTrashError(error);
   }
-  // Если главу удаляли офлайн, а ответ DELETE потерялся, в outbox мог остаться chapter_delete:
-  // без очистки фоновый синк повторно удалил бы только что возвращённую главу.
-  const pending = await getOutboxItem(offlineChapters.key(chapterId));
-  if (pending?.kind === 'chapter_delete') {
-    await removeOutboxItem(pending.id);
+  if (!options?.chapterId || options.chapterId !== chapterId) {
+    await clearPendingChapterDelete(chapterId);
   }
   await Promise.all([
     ...[

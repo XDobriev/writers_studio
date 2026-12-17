@@ -137,6 +137,24 @@ describe('restoreDeletedChapter', () => {
     expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
     expect(await getOutboxItem(offlineChapters.key('c2'))).not.toBeNull();
   });
+
+  it('при известном chapterId убирает chapter_delete из outbox ДО отправки RPC восстановления', async () => {
+    await upsertOutboxItem({
+      id: offlineChapters.key('c1'),
+      kind: 'chapter_delete',
+      entityId: 'c1',
+      bookId: 'b1',
+      queuedAt: 1,
+    });
+    let outboxDuringRpc: unknown = 'not-checked';
+    rpc.mockImplementation(async () => {
+      outboxDuringRpc = await getOutboxItem(offlineChapters.key('c1'));
+      return { data: 'c1', error: null };
+    });
+    const { client } = watchedClient(keys);
+    await restoreDeletedChapter(client, 'b1', 't1', undefined, { requireAnchor: true, chapterId: 'c1' });
+    expect(outboxDuringRpc).toBeNull();
+  });
 });
 
 describe('purgeDeletedChapter', () => {
