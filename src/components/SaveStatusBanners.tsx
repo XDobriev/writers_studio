@@ -1,5 +1,6 @@
 // Баннеры состояния автосохранения главы: ошибка записи и информационное уведомление
-// (восстановленный черновик, конфликт правок между окнами). Общие для Editor/Focus/Split.
+// (восстановленный черновик, конфликт правок между окнами, глава в корзине). Общие для Editor/Focus/Split.
+import { Link } from 'react-router-dom';
 
 export function UnsavedBanner({ onRetry }: { onRetry: () => void }) {
   return (
@@ -10,11 +11,22 @@ export function UnsavedBanner({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-export function SaveNotice({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+export function SaveNotice({
+  message,
+  action,
+  onDismiss,
+}: {
+  message: string;
+  action?: { label: string; to: string };
+  onDismiss: () => void;
+}) {
   return (
     <div className="save-banner save-banner--info" role="status">
       <span>{message}</span>
-      <button type="button" className="save-banner__btn" onClick={onDismiss} aria-label="Закрыть уведомление">×</button>
+      <div className="save-banner__actions">
+        {action && <Link to={action.to} className="save-banner__btn">{action.label}</Link>}
+        <button type="button" className="save-banner__btn" onClick={onDismiss} aria-label="Закрыть уведомление">×</button>
+      </div>
     </div>
   );
 }

@@ -107,7 +107,7 @@ describe('OnboardingForkModal', () => {
     expect(mockOnClose).toHaveBeenCalledTimes(1);
   });
 
-  it('клик по карточке «Изучить студию» клонирует демо-роман и вызывает onSuccess с id', async () => {
+  it('клик по карточке «Изучить студию» клонирует демо-роман и вызывает onSuccess с книгой', async () => {
     mount();
     const cards = document.querySelectorAll('.fork-card');
 
@@ -116,7 +116,7 @@ describe('OnboardingForkModal', () => {
     });
 
     expect(onboardingLib.cloneSampleBook).toHaveBeenCalledWith('user-123');
-    expect(mockOnSuccess).toHaveBeenCalledWith('b-sample-1');
+    expect(mockOnSuccess).toHaveBeenCalledWith(expect.objectContaining({ id: 'b-sample-1' }));
     expect(mockOnClose).toHaveBeenCalled();
   });
 
@@ -190,7 +190,7 @@ describe('OnboardingForkModal', () => {
     expect(document.body.textContent).toContain('Это продолжение серии');
   });
 
-  it('создает книгу через createBookFromLiteraryForm со всеми параметрами и вызывает onSuccess с id', async () => {
+  it('создает книгу через createBookFromLiteraryForm со всеми параметрами и вызывает onSuccess с книгой', async () => {
     mount({ books: [MOCK_BOOK] });
     const cards = document.querySelectorAll('.fork-card');
 
@@ -243,7 +243,7 @@ describe('OnboardingForkModal', () => {
         cover: expect.any(String),
       }),
     );
-    expect(mockOnSuccess).toHaveBeenCalledWith('b-created-1');
+    expect(mockOnSuccess).toHaveBeenCalledWith(expect.objectContaining({ id: 'b-created-1' }));
     expect(mockOnClose).toHaveBeenCalled();
   });
 

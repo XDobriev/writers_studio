@@ -8,6 +8,7 @@ import { createChaptersBulk } from './chapters';
 import { uploadImportedImages } from './chapterImages';
 import { saveImportNotice } from './importNotice';
 import { QUERY_KEYS } from './queries';
+import { flushPersistedQueryCache } from './queryPersister';
 import type { Book } from './supabase';
 import {
   DOC_UNSUPPORTED_ERROR,
@@ -227,6 +228,7 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade }: {
       await updateBook(book.id, { imported_words: words }).catch(() => undefined);
       const created0 = created[0];
       queryClient.setQueryData<Book[]>(QUERY_KEYS.books(userId), (prev) => [{ ...book!, words, imported_words: words }, ...(prev ?? [])]);
+      void flushPersistedQueryCache();
       saveImportNotice(book.id, skipped);
       navigate(`/books/${book.id}/editor${created0 ? `?chapter=${created0.id}` : ''}`);
     } catch (e) {

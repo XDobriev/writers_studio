@@ -191,9 +191,9 @@ export function WorldMap({
     const el = containerRef.current;
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
-    // В портретной ориентации (телефон) вписывание по ширине оставляет карту полоской в треть экрана.
-    // Поэтому масштаб — по высоте, по центру: видна середина карты, края — жестом pan/pinch.
-    const portrait = height > width;
+    // На телефоне (< 768 px) в портретной ориентации вписывание по ширине оставляет карту полоской в треть экрана —
+    // там масштаб по высоте и видна середина (docs/features/maps.md). На планшете и десктопе вписываем карту целиком.
+    const portrait = isMobile && height > width;
     const s = portrait ? height / CH : Math.min(width / CW, height / CH) * 0.85;
     const p = {
       x: (width - CW * s) / 2,
@@ -201,7 +201,7 @@ export function WorldMap({
     };
     setScale(s); scaleRef.current = s;
     setPan(p);   panValRef.current = p;
-  }, []);
+  }, [isMobile]);
 
   // ── Wheel zoom ───────────────────────────────────────────────────────────
   useEffect(() => {

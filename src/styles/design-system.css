@@ -2054,8 +2054,10 @@ select.input {
 }
 .save-banner--error { background: color-mix(in oklch, var(--danger) 12%, var(--bg)); color: var(--ink); }
 .save-banner--info { background: var(--surface-2); color: var(--ink); }
+.save-banner__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .save-banner__btn {
   flex-shrink: 0; min-height: 28px; padding: 2px 10px; border-radius: var(--r-1); cursor: pointer;
+  display: inline-flex; align-items: center; text-decoration: none;
   background: color-mix(in oklch, currentColor 14%, transparent); border: none; color: inherit; font-size: var(--fs-sm);
 }
 .save-banner__btn:hover { background: color-mix(in oklch, currentColor 24%, transparent); }

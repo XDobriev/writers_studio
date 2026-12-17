@@ -24,7 +24,7 @@ export interface OnboardingForkModalProps {
   userId?: string;
   books?: Book[];
   onSelectImport: () => void;
-  onSuccess: ((bookId: string) => void) | ((book: Book) => void);
+  onSuccess: (book: Book) => void;
   initialCover?: string;
   initialSeriesTransfer?: SeriesTransferState;
   onUploadCover?: (file: File) => Promise<string | null>;
@@ -154,7 +154,7 @@ export function OnboardingForkModal({
         cover,
         seriesTransfer: seriesTransfer.enabled ? seriesTransfer : undefined,
       });
-      (onSuccess as (id: string) => void)(book.id);
+      onSuccess(book);
       onClose();
     } catch (e) {
       // detail триггера — таблица, упёршаяся в лимит: перенос в продолжение копирует персонажей и события.
@@ -180,7 +180,7 @@ export function OnboardingForkModal({
 
     try {
       const book = await cloneSampleBook(userId);
-      (onSuccess as (id: string) => void)(book.id);
+      onSuccess(book);
       onClose();
     } catch (e) {
       if (isPlanLimitError(e)) setError('Демо-книга у вас уже есть — она в «Моих книгах».');

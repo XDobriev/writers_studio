@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import 'fake-indexeddb/auto';
+import type { PersistedClient } from '@tanstack/react-query-persist-client';
+import { createIndexedDbQueryPersister, flushPersistedQueryCache } from './queryPersister';
 
 const listChaptersContentByIds = vi.fn();
 vi.mock('./chapters', async (orig) => ({
@@ -983,5 +986,42 @@ describe('getChapterContentOfflineAware', () => {
 
     const left = await getOutboxItem(id);
     expect(left?.kind === 'chapter_update' && left.sentContent).toBe('<p>Раньше</p>');
+  });
+});
+
+describe('queryPersister — быстрая перезагрузка после создания книги (B-27)', () => {
+  const snap = (tag: string): PersistedClient => ({
+    timestamp: Date.now(),
+    buster: tag,
+    clientState: { mutations: [], queries: [] },
+  });
+
+  beforeEach(async () => { await clearOfflineStore(); });
+
+  it('первую запись после паузы пишет сразу (leading), а серию в пределах секунды сбрасывает через flushPersistedQueryCache', async () => {
+    const persister = createIndexedDbQueryPersister();
+    persister.persistClient(snap('first'));
+    await vi.waitFor(async () => {
+      expect((await persister.restoreClient())?.buster).toBe('first');
+    });
+
+    // Вторая запись в ту же миллисекунду попадает в trailing-окно, но flushPersistedQueryCache пишет её немедленно.
+    persister.persistClient(snap('second'));
+    await flushPersistedQueryCache();
+    expect((await persister.restoreClient())?.buster).toBe('second');
+  });
+
+  it('событие pagehide немедленно сбрасывает отложенный снимок в IndexedDB', async () => {
+    const persister = createIndexedDbQueryPersister();
+    persister.persistClient(snap('a'));
+    await vi.waitFor(async () => {
+      expect((await persister.restoreClient())?.buster).toBe('a');
+    });
+
+    persister.persistClient(snap('b'));
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.waitFor(async () => {
+      expect((await persister.restoreClient())?.buster).toBe('b');
+    });
   });
 });

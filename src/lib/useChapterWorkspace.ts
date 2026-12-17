@@ -5,6 +5,7 @@ import { countWords, getChapterContentOfflineAware, type ChapterMeta, type Chapt
 import type { DraftConvertPlacement, DraftInsertPosition, DraftScene } from './draftScenes';
 import type { ChapterType } from './chapterNumbering';
 import { lastChapterStorageKey } from './chapterMutations';
+import { listDeletedChapters } from './deletedChapters';
 import { QUERY_KEYS } from './queries';
 import { useOutlineMutations } from './useOutlineMutations';
 import { offlineChapters, offlineDrafts } from './offlineEntities';
@@ -93,6 +94,10 @@ export function useChapterWorkspace({
   const activeDraftIdRef = useRef<string | null>(activeDraftId);
   activeDraftIdRef.current = activeDraftId;
   const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
+  const [missingNotice, setMissingNotice] = useState<{ bookId: string; message: string } | null>(null);
+  const checkedMissingRef = useRef<string | null>(null);
+  const activeBookIdRef = useRef<string | undefined>(bookId);
+  activeBookIdRef.current = bookId;
   // Глава, в которую сейчас вставляют сцену: её редактор снят, пока вставка не закончится.
   const [insertingInto, setInsertingInto] = useState<string | null>(null);
   // Сцена, которую сейчас переносят в книгу. Из кэша она пропадает раньше, чем роутер применит
@@ -123,11 +128,39 @@ export function useChapterWorkspace({
     if (deletingChapterId && activeId === deletingChapterId) return;
     const exists = chapters.some((c) => c.id === activeId);
     const storedId = bookId ? localStorage.getItem(lastChapterStorageKey(bookId)) : null;
-    const nextId = exists ? activeId! : (chapters.find((c) => c.id === storedId) ?? chapters[0]).id;
+    const nextChapter = exists
+      ? chapters.find((c) => c.id === activeId)!
+      : (chapters.find((c) => c.id === storedId) ?? chapters[0]);
+    const nextId = nextChapter.id;
+    const missingId = !exists
+      ? (activeId ?? (storedId && storedId !== nextId ? storedId : null))
+      : null;
     // Последней считается и глава, открытая по ссылке (заметки, структура), а не только из панели.
     if (bookId) localStorage.setItem(lastChapterStorageKey(bookId), nextId);
     if (!exists) setSearch(withParams(search, { chapter: nextId }), { replace: true });
-  }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId]);
+
+    // Если запомненная (или открытая по ссылке) глава лежит в корзине — объясняем, почему открылась другая (B-27).
+    if (
+      missingId && bookId
+      && checkedMissingRef.current !== missingId
+      && !isOfflineSession && !isNavigatorOffline()
+    ) {
+      checkedMissingRef.current = missingId;
+      const targetBookId = bookId;
+      const fallbackTitle = nextChapter.title;
+      void listDeletedChapters(targetBookId)
+        .then((deleted) => {
+          if (activeBookIdRef.current !== targetBookId) return;
+          const trashed = deleted.find((d) => d.chapterId === missingId);
+          if (!trashed) return;
+          setMissingNotice({
+            bookId: targetBookId,
+            message: `Предыдущая глава «${trashed.title}» сейчас в корзине — открыта «${fallbackTitle}». Её можно вернуть в структуре книги.`,
+          });
+        })
+        .catch(() => { /* не мешаем работе редактора, если корзина недоступна */ });
+    }
+  }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId, isOfflineSession]);
 
   const activeChapter = useMemo(
     () => (chapters && activeId ? chapters.find((c) => c.id === activeId) ?? null : null),
@@ -142,6 +175,7 @@ export function useChapterWorkspace({
   // только сцены; при уходе со сцены сбрасываются обе очереди.
   const selectChapter = useCallback((id: string) => {
     void flushDraft();
+    setMissingNotice(null);
     if (bookId) localStorage.setItem(lastChapterStorageKey(bookId), id);
     setSearch(withParams(search, { draft: null, chapter: id }), { replace: false });
   }, [search, setSearch, bookId, flushDraft]);
@@ -149,6 +183,7 @@ export function useChapterWorkspace({
   const selectDraft = useCallback((id: string) => {
     void flush();
     void flushDraft();
+    setMissingNotice(null);
     setSearch(withParams(search, { chapter: null, draft: id }), { replace: false });
   }, [search, setSearch, flush, flushDraft]);
 
@@ -388,10 +423,14 @@ export function useChapterWorkspace({
     else void flush();
   }, [activeDraft, flushDraft, flush]);
 
+  const clearMissingChapterNotice = useCallback(() => setMissingNotice(null), []);
+
   return {
     autosave,
     activeChapter,
     activeDraft,
+    missingChapterNotice: missingNotice && missingNotice.bookId === bookId ? missingNotice.message : null,
+    clearMissingChapterNotice,
     content: session.content,
     contentReady: session.ready && !(insertingInto && insertingInto === activeId),
     contentSeeded: session.onSeed,
