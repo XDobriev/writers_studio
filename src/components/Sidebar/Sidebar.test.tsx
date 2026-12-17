@@ -444,6 +444,38 @@ describe('Sidebar — меню статуса, типа и удаления гл
     });
   }
 
+  it('кнопки статуса называют главу, по меню ходят стрелки, Escape возвращает фокус (B-55)', () => {
+    renderSidebar({
+      chapters: [makeChapter('c1', 0, 'Маяк'), makeChapter('c2', 1, 'Шторм')],
+      chapterActions: { onSelectChapter: vi.fn(), onStatusChange: vi.fn(), onDeleteChapter: vi.fn() },
+    });
+    const triggers = Array.from(container!.querySelectorAll<HTMLButtonElement>('button[aria-label^="Статус главы"]'));
+    expect(triggers.map((b) => b.getAttribute('aria-label'))).toEqual([
+      expect.stringContaining('Статус главы «Маяк»:'),
+      expect.stringContaining('Статус главы «Шторм»:'),
+    ]);
+
+    act(() => triggers[0].click());
+    const items = () => Array.from(container!.querySelectorAll<HTMLElement>('div[role="menu"] [role^="menuitem"]'));
+    const press = (key: string) => act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
+    // Открытое меню начинается с отмеченного статуса.
+    expect(document.activeElement).toBe(items()[0]);
+    press('ArrowDown');
+    expect(document.activeElement).toBe(items()[1]);
+    press('End');
+    expect(document.activeElement).toBe(items().at(-1));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(items()[0]);
+    press('ArrowUp');
+    expect(document.activeElement).toBe(items().at(-1));
+
+    press('Escape');
+    expect(container!.querySelector('div[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(triggers[0]);
+  });
+
   it('при полном наборе chapterActions рендерит все 3 секции, 2 разделителя и вызывает колбэки', () => {
     const onSelectChapter = vi.fn();
     const onStatusChange = vi.fn();

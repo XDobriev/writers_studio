@@ -151,7 +151,10 @@ function renderBlocks(b: DocBuilder, blocks: Block[], ctx: BlockCtx, images?: Ma
       const { width, height } = scaleToFit(img.width, img.height, 450, 600);
       b.push({
         alignment: AlignmentType.CENTER,
-        children: [new ImageRun({ data: img.data, transformation: { width, height }, type: img.ext === 'png' ? 'png' : 'jpg' })],
+        children: [new ImageRun({
+          data: img.data, transformation: { width, height }, type: img.ext === 'png' ? 'png' : 'jpg',
+          ...(bl.alt ? { altText: { name: bl.alt, title: bl.alt, description: bl.alt } } : {}),
+        })],
         spacing: { before: 120, after: 200 },
       });
     } else if (bl.kind === 'p') {

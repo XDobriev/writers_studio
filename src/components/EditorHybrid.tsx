@@ -67,6 +67,8 @@ interface ManuscriptSheetProps {
   title: string;
   titlePlaceholder?: string;
   titleAriaLabel?: string;
+  /** Начало имени поля текста для программы чтения с экрана. */
+  contentKind?: string;
   content: string;
   contentReady?: boolean;
   contentPlaceholder?: string;
@@ -94,6 +96,7 @@ function ManuscriptSheet({
   title,
   titlePlaceholder = 'Без названия',
   titleAriaLabel = 'Название главы',
+  contentKind = 'Текст главы',
   content,
   contentReady = true,
   contentPlaceholder = 'Начните писать главу…',
@@ -175,6 +178,7 @@ function ManuscriptSheet({
         characters={characters}
         highlightCharacters={highlightCharacters}
         onMentionClick={onMentionClick}
+        ariaLabel={`${contentKind} — ${title || 'Без названия'}`}
       />
       {footerSlot}
     </div>
@@ -395,6 +399,7 @@ export function DraftSceneSheet({
         title={scene.title}
         titlePlaceholder="Название сцены или фрагмента"
         titleAriaLabel="Название черновика"
+        contentKind="Текст сцены"
         content={scene.content}
         contentReady={contentReady}
         contentPlaceholder="Набросайте сцену, диалог или мысль вне структуры глав…"
@@ -602,6 +607,17 @@ export function EditorHybrid({
   }, [saveState, onSave]);
 
   const { visible: showPageHint, dismiss: dismissPageHint } = usePageHint(isPage);
+
+  // Escape выходит из верхнего режима «Фокус», как из отдельной страницы фокуса (B-55).
+  // Открытые поверх меню и окна забирают клавишу раньше (defaultPrevented).
+  useEffect(() => {
+    if (!isPage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) setMode('studio');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isPage]);
 
   const dailyGoal = book?.daily_goal ?? 0;
   const { toast: goalToast } = useGoalToast({ todayWords: writingStats.todayWords, dailyGoal, isLoading: writingStats.isLoading });

@@ -236,6 +236,7 @@ function Pane({ side, chapter, otherId, chapters, chapterRanks, autosave, userId
             onExternalText={onExternalText}
             placeholder="Печатайте…"
             attributesStyle={paneEditorStyle}
+            ariaLabel={`Текст главы — ${chapter.title || 'Без названия'}`}
             className="sheet"
             style={{ width: 520, maxWidth: '100%', flex: '1 0 auto', padding: '40px 48px 60px' }}
             characters={characters}

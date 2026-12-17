@@ -300,6 +300,7 @@ function SortableNode({
     id: event.id,
     attributes: sortableRoleDescription,
     disabled: !dragEnabled,
+    data: { label: event.title || 'Без названия' },
   });
 
   const isTop = index % 2 === 0;

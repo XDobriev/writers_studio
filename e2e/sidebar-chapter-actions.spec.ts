@@ -37,8 +37,8 @@ test.describe('Удаление и меню статуса главы в сай�
     await statusBtn.click();
     const menu = sidebar.locator('div[role="menu"]');
     await expect(menu).toBeVisible({ timeout: 5_000 });
-    await menu.getByRole('button', { name: /В работе/ }).click();
-    await expect(statusBtn).toHaveAttribute('aria-label', 'Статус главы: В работе', { timeout: 5_000 });
+    await menu.getByRole('menuitemradio', { name: /В работе/ }).click();
+    await expect(statusBtn).toHaveAttribute('aria-label', /: В работе$/, { timeout: 5_000 });
 
     // Проверяем сохранение статуса после перезагрузки
     await page.waitForTimeout(1_000);
@@ -46,14 +46,14 @@ test.describe('Удаление и меню статуса главы в сай�
     const rowAfterReload = page.locator('aside.sb .sb-list > div', { hasText: uniqueTitle });
     await expect(rowAfterReload).toBeVisible({ timeout: 15_000 });
     const statusBtnAfterReload = rowAfterReload.locator('button[aria-label^="Статус главы"]');
-    await expect(statusBtnAfterReload).toHaveAttribute('aria-label', 'Статус главы: В работе');
+    await expect(statusBtnAfterReload).toHaveAttribute('aria-label', /: В работе$/);
 
     // 2. Удаление главы через кружок статуса
     await statusBtnAfterReload.click();
     const deleteMenu = page.locator('aside.sb div[role="menu"]');
     await expect(deleteMenu).toBeVisible({ timeout: 5_000 });
-    await deleteMenu.getByRole('button', { name: 'Удалить главу', exact: true }).click();
-    await deleteMenu.getByRole('button', { name: 'Удалить', exact: true }).click();
+    await deleteMenu.getByRole('menuitem', { name: 'Удалить главу', exact: true }).click();
+    await deleteMenu.getByRole('menuitem', { name: 'Удалить', exact: true }).click();
 
     await expect(rowAfterReload).toHaveCount(0, { timeout: 10_000 });
 
@@ -85,8 +85,8 @@ test.describe('Удаление и меню статуса главы в сай�
     await chapterRow.locator('button[aria-label^="Статус главы"]').click();
     const menu = sidebar.locator('div[role="menu"]');
     await expect(menu).toBeVisible({ timeout: 5_000 });
-    await menu.getByRole('button', { name: 'Удалить главу', exact: true }).click();
-    await menu.getByRole('button', { name: 'Удалить', exact: true }).click();
+    await menu.getByRole('menuitem', { name: 'Удалить главу', exact: true }).click();
+    await menu.getByRole('menuitem', { name: 'Удалить', exact: true }).click();
 
     await expect(chapterRow).toHaveCount(0, { timeout: 10_000 });
     await expect(filterChip).toHaveCount(0, { timeout: 10_000 });
@@ -127,8 +127,8 @@ test.describe('Удаление и меню статуса главы в сай�
     await statusBtn.click();
     const menu = drawer.locator('div[role="menu"]');
     await expect(menu).toBeVisible({ timeout: 5_000 });
-    await menu.getByRole('button', { name: 'Удалить главу', exact: true }).click();
-    await menu.getByRole('button', { name: 'Удалить', exact: true }).click();
+    await menu.getByRole('menuitem', { name: 'Удалить главу', exact: true }).click();
+    await menu.getByRole('menuitem', { name: 'Удалить', exact: true }).click();
 
     await expect(chapterRow).toHaveCount(0, { timeout: 10_000 });
 

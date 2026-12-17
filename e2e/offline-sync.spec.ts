@@ -42,8 +42,8 @@ test('офлайн: удаление главы из сайдбара доход
   await context.setOffline(true);
   await row.locator('button[aria-label^="Статус главы"]').click();
   const menu = page.locator('aside.sb div[role="menu"]');
-  await menu.getByRole('button', { name: 'Удалить главу', exact: true }).click();
-  await menu.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await menu.getByRole('menuitem', { name: 'Удалить главу', exact: true }).click();
+  await menu.getByRole('menuitem', { name: 'Удалить', exact: true }).click();
   await expect(row).toHaveCount(0, { timeout: 10_000 });
 
   const exists = async () => {

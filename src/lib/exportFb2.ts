@@ -99,7 +99,7 @@ function blocksToFb2(blocks: Block[], images: Fb2Images, inCite = false, listPre
     if (b.kind === 'image') {
       // <image> не допускается внутри <cite>.
       const id = inCite ? null : images.idFor(b.src);
-      if (id) out.push(`<image l:href="#${id}"/>`);
+      if (id) out.push(`<image l:href="#${id}"${b.alt ? ` alt="${escapeXmlAttr(b.alt)}"` : ''}/>`);
     } else if (b.kind === 'p') out.push(...paragraphToFb2(b.runs, listPrefix));
     else if (b.kind === 'heading') {
       const t = runsToFb2(b.runs.filter((r) => r.kind === 'text'));

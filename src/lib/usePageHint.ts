@@ -21,5 +21,6 @@ export function usePageHint(isPage: boolean) {
     localStorage.setItem('editor-page-hinted', '1');
   };
 
-  return { visible, dismiss };
+  // Подсказка о режиме не остаётся висеть после выхода из него.
+  return { visible: visible && isPage, dismiss };
 }

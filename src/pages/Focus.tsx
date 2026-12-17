@@ -147,6 +147,7 @@ export default function Focus() {
           attributesStyle={focusEditorStyle}
           style={{ width: 720, maxWidth: '100%', flexShrink: 0, minHeight: 'calc(100dvh - 200px)' }}
           highlightCharacters={false}
+          ariaLabel={`Текст главы — ${activeChapter.title || 'Без названия'}`}
         />
       </div>
 

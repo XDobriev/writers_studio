@@ -18,6 +18,7 @@ import {
   rectSortingStrategy,
 } from '@dnd-kit/sortable';
 import { dndAccessibility, sortableRoleDescription } from '../lib/dndAccessibility';
+import { focusMenu, onMenuKeyDown } from '../lib/menuKeys';
 import { CSS } from '@dnd-kit/utilities';
 import { Icon } from '../components/Icon';
 import { SectionEmptyState } from '../components/SectionEmptyState';
@@ -91,7 +92,7 @@ function SortableCorkCard({
     if (e.key === 'Escape') { setEditingSynopsis(false); }
   };
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id, attributes: sortableRoleDescription });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id, attributes: sortableRoleDescription, data: { label: c.title || 'Без названия' } });
 
   useEffect(() => {
     if (!menuOpen) {
@@ -223,14 +224,14 @@ function SortableCorkCard({
             aria-expanded={menuOpen}
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, margin: -4, background: menuOpen ? 'var(--bg-deep)' : 'transparent', border: 'none', cursor: 'pointer', borderRadius: 'var(--r-1)', color: 'var(--ink-3)' }}
             title="Изменить статус"
-            aria-label="Изменить статус"
+            aria-label={`Изменить статус главы «${c.title || 'Без названия'}»`}
           >
             <Icon name="moremenu" size={14} />
           </button>
           {menuOpen && (
             <>
               <div style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }} onMouseDown={() => { setMenuOpen(false); setDeleteConfirm(false); }} />
-              {dropdownStyle && <div role="menu" aria-label="Статус главы" style={{ ...dropdownStyle, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: 4, minWidth: 148, boxShadow: 'var(--shadow-pop)' }}>
+              {dropdownStyle && <div role="menu" aria-label="Статус главы" ref={focusMenu} onKeyDown={(e) => onMenuKeyDown(e, () => { setMenuOpen(false); setDeleteConfirm(false); }, menuRef.current)} style={{ ...dropdownStyle, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: 4, minWidth: 148, boxShadow: 'var(--shadow-pop)' }}>
               <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', padding: '4px 8px 6px' }}>Статус</div>
               {STATUS_ORDER.map((s) => (
                 <button
@@ -256,11 +257,14 @@ function SortableCorkCard({
                   <div style={{ display: 'flex', gap: 4 }}>
                     <button
                       type="button"
+                      role="menuitem"
                       onClick={() => { onDeleteChapter(c.id); setMenuOpen(false); setDeleteConfirm(false); }}
                       className="btn-inline-danger"
                     >Удалить</button>
                     <button
                       type="button"
+                      role="menuitem"
+                      autoFocus
                       onClick={() => setDeleteConfirm(false)}
                       style={{ flex: 1, fontSize: 'var(--fs-meta)', padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 'var(--r-1)', cursor: 'pointer', font: '400 var(--fs-meta) var(--font-ui)' }}
                     >Отмена</button>
@@ -269,6 +273,7 @@ function SortableCorkCard({
               ) : (
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => setDeleteConfirm(true)}
                   className="ctx-item ctx-item--danger"
                 >

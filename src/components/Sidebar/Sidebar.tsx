@@ -16,6 +16,7 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { ConvertDraftModal, InsertDraftModal } from '../DraftModals';
 import { useFeatureFlag } from '../../lib/useFeatureFlag';
 import { useEscapeToClose } from '../../lib/useEscapeToClose';
+import { focusMenu, onMenuKeyDown } from '../../lib/menuKeys';
 import { useErrorState } from '../../lib/useErrorState';
 import { ErrorBanner } from '../ErrorBanner';
 import { useProfile } from '../../lib/queries';
@@ -307,7 +308,7 @@ export function Sidebar({
                         type="button"
                         onClick={() => setStatusMenuFor(statusMenuFor === c.id ? null : c.id)}
                         title={`Статус: ${SB_STATUS_LABEL[c.status]}`}
-                        aria-label={`Статус главы: ${SB_STATUS_LABEL[c.status]}`}
+                        aria-label={`Статус главы «${c.title || 'Без названия'}»: ${SB_STATUS_LABEL[c.status]}`}
                         aria-haspopup="menu"
                         aria-expanded={statusMenuFor === c.id}
                         style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, margin: -4, background: 'none', border: 'none', cursor: 'pointer', borderRadius: 'var(--r-1)' }}
@@ -324,6 +325,8 @@ export function Sidebar({
                             <div
                               role="menu"
                               aria-label="Действия с главой"
+                              ref={focusMenu}
+                              onKeyDown={(e) => onMenuKeyDown(e, () => setStatusMenuFor(null), statusMenuRef.current)}
                               style={{ ...dropdownStyle, background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: 4, minWidth: 154, boxShadow: 'var(--shadow-pop)', animation: 'dropdown-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both', overscrollBehavior: 'contain' }}
                             >
                               {onStatusChange && (
@@ -333,6 +336,8 @@ export function Sidebar({
                                     <button
                                       key={s}
                                       type="button"
+                                      role="menuitemradio"
+                                      aria-checked={c.status === s}
                                       onClick={() => { onStatusChange(c.id, s); setStatusMenuFor(null); }}
                                       className="ctx-item"
                                       style={c.status === s ? { background: 'var(--bg-deep)' } : undefined}
@@ -364,6 +369,8 @@ export function Sidebar({
                                       <button
                                         key={t.type}
                                         type="button"
+                                        role="menuitemradio"
+                                        aria-checked={isCurrent}
                                         onClick={() => { onTypeChange(c.id, t.type); setStatusMenuFor(null); }}
                                         className="ctx-item"
                                         style={isCurrent ? { background: 'var(--bg-deep)' } : undefined}
@@ -387,11 +394,14 @@ export function Sidebar({
                                     <div style={{ display: 'flex', gap: 4 }}>
                                       <button
                                         type="button"
+                                        role="menuitem"
                                         onClick={() => { onDeleteChapter(c.id); setStatusMenuFor(null); setDeleteConfirmFor(null); }}
                                         className="btn-inline-danger"
                                       >Удалить</button>
                                       <button
                                         type="button"
+                                        role="menuitem"
+                                        autoFocus
                                         onClick={() => setDeleteConfirmFor(null)}
                                         style={{ flex: 1, fontSize: 'var(--fs-meta)', padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 'var(--r-1)', cursor: 'pointer', font: '400 var(--fs-meta) var(--font-ui)' }}
                                       >Отмена</button>
@@ -400,6 +410,7 @@ export function Sidebar({
                                 ) : (
                                   <button
                                     type="button"
+                                    role="menuitem"
                                     onClick={() => setDeleteConfirmFor(c.id)}
                                     className="ctx-item ctx-item--danger"
                                   >
@@ -546,6 +557,8 @@ export function Sidebar({
                                   className="ctx-menu"
                                   role="menu"
                                   aria-label="Действия с черновиком"
+                                  ref={focusMenu}
+                                  onKeyDown={(e) => onMenuKeyDown(e, () => setDraftMenuFor(null), draftMenuRef.current)}
                                   style={{
                                     ...draftDropdownStyle,
                                     background: 'var(--surface)',

@@ -387,7 +387,7 @@ function SortableChapterRow({
   rankInfo,
   onTypeChange,
 }: RowProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id, attributes: sortableRoleDescription });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id, attributes: sortableRoleDescription, data: { label: c.title || 'Без названия' } });
   const renameInputRef = useRef<HTMLInputElement>(null);
   const [renameValue, setRenameValue] = useState('');
   const pct = c.words > 0 ? Math.round((c.words / maxWords) * 100) : 0;

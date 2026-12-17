@@ -36,8 +36,8 @@ test.describe('Геометрические границы выпадающих 
         // Правый край меню не выходит за пределы экрана
         expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
         // Меню должно полностью отображать свои пункты
-        await expect(menu.getByRole('button', { name: /Пролог/i })).toBeVisible();
-        await expect(menu.getByRole('button', { name: /Интерлюдия/i })).toBeVisible();
+        await expect(menu.getByRole('menuitemradio', { name: /Пролог/i })).toBeVisible();
+        await expect(menu.getByRole('menuitemradio', { name: /Интерлюдия/i })).toBeVisible();
       }
     });
 
