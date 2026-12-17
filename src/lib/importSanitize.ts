@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import { IMPORT_IMAGE_ATTR } from './importImages';
+import { cleanImportAlt, IMPORT_IMAGE_ATTR } from './importImages';
 import { alignOf } from './exportModel';
 
 // Очистка импортированного HTML до подмножества, которое понимает наш TipTap
@@ -63,6 +63,8 @@ function imageBlock(doc: Document, el: Element): HTMLElement | null {
   if (!id) return null;
   const img = doc.createElement('img');
   img.setAttribute(IMPORT_IMAGE_ATTR, id);
+  const alt = cleanImportAlt(el.getAttribute('alt'));
+  if (alt) img.setAttribute('alt', alt);
   return img;
 }
 
@@ -242,7 +244,7 @@ export function normalizeImportHtml(html: string): string {
   const frag = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: [...INLINE_TAGS, ...BLOCK_TAGS, ...CONTAINER_TAGS, 'img'],
     // style разбирается в copyAlign: блоки собираются заново, остальные стили в них не попадают.
-    ALLOWED_ATTR: ['href', 'start', 'style', IMPORT_IMAGE_ATTR],
+    ALLOWED_ATTR: ['href', 'start', 'style', 'alt', IMPORT_IMAGE_ATTR],
     KEEP_CONTENT: true,
     RETURN_DOM_FRAGMENT: true,
   });

@@ -12,16 +12,36 @@ export type ImportImages = Map<string, ImportImage>;
 export const IMPORT_IMAGE_ATTR = 'data-import-id';
 
 const IMG_TAG_RE = /<img\b[^>]*?\sdata-import-id="([^"]+)"[^>]*>/g;
+const ALT_ATTR_RE = /\salt="([^"]*)"/;
+
+/** Длина поля «Описание картинки» в редакторе (`ImageAltField`). */
+const MAX_ALT_LENGTH = 300;
+const FILE_NAME_RE = /\.(jpe?g|png|gif|webp|bmp|tiff?|svg|wmf|emf)$/i;
+// Подписи, которые программы ставят сами: Word — «Picture 1» / «Рисунок 1», вёрстка — «image».
+const GENERIC_ALT_RE = /^(image|img|picture|pic|photo|рисунок|изображение|картинка|фото)[\s_-]*\d*$/i;
+
+/**
+ * Описание картинки из исходного файла. Имя файла и служебные подписи («Picture 1») — не описание:
+ * их читал бы программа чтения с экрана вместо картинки, и в экспорте они остались бы мусором.
+ */
+export function cleanImportAlt(raw: string | null | undefined): string {
+  const alt = (raw ?? '').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!alt || FILE_NAME_RE.test(alt) || GENERIC_ALT_RE.test(alt)) return '';
+  return alt.slice(0, MAX_ALT_LENGTH).trim();
+}
 
 export function referencedImageIds(html: string): string[] {
   return Array.from(html.matchAll(IMG_TAG_RE), (m) => m[1]);
 }
 
-/** Метка → `<img src>`; картинка без URL (не загрузилась) — убирается. */
+/** Метка → `<img src alt>`; картинка без URL (не загрузилась) — убирается. */
 export function rewriteImportImages(html: string, urlById: Map<string, string>): string {
-  return html.replace(IMG_TAG_RE, (_m, id: string) => {
+  return html.replace(IMG_TAG_RE, (tag, id: string) => {
     const url = urlById.get(id);
-    return url ? `<img src="${url.replace(/"/g, '&quot;')}">` : '';
+    if (!url) return '';
+    // Значение уже экранировано разборщиком или сериализатором: подставляем как есть.
+    const alt = tag.match(ALT_ATTR_RE)?.[1];
+    return `<img src="${url.replace(/"/g, '&quot;')}"${alt ? ` alt="${alt}"` : ''}>`;
   });
 }
 

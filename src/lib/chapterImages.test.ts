@@ -6,7 +6,7 @@ vi.mock('./supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
 import JSZip from 'jszip';
 import { Document, Packer, Paragraph, ImageRun } from 'docx';
 import { normalizeImportHtml } from './importSanitize';
-import { referencedImageIds, rewriteImportImages } from './importImages';
+import { cleanImportAlt, referencedImageIds, rewriteImportImages } from './importImages';
 import { parseManuscript } from './importManuscript';
 import { splitManuscript } from './importSplit';
 import type { Book } from './supabase';
@@ -134,6 +134,76 @@ describe('импорт: файлы с картинками', () => {
       expect([...parsed.images.values()][0].bytes).toEqual(PNG);
     },
   );
+});
+
+// B-57: описание картинки (`alt`) из исходного файла доходит до поля «Описание картинки» и в экспорт.
+describe('импорт: описания картинок', () => {
+  const urls = new Map([['img1', URL_1]]);
+  const finalHtml = (html: string) => rewriteImportImages(normalizeImportHtml(html), urls);
+
+  it('очистка и подстановка URL сохраняют описание, в том числе с кавычками', () => {
+    expect(finalHtml('<p>Текст</p><img data-import-id="img1" alt="Карта &quot;Севера&quot; &amp; порта">'))
+      .toBe(`<p>Текст</p><img src="${URL_1}" alt="Карта &quot;Севера&quot; &amp; порта">`);
+  });
+
+  it('описание рядом с меткой внутри абзаца тоже переживает очистку', () => {
+    expect(finalHtml('<p>До <img data-import-id="img1" alt="Герб"> после</p>')).toContain(`<img src="${URL_1}" alt="Герб">`);
+  });
+
+  it('без описания картинка остаётся без alt', () => {
+    expect(finalHtml('<img data-import-id="img1">')).toBe(`<img src="${URL_1}">`);
+  });
+
+  it.each([
+    ['IMG_0042.JPG'], ['image1.png'], ['фото.jpeg'], ['C:\\Users\\a\\Pictures\\cover.png'], ['/tmp/x/cover.webp'],
+    ['Picture 1'], ['image'], ['Рисунок 3'], ['   '],
+  ])('имя файла и служебная подпись «%s» описанием не считаются', (alt) => {
+    expect(cleanImportAlt(alt)).toBe('');
+  });
+
+  it('cleanImportAlt: пробелы схлопываются, угловые скобки убираются, длина — как в поле описания', () => {
+    expect(cleanImportAlt('  Карта \n  <порта>  ')).toBe('Карта порта');
+    expect(cleanImportAlt('а'.repeat(400))).toHaveLength(300);
+  });
+
+  it('DOCX: описание из «Альтернативного текста» Word', async () => {
+    const doc = new Document({ sections: [{ children: [
+      new Paragraph({ children: [new ImageRun({ data: PNG, transformation: { width: 10, height: 10 }, type: 'png', altText: { name: 'Рисунок 1', description: 'Корабль у причала', title: '' } })] }),
+    ] }] });
+    const buf = await Packer.toBuffer(doc);
+    const r = await parseManuscript(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, 'a.docx');
+    const [id] = r.units.flatMap((u) => referencedImageIds(u.html));
+    expect(rewriteImportImages(r.units[0].html, new Map([[id, URL_1]]))).toContain(`<img src="${URL_1}" alt="Корабль у причала">`);
+  });
+
+  const epub = async (img: string) => {
+    const zip = new JSZip();
+    zip.file('META-INF/container.xml', '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>');
+    zip.file('book.opf', '<package><metadata><title>Книга</title></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>');
+    zip.file('c.xhtml', `<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Глава</h1><p>Текст</p>${img}</body></html>`);
+    zip.file('a.png', PNG);
+    const r = await parseManuscript(await zip.generateAsync({ type: 'arraybuffer' }), 'a.epub');
+    const [id] = r.units.flatMap((u) => referencedImageIds(u.html));
+    return rewriteImportImages(r.units[0].html, new Map([[id, URL_1]]));
+  };
+
+  it('EPUB: alt переносится', async () => {
+    expect(await epub('<p><img src="a.png" alt="Вид на порт"/></p>')).toContain(`<img src="${URL_1}" alt="Вид на порт">`);
+  });
+
+  it('EPUB: пустой alt и имя файла вместо описания не переносятся', async () => {
+    expect(await epub('<p><img src="a.png" alt=""/></p>')).toContain(`<img src="${URL_1}">`);
+    expect(await epub('<p><img src="a.png" alt="a.png"/></p>')).toContain(`<img src="${URL_1}">`);
+  });
+
+  it('FB2: атрибут alt у <image> переносится', async () => {
+    const b64 = btoa(String.fromCharCode(...PNG));
+    const fb2 = `<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:x="http://www.w3.org/1999/xlink">
+      <body><section><p>До</p><image x:href="#figure" alt="Схема &quot;замка&quot;"/><p>После</p></section></body>
+      <binary id="figure" content-type="image/png">${b64}</binary></FictionBook>`;
+    const r = await parseManuscript(new TextEncoder().encode(fb2).buffer as ArrayBuffer, 'figures.fb2');
+    expect(rewriteImportImages(r.units[0].html, new Map([['figure', URL_1]]))).toContain(`<img src="${URL_1}" alt="Схема &quot;замка&quot;">`);
+  });
 });
 
 describe('экспорт глав с картинками', () => {
