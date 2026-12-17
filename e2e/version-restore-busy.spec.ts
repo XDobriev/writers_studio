@@ -23,11 +23,7 @@ test('окно версии не закрывается, пока версия �
   expect(error).toBeNull();
 
   await page.reload();
-  const versionsTab = page.locator('#rp-tab-versions');
-  const rightToggle = page.getByRole('button', { name: 'Заметки и версии' });
-  await expect(versionsTab.or(rightToggle)).toBeVisible({ timeout: 20_000 });
-  if (await rightToggle.isVisible()) await rightToggle.click();
-  await versionsTab.click();
+  await page.locator('#rp-tab-versions').click();
   await page.getByRole('button', { name: `Открыть версию: ${label}` }).click();
   const dialog = page.getByRole('dialog', { name: 'Версия главы' });
 
