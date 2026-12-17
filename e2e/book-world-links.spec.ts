@@ -72,6 +72,8 @@ test('связи и места: редактор → панель → карто
   connectionIds = [conn!.id];
 
   // ── 1. Глава с героями и местом ────────────────────────────────────────────
+  // Широкий экран: правая панель «Студии» стоит в ряду с листом от 1340 px (B-27).
+  await page.setViewportSize({ width: 1440, height: 900 });
   const bookHref = await loginAndGetBookHref(page);
   const text = `${anei.name} пришёл в ${city}, где ${talen.name} ждал у стены. ${kira.name} осталась. Потом они ушли.`;
   const chapterId = await createChapterWithText(page, sb, bookHref, title, text);

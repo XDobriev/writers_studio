@@ -33,7 +33,11 @@ test('восстановление версии не возвращает мяг
   expect(error).toBeNull();
 
   await page.reload();
-  await page.locator('#rp-tab-versions').click();
+  const versionsTab = page.locator('#rp-tab-versions');
+  const rightToggle = page.getByRole('button', { name: 'Заметки и версии' });
+  await expect(versionsTab.or(rightToggle)).toBeVisible({ timeout: 20_000 });
+  if (await rightToggle.isVisible()) await rightToggle.click();
+  await versionsTab.click();
   await page.getByRole('button', { name: `Открыть версию: ${label}` }).click();
   await page.getByRole('dialog', { name: 'Версия главы' }).getByRole('button', { name: 'Восстановить' }).click();
   await page.getByRole('alertdialog').getByRole('button').last().click();
