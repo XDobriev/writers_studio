@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import type { ImportUnit } from './importSplit';
-import { IMPORT_IMAGE_ATTR, mimeFromFileName, type ImportImages } from './importImages';
+import { cleanImportAlt, IMPORT_IMAGE_ATTR, mimeFromFileName, type ImportImages } from './importImages';
 import { OWN_EXPORT_MARK, UNTITLED_CHAPTER_TITLE } from './exportModel';
 
 // EPUB → куски по spine: каждый XHTML-файл — кандидат в главу, название — из оглавления
@@ -131,8 +131,10 @@ async function extractImages(zip: JSZip, body: Element, filePath: string, images
       images.set(id, { bytes: await f.async('uint8array'), mime });
       byPath.set(path, id);
     }
+    const alt = cleanImportAlt(img.getAttribute('alt'));
     for (const a of Array.from(img.attributes)) img.removeAttribute(a.name);
     img.setAttribute(IMPORT_IMAGE_ATTR, id);
+    if (alt) img.setAttribute('alt', alt);
   }
 }
 

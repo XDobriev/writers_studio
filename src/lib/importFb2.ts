@@ -1,6 +1,6 @@
 import { escapeText } from './importText';
 import type { ImportUnit } from './importSplit';
-import { IMPORT_IMAGE_ATTR, referencedImageIds, type ImportImages } from './importImages';
+import { cleanImportAlt, IMPORT_IMAGE_ATTR, referencedImageIds, type ImportImages } from './importImages';
 
 // FB2 → HTML. Каждая секция верхнего уровня основного <body> — отдельный кусок (глава),
 // её <title> — <h1>, вложенные секции — <h2>/<h3>. Сноски (<body name="notes">) —
@@ -58,7 +58,8 @@ function imageHtml(el: Element): string {
   const href = el.getAttributeNS('http://www.w3.org/1999/xlink', 'href')
     ?? el.getAttribute('l:href') ?? el.getAttribute('xlink:href') ?? el.getAttribute('href') ?? '';
   const id = href.replace(/^#/, '');
-  return id ? `<img ${IMPORT_IMAGE_ATTR}="${escapeText(id)}">` : '';
+  const alt = cleanImportAlt(el.getAttribute('alt'));
+  return id ? `<img ${IMPORT_IMAGE_ATTR}="${escapeText(id)}"${alt ? ` alt="${escapeText(alt)}"` : ''}>` : '';
 }
 
 function inline(el: Element): string {
