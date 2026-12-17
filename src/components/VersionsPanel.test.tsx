@@ -9,6 +9,8 @@ let ownPro = false;
 let hasNamed = true;
 let emergency: string[] = [];
 let unlabeled = false;
+let autos: Array<{ id: string; trigger: string; created_at: string; word_count: number }> = [];
+let modalProps: { version: { id: string } | null; onRestored: (content: string) => void } | null = null;
 const version = (id: string, label: string) =>
   ({ id, chapter_id: 'c1', user_id: 'me', word_count: 5, label, trigger: 'manual', created_at: '2026-12-01T10:00:00Z' });
 
@@ -21,11 +23,12 @@ vi.mock('../lib/queries', () => ({
     data: [
       ...(hasNamed ? [version('v1', 'Моя редакция')] : []),
       ...(unlabeled ? [{ ...version('u1', ''), label: null }] : []),
+      ...autos.map((a) => ({ ...version(a.id, ''), label: null, ...a })),
       ...emergency.map((label, i) => version(`e${i}`, label)),
     ],
   }),
 }));
-vi.mock('./VersionModal', () => ({ VersionModal: () => null }));
+vi.mock('./VersionModal', () => ({ VersionModal: (p: NonNullable<typeof modalProps>) => { modalProps = p; return null; } }));
 vi.mock('./ConfirmDialog', () => ({ ConfirmDialog: () => null }));
 
 import { VersionsPanel } from './VersionsPanel';
@@ -42,7 +45,7 @@ function mount(isPro: boolean) {
   return el.textContent ?? '';
 }
 
-beforeEach(() => { ownerPlan = null; ownPro = false; hasNamed = true; emergency = []; unlabeled = false; });
+beforeEach(() => { ownerPlan = null; ownPro = false; hasNamed = true; emergency = []; unlabeled = false; autos = []; modalProps = null; });
 afterEach(() => act(() => root?.unmount()));
 
 describe('VersionsPanel: тариф книги', () => {
@@ -131,5 +134,62 @@ describe('VersionsPanel: подписи копий', () => {
     const text = mount(true);
     expect(text).toContain('перед откатом');
     expect(text).not.toContain('вручную');
+  });
+});
+
+// B-56: снимки одной минуты различимы до открытия, в том числе по доступному имени кнопки.
+describe('VersionsPanel: различимые снимки', () => {
+  beforeEach(() => { hasNamed = false; });
+  const cards = () => Array.from(el.querySelectorAll<HTMLButtonElement>('button[aria-label^="Открыть версию"]'));
+
+  it('два снимка одной минуты различаются секундой, причиной и объёмом', () => {
+    autos = [
+      { id: 'a1', trigger: 'chapter_switch', created_at: '2026-12-01T10:00:42Z', word_count: 120 },
+      { id: 'a2', trigger: 'beforeunload', created_at: '2026-12-01T10:00:05Z', word_count: 118 },
+    ];
+    mount(true);
+    const labels = cards().map((b) => b.getAttribute('aria-label')!);
+    expect(new Set(labels).size).toBe(2);
+    expect(labels[0]).toMatch(/\d\d:\d\d:42/);
+    expect(labels[0]).toContain('смена главы');
+    expect(labels[0]).toContain('120 сл.');
+    expect(labels[1]).toMatch(/\d\d:\d\d:05/);
+    expect(labels[1]).toContain('при закрытии');
+    // На экране секунда тоже видна.
+    expect(cards()[0].textContent).toMatch(/\d\d:\d\d:42/);
+  });
+
+  it('снимок, один в своей минуте, показан без секунд', () => {
+    autos = [
+      { id: 'a1', trigger: 'timer', created_at: '2026-12-01T10:00:42Z', word_count: 120 },
+      { id: 'a2', trigger: 'timer', created_at: '2026-12-01T11:30:05Z', word_count: 118 },
+    ];
+    mount(true);
+    for (const b of cards()) expect(b.textContent).not.toMatch(/\d\d:\d\d:\d\d/);
+    expect(cards()[0].getAttribute('aria-label')).toContain('каждые 30 мин');
+  });
+
+  it('подсказка о копиях упоминает и восстановление', () => {
+    expect(mount(true)).toContain('перед восстановлением');
+    act(() => root!.unmount());
+    expect(mount(false)).toContain('перед восстановлением');
+  });
+});
+
+describe('VersionsPanel: после отката есть путь к прежнему тексту', () => {
+  beforeEach(() => { hasNamed = false; });
+
+  it('показывает «Открыть предыдущий текст» и открывает снимок «перед откатом»', () => {
+    autos = [
+      { id: 'old', trigger: 'timer', created_at: '2026-12-01T09:00:00Z', word_count: 50 },
+      { id: 'before', trigger: 'manual', created_at: '2026-12-01T10:00:00Z', word_count: 120 },
+    ];
+    mount(true);
+    expect(el.textContent).not.toContain('Открыть предыдущий текст');
+    act(() => modalProps!.onRestored('<p>Новый</p>'));
+    const open = Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'Открыть предыдущий текст')!;
+    expect(open).toBeTruthy();
+    act(() => open.click());
+    expect(modalProps!.version!.id).toBe('before');
   });
 });
