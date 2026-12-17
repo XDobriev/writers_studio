@@ -26,14 +26,14 @@ function layout(width: number, mode: Parameters<typeof useEditorLayout>[0]) {
 afterEach(() => { act(() => root?.unmount()); root = null; });
 
 describe('правая панель в режиме «Студия»', () => {
-  it.each([1324, 1360, 1440])('на широком экране (%i px) стоит в ряду и не сжимает лист 680 px (B-27)', (width) => {
+  it.each([1340, 1360, 1440])('на широком экране (%i px) стоит в ряду и не сжимает лист 680 px (B-27)', (width) => {
     const l = layout(width, 'studio');
     expect(l).toMatchObject({ showRight: true, rightAsDrawer: false, cols: '260px 1fr 320px', sheetWidth: 680 });
-    // 260 (левая) + 320 (правая) + 64 (wrapPad 32×2) + 680 (лист) = 1324 px.
-    expect(width - 260 - 320 - 64).toBeGreaterThanOrEqual(680);
+    // 260 (левая) + 320 (правая) + 64 (wrapPad 32×2) + 16 (запас под скроллбар) + 680 (лист) = 1340 px.
+    expect(width - 260 - 320 - 64 - 16).toBeGreaterThanOrEqual(680);
   });
 
-  it.each([768, 900, 1023, 1199, 1200, 1280, 1323])('уже 1324 px (%i px) открывается выезжающей панелью, оставляя лист полным', (width) => {
+  it.each([768, 900, 1023, 1199, 1200, 1280, 1324, 1339])('уже 1340 px (%i px) открывается выезжающей панелью, оставляя лист полным', (width) => {
     expect(layout(width, 'studio')).toMatchObject({ showRight: false, rightAsDrawer: true, cols: '260px 1fr' });
   });
 

@@ -324,4 +324,16 @@ describe('useChapterWorkspace', () => {
     await act(async () => {});
     expect(ws.missingChapterNotice).toBeNull();
   });
+
+  it('поздний ответ корзины не возвращает уведомление после ручного переключения главы', async () => {
+    let resolveTrash!: (v: Array<{ id: string; chapterId: string; title: string; words: number; deletedAt: string }>) => void;
+    listDeletedChapters.mockReturnValueOnce(new Promise((r) => { resolveTrash = r; }));
+    localStorage.setItem('lastChapter_b1', 'c-trashed');
+    mount('/books/b1/editor', [ch('c1', 0), ch('c2', 1)]);
+    act(() => ws.chapterActions.onSelectChapter('c2'));
+    await act(async () => {
+      resolveTrash([{ id: 't1', chapterId: 'c-trashed', title: 'Пропавшая', words: 10, deletedAt: '2026-12-17T10:00:00Z' }]);
+    });
+    expect(ws.missingChapterNotice).toBeNull();
+  });
 });

@@ -96,6 +96,7 @@ export function useChapterWorkspace({
   const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
   const [missingNotice, setMissingNotice] = useState<{ bookId: string; message: string } | null>(null);
   const checkedMissingRef = useRef<string | null>(null);
+  const selectionSeqRef = useRef(0);
   const activeBookIdRef = useRef<string | undefined>(bookId);
   activeBookIdRef.current = bookId;
   // Глава, в которую сейчас вставляют сцену: её редактор снят, пока вставка не закончится.
@@ -147,15 +148,19 @@ export function useChapterWorkspace({
     ) {
       checkedMissingRef.current = missingId;
       const targetBookId = bookId;
-      const fallbackTitle = nextChapter.title;
+      const seq = selectionSeqRef.current;
+      const fromLink = Boolean(activeId);
+      const openedTitle = nextChapter.title.trim() || 'Без названия';
       void listDeletedChapters(targetBookId)
         .then((deleted) => {
-          if (activeBookIdRef.current !== targetBookId) return;
+          if (activeBookIdRef.current !== targetBookId || selectionSeqRef.current !== seq) return;
           const trashed = deleted.find((d) => d.chapterId === missingId);
           if (!trashed) return;
+          const trashedTitle = trashed.title.trim() || 'Без названия';
+          const prefix = fromLink ? 'Глава' : 'Предыдущая глава';
           setMissingNotice({
             bookId: targetBookId,
-            message: `Предыдущая глава «${trashed.title}» сейчас в корзине — открыта «${fallbackTitle}». Её можно вернуть в структуре книги.`,
+            message: `${prefix} «${trashedTitle}» сейчас в корзине — открыта «${openedTitle}». Её можно вернуть в структуре книги.`,
           });
         })
         .catch(() => { /* не мешаем работе редактора, если корзина недоступна */ });
@@ -175,6 +180,7 @@ export function useChapterWorkspace({
   // только сцены; при уходе со сцены сбрасываются обе очереди.
   const selectChapter = useCallback((id: string) => {
     void flushDraft();
+    selectionSeqRef.current += 1;
     setMissingNotice(null);
     if (bookId) localStorage.setItem(lastChapterStorageKey(bookId), id);
     setSearch(withParams(search, { draft: null, chapter: id }), { replace: false });
@@ -183,6 +189,7 @@ export function useChapterWorkspace({
   const selectDraft = useCallback((id: string) => {
     void flush();
     void flushDraft();
+    selectionSeqRef.current += 1;
     setMissingNotice(null);
     setSearch(withParams(search, { chapter: null, draft: id }), { replace: false });
   }, [search, setSearch, flush, flushDraft]);

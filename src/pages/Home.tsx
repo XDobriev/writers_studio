@@ -168,6 +168,8 @@ export default function Home() {
     queryClient.setQueryData<Book[]>(QUERY_KEYS.books(user!.id), (prev) => [book, ...(prev ?? []).filter((b) => b.id !== book.id)]);
     void flushPersistedQueryCache();
     if (forkSeriesTransfer.enabled) {
+      // Перенос серии обновляет series_id/series_order на сервере у обеих книг.
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.books(user!.id) });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.seriesList(user!.id) });
     }
     setShowFork(false);

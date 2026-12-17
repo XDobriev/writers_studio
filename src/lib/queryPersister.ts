@@ -1,11 +1,11 @@
-// Асинхронный Persister для TanStack Query поверх IndexedDB (offlineStore.meta).
-// Троттлит запись (~1000 мс, leading + trailing), сериализует операции через enqueueByKey,
-// сбрасывает отложенную запись при уходе со страницы и по запросу (flushPersistedQueryCache)
-// и отменяет её при removeClient / clearOfflineStore — не создаёт транзакций IDB на каждый
-// символ и не теряет новый список книг при быстрой перезагрузке (B-27).
+// Асинхронный Persister для TanStack Query поверх IndexedDB (offlineStore.meta)
+// с fallback в localStorage. Троттлит запись (~1000 мс, leading + trailing),
+// сериализует операции IDB через enqueueByKey, сбрасывает отложенную запись при уходе
+// со страницы и по запросу (flushPersistedQueryCache) и отменяет её при removeClient /
+// clearOfflineStore — не создаёт транзакций на каждый символ и не теряет новый список
+// книг при быстрой перезагрузке (B-27).
 
 import type { PersistedClient, Persister } from '@tanstack/react-query-persist-client';
-import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 import {
   deleteOfflineMeta,
   getOfflineMeta,
@@ -19,18 +19,25 @@ const LEGACY_LS_KEY = 'REACT_QUERY_OFFLINE_CACHE';
 const THROTTLE_MS = 1000;
 
 let activeFlush: (() => Promise<void>) | null = null;
+let lifecycleBound = false;
 
-/** Немедленно записывает отложенный снимок кэша в IndexedDB (например, сразу после создания книги). */
+/** Немедленно записывает отложенный снимок кэша на диск (например, сразу после создания книги). */
 export function flushPersistedQueryCache(): Promise<void> {
   return activeFlush ? activeFlush() : Promise.resolve();
 }
 
+function bindLifecycleFlushOnce(): void {
+  if (lifecycleBound || typeof window === 'undefined') return;
+  lifecycleBound = true;
+  const flushNow = () => { void flushPersistedQueryCache(); };
+  window.addEventListener('pagehide', flushNow);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushNow();
+  });
+}
+
 export function createIndexedDbQueryPersister(): Persister {
-  if (!hasIndexedDb()) {
-    activeFlush = null;
-    const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
-    return createSyncStoragePersister({ storage });
-  }
+  const useIdb = hasIndexedDb();
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pendingClient: PersistedClient | null = null;
@@ -46,6 +53,16 @@ export function createIndexedDbQueryPersister(): Persister {
 
   registerOfflineClearHook(cancelPending);
 
+  const writeSnapshot = (snapshot: PersistedClient): Promise<void> => {
+    if (useIdb) return setOfflineMeta(RQ_META_KEY, snapshot);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(LEGACY_LS_KEY, JSON.stringify(snapshot));
+      }
+    } catch { /* квота или приватный режим */ }
+    return Promise.resolve();
+  };
+
   const flush = (): Promise<void> => {
     if (timer) {
       clearTimeout(timer);
@@ -55,18 +72,11 @@ export function createIndexedDbQueryPersister(): Persister {
     pendingClient = null;
     if (!snapshot) return Promise.resolve();
     lastFlushAt = Date.now();
-    return setOfflineMeta(RQ_META_KEY, snapshot);
+    return writeSnapshot(snapshot);
   };
 
   activeFlush = flush;
-
-  if (typeof window !== 'undefined') {
-    const flushNow = () => { void flush(); };
-    window.addEventListener('pagehide', flushNow);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flushNow();
-    });
-  }
+  bindLifecycleFlushOnce();
 
   return {
     persistClient: (client: PersistedClient) => {
@@ -81,17 +91,21 @@ export function createIndexedDbQueryPersister(): Persister {
       }
     },
     restoreClient: async (): Promise<PersistedClient | undefined> => {
-      const fromIdb = await getOfflineMeta<PersistedClient>(RQ_META_KEY);
-      if (fromIdb) return fromIdb;
+      if (useIdb) {
+        const fromIdb = await getOfflineMeta<PersistedClient>(RQ_META_KEY);
+        if (fromIdb) return fromIdb;
+      }
 
-      // Одноразовая миграция кэша из старого localStorage, чтобы не терять данные после обновления.
+      // Одноразовая миграция кэша из старого localStorage (или прямое чтение без IndexedDB).
       try {
         if (typeof localStorage === 'undefined') return undefined;
         const legacyRaw = localStorage.getItem(LEGACY_LS_KEY);
         if (!legacyRaw) return undefined;
         const parsed = JSON.parse(legacyRaw) as PersistedClient;
-        await setOfflineMeta(RQ_META_KEY, parsed);
-        localStorage.removeItem(LEGACY_LS_KEY);
+        if (useIdb) {
+          await setOfflineMeta(RQ_META_KEY, parsed);
+          localStorage.removeItem(LEGACY_LS_KEY);
+        }
         return parsed;
       } catch {
         return undefined;
@@ -99,7 +113,7 @@ export function createIndexedDbQueryPersister(): Persister {
     },
     removeClient: async () => {
       cancelPending();
-      await deleteOfflineMeta(RQ_META_KEY);
+      if (useIdb) await deleteOfflineMeta(RQ_META_KEY);
       try {
         if (typeof localStorage !== 'undefined') localStorage.removeItem(LEGACY_LS_KEY);
       } catch { /* noop */ }

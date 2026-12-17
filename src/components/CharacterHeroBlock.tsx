@@ -49,14 +49,20 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
 
   useEffect(() => { setName(character.name); }, [character.id, character.name]);
   useEffect(() => {
+    if (nameRef.current) autoResize(nameRef.current);
+  }, [name, character.id, isMobile]);
+  useEffect(() => {
     const el = nameRef.current;
-    if (!el) return;
-    autoResize(el);
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => autoResize(el));
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let lastWidth = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === lastWidth) return;
+      lastWidth = el.clientWidth;
+      autoResize(el);
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [name, character.id, isMobile]);
+  }, []);
   useEffect(() => { setQuote(character.quote); }, [character.id, character.quote]);
   useEffect(() => {
     const previous = previousAliasPropsRef.current;
@@ -265,9 +271,9 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
           style={{
             display: 'block', width: '100%',
             fontFamily: 'var(--font-serif)', fontWeight: 600,
-            fontSize: isMobile ? 28 : 'clamp(28px, 4vw, 44px)',
+            fontSize: isMobile ? 'var(--fs-display-sm)' : 'clamp(var(--fs-display-sm), 4vw, var(--fs-display))',
             lineHeight: 1.15, letterSpacing: '-0.018em',
-            marginBottom: 6, background: 'transparent', border: 'none', outline: 'none',
+            marginBottom: 6, background: 'transparent', border: 'none',
             color: 'var(--ink)', padding: '4px 0', resize: 'none', overflow: 'hidden',
             overflowWrap: 'anywhere', textAlign: isMobile ? 'center' : 'left',
           }}
