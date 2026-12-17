@@ -134,13 +134,13 @@ begin
   restored := public.restore_deleted_chapter(snap_id);
   if restored <> ch1 then raise exception '(г) вернулась не та глава: %', restored; end if;
 
-  -- (д) Глава вернулась целиком: тот же id, текст, в конце книги, с версией, привязкой, ссылками.
+  -- (д) Глава вернулась целиком: тот же id, текст, на прежнем месте (перед «Второй»), с версией, привязкой, ссылками.
   reset role;
   select * into r from public.chapters where id = ch1;
   if r.title <> 'Первая' or r.content <> '<p>текст первой</p>' or r.book_id <> book then
     raise exception '(д) глава восстановлена неверно: %', to_jsonb(r);
   end if;
-  if r.position <> 2 then raise exception '(д) позиция должна быть в конце, а не %', r.position; end if;
+  if r.position <> 0 then raise exception '(д) позиция должна быть прежней (0), а не %', r.position; end if;
   if r.user_id <> e then raise exception '(д) автором должен стать вернувший'; end if;
   if not exists (select 1 from public.chapter_versions where chapter_id = ch1 and label = 'веха') then
     raise exception '(д) версия не вернулась';

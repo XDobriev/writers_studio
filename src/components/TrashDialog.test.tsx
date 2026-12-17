@@ -12,7 +12,20 @@ vi.mock('../lib/supabase', () => ({ supabase: { rpc, from: vi.fn() } }));
 const { TrashDialog } = await import('./TrashDialog');
 
 const rows = [
-  { id: 't1', chapter_id: 'c1', title: 'Пропавшая глава', words: 41, deleted_at: new Date().toISOString() },
+  {
+    id: 't1',
+    chapter_id: 'c1',
+    title: 'Пропавшая глава',
+    words: 41,
+    deleted_at: new Date().toISOString(),
+    prev_chapter_id: 'c0',
+    next_chapter_id: 'c2',
+  },
+];
+
+const defaultChapters = [
+  { id: 'c0', title: 'Глава 1' },
+  { id: 'c2', title: 'Эпилог' },
 ];
 
 function answer(overrides: Partial<Record<string, unknown>> = {}) {
@@ -24,14 +37,17 @@ function answer(overrides: Partial<Record<string, unknown>> = {}) {
 
 let root: Root | null = null;
 
-async function open(canPurge = true) {
+async function open(
+  canPurge = true,
+  chapters: readonly { id: string; title: string }[] | undefined = defaultChapters,
+) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     root!.render(createElement(QueryClientProvider, { client },
-      createElement(TrashDialog, { bookId: 'b1', open: true, onClose: () => {}, canPurge })));
+      createElement(TrashDialog, { bookId: 'b1', open: true, onClose: () => {}, canPurge, chapters })));
   });
 }
 
@@ -71,11 +87,74 @@ describe('TrashDialog', () => {
     await shows('Корзина пуста.');
   });
 
-  it('«Вернуть» возвращает главу и сообщает, где её искать', async () => {
+  it('«Вернуть» при живых соседях возвращает главу на прежнее место без вопроса', async () => {
     await open();
     await click('Вернуть главу «Пропавшая глава»');
     expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1' }]]);
-    await shows('возвращена в конец книги');
+    await shows('возвращена на прежнее место');
+  });
+
+  it('если соседних глав уже нет — спрашивает место и передаёт p_position', async () => {
+    await open(true, [
+      { id: 'other1', title: 'Начало' },
+      { id: 'other2', title: 'Финал' },
+    ]);
+    await click('Вернуть главу «Пропавшая глава»');
+    expect(calls('restore_deleted_chapter')).toHaveLength(0);
+    await shows('Прежних соседних глав уже нет. Куда поставить?');
+
+    const select = document.querySelector('select') as HTMLSelectElement;
+    expect(select).toBeTruthy();
+    expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([
+      ['0', 'В начало книги'],
+      ['1', 'После «Начало»'],
+      ['2', 'В конец книги'],
+    ]);
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+      setter.call(select, '1');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click('Поставить');
+    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_position: 1 }]]);
+    await shows('возвращена после «Начало»');
+  });
+
+  it('в пустой книге возвращает сразу, не спрашивая место', async () => {
+    answer({
+      list_deleted_chapters: {
+        data: [{ ...rows[0], prev_chapter_id: null, next_chapter_id: null }],
+        error: null,
+      },
+    });
+    await open(true, []);
+    await click('Вернуть главу «Пропавшая глава»');
+    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1' }]]);
+    await shows('возвращена в книгу');
+  });
+
+  it('старый снимок без соседей в непустой книге спрашивает, куда поставить', async () => {
+    answer({
+      list_deleted_chapters: {
+        data: [{ ...rows[0], prev_chapter_id: null, next_chapter_id: null }],
+        error: null,
+      },
+    });
+    await open(true, [{ id: 'only', title: 'Единственная' }]);
+    await click('Вернуть главу «Пропавшая глава»');
+    expect(calls('restore_deleted_chapter')).toHaveLength(0);
+    await shows('Прежних соседних глав уже нет. Куда поставить?');
+
+    const select = document.querySelector('select') as HTMLSelectElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+      setter.call(select, '0');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click('Поставить');
+    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_position: 0 }]]);
+    await shows('возвращена в начало книги');
   });
 
   it('отказ сервера показывает понятный текст', async () => {
