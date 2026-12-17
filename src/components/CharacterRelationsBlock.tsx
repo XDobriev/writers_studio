@@ -7,6 +7,7 @@ import { RelationshipHistory, RelationshipStateFields, type RelationshipState, t
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { useCharacterRelationships } from '../lib/useCharacterRelationships';
+import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 import '../styles/character-relationships.css';
 
 export interface ChapterMomentDropdownProps {
@@ -455,7 +456,9 @@ export function CharacterRelationshipsSection({
           </button>
         </div>
       )}
-      {rels.isLoading ? (
+      {rels.isOffline ? (
+        <p className="rel-hint">{NOT_LOADED_OFFLINE}</p>
+      ) : rels.isLoading ? (
         <p className="rel-hint">Загрузка связей и истории…</p>
       ) : (
         <CharacterRelationsBlock

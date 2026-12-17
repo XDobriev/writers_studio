@@ -37,3 +37,6 @@ export function useOnlineStatus(): boolean {
 
   return isOnline;
 }
+
+/** Вместо «Загрузка…», когда запрос стоит на паузе без сети: ответа не будет, пока связь не вернётся. */
+export const NOT_LOADED_OFFLINE = 'Нет сети — появится после подключения.';

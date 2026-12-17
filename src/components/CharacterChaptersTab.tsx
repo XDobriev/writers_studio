@@ -1,19 +1,30 @@
 import type { CSSProperties } from 'react';
 import { useChapterCharacters } from '../lib/queries';
 import { getCharacterColor } from '../lib/pov';
+import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 
 export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }: {
   characterId: string;
   characterIndex: number;
   onNavigate: (chapterId: string) => void;
 }) {
-  const { data: rows, isLoading } = useChapterCharacters(characterId);
+  const { data: rows, isPending, isFetching, fetchStatus } = useChapterCharacters(characterId);
 
-  if (isLoading) {
+  if (!rows && fetchStatus === 'paused') {
+    return <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>{NOT_LOADED_OFFLINE}</div>;
+  }
+
+  // isPending, а не isLoading: пока кэш читается с устройства, запрос не идёт, но и данных нет.
+  // Пустой ответ из кэша перепроверяется — до нового ответа «не упомянут» не пишем.
+  if (!rows?.length && (isPending || isFetching)) {
     return <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>Загрузка…</div>;
   }
 
-  if (!rows || rows.length === 0) {
+  if (!rows) {
+    return <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>Не удалось загрузить список глав.</div>;
+  }
+
+  if (rows.length === 0) {
     return (
       <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', padding: '16px 0' }}>
         Персонаж ещё не упомянут ни в одной главе

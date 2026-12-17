@@ -24,6 +24,7 @@ import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from './ErrorBanner';
 import { toUserMessage } from '../lib/errors';
+import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 
 /** Нажатие мышью не уводит курсор из текста. */
 const keepTextFocus = (e: { preventDefault: () => void }) => e.preventDefault();
@@ -104,10 +105,14 @@ export function RightPanel({
     todo: 'var(--note-todo-soft)', important: 'var(--note-important-soft)',
   };
   const { error: noteError, setError: setNoteError, clearError: clearNoteError } = useErrorState();
-  const { data: allNotes = [] } = useNotes(bookId);
+  const { data: allNotes = [], isPending: notesPending, fetchStatus: notesFetch } = useNotes(bookId);
   const { onAdd, onUpdate, onDelete: handleDelete, isSaving: saving } = useNoteMutations({ bookId, userId, setError: setNoteError });
-  const { data: chapterMembers = [], isPending: membersLoading, error: membersError } = useChapterMembers(chapterId);
-  const { data: bookCharacters = [], isFetching: charactersLoading, error: charactersError, hasNextPage, fetchNextPage } = useCharacters(bookId);
+  const { data: chapterMembers = [], isPending: membersLoading, error: membersError, fetchStatus: membersFetch } = useChapterMembers(chapterId);
+  const { data: charactersData, isFetching: charactersFetching, error: charactersError, fetchStatus: charactersFetch, hasNextPage, fetchNextPage } = useCharacters(bookId);
+  const bookCharacters = useMemo(() => charactersData ?? [], [charactersData]);
+  // Пока героев не прислали (в том числе читается кэш), «в книге их нет» писать рано.
+  const charactersOffline = charactersData === undefined && charactersFetch === 'paused';
+  const charactersLoading = charactersFetching || (charactersData === undefined && !charactersError && !charactersOffline);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
   // Связи героев главы: в демо героев подменяет учебный набор, запросов о связях нет.
   const relationsBook = demoCast || demo ? undefined : bookId;
@@ -366,7 +371,7 @@ export function RightPanel({
                         loading={charactersLoading}
                         loadMore={loadMore}
                         onChoose={(id) => saveCharacterLink('setPov', id, member.character_id)}
-                        emptyMessage="Других персонажей пока нет"
+                        emptyMessage={charactersOffline ? NOT_LOADED_OFFLINE : 'Других персонажей пока нет'}
                       >
                         <ChapterCharacterName member={member} />
                         <Icon name="chevd" size={12} />
@@ -394,7 +399,7 @@ export function RightPanel({
                   loading={charactersLoading}
                   loadMore={loadMore}
                   onChoose={(id) => saveCharacterLink('setPov', id)}
-                  emptyMessage="В книге пока нет персонажей"
+                  emptyMessage={charactersOffline ? NOT_LOADED_OFFLINE : 'В книге пока нет персонажей'}
                 >
                   + Назначить POV
                 </ChapterCharacterPicker>
@@ -404,7 +409,7 @@ export function RightPanel({
             </section>
             <section ref={sceneSection} className="rp-members" aria-label="Персонажи главы">
               <div className="rp-members-head">Персонажи главы</div>
-              {canEditLinks && !charactersLoading && bookCharacters.length === 0 ? (
+              {canEditLinks && !charactersLoading && !charactersOffline && bookCharacters.length === 0 ? (
                 <button type="button" className="rp-member-btn rp-character-picker-trigger" onClick={() => navigate(`/books/${bookId}/characters?create=true`)}>
                   + Создать персонажа
                 </button>
@@ -418,13 +423,13 @@ export function RightPanel({
                   loading={charactersLoading}
                   loadMore={loadMore}
                   onChoose={(id) => saveCharacterLink('attach', id)}
-                  emptyMessage={bookCharacters.length ? 'Все персонажи уже добавлены' : 'В книге пока нет персонажей'}
+                  emptyMessage={charactersOffline ? NOT_LOADED_OFFLINE : bookCharacters.length ? 'Все персонажи уже добавлены' : 'В книге пока нет персонажей'}
                 >
                   + Добавить персонажа
                 </ChapterCharacterPicker>
               )}
               {sceneError && <ErrorBanner size="sm" message={toUserMessage(sceneError)} />}
-              {membersLoading && <p className="rp-character-empty" role="status">Загружаем персонажей…</p>}
+              {membersLoading && <p className="rp-character-empty" role="status">{membersFetch === 'paused' ? NOT_LOADED_OFFLINE : 'Загружаем персонажей…'}</p>}
               {sceneMembers.map((member) => {
                 const name = member.characters?.name || 'Без имени';
                 const isSelected = selectedCharId === member.character_id;
@@ -634,9 +639,12 @@ export function RightPanel({
                 </div>
               </div>
             )}
-            {notes.length === 0 && !showForm && (
+            {notesPending && notesFetch !== 'paused' && !demo && notes.length === 0 && !showForm && (
+              <p style={{ padding: '24px 14px', margin: 0, color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }} role="status">Загрузка…</p>
+            )}
+            {!(notesPending && notesFetch !== 'paused' && !demo) && notes.length === 0 && !showForm && (
               <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-                {chapterId ? 'Заметок для этой главы нет' : isDraftScene ? 'Заметок для этого черновика нет' : 'Нет заметок'}
+                {notesPending && !demo ? NOT_LOADED_OFFLINE : chapterId ? 'Заметок для этой главы нет' : isDraftScene ? 'Заметок для этого черновика нет' : 'Нет заметок'}
                 <button className="btn btn--primary" style={{ fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 6 }} onMouseDown={keepTextFocus} onClick={openForm}>
                   <Icon name="plus" size={13} /> Добавить заметку
                 </button>

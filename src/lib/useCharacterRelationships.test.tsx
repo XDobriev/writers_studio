@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, IsRestoringProvider, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useCharacterRelationships } from './useCharacterRelationships';
@@ -46,7 +46,7 @@ describe('useCharacterRelationships', () => {
     });
   });
 
-  function renderHook() {
+  function renderHook(restoring = false) {
     let result: ReturnType<typeof useCharacterRelationships> | null = null;
     const container = document.createElement('div');
     const root = createRoot(container);
@@ -65,7 +65,9 @@ describe('useCharacterRelationships', () => {
       root.render(
         <MemoryRouter initialEntries={['/books/book-1/characters?character=char-1']}>
           <QueryClientProvider client={client}>
-            <TestComponent />
+            <IsRestoringProvider value={restoring}>
+              <TestComponent />
+            </IsRestoringProvider>
           </QueryClientProvider>
         </MemoryRouter>,
       );
@@ -76,6 +78,27 @@ describe('useCharacterRelationships', () => {
       unmount: () => act(() => root.unmount()),
     };
   }
+
+  it('пока кэш читается с устройства, связи считаются загружающимися, а не отсутствующими (B-53)', () => {
+    const { get, unmount } = renderHook(true);
+    try {
+      expect(get().isLoading).toBe(true);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('без сети и без кэша не крутит загрузку и не выдаёт это за «связей нет» (B-53)', () => {
+    onlineManager.setOnline(false);
+    const { get, unmount } = renderHook();
+    try {
+      expect(get().isOffline).toBe(true);
+      expect(get().isLoading).toBe(false);
+    } finally {
+      unmount();
+      onlineManager.setOnline(true);
+    }
+  });
 
   it('создает связь и оптимистично обновляет кэш relationships', async () => {
     client.setQueryData(QUERY_KEYS.relationships('book-1'), []);

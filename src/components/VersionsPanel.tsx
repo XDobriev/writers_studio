@@ -8,6 +8,7 @@ import { VersionModal } from './VersionModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from './ErrorBanner';
+import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 
 interface VersionsPanelProps {
   chapterId: string;
@@ -28,7 +29,7 @@ const EMERGENCY_COPY = /^(Из другого окна|Несохранённы�
 
 export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, currentContent, isPro, onRestoreContent, onBeforeRestore, onRebase }: VersionsPanelProps) {
   const { error: versionError, setError: setVersionError, clearError: clearVersionError } = useErrorState();
-  const { data: versions = [], isLoading } = useChapterVersions(chapterId);
+  const { data: versions = [], isPending, isError, fetchStatus } = useChapterVersions(chapterId);
   const { createNamed, remove } = useVersionMutations(chapterId, userId);
   const { ownerPlan } = useBookEntitlements(bookId);
   // Уже созданные именованные платный соавтор видит и в бесплатной книге; создавать новые
@@ -89,10 +90,11 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
     }
   }
 
-  if (isLoading) {
+  // isPending, а не isLoading: пока кэш читается с устройства, «копий нет» писать рано.
+  if (chapterId && isPending && !isError) {
     return (
       <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }}>
-        Загрузка…
+        {fetchStatus === 'paused' ? NOT_LOADED_OFFLINE : 'Загрузка…'}
       </div>
     );
   }
@@ -155,7 +157,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
 
       {versions.length === 0 && (
         <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }}>
-          Нет сохранённых копий
+          {isError ? 'Не удалось загрузить копии' : 'Нет сохранённых копий'}
         </div>
       )}
 

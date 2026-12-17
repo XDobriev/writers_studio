@@ -1,16 +1,19 @@
 import { HEATMAP_WEEKS, type ActivityData } from '../lib/activity';
 import { fmtNumber, plural, pluralDays } from '../lib/i18n';
 import { useResponsive } from '../lib/useResponsive';
+import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 
 const MOBILE_WEEKS = 13;
 
 interface ActivityHeatmapProps {
   activityData: ActivityData | null;
+  /** Статистика не придёт, пока нет сети. */
+  offline?: boolean;
 }
 
 // Карточка «История активности» дашборда: heatmap по дням, столбцы по неделям,
 // легенда интенсивности и график накопленного объёма. Данные — из computeActivityData.
-export function ActivityHeatmap({ activityData }: ActivityHeatmapProps) {
+export function ActivityHeatmap({ activityData, offline }: ActivityHeatmapProps) {
   const { isMobile } = useResponsive();
   return (
     <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 12, padding: '20px 24px' }}>
@@ -35,7 +38,7 @@ export function ActivityHeatmap({ activityData }: ActivityHeatmapProps) {
 
       {!activityData || activityData.cells.every(c => c.delta === 0 || c.future) ? (
         <div style={{ color: 'var(--ink-3)', fontSize: 13, padding: '8px 0' }}>
-          Данных пока нет — начните писать, и здесь появится график активности.
+          {activityData ? 'Данных пока нет — начните писать, и здесь появится график активности.' : offline ? NOT_LOADED_OFFLINE : 'Загрузка…'}
         </div>
       ) : (() => {
         const visibleWeeks = isMobile ? MOBILE_WEEKS : HEATMAP_WEEKS;

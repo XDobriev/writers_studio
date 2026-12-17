@@ -107,14 +107,15 @@ const mockNotes: Note[] = [
 
 vi.mock('../lib/queries', async (original) => ({
   ...(await original<typeof import('../lib/queries')>()),
-  useNotes: () => ({ data: mockNotes }),
+  useNotes: () => (notArrived.notes ? { data: undefined, isPending: true, fetchStatus: notArrived.offline ? 'paused' : 'fetching' } : { data: mockNotes }),
   useChapterMembers: () => ({ data: mockMembers }),
-  useCharacters: () => ({ data: mockCharacters }),
+  useCharacters: () => (notArrived.characters ? { data: undefined, isFetching: false, fetchStatus: notArrived.offline ? 'paused' : 'idle' } : { data: mockCharacters }),
   useRelationships: () => ({ data: mockRelationships }),
   useLocations: () => ({ data: [{ id: 'loc-rivendell', name: 'Ривенделл', type: 'city' }, { id: 'loc-none', name: 'Мордор', type: 'city' }] }),
   useChapters: () => ({ data: [{ id: 'chap-1', title: 'Глава 1', position: 0, created_at: '2026-01-01' }] }),
 }));
 
+const notArrived = vi.hoisted(() => ({ notes: false, characters: false, offline: false }));
 const historyState = vi.hoisted(() => ({ data: [] as unknown[] | undefined }));
 vi.mock('../lib/useRelationshipHistory', () => ({
   useRelationshipHistory: () => ({ data: historyState.data }),
@@ -151,6 +152,9 @@ function mount(props?: Partial<Parameters<typeof RightPanel>[0]>): HTMLElement {
 
 beforeEach(() => {
   historyState.data = [];
+  notArrived.notes = false;
+  notArrived.characters = false;
+  notArrived.offline = false;
   mockNavigate.mockClear();
   rpc.mockReset().mockResolvedValue({ error: null });
   queryClient = new QueryClient();
@@ -458,5 +462,48 @@ describe('RightPanel: курсор возвращается в текст пос
     const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
     act(() => { cancel.click(); });
     expect(document.activeElement).toBe(editor);
+  });
+});
+
+describe('RightPanel: пока данные не пришли (B-53)', () => {
+  it('не предлагает создать первого персонажа и не говорит, что их нет', () => {
+    notArrived.characters = true;
+    const el = mount();
+    expect(el.textContent).not.toContain('Создать персонажа');
+    expect(el.textContent).toContain('Добавить персонажа');
+  });
+
+  it('не говорит, что заметок для главы нет', () => {
+    notArrived.notes = true;
+    const el = mount({ chapterId: 'chap-2' });
+    const tab = [...el.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Заметки'))!;
+    act(() => tab.click());
+    expect(el.textContent).not.toContain('Заметок для этой главы нет');
+    expect(el.textContent).toContain('Загрузка…');
+  });
+});
+
+describe('RightPanel: без сети и без кэша', () => {
+  beforeEach(() => { notArrived.offline = true; });
+
+  it('заметки: говорит, что нет сети, и даёт добавить новую', () => {
+    notArrived.notes = true;
+    const el = mount({ chapterId: 'chap-2' });
+    const tab = [...el.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Заметки'))!;
+    act(() => tab.click());
+    expect(el.textContent).toContain('Нет сети');
+    expect(el.textContent).not.toContain('Загрузка…');
+    expect(el.textContent).not.toContain('Заметок для этой главы нет');
+    expect(el.textContent).toContain('Добавить заметку');
+  });
+
+  it('персонажи: не уверяет, что в книге их нет', () => {
+    notArrived.characters = true;
+    const el = mount();
+    expect(el.textContent).not.toContain('Создать персонажа');
+    const add = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Добавить персонажа'))!;
+    act(() => add.click());
+    expect(document.body.textContent).toContain('Нет сети');
+    expect(document.body.textContent).not.toContain('В книге пока нет персонажей');
   });
 });

@@ -56,7 +56,7 @@ export default function Dashboard() {
   const { data: chapters, error: chaptersError } = useChapters(id);
   const { data: draftScenes } = useDraftScenes(id);
   const { data: characters, error: charsError } = useCharacters(id);
-  const { data: snapshots, error: snapsError } = useWritingSnapshots(id);
+  const { data: snapshots, error: snapsError, fetchStatus: snapsFetch } = useWritingSnapshots(id);
   useOfflineBookPreload(id, chapters);
   const error = (bookError ?? chaptersError ?? charsError ?? snapsError)?.message ?? null;
   // getBook бросает NOT_FOUND, когда строки нет (удалена или у соавтора отозван доступ); PGRST116 — прямая ошибка PostgREST
@@ -384,7 +384,7 @@ export default function Dashboard() {
             )}
 
             <div style={{ marginBottom: 20 }}>
-              <ActivityHeatmap activityData={activityData} />
+              <ActivityHeatmap activityData={activityData} offline={snapsFetch === 'paused'} />
             </div>
 
             <OfflineBookCard bookId={id} bookTitle={book.title} chapters={chapters} />
