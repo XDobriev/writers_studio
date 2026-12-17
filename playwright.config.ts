@@ -16,6 +16,18 @@ if (process.env.CI && (!process.env.E2E_TEST_EMAIL || !process.env.E2E_TEST_PASS
   throw new Error('E2E_TEST_EMAIL / E2E_TEST_PASSWORD не заданы — в CI тесты не должны пропускаться молча.');
 }
 
+// Критический путь автора, который обязан работать в каждом движке: вход, ввод и автосохранение,
+// перезагрузка (локальное хранилище), смена глав, офлайн и очередь, выгрузка. Остальные спеки
+// (вёрстка лендинга, мобильные эмуляции, карта) идут только в Chromium: в них нет движко-зависимого кода,
+// а каждый прогон ходит в боевой Supabase одним аккаунтом и ставится в общую очередь (T-40).
+const CRITICAL_PATH = [
+  /golden-path\.spec/,
+  /offline-sync\.spec/,
+  /export\.spec/,
+  /sidebar-chapter-actions\.spec/,
+  /books\.spec/,
+];
+
 /**
  * Playwright config — golden-path E2E тесты против dev-сервера.
  *
@@ -43,6 +55,8 @@ export default defineConfig({
 
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', testMatch: CRITICAL_PATH, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', testMatch: CRITICAL_PATH, use: { ...devices['Desktop Safari'] } },
   ],
 
   webServer: {
