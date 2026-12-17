@@ -19,6 +19,11 @@ function extractParas(html: string): string[] {
   return html.split(/<\/p>|<br\s*\/?>/).map(p => stripHtml(p)).filter(Boolean);
 }
 
+// Разметка без пробелов между тегами: так видно, отличается ли оформление, а не отступы в записи.
+function markup(html: string): string {
+  return stripSoftHyphensFromHtml(html).replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim();
+}
+
 function lcsIndices(a: string[], b: string[]): [number, number][] {
   const m = a.length, n = b.length;
   const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
@@ -118,6 +123,12 @@ export function VersionModal({
   const diff = useMemo(
     () => (open && !loading && content !== null ? computeDiff(content, currentContent) : null),
     [open, loading, content, currentContent],
+  );
+
+  // Слова те же, а абзацы, заголовки или выделение другие: сравнение по словам этого не покажет (B-56).
+  const formatOnly = useMemo(
+    () => diff !== null && content !== null && diff.every((p) => p.type === 'same') && markup(content) !== markup(currentContent),
+    [diff, content, currentContent],
   );
 
   const safeContent = useMemo(
@@ -252,6 +263,15 @@ export function VersionModal({
           )}
           {!loading && showDiff && diff && (() => {
             const hasChanges = diff.some(p => p.type !== 'same');
+            if (!hasChanges && formatOnly) {
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '40px 0', color: 'var(--ink-3)', textAlign: 'center' }}>
+                  <span style={{ fontSize: 'var(--fs-headline)' }}>≈</span>
+                  <span style={{ font: '400 var(--fs-ui) var(--font-ui)' }}>Слова те же, различается только оформление: абзацы, заголовки или выделение.</span>
+                  <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>Восстановление изменит вид текста.</span>
+                </div>
+              );
+            }
             if (!hasChanges) {
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '40px 0', color: 'var(--ink-4)' }}>
@@ -339,7 +359,7 @@ export function VersionModal({
       <ConfirmDialog
         open={confirm}
         confirmLabel="Восстановить"
-        message={`Текущий текст главы будет заменён версией «${label}». Он сохранится в «Версиях», и его можно будет вернуть.`}
+        message={`Текущий текст главы будет заменён версией «${label}». Он сохранится в «Версиях», и его можно будет вернуть.${formatOnly ? ' Слова те же, но оформление отличается: изменится вид текста.' : ''}`}
         onConfirm={() => { setConfirm(false); void handleRestore(); }}
         onCancel={() => setConfirm(false)}
       />

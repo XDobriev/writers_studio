@@ -23,6 +23,9 @@ interface VersionsPanelProps {
   onRebase?: (chapterId: string, updatedAt: string, words?: number) => void;
 }
 
+// Подпись снимка, который делается перед восстановлением версии.
+const BEFORE_RESTORE_CHIP = 'перед откатом';
+
 // Копии, которыми приложение само спасает текст (chapterSync, useChapterAutosave): за ними
 // отсылают уведомления, поэтому они видны и восстанавливаются на любом тарифе.
 const EMERGENCY_COPY = /^(Из другого окна|Несохранённый черновик) · /;
@@ -37,11 +40,14 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   const { isPro: ownPro } = useUserDisplay();
   const showNamed = isPro || ownPro;
   const [selected, setSelected] = useState<ChapterVersionMeta | null>(null);
+  // После отката: путь к тексту, который стоял до него (снимок «перед откатом», B-56).
+  const [justRestored, setJustRestored] = useState(false);
   // Смена главы при открытой версии — закрыть её, иначе «Восстановить» ушло бы в чужую главу.
   const [selectedFor, setSelectedFor] = useState(chapterId);
   if (selectedFor !== chapterId) {
     setSelectedFor(chapterId);
     setSelected(null);
+    setJustRestored(false);
   }
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -52,6 +58,9 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   const named = versions.filter((v) => v.label !== null);
   const auto = versions.filter((v) => v.label === null);
   const grouped = groupByDay(auto);
+  // Два снимка в одну минуту различаем секундой: иначе в списке стоят две одинаковые строки.
+  const crowdedMinutes = minutesWithSeveral(auto);
+  const beforeRestore = justRestored ? versions.find((v) => v.trigger === 'manual' && v.label === null) : undefined;
   const emergency = showNamed ? [] : named.filter((v) => EMERGENCY_COPY.test(v.label!));
   // Есть что-то над автоснимками — им нужен свой заголовок.
   const titleAuto = emergency.length > 0 || (showNamed && named.length > 0);
@@ -118,11 +127,31 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         <ErrorBanner message={versionError} onDismiss={clearVersionError} size="sm" style={{ marginBottom: 8 }} />
       )}
 
+      {justRestored && (
+        <div role="status" style={{ padding: '8px 10px', marginBottom: 6, borderRadius: 'var(--r-2)', background: 'var(--bg-deep)', font: '400 var(--fs-sm)/1.45 var(--font-ui)', color: 'var(--ink-2)' }}>
+          Текст восстановлен. Прежний вариант сохранён в этом списке: «{BEFORE_RESTORE_CHIP}».
+          <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              style={{ fontSize: 'var(--fs-sm)' }}
+              disabled={!beforeRestore}
+              onClick={() => beforeRestore && setSelected(beforeRestore)}
+            >
+              Открыть предыдущий текст
+            </button>
+            <button type="button" className="btn btn--ghost" style={{ fontSize: 'var(--fs-sm)' }} onClick={() => setJustRestored(false)}>
+              Скрыть
+            </button>
+          </div>
+        </div>
+      )}
+
       {emergency.length > 0 && (
         <>
           <SectionLabel>Аварийные копии</SectionLabel>
           {emergency.map((v) => (
-            <VersionCard key={v.id} version={v} isPro={false} onOpen={setSelected} onDelete={handleDelete} />
+            <VersionCard key={v.id} version={v} isPro={false} withSeconds={false} onOpen={setSelected} onDelete={handleDelete} />
           ))}
         </>
       )}
@@ -132,7 +161,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         <SectionLabel>Именованные версии</SectionLabel>
         {showNamed && named.length > 0 ? (
           named.map((v) => (
-            <VersionCard key={v.id} version={v} isPro={showNamed} onOpen={setSelected} onDelete={handleDelete} />
+            <VersionCard key={v.id} version={v} isPro={showNamed} withSeconds={false} onOpen={setSelected} onDelete={handleDelete} />
           ))
         ) : isPro ? (
           <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', lineHeight: 1.5, paddingBottom: 2 }}>
@@ -150,7 +179,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         <div key={day}>
           <SectionLabel>{titleAuto ? `Авто-снимки · ${day.toLowerCase()}` : day}</SectionLabel>
           {dayVersions.map((v) => (
-            <VersionCard key={v.id} version={v} isPro={isPro} onOpen={setSelected} onDelete={handleDelete} />
+            <VersionCard key={v.id} version={v} isPro={isPro} withSeconds={crowdedMinutes.has(minuteKey(v.created_at))} onOpen={setSelected} onDelete={handleDelete} />
           ))}
         </div>
       ))}
@@ -162,7 +191,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
       )}
 
       <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-4)', lineHeight: 1.6, marginTop: 8, textAlign: 'center' }}>
-        {isPro ? 'Авто: каждые 30 мин · смена главы · закрытие' : 'Авто: каждые 2 ч · смена главы · закрытие'}
+        {isPro ? 'Авто: каждые 30 мин · смена главы · закрытие · перед восстановлением' : 'Авто: каждые 2 ч · смена главы · закрытие · перед восстановлением'}
       </div>
 
       {!isPro && (!ownerPlan || ownerPlan === 'free') && (
@@ -247,7 +276,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         onBeforeRestore={onBeforeRestore}
         onRebase={onRebase}
         onClose={() => setSelected(null)}
-        onRestored={(restoredContent) => { onRestoreContent?.(restoredContent); setSelected(null); }}
+        onRestored={(restoredContent) => { onRestoreContent?.(restoredContent); setSelected(null); setJustRestored(true); }}
       />
 
       <ConfirmDialog
@@ -274,20 +303,26 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-function VersionCard({ version, isPro, onOpen, onDelete }: {
+function VersionCard({ version, isPro, withSeconds, onOpen, onDelete }: {
   version: ChapterVersionMeta;
   isPro: boolean;
+  /** В этой минуте есть ещё снимок: время показываем с секундой. */
+  withSeconds: boolean;
   onOpen: (v: ChapterVersionMeta) => void;
   onDelete: (id: string, e: React.MouseEvent) => void;
 }) {
   const isNamed = version.label !== null;
-  const title = version.label ?? formatTime(version.created_at);
+  const title = version.label ?? formatTime(version.created_at, withSeconds);
   const chip = isNamed ? null : triggerChip(version.trigger, isPro);
+  // Читающему с экрана нужно то же, что видно глазами: причина и объём отличают снимки одной минуты.
+  const accessibleName = isNamed
+    ? `Открыть версию: ${title}`
+    : `Открыть версию: ${title}, ${chip}, ${version.word_count ?? 0} сл.`;
 
   return (
     <div className={`version-card${isNamed ? ' version-card--named' : ''}`}>
       <button
-        aria-label={`Открыть версию: ${title}`}
+        aria-label={accessibleName}
         onClick={() => onOpen(version)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(version); } }}
         style={{ flex: 1, background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0, minWidth: 0 }}
@@ -353,8 +388,27 @@ function groupByDay(versions: ChapterVersionMeta[]): Record<string, ChapterVersi
   return result;
 }
 
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+function formatTime(iso: string, withSeconds = false): string {
+  return new Date(iso).toLocaleTimeString('ru', withSeconds
+    ? { hour: '2-digit', minute: '2-digit', second: '2-digit' }
+    : { hour: '2-digit', minute: '2-digit' });
+}
+
+// Минута снимка в том виде, в каком её видит автор (день и время до минуты).
+function minuteKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.toDateString()} ${formatTime(iso)}`;
+}
+
+function minutesWithSeveral(versions: ChapterVersionMeta[]): Set<string> {
+  const seen = new Set<string>();
+  const several = new Set<string>();
+  for (const v of versions) {
+    const key = minuteKey(v.created_at);
+    if (seen.has(key)) several.add(key);
+    seen.add(key);
+  }
+  return several;
 }
 
 function formatDateShort(iso: string): string {
@@ -366,7 +420,7 @@ function triggerChip(t: string, isPro: boolean): string {
     beforeunload: 'при закрытии',
     chapter_switch: 'смена главы',
     timer: isPro ? 'каждые 30 мин' : 'каждые 2 ч',
-    manual: 'перед откатом',
+    manual: BEFORE_RESTORE_CHIP,
   };
   return map[t] ?? 'авто';
 }

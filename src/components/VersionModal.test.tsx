@@ -228,3 +228,47 @@ describe('VersionModal: сравнение подписано (B-55)', () => {
     container.remove();
   });
 });
+
+// B-56: если слова те же, а отличается оформление, об этом сказано прямо, и откат предупреждает о виде текста.
+describe('VersionModal: различается только оформление (B-56)', () => {
+  async function show(snapshot: string, current: string) {
+    getVersionContentMock.mockResolvedValue(snapshot);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <VersionModal open version={version('v1', 2)} chapterId="c1" bookId="b1" userId="u1"
+            currentContent={current} onClose={() => {}} onRestored={() => {}} />
+        </QueryClientProvider>,
+      );
+    });
+    const toggle = Array.from(container.querySelectorAll('button')).find((b) => /Изменения|Показать изменения|Оформление/.test(b.textContent!))!;
+    act(() => toggle.click());
+    return { container, done: () => { act(() => root.unmount()); container.remove(); } };
+  }
+
+  it('при тех же словах и другом оформлении не пишет «текст не менялся»', async () => {
+    const { container, done } = await show('<p>Один два</p>', '<h2>Один два</h2>');
+    expect(container.textContent).not.toContain('текст не менялся');
+    expect(container.textContent).toContain('различается только оформление');
+    expect(container.textContent).toContain('изменит вид');
+    done();
+  });
+
+  it('подтверждение отката предупреждает о виде абзацев', async () => {
+    const { container, done } = await show('<p>Один два</p>', '<p><strong>Один</strong> два</p>');
+    const restore = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Восстановить')!;
+    act(() => restore.click());
+    expect(document.querySelector('[data-testid="confirm-restore"]')!.getAttribute('data-message')).toContain('вид текста');
+    done();
+  });
+
+  it('совпадающая разметка по-прежнему «текст не менялся», без предупреждения об оформлении', async () => {
+    const { container, done } = await show('<p>Один два</p>', '<p>Один два</p>');
+    expect(container.textContent).toContain('текст не менялся');
+    expect(container.textContent).not.toContain('оформление');
+    done();
+  });
+});
