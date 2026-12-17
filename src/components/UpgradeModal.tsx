@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
-import { startCheckout } from '../lib/checkout';
-import { getLifetimeSlotsRemaining } from '../lib/profiles';
+import { proPurchaseTerms, startCheckout } from '../lib/checkout';
+import { getLifetimeSlotsRemaining, hasPaidSubscription, isTrialActive } from '../lib/profiles';
+import { useAuth } from '../lib/auth';
+import { useProfile } from '../lib/queries';
 import { useFeatureFlag } from '../lib/useFeatureFlag';
 import { toUserMessage } from '../lib/errors';
 import { plural } from '../lib/i18n';
@@ -21,19 +23,46 @@ const PRO_FEATURES = [
 interface Props {
   onClose: () => void;
   skipPro?: boolean;
-  grandfathered?: boolean;
 }
 
-export function UpgradeModal({ onClose, skipPro = false, grandfathered = false }: Props) {
+/** Выбранный период переживает закрытие окна: живёт, пока открыта вкладка. */
+let lastInterval: BillingInterval = 'monthly';
+
+// По Москве, как решает день списания get_billing_due.
+function formatDay(date: Date): string {
+  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' });
+}
+
+const TERMS_STYLE = {
+  font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)',
+  display: 'flex', flexDirection: 'column', gap: 3,
+} as const;
+
+export function UpgradeModal({ onClose, skipPro = false }: Props) {
+  const { user } = useAuth();
+  const { data: profile } = useProfile(user?.id);
   const [lifetimeSlots, setLifetimeSlots] = useState<number | null>(null);
   const [slotsError, setSlotsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const [failedPlan, setFailedPlan] = useState<'pro' | 'lifetime' | null>(null);
   const [recurringConsent, setRecurringConsent] = useState(false);
-  const [billingInterval, setBillingInterval] = useState<BillingInterval>('monthly');
+  const [billingInterval, setBillingInterval] = useState<BillingInterval>(lastInterval);
   const { enabled: paymentsEnabled } = useFeatureFlag('payments_enabled');
   const isAnnual = billingInterval === 'annual';
+  const terms = proPurchaseTerms(profile, billingInterval);
+  // Цена и пометка берутся из профиля так же, как их считает сервер, а не от того, откуда открыли окно.
+  const grandfathered = terms.amount === proPrice(billingInterval, true);
+  const today = formatDay(new Date());
+  const paidPro = profile?.plan === 'pro' && hasPaidSubscription(profile) ? profile : null;
+
+  function chooseInterval(interval: BillingInterval) {
+    if (interval === billingInterval) return;
+    lastInterval = interval;
+    setBillingInterval(interval);
+    // Согласие давали на прежний текст («ежемесячные» / «ежегодные»).
+    setRecurringConsent(false);
+  }
 
   async function handlePurchase(plan: 'pro' | 'pro_annual' | 'lifetime') {
     setIsLoading(true);
@@ -123,7 +152,7 @@ export function UpgradeModal({ onClose, skipPro = false, grandfathered = false }
             </div>
 
             <div style={{ marginBottom: 12 }}>
-              <BillingIntervalToggle value={billingInterval} onChange={setBillingInterval} grandfathered={grandfathered} />
+              <BillingIntervalToggle value={billingInterval} onChange={chooseInterval} grandfathered={grandfathered} />
             </div>
 
             <div style={{
@@ -132,12 +161,12 @@ export function UpgradeModal({ onClose, skipPro = false, grandfathered = false }
               display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap',
             }}>
               <span style={{ font: '700 var(--fs-display-sm) var(--font-ui)', color: 'var(--ink)', letterSpacing: '-0.03em' }}>
-                {formatRub(proPrice(billingInterval, grandfathered))}
+                {formatRub(terms.amount)}
               </span>
               <span style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-4)' }}>{isAnnual ? '/ год' : '/ месяц'}</span>
               {isAnnual && (
                 <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)' }}>
-                  · {formatRub(Math.round(proPrice('annual', grandfathered) / 12))}/мес
+                  · {formatRub(Math.round(terms.amount / 12))}/мес
                 </span>
               )}
               {grandfathered && (
@@ -161,6 +190,15 @@ export function UpgradeModal({ onClose, skipPro = false, grandfathered = false }
               >
                 {isLoading ? 'Переход к оплате…' : 'Оформить подписку'}
               </button>
+              <div style={{ ...TERMS_STYLE, margin: '0 0 4px' }}>
+                <span>Спишем сегодня, {today}: {formatRub(terms.amount)}</span>
+                <span>Доступ к Pro до {formatDay(terms.until)}</span>
+                <span>Следующее списание {formatDay(terms.until)}: {formatRub(terms.nextAmount)}</span>
+                <span>Дальше раз в {isAnnual ? 'год' : 'месяц'}. Отменить продление можно в «Настройки» → «Подписка».</span>
+                {isTrialActive(profile) && (
+                  <span>Пробные дни не добавляются: оплаченный срок начинается с оплаты.</span>
+                )}
+              </div>
               <button type="button" className="btn" onClick={onClose} style={{ justifyContent: 'center', fontSize: 'var(--fs-ui)', height: 38 }}>
                 Позже
               </button>
@@ -238,6 +276,13 @@ export function UpgradeModal({ onClose, skipPro = false, grandfathered = false }
               <span style={{ font: '700 var(--fs-headline) var(--font-ui)', color: 'var(--ink)', letterSpacing: '-0.03em' }}>{formatRub(LIFETIME_PRICE)}</span>
               <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>разовый платёж</span>
             </div>
+            {paidPro && (
+              <p style={{ ...TERMS_STYLE, margin: '0 0 10px', display: 'block' }}>
+                Остаток оплаченного Pro{paidPro.plan_expires_at ? ` (до ${formatDay(new Date(paidPro.plan_expires_at))})` : ''} не
+                возвращается и не засчитывается в стоимость Lifetime.
+                {paidPro.recurring_inv_id && !paidPro.cancel_at_period_end ? ' Автопродление Pro прекратится.' : ''}
+              </p>
+            )}
             <button
               type="button"
               className="btn"
@@ -252,6 +297,10 @@ export function UpgradeModal({ onClose, skipPro = false, grandfathered = false }
                 {purchaseError}
               </p>
             )}
+            <div style={{ ...TERMS_STYLE, marginTop: 8 }}>
+              <span>Спишем сегодня, {today}: {formatRub(LIFETIME_PRICE)}, один раз</span>
+              <span>Доступ без срока, продлений нет</span>
+            </div>
           </div>
         )}
       </div>

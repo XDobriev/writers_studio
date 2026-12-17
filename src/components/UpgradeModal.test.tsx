@@ -7,6 +7,10 @@ import { createRoot, type Root } from 'react-dom/client';
 const mockStartCheckout = vi.fn();
 const mockGetLifetimeSlotsRemaining = vi.fn();
 let mockPaymentsEnabled = true;
+let mockProfile: Record<string, unknown> | null = null;
+
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }), translateAuthError: (m: string) => m }));
+vi.mock('../lib/queries', () => ({ useProfile: () => ({ data: mockProfile }) }));
 
 vi.mock('../lib/checkout', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/checkout')>();
@@ -16,7 +20,8 @@ vi.mock('../lib/checkout', async (importOriginal) => {
   };
 });
 
-vi.mock('../lib/profiles', () => ({
+vi.mock('../lib/profiles', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/profiles')>()),
   getLifetimeSlotsRemaining: () => mockGetLifetimeSlotsRemaining(),
 }));
 
@@ -34,7 +39,6 @@ let root: Root | null = null;
 async function mount(props: {
   onClose?: () => void;
   skipPro?: boolean;
-  grandfathered?: boolean;
 }): Promise<HTMLElement> {
   const el = document.createElement('div');
   document.body.appendChild(el);
@@ -44,7 +48,6 @@ async function mount(props: {
       createElement(UpgradeModal, {
         onClose: props.onClose ?? vi.fn(),
         skipPro: props.skipPro,
-        grandfathered: props.grandfathered,
       }),
     );
   });
@@ -53,6 +56,7 @@ async function mount(props: {
 
 beforeEach(() => {
   mockPaymentsEnabled = true;
+  mockProfile = null;
   mockStartCheckout.mockReset();
   mockGetLifetimeSlotsRemaining.mockReset();
   mockGetLifetimeSlotsRemaining.mockResolvedValue(5);
@@ -62,6 +66,73 @@ afterEach(() => {
   act(() => root?.unmount());
   document.body.innerHTML = '';
   vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+const radio = (el: HTMLElement, label: string) =>
+  Array.from(el.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((b) => b.textContent?.includes(label))!;
+
+// Интл ставит узкий неразрывный пробел в суммах: сравниваем с обычным.
+const text = (el: HTMLElement) => el.textContent!.replace(/\s+/g, ' ');
+
+/** Открывает окно «сегодня» с заданным профилем и помесячным периодом (период переживает окна). */
+async function openAt(now: string, profile: Record<string, unknown> | null, skipPro = false) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(now));
+  mockProfile = profile;
+  const el = await mount({ skipPro });
+  if (!skipPro) act(() => radio(el, 'Месяц').click());
+  return el;
+}
+
+describe('UpgradeModal: что и когда спишется', () => {
+  const trial = { plan: 'free', plan_expires_at: null, grandfathered: false, trial_ends_at: '2026-12-22T00:00:00Z' };
+
+  it('на пробной неделе: сумма и дата списания сегодня, срок с момента оплаты, следующее списание', async () => {
+    const el = await openAt('2026-12-16T10:00:00Z', trial);
+    expect(text(el)).toContain('Спишем сегодня, 16 декабря 2026 г.: 399 ₽');
+    expect(text(el)).toContain('Доступ к Pro до 16 января 2027 г.');
+    expect(text(el)).toContain('Следующее списание 16 января 2027 г.: 399 ₽');
+    expect(text(el)).toContain('Пробные дни не добавляются');
+
+    act(() => radio(el, 'Год').click());
+    expect(text(el)).toContain('Спишем сегодня, 16 декабря 2026 г.: 3 490 ₽');
+    expect(text(el)).toContain('Следующее списание 16 декабря 2027 г.: 3 490 ₽');
+  });
+
+  it('31-е число: срок кончается в последний день следующего месяца, как в базе', async () => {
+    const el = await openAt('2027-01-31T10:00:00Z', null);
+    expect(text(el)).toContain('Доступ к Pro до 28 февраля 2027 г.');
+    expect(text(el)).not.toContain('Пробные дни');
+  });
+
+  it('истёкшая Pro с ранней ценой видит ту же сумму, что спишет сервер', async () => {
+    const el = await openAt('2026-12-16T10:00:00Z', { plan: 'pro', plan_expires_at: '2026-12-15T00:00:00Z', grandfathered: true });
+    expect(text(el)).toContain('Спишем сегодня, 16 декабря 2026 г.: 290 ₽');
+    expect(text(el)).toContain('Следующее списание 16 января 2027 г.: 290 ₽');
+    expect(text(el)).toContain('ранняя цена навсегда');
+  });
+
+  it('выбранный период сохраняется между открытиями окна', async () => {
+    const first = await mount({});
+    act(() => radio(first, 'Год').click());
+    act(() => root!.unmount());
+    const second = await mount({});
+    expect(radio(second, 'Год').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('платящему перед покупкой Lifetime сказано, что остаток периода не засчитывается', async () => {
+    const el = await openAt('2026-12-16T10:00:00Z', {
+      plan: 'pro', plan_expires_at: '2027-01-05T09:00:00Z', recurring_inv_id: '1', cancel_at_period_end: false,
+    }, true);
+    expect(text(el)).toContain('Остаток оплаченного Pro (до 5 января 2027 г.) не возвращается и не засчитывается в стоимость Lifetime. Автопродление Pro прекратится.');
+    expect(text(el)).toContain('Спишем сегодня, 16 декабря 2026 г.: 4 990 ₽, один раз');
+  });
+
+  it('без платной подписки предупреждения об остатке нет', async () => {
+    const el = await openAt('2026-12-16T10:00:00Z', trial);
+    expect(text(el)).not.toContain('Остаток оплаченного Pro');
+  });
 });
 
 describe('UpgradeModal', () => {
@@ -183,7 +254,7 @@ describe('UpgradeModal', () => {
     expect(subBtn?.disabled).toBe(true);
   });
 
-  it('активирует подписку Pro после выбора согласия и поддерживает переключение периода', async () => {
+  it('согласие на списания относится к выбранному периоду: при переключении его нужно дать заново', async () => {
     mockStartCheckout.mockResolvedValue('https://auth.robokassa.ru/test');
     const el = await mount({});
 
@@ -207,6 +278,18 @@ describe('UpgradeModal', () => {
     act(() => {
       annualBtn.click();
     });
+    // Текст согласия сменился на «ежегодные» — прежняя галочка к нему не относится.
+    expect(checkbox.checked).toBe(false);
+    expect(subBtn.disabled).toBe(true);
+
+    act(() => {
+      checkbox.click();
+    });
+    // Повторный щелчок по уже выбранному периоду текст не меняет и галочку не снимает.
+    act(() => {
+      annualBtn.click();
+    });
+    expect(checkbox.checked).toBe(true);
 
     await act(async () => {
       subBtn.click();

@@ -112,6 +112,23 @@ describe('тарифы лендинга', () => {
     expect(trackGoal).toHaveBeenCalledWith('cta_pricing_pro');
   });
 
+  it('смена периода снимает согласие: его текст стал другим', async () => {
+    recurring = true;
+    await renderPricing();
+    const checkbox = () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const period = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+      .find((b) => b.textContent?.includes(label))!;
+
+    await act(async () => { checkbox().click(); });
+    await act(async () => { period('Месяц').click(); });
+    expect(checkbox().checked).toBe(true);
+
+    await act(async () => { period('Год').click(); });
+    expect(checkbox().checked).toBe(false);
+    await act(async () => { button('Перейти на Pro').click(); });
+    expect(url).toBe('/');
+  });
+
   it('Lifetime показывает остаток мест, когда он известен', async () => {
     await renderPricing();
 

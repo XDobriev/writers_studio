@@ -306,7 +306,9 @@ describe('Страница /profile (F-2)', () => {
     expect(container!.textContent).toContain('ВКонтакте');
     expect(container!.textContent).toContain('VK ID: 777888');
     expect(container!.textContent).not.toContain('vk-777888@vk.local');
-    expect(container!.textContent).toContain('Пробный период Pro');
+    const until = new Date(futureIso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    expect(container!.textContent).toContain(`Пробный Pro до ${until}`);
+    expect(container!.textContent).not.toContain('триал');
     expect(container!.textContent).toContain('Перейти на Pro');
 
     const input = container!.querySelector('#profile-name') as HTMLInputElement;

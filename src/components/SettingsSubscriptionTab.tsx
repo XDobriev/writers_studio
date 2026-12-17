@@ -144,7 +144,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                     onClick={() => setUpgradeOpen(true)}
                     style={{ fontSize: 'var(--fs-ui)', height: 38 }}
                   >
-                    Апгрейд до Pro
+                    Перейти на Pro
                   </button>
                 )}
 
@@ -195,7 +195,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         onClick={() => setUpgradeOpen(true)}
                         style={{ fontSize: 'var(--fs-ui)', height: 38 }}
                       >
-                        Оформить Pro
+                        Перейти на Pro
                       </button>
                     ) : (
                       !cancelAtPeriodEnd && !refundInProgress && (
@@ -281,7 +281,6 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
         <UpgradeModal
           onClose={() => setUpgradeOpen(false)}
           skipPro={plan === 'pro' && !isTrial}
-          grandfathered={grandfathered}
         />
       )}
 
