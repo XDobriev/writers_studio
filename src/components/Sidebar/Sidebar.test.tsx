@@ -638,3 +638,61 @@ describe('Sidebar — меню статуса, типа и удаления гл
     expect(container!.querySelector('div[role="menu"]')).toBeNull();
   });
 });
+
+
+// B-52: Enter на главе — «открыть и писать»; мышь и касание фокус в текст не уводят.
+describe('Sidebar — глава открыта с клавиатуры (B-52)', () => {
+  let root: Root;
+  let container: HTMLDivElement;
+  beforeEach(() => {
+    container = document.body.appendChild(document.createElement('div'));
+    root = createRoot(container);
+  });
+  afterEach(() => { act(() => root.unmount()); container.remove(); });
+
+  function show(chapterActions: ChapterActions) {
+    act(() => {
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(MemoryRouter, null, createElement(Sidebar, {
+            demo: true,
+            chapters: [makeChapter('c1', 0, 'Глава 1'), makeChapter('c2', 1, 'Глава 2')],
+            activeChapterId: 'c1',
+            chapterActions,
+          })),
+        ),
+      );
+    });
+  }
+  const item = (n: number) => container.querySelectorAll<HTMLButtonElement>('nav[aria-label="Главы книги"] button.sb-item')[n];
+  // Enter и Space на кнопке дают click с detail = 0, мышь и касание — detail ≥ 1.
+  const click = (el: HTMLElement, detail: number) =>
+    act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })); });
+
+  it('клик с клавиатуры выбирает главу и просит перевести курсор в текст', () => {
+    const onSelectChapter = vi.fn();
+    const onOpenedByKeyboard = vi.fn();
+    show({ onSelectChapter, onOpenedByKeyboard });
+    click(item(1), 0);
+    expect(onSelectChapter).toHaveBeenCalledWith('c2');
+    expect(onOpenedByKeyboard).toHaveBeenCalledWith('c2');
+  });
+
+  it('то же для уже открытой главы: Enter на ней тоже ведёт к тексту', () => {
+    const onOpenedByKeyboard = vi.fn();
+    show({ onSelectChapter: vi.fn(), onOpenedByKeyboard });
+    click(item(0), 0);
+    expect(onOpenedByKeyboard).toHaveBeenCalledWith('c1');
+  });
+
+  it('клик мышью выбирает главу, но фокус в текст не просит', () => {
+    const onSelectChapter = vi.fn();
+    const onOpenedByKeyboard = vi.fn();
+    show({ onSelectChapter, onOpenedByKeyboard });
+    click(item(1), 1);
+    expect(onSelectChapter).toHaveBeenCalledWith('c2');
+    expect(onOpenedByKeyboard).not.toHaveBeenCalled();
+  });
+});

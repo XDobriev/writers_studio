@@ -30,6 +30,7 @@ describe('useKeyboardShortcuts', () => {
     isReal?: boolean;
     setMode?: Dispatch<SetStateAction<Mode>>;
     openMobileRight?: () => void;
+    focusChapterList?: () => void;
   } = {}) {
     function Probe() {
       hookResult = useKeyboardShortcuts({
@@ -44,6 +45,7 @@ describe('useKeyboardShortcuts', () => {
         isReal: props.isReal ?? true,
         setMode: props.setMode ?? vi.fn(),
         openMobileRight: props.openMobileRight ?? vi.fn(),
+        focusChapterList: props.focusChapterList,
       });
       return null;
     }
@@ -211,6 +213,43 @@ describe('useKeyboardShortcuts', () => {
 
       dispatchKey({ code: 'Enter', ctrlKey: true });
       expect(onCreateChapter).not.toHaveBeenCalled();
+    });
+  });
+
+  // B-52: обратный путь из текста к списку глав, чтобы не листать панель инструментов Shift+Tab.
+  describe('Alt + L (К списку глав B-52)', () => {
+    it('переводит фокус к открытой главе в списке', () => {
+      const focusChapterList = vi.fn();
+      mountHook({ focusChapterList });
+      const e = dispatchKey({ code: 'KeyL', key: 'l', altKey: true });
+      expect(focusChapterList).toHaveBeenCalledTimes(1);
+      expect(e.defaultPrevented).toBe(true);
+    });
+
+    it('работает и на русской раскладке', () => {
+      const focusChapterList = vi.fn();
+      mountHook({ focusChapterList });
+      dispatchKey({ code: 'KeyL', key: 'д', altKey: true });
+      expect(focusChapterList).toHaveBeenCalledTimes(1);
+    });
+
+    it('не срабатывает в поле ввода и без Alt', () => {
+      const focusChapterList = vi.fn();
+      mountHook({ focusChapterList });
+      const input = document.body.appendChild(document.createElement('input'));
+      dispatchKey({ code: 'KeyL', key: 'l', altKey: true, target: input });
+      dispatchKey({ code: 'KeyL', key: 'l' });
+      input.remove();
+      expect(focusChapterList).not.toHaveBeenCalled();
+    });
+
+    it('не срабатывает под открытым окном', () => {
+      const focusChapterList = vi.fn();
+      mountHook({ focusChapterList });
+      const modal = document.body.appendChild(document.createElement('div'));
+      modal.setAttribute('aria-modal', 'true');
+      dispatchKey({ code: 'KeyL', key: 'l', altKey: true });
+      expect(focusChapterList).not.toHaveBeenCalled();
     });
   });
 

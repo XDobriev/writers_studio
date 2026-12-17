@@ -535,6 +535,35 @@ export function EditorHybrid({
     }
   }, [demo, book, activeChapter, activeDraft, activeContentReady, editor, isMobile, chapters]);
 
+  // B-52: глава, открытая с клавиатуры, переводит курсор в свой текст, как только он загружен.
+  // Запрос живёт недолго и отменяется любым нажатием или касанием: фоновая загрузка фокус не перехватывает.
+  const [textFocusFor, setTextFocusFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!textFocusFor) return;
+    const cancel = () => setTextFocusFor(null);
+    const timer = window.setTimeout(cancel, 5000);
+    document.addEventListener('keydown', cancel, true);
+    document.addEventListener('pointerdown', cancel, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('keydown', cancel, true);
+      document.removeEventListener('pointerdown', cancel, true);
+    };
+  }, [textFocusFor]);
+  useEffect(() => {
+    if (!textFocusFor || activeDraft || activeChapter?.id !== textFocusFor || !activeContentReady) return;
+    if (!editor || editor.isDestroyed || editor.view.dom.getAttribute('data-content-key') !== textFocusFor) return;
+    setTextFocusFor(null);
+    editor.commands.focus('start', { scrollIntoView: false });
+  }, [textFocusFor, activeDraft, activeChapter?.id, activeContentReady, editor]);
+  const chapterActionsWithFocus = useMemo<ChapterActions | undefined>(
+    () => chapterActions && {
+      ...chapterActions,
+      onOpenedByKeyboard: (id: string) => { chapterActions.onOpenedByKeyboard?.(id); setTextFocusFor(id); },
+    },
+    [chapterActions],
+  );
+
   const nextChapter = (() => {
     if (!chapters || !activeChapter) return null;
     const idx = chapters.findIndex((c) => c.id === activeChapter.id);
@@ -598,6 +627,10 @@ export function EditorHybrid({
     isReal,
     setMode,
     openMobileRight: right.open,
+    focusChapterList: () => {
+      if (isMobile) { sidebar.open(); return; }
+      document.querySelector<HTMLElement>('nav[aria-label="Главы книги"] .sb-item--on')?.focus();
+    },
   });
 
   useEffect(() => {
@@ -634,7 +667,7 @@ export function EditorHybrid({
             book={book}
             chapters={chapters}
             activeChapterId={activeDraft ? null : (activeChapter?.id ?? null)}
-            chapterActions={chapterActions}
+            chapterActions={chapterActionsWithFocus}
             draftScenes={draftScenes}
             activeDraftId={activeDraft?.id ?? null}
             draftActions={draftActions}
@@ -890,9 +923,9 @@ export function EditorHybrid({
               book={book}
               chapters={chapters}
               activeChapterId={activeDraft ? null : (activeChapter?.id ?? null)}
-              chapterActions={chapterActions ? {
-                ...chapterActions,
-                onSelectChapter: (id) => { chapterActions.onSelectChapter?.(id); sidebar.close(); },
+              chapterActions={chapterActionsWithFocus ? {
+                ...chapterActionsWithFocus,
+                onSelectChapter: (id) => { chapterActionsWithFocus.onSelectChapter?.(id); sidebar.close(); },
               } : undefined}
               draftScenes={draftScenes}
               activeDraftId={activeDraft?.id ?? null}

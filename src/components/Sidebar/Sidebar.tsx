@@ -62,7 +62,7 @@ export function Sidebar({
   children,
   demo = false,
 }: SidebarProps) {
-  const { onSelectChapter, onCreateChapter, onStatusChange, onTypeChange, onDeleteChapter, onChapterHover } = chapterActions ?? {};
+  const { onSelectChapter, onOpenedByKeyboard, onCreateChapter, onStatusChange, onTypeChange, onDeleteChapter, onChapterHover } = chapterActions ?? {};
   const { onSelectDraft, onCreateDraft, onDeleteDraft, onConvertDraftToChapter, onInsertDraftIntoChapter } = draftActions ?? {};
   const isReal = Boolean(chapters);
   const showDraftSection = Boolean(draftScenes || draftActions);
@@ -292,7 +292,11 @@ export function Sidebar({
               <div key={c.id} style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                 <button
                   type="button"
-                  onClick={() => onSelectChapter?.(c.id)}
+                  onClick={(e) => {
+                    onSelectChapter?.(c.id);
+                    // Enter и Space дают click без счётчика (detail 0), мышь и касание — с ним: курсор уводим только с клавиатуры.
+                    if (e.detail === 0) onOpenedByKeyboard?.(c.id);
+                  }}
                   onMouseEnter={() => onChapterHover?.(c.id)}
                   className={'sb-item' + (activeChapterId === c.id ? ' sb-item--on' : '')}
                   style={{ flex: 1, width: '100%', textAlign: 'left', cursor: 'pointer' }}

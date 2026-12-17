@@ -229,6 +229,8 @@ export function RichEditor({
     editorProps: {
       attributes: {
         class: 'tiptap',
+        // Чей это текст: по метке редактор прежней главы не принимают за редактор открытой (B-52).
+        'data-content-key': contentKey,
         style: attributesStyle ?? 'outline:none;',
         spellcheck: 'false',
       },
