@@ -1325,12 +1325,14 @@ export type Database = {
           chapter_id: string
           deleted_at: string
           id: string
+          next_chapter_id: string | null
+          prev_chapter_id: string | null
           title: string
           words: number
         }[]
       }
       purge_deleted_chapter: { Args: { p_id: string }; Returns: undefined }
-      restore_deleted_chapter: { Args: { p_id: string }; Returns: string }
+      restore_deleted_chapter: { Args: { p_id: string; p_position?: number }; Returns: string }
       list_book_collaborators: {
         Args: { p_book: string }
         Returns: {

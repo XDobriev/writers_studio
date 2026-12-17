@@ -14,6 +14,17 @@ export interface DeletedChapter {
   title: string;
   words: number;
   deletedAt: string;
+  prevChapterId: string | null;
+  nextChapterId: string | null;
+}
+
+/** Есть ли в книге хоть одна прежняя соседняя глава (или книга пуста — тогда выбирать нечего). */
+export function hasRestorableAnchor(
+  item: Pick<DeletedChapter, 'prevChapterId' | 'nextChapterId'>,
+  chapters: readonly { id: string }[],
+): boolean {
+  if (chapters.length === 0) return true;
+  return chapters.some((c) => c.id === item.prevChapterId || c.id === item.nextChapterId);
 }
 
 type TrashErrorCode = 'not_found' | 'forbidden' | 'chapter_exists' | 'offline' | 'unknown';
@@ -48,6 +59,8 @@ export async function listDeletedChapters(bookId: string): Promise<DeletedChapte
     title: row.title,
     words: row.words,
     deletedAt: row.deleted_at,
+    prevChapterId: row.prev_chapter_id ?? null,
+    nextChapterId: row.next_chapter_id ?? null,
   }));
 }
 
@@ -63,8 +76,14 @@ export function useDeletedChapters(bookId: string | undefined) {
   });
 }
 
-export async function restoreDeletedChapter(client: QueryClient, bookId: string, id: string): Promise<void> {
-  const { data: chapterId, error } = await supabase.rpc('restore_deleted_chapter', { p_id: id });
+export async function restoreDeletedChapter(
+  client: QueryClient,
+  bookId: string,
+  id: string,
+  position?: number,
+): Promise<void> {
+  const args = position === undefined ? { p_id: id } : { p_id: id, p_position: position };
+  const { data: chapterId, error } = await supabase.rpc('restore_deleted_chapter', args);
   if (error) {
     void client.invalidateQueries({ queryKey: QUERY_KEYS.deletedChapters(bookId) });
     throw toTrashError(error);

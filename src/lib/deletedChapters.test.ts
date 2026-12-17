@@ -4,10 +4,23 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock('./supabase', () => ({ supabase: { rpc, from: vi.fn() } }));
 
 import { QueryClient } from '@tanstack/react-query';
-import { listDeletedChapters, purgeDeletedChapter, restoreDeletedChapter } from './deletedChapters';
+import {
+  hasRestorableAnchor,
+  listDeletedChapters,
+  purgeDeletedChapter,
+  restoreDeletedChapter,
+} from './deletedChapters';
 import { QUERY_KEYS } from './queries';
 
-const row = { id: 't1', chapter_id: 'c1', title: 'Глава 2', words: 40, deleted_at: '2026-12-12T10:00:00Z' };
+const row = {
+  id: 't1',
+  chapter_id: 'c1',
+  title: 'Глава 2',
+  words: 40,
+  deleted_at: '2026-12-12T10:00:00Z',
+  prev_chapter_id: 'c0',
+  next_chapter_id: 'c2',
+};
 
 function watchedClient(keys: readonly (readonly unknown[])[]) {
   const client = new QueryClient();
@@ -18,10 +31,18 @@ function watchedClient(keys: readonly (readonly unknown[])[]) {
 beforeEach(() => rpc.mockReset());
 
 describe('listDeletedChapters', () => {
-  it('переводит строки RPC в поля клиента', async () => {
+  it('переводит строки RPC в поля клиента, включая соседей', async () => {
     rpc.mockResolvedValue({ data: [row], error: null });
     await expect(listDeletedChapters('b1')).resolves.toEqual([
-      { id: 't1', chapterId: 'c1', title: 'Глава 2', words: 40, deletedAt: '2026-12-12T10:00:00Z' },
+      {
+        id: 't1',
+        chapterId: 'c1',
+        title: 'Глава 2',
+        words: 40,
+        deletedAt: '2026-12-12T10:00:00Z',
+        prevChapterId: 'c0',
+        nextChapterId: 'c2',
+      },
     ]);
     expect(rpc).toHaveBeenCalledWith('list_deleted_chapters', { p_book: 'b1' });
   });
@@ -29,6 +50,19 @@ describe('listDeletedChapters', () => {
   it('оборванный fetch — это «нет сети», а не неизвестная ошибка', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'TypeError: Failed to fetch', code: '' } });
     await expect(listDeletedChapters('b1')).rejects.toMatchObject({ code: 'offline' });
+  });
+});
+
+describe('hasRestorableAnchor', () => {
+  it('истина, если жив хотя бы один сосед или книга пуста', () => {
+    expect(hasRestorableAnchor({ prevChapterId: 'c0', nextChapterId: 'c2' }, [{ id: 'c0' }])).toBe(true);
+    expect(hasRestorableAnchor({ prevChapterId: 'c0', nextChapterId: 'c2' }, [{ id: 'c2' }])).toBe(true);
+    expect(hasRestorableAnchor({ prevChapterId: null, nextChapterId: null }, [])).toBe(true);
+  });
+
+  it('ложь, если в книге есть главы, но ни одного прежнего соседа уже нет', () => {
+    expect(hasRestorableAnchor({ prevChapterId: 'c0', nextChapterId: 'c2' }, [{ id: 'c9' }])).toBe(false);
+    expect(hasRestorableAnchor({ prevChapterId: null, nextChapterId: null }, [{ id: 'c9' }])).toBe(false);
   });
 });
 
@@ -50,6 +84,13 @@ describe('restoreDeletedChapter', () => {
     await restoreDeletedChapter(client, 'b1', 't1');
     expect(rpc).toHaveBeenCalledWith('restore_deleted_chapter', { p_id: 't1' });
     for (const key of keys) expect(stale(key), String(key)).toBe(true);
+  });
+
+  it('передаёт p_position, когда автор выбрал место вручную', async () => {
+    rpc.mockResolvedValue({ data: 'c1', error: null });
+    const { client } = watchedClient(keys);
+    await restoreDeletedChapter(client, 'b1', 't1', 2);
+    expect(rpc).toHaveBeenCalledWith('restore_deleted_chapter', { p_id: 't1', p_position: 2 });
   });
 
   it.each(['not_found', 'chapter_exists'] as const)('отказ «%s» получает свой код и обновляет список', async (code) => {

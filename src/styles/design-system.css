@@ -1362,6 +1362,9 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 .trash-item__meta { font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-4); }
 .trash-item__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .trash-item__ask { font: 400 var(--fs-meta) var(--font-ui); color: var(--ink-3); }
+.trash-item__place { flex: 1 0 100%; padding-top: 4px; }
+.trash-item__place .field-row { flex-wrap: wrap; }
+.trash-item__place .field-row > .input { flex: 1 1 200px; }
 .trash-error { margin: 0; font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--danger); }
 .trash-count { font: 500 var(--fs-meta) var(--font-mono); color: var(--ink-4); margin-left: 4px; }
 @media (max-width: 479px) {

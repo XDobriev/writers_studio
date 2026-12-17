@@ -821,7 +821,7 @@ export default function Outline() {
         </div>
       </MobileSidebarDrawer>
       {bookId && (
-        <TrashDialog bookId={bookId} open={trashOpen} onClose={() => setTrashOpen(false)} canPurge={isBookOwner(book, user.id)} />
+        <TrashDialog bookId={bookId} open={trashOpen} onClose={() => setTrashOpen(false)} canPurge={isBookOwner(book, user.id)} chapters={chapters} chaptersError={Boolean(chaptersError)} />
       )}
     </WithMode>
     </motion.div>
