@@ -134,6 +134,8 @@ export function buildEpubZip(book: Book, chapters: Chapter[], opts: BuildOpts): 
   const coverMime = opts.cover?.mime ?? 'image/jpeg';
   const coverExt = opts.cover?.ext ?? 'jpg';
   const today = todayLocalISODate();
+  // EPUB 3 ждёт здесь момент сборки в UTC без миллисекунд: иначе выгрузки за один день выглядят одной редакцией.
+  const modified = `${new Date().toISOString().slice(0, 19)}Z`;
   const lang = opts.language;
 
   const chs = chapters.map((ch, i) => ({
@@ -235,7 +237,7 @@ export function buildEpubZip(book: Book, chapters: Chapter[], opts: BuildOpts): 
   ${book.author ? `<dc:creator>${escapeXml(book.author)}</dc:creator>` : ''}
   <dc:language>${lang}</dc:language>
   <dc:date>${today}</dc:date>
-  <meta property="dcterms:modified">${today}T00:00:00Z</meta>
+  <meta property="dcterms:modified">${modified}</meta>
   ${seriesMeta}
   <meta name="generator" content="${OWN_EXPORT_MARK}"/>
   ${hasCover ? `<meta name="cover" content="cover-image"/>` : ''}
