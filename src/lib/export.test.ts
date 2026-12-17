@@ -143,6 +143,20 @@ describe('EPUB', () => {
     expect(nav).toContain('Локации');
   });
 
+  it('оглавление EPUB держит порядок переданных глав (восстановленная глава остаётся перед Эпилогом)', async () => {
+    const restoredOrder = [
+      chapter('c1', 'Глава 1', '<p>Один</p>', 0),
+      chapter('c2', 'Глава 2', '<p>Два</p>', 1),
+      chapter('c3', 'Глава 3', '<p>Три</p>', 2),
+      chapter('c4', 'Глава 4', '<p>Четыре</p>', 3),
+      chapter('ep', 'Эпилог', '<p>Финал</p>', 4),
+    ];
+    const nav = await buildEpubZip(book, restoredOrder, opts).file('OEBPS/nav.xhtml')!.async('string');
+    const positions = ['Глава 1', 'Глава 2', 'Глава 3', 'Глава 4', 'Эпилог'].map((t) => nav.indexOf(t));
+    expect(positions.every((p) => p !== -1)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
   it('dcterms:modified — момент сборки: две выгрузки за минуту различаются, identifier тот же', async () => {
     const opfAt = async (moment: string) => {
       vi.useFakeTimers({ toFake: ['Date'] });

@@ -11,7 +11,10 @@ import {
   type DeletedChapter,
 } from '../lib/deletedChapters';
 import { plural } from '../lib/i18n';
+import { QUERY_KEYS } from '../lib/queries';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+
+type RowAction = { kind: 'confirm' | 'pick'; id: string };
 
 interface TrashDialogProps {
   bookId: string;
@@ -21,31 +24,34 @@ interface TrashDialogProps {
   canPurge: boolean;
   /** Текущие главы книги по порядку — чтобы понять, живы ли прежние соседи, и предложить место, если нет. */
   chapters: readonly { id: string; title: string }[] | undefined;
+  /** Если загрузка списка глав упала — не зависать на «Загружаем…». */
+  chaptersError?: boolean;
 }
 
-export function TrashDialog({ bookId, open, onClose, canPurge, chapters }: TrashDialogProps) {
+export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chaptersError = false }: TrashDialogProps) {
   const queryClient = useQueryClient();
   const isOnline = useOnlineStatus();
   const { data: items, error: loadError } = useDeletedChapters(open ? bookId : undefined);
   const [busy, setBusy] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const [pickingFor, setPickingFor] = useState<string | null>(null);
+  const [rowAction, setRowAction] = useState<RowAction | null>(null);
   const [targetPos, setTargetPos] = useState(0);
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
 
   useEffect(() => {
-    if (open) return;
-    setConfirming(null);
-    setPickingFor(null);
+    if (open) {
+      // Соседние главы мог удалить соавтор в другой вкладке: освежаем список глав при открытии корзины.
+      if (isOnline) void queryClient.refetchQueries({ queryKey: QUERY_KEYS.chapters(bookId), type: 'active' });
+      return;
+    }
+    setRowAction(null);
     setNotice('');
     setFailure('');
-  }, [open]);
+  }, [open, bookId, isOnline, queryClient]);
 
   const runAction = async (itemId: string, fn: () => Promise<void>, done: string) => {
     setBusy(itemId);
-    setConfirming(null);
-    setPickingFor(null);
+    setRowAction(null);
     setNotice('');
     setFailure('');
     try {
@@ -61,10 +67,9 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters }: Trash
   const handleRestoreClick = (item: DeletedChapter) => {
     const list = chapters ?? [];
     if (!hasRestorableAnchor(item, list)) {
-      setConfirming(null);
       setNotice('');
       setFailure('');
-      setPickingFor(item.id);
+      setRowAction({ kind: 'pick', id: item.id });
       setTargetPos(list.length);
       return;
     }
@@ -96,6 +101,8 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters }: Trash
         <p className="dialog__desc">Корзина доступна при подключении к сети.</p>
       ) : loadError && !items ? (
         <p className="trash-error" role="alert">{loadError.message}</p>
+      ) : chaptersError && chapters === undefined ? (
+        <p className="trash-error" role="alert">Не удалось загрузить список глав. Закройте окно и попробуйте ещё раз.</p>
       ) : !items || chapters === undefined ? (
         <p className="dialog__desc">Загружаем…</p>
       ) : items.length === 0 ? (
@@ -110,15 +117,15 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters }: Trash
                   {item.words.toLocaleString('ru-RU')} {plural(item.words, 'слово', 'слова', 'слов')} · удалена {describeLastEdit(item.deletedAt)}
                 </div>
               </div>
-              {pickingFor === item.id ? (
+              {rowAction?.kind === 'pick' && rowAction.id === item.id ? (
                 <div className="trash-item__place">
-                  <label htmlFor={`trash-pos-${item.id}`} className="trash-item__ask">
-                    Прежних соседних глав уже нет. Куда поставить?
+                  <label htmlFor={`trash-pos-${item.id}`} className="label">
+                    Прежних соседних глав уже нет · куда поставить
                   </label>
-                  <div className="trash-item__place-row">
+                  <div className="field-row">
                     <select
                       id={`trash-pos-${item.id}`}
-                      className="input input--sm"
+                      className="input"
                       value={targetPos}
                       disabled={busy !== null}
                       onChange={(e) => setTargetPos(Number(e.target.value))}
@@ -137,14 +144,14 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters }: Trash
                     >
                       {busy === item.id ? 'Возвращаем…' : 'Поставить'}
                     </button>
-                    <button type="button" className="btn" disabled={busy !== null} onClick={() => setPickingFor(null)}>
+                    <button type="button" className="btn" disabled={busy !== null} onClick={() => setRowAction(null)}>
                       Отмена
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="trash-item__actions">
-                  {confirming === item.id ? (
+                  {rowAction?.kind === 'confirm' && rowAction.id === item.id ? (
                     <>
                       <span className="trash-item__ask">Без возможности вернуть?</span>
                       <button
@@ -155,7 +162,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters }: Trash
                       >
                         Да, удалить
                       </button>
-                      <button type="button" className="btn" disabled={busy !== null} onClick={() => setConfirming(null)}>Отмена</button>
+                      <button type="button" className="btn" disabled={busy !== null} onClick={() => setRowAction(null)}>Отмена</button>
                     </>
                   ) : (
                     <>
@@ -174,7 +181,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters }: Trash
                           className="btn btn--danger-ghost"
                           disabled={busy !== null}
                           aria-label={`Удалить навсегда главу «${item.title}»`}
-                          onClick={() => { setPickingFor(null); setConfirming(item.id); }}
+                          onClick={() => setRowAction({ kind: 'confirm', id: item.id })}
                         >
                           Удалить навсегда
                         </button>

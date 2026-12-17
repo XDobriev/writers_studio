@@ -39,7 +39,8 @@ let root: Root | null = null;
 
 async function open(
   canPurge = true,
-  chapters: readonly { id: string; title: string }[] | undefined = defaultChapters,
+  chapters: readonly { id: string; title: string }[] | null = defaultChapters,
+  chaptersError = false,
 ) {
   const el = document.createElement('div');
   document.body.appendChild(el);
@@ -47,9 +48,20 @@ async function open(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     root!.render(createElement(QueryClientProvider, { client },
-      createElement(TrashDialog, { bookId: 'b1', open: true, onClose: () => {}, canPurge, chapters })));
+      createElement(TrashDialog, { bookId: 'b1', open: true, onClose: () => {}, canPurge, chapters: chapters ?? undefined, chaptersError })));
   });
 }
+
+const selectOption = async (value: string) => {
+  const select = document.querySelector('select') as HTMLSelectElement;
+  expect(select).toBeTruthy();
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+    setter.call(select, value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  return select;
+};
 
 const text = () => document.body.textContent ?? '';
 const button = (name: string) => [...document.querySelectorAll('button')]
@@ -101,21 +113,15 @@ describe('TrashDialog', () => {
     ]);
     await click('Вернуть главу «Пропавшая глава»');
     expect(calls('restore_deleted_chapter')).toHaveLength(0);
-    await shows('Прежних соседних глав уже нет. Куда поставить?');
+    await shows('Прежних соседних глав уже нет · куда поставить');
 
-    const select = document.querySelector('select') as HTMLSelectElement;
-    expect(select).toBeTruthy();
+    const select = await selectOption('1');
     expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([
       ['0', 'В начало книги'],
       ['1', 'После «Начало»'],
       ['2', 'В конец книги'],
     ]);
 
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
-      setter.call(select, '1');
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
     await click('Поставить');
     expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_position: 1 }]]);
     await shows('возвращена после «Начало»');
@@ -144,17 +150,17 @@ describe('TrashDialog', () => {
     await open(true, [{ id: 'only', title: 'Единственная' }]);
     await click('Вернуть главу «Пропавшая глава»');
     expect(calls('restore_deleted_chapter')).toHaveLength(0);
-    await shows('Прежних соседних глав уже нет. Куда поставить?');
+    await shows('Прежних соседних глав уже нет · куда поставить');
 
-    const select = document.querySelector('select') as HTMLSelectElement;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
-      setter.call(select, '0');
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await selectOption('0');
     await click('Поставить');
     expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_position: 0 }]]);
     await shows('возвращена в начало книги');
+  });
+
+  it('если список глав не загрузился — не зависает на «Загружаем…», а показывает ошибку', async () => {
+    await open(true, null, true);
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('Не удалось загрузить список глав'));
   });
 
   it('отказ сервера показывает понятный текст', async () => {

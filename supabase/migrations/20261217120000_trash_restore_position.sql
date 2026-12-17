@@ -139,7 +139,8 @@ begin
     raise exception 'chapter_exists' using errcode = 'P0001';
   end if;
 
-  -- Стабильный порядок блокировки по id (как в reorder_chapters), затем чтение в порядке вывода.
+  -- Сериализуем одновременные восстановления в одну книгу (в т.ч. в пустую) и лочим строки глав по id.
+  perform pg_advisory_xact_lock(hashtextextended(d.book_id::text, 0));
   perform 1 from public.chapters c where c.book_id = d.book_id order by c.id for update;
 
   select coalesce(
