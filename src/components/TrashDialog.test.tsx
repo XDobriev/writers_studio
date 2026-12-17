@@ -102,7 +102,7 @@ describe('TrashDialog', () => {
   it('«Вернуть» при живых соседях возвращает главу на прежнее место без вопроса', async () => {
     await open();
     await click('Вернуть главу «Пропавшая глава»');
-    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1' }]]);
+    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_require_anchor: true }]]);
     await shows('возвращена на прежнее место');
   });
 
@@ -136,7 +136,7 @@ describe('TrashDialog', () => {
     });
     await open(true, []);
     await click('Вернуть главу «Пропавшая глава»');
-    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1' }]]);
+    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_require_anchor: true }]]);
     await shows('возвращена в книгу');
   });
 
@@ -189,5 +189,83 @@ describe('TrashDialog', () => {
     await open();
     await shows('Корзина доступна при подключении к сети.');
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('если соседей удалил соавтор, пока корзина была открыта (anchor_missing) — открывает выбор места', async () => {
+    let restoreAttempt = 0;
+    rpc.mockImplementation((name: string) => {
+      if (name === 'list_deleted_chapters') return Promise.resolve({ data: rows, error: null });
+      restoreAttempt += 1;
+      if (restoreAttempt === 1) {
+        return Promise.resolve({ data: null, error: { message: 'anchor_missing', code: 'P0001' } });
+      }
+      return Promise.resolve({ data: 'c1', error: null });
+    });
+    await open();
+    await click('Вернуть главу «Пропавшая глава»');
+    await shows('Прежних соседних глав уже нет · куда поставить');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+
+    await selectOption('0');
+    await click('Поставить');
+    expect(calls('restore_deleted_chapter')).toEqual([
+      ['restore_deleted_chapter', { p_id: 't1', p_require_anchor: true }],
+      ['restore_deleted_chapter', { p_id: 't1', p_position: 0 }],
+    ]);
+    await shows('возвращена в начало книги');
+  });
+
+  it('двойной клик по «Вернуть» в одном тике отправляет только один запрос', async () => {
+    let resolveRestore!: (v: unknown) => void;
+    rpc.mockImplementation((name: string) => {
+      if (name === 'list_deleted_chapters') return Promise.resolve({ data: rows, error: null });
+      return new Promise((resolve) => { resolveRestore = resolve; });
+    });
+    await open();
+    await vi.waitFor(() => expect(button('Вернуть главу «Пропавшая глава»')).toBeTruthy());
+    const btn = button('Вернуть главу «Пропавшая глава»')!;
+    await act(async () => {
+      btn.click();
+      btn.click();
+    });
+    expect(calls('restore_deleted_chapter')).toHaveLength(1);
+    await act(async () => { resolveRestore({ data: 'c1', error: null }); });
+    await shows('возвращена на прежнее место');
+  });
+
+  it('если список глав сократился или опустел при открытом выборе места — select не рассинхронизируется и не дублирует опции', async () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    root = createRoot(el);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const renderWith = async (chapters: readonly { id: string; title: string }[]) => {
+      await act(async () => {
+        root!.render(createElement(QueryClientProvider, { client },
+          createElement(TrashDialog, { bookId: 'b1', open: true, onClose: () => {}, canPurge: true, chapters })));
+      });
+    };
+    await renderWith([
+      { id: 'x1', title: 'Первая' },
+      { id: 'x2', title: 'Вторая' },
+      { id: 'x3', title: 'Третья' },
+    ]);
+    await click('Вернуть главу «Пропавшая глава»');
+    await shows('Прежних соседних глав уже нет · куда поставить');
+
+    // Соавтор удалил две главы: осталось 1. Значение select зажимается в 1 (а не остаётся 3).
+    await renderWith([{ id: 'x1', title: 'Первая' }]);
+    const selectAfterShrink = document.querySelector('select') as HTMLSelectElement;
+    expect(selectAfterShrink.value).toBe('1');
+    expect([...selectAfterShrink.options].map((o) => o.value)).toEqual(['0', '1']);
+
+    // Соавтор удалил и последнюю главу: дубля option value="0" нет.
+    await renderWith([]);
+    const selectWhenEmpty = document.querySelector('select') as HTMLSelectElement;
+    expect(selectWhenEmpty.value).toBe('0');
+    expect([...selectWhenEmpty.options].map((o) => o.value)).toEqual(['0']);
+
+    await click('Поставить');
+    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_position: 0 }]]);
+    await shows('возвращена в книгу');
   });
 });

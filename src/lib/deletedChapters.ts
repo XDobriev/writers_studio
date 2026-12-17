@@ -3,6 +3,8 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
+import { offlineChapters } from './offlineEntities';
+import { getOutboxItem, removeOutboxItem } from './offlineStore';
 import { isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 
 /** Подтверждение удаления главы: в структуре, на доске и в боковой панели. */
@@ -27,17 +29,18 @@ export function hasRestorableAnchor(
   return chapters.some((c) => c.id === item.prevChapterId || c.id === item.nextChapterId);
 }
 
-type TrashErrorCode = 'not_found' | 'forbidden' | 'chapter_exists' | 'offline' | 'unknown';
+export type TrashErrorCode = 'not_found' | 'forbidden' | 'chapter_exists' | 'anchor_missing' | 'offline' | 'unknown';
 
 const MESSAGES: Record<TrashErrorCode, string> = {
   not_found: 'Этой главы в корзине уже нет: её вернули, удалили навсегда или вышел срок хранения.',
   forbidden: 'Удалить навсегда может только владелец книги.',
   chapter_exists: 'Эта глава уже есть в книге.',
+  anchor_missing: 'Прежних соседних глав уже нет — выберите, куда поставить главу.',
   offline: 'Нет сети. Повторите, когда соединение восстановится.',
   unknown: 'Не получилось. Попробуйте ещё раз.',
 };
 
-class TrashError extends Error {
+export class TrashError extends Error {
   constructor(public code: TrashErrorCode) {
     super(MESSAGES[code]);
     this.name = 'TrashError';
@@ -46,7 +49,9 @@ class TrashError extends Error {
 
 function toTrashError(error: { message?: string; code?: string }): TrashError {
   if (isNetworkFailure(error)) return new TrashError('offline');
-  const known = (['not_found', 'forbidden', 'chapter_exists'] as const).find((code) => error.message === code);
+  const known = (['not_found', 'forbidden', 'chapter_exists', 'anchor_missing'] as const).find(
+    (code) => error.message === code,
+  );
   return new TrashError(known ?? 'unknown');
 }
 
@@ -81,12 +86,22 @@ export async function restoreDeletedChapter(
   bookId: string,
   id: string,
   position?: number,
+  options?: { requireAnchor?: boolean },
 ): Promise<void> {
-  const args = position === undefined ? { p_id: id } : { p_id: id, p_position: position };
+  const args: { p_id: string; p_position?: number; p_require_anchor?: boolean } = { p_id: id };
+  if (position !== undefined) args.p_position = position;
+  else if (options?.requireAnchor) args.p_require_anchor = true;
   const { data: chapterId, error } = await supabase.rpc('restore_deleted_chapter', args);
   if (error) {
     void client.invalidateQueries({ queryKey: QUERY_KEYS.deletedChapters(bookId) });
+    void client.invalidateQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
     throw toTrashError(error);
+  }
+  // Если главу удаляли офлайн, а ответ DELETE потерялся, в outbox мог остаться chapter_delete:
+  // без очистки фоновый синк повторно удалил бы только что возвращённую главу.
+  const pending = await getOutboxItem(offlineChapters.key(chapterId));
+  if (pending?.kind === 'chapter_delete') {
+    await removeOutboxItem(pending.id);
   }
   await Promise.all([
     ...[

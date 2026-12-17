@@ -10,6 +10,8 @@ import {
   purgeDeletedChapter,
   restoreDeletedChapter,
 } from './deletedChapters';
+import { offlineChapters } from './offlineEntities';
+import { clearOfflineStore, getOutboxItem, upsertOutboxItem } from './offlineStore';
 import { QUERY_KEYS } from './queries';
 
 const row = {
@@ -28,7 +30,10 @@ function watchedClient(keys: readonly (readonly unknown[])[]) {
   return { client, stale: (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated };
 }
 
-beforeEach(() => rpc.mockReset());
+beforeEach(async () => {
+  rpc.mockReset();
+  await clearOfflineStore();
+});
 
 describe('listDeletedChapters', () => {
   it('переводит строки RPC в поля клиента, включая соседей', async () => {
@@ -93,11 +98,44 @@ describe('restoreDeletedChapter', () => {
     expect(rpc).toHaveBeenCalledWith('restore_deleted_chapter', { p_id: 't1', p_position: 2 });
   });
 
-  it.each(['not_found', 'chapter_exists'] as const)('отказ «%s» получает свой код и обновляет список', async (code) => {
-    rpc.mockResolvedValue({ data: null, error: { message: code, code: 'P0001' } });
-    const { client, stale } = watchedClient([QUERY_KEYS.deletedChapters('b1')]);
-    await expect(restoreDeletedChapter(client, 'b1', 't1')).rejects.toMatchObject({ code });
-    expect(stale(QUERY_KEYS.deletedChapters('b1'))).toBe(true);
+  it('передаёт p_require_anchor, когда клиент просит вернуть к прежним соседям', async () => {
+    rpc.mockResolvedValue({ data: 'c1', error: null });
+    const { client } = watchedClient(keys);
+    await restoreDeletedChapter(client, 'b1', 't1', undefined, { requireAnchor: true });
+    expect(rpc).toHaveBeenCalledWith('restore_deleted_chapter', { p_id: 't1', p_require_anchor: true });
+  });
+
+  it.each(['not_found', 'chapter_exists', 'anchor_missing'] as const)(
+    'отказ «%s» получает свой код и обновляет и корзину, и список глав',
+    async (code) => {
+      rpc.mockResolvedValue({ data: null, error: { message: code, code: 'P0001' } });
+      const { client, stale } = watchedClient([QUERY_KEYS.deletedChapters('b1'), QUERY_KEYS.chapters('b1')]);
+      await expect(restoreDeletedChapter(client, 'b1', 't1')).rejects.toMatchObject({ code });
+      expect(stale(QUERY_KEYS.deletedChapters('b1'))).toBe(true);
+      expect(stale(QUERY_KEYS.chapters('b1'))).toBe(true);
+    },
+  );
+
+  it('убирает зависший chapter_delete из outbox, чтобы фоновый синк не удалил возвращённую главу снова', async () => {
+    await upsertOutboxItem({
+      id: offlineChapters.key('c1'),
+      kind: 'chapter_delete',
+      entityId: 'c1',
+      bookId: 'b1',
+      queuedAt: 1,
+    });
+    await upsertOutboxItem({
+      id: offlineChapters.key('c2'),
+      kind: 'chapter_delete',
+      entityId: 'c2',
+      bookId: 'b1',
+      queuedAt: 2,
+    });
+    rpc.mockResolvedValue({ data: 'c1', error: null });
+    const { client } = watchedClient(keys);
+    await restoreDeletedChapter(client, 'b1', 't1');
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
+    expect(await getOutboxItem(offlineChapters.key('c2'))).not.toBeNull();
   });
 });
 

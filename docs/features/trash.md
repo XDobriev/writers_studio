@@ -6,7 +6,7 @@
 
 - Триггер `keep_deleted_chapter` (`before delete` на `chapters`) кладёт снимок в `deleted_chapters`: саму главу, `id` соседних глав на момент удаления (`placement: { prev_chapter_id, next_chapter_id }`), её версии, привязки персонажей и id заметок, событий хронологии и событий отношений, которые на неё ссылались. Из `chapters` глава исчезает сразу, поэтому счётчики, лимиты, статистика и экспорт её не видят. Работает при любом удалении, в том числе отложенном офлайн.
 - Удаление книги или аккаунта снимков не создаёт.
-- RPC: `list_deleted_chapters` (возвращает также `prev_chapter_id` и `next_chapter_id`), `restore_deleted_chapter(p_id, p_position default null)` (владелец и редактор), `purge_deleted_chapter` (только владелец). Прямого доступа к таблице нет.
+- RPC: `list_deleted_chapters` (возвращает также `prev_chapter_id` и `next_chapter_id`), `restore_deleted_chapter(p_id, p_position default null, p_require_anchor default false)` (владелец и редактор), `purge_deleted_chapter` (только владелец). Прямого доступа к таблице нет.
 - В корзине лежит серверная строка: неотправленная правка из очереди сначала дописывается в неё, потом глава удаляется. Если удаляющий видел другой текст, серверный дополнительно сохраняется свободной сценой ([offline.md](offline.md#удаление-главы)).
 - Возврат: прежний `id` и текст, глава встаёт **на прежнее место** — сразу после прежней предыдущей главы или перед следующей (если предыдущую уже удалили), даже если порядок глав после удаления меняли; позиции остальных глав выравниваются вокруг слота. Если обеих соседних глав уже нет (или снимок сделан до миграции B-51), клиент спрашивает автора, куда поставить главу, и передаёт `p_position` (0-based индекс); при пустой книге ставит на 0 без вопроса, а без `p_position` и без живых соседей (старый клиент) падает на конец книги. Автором строки становится вернувший. Заметки и события перепривязываются, только если до сих пор ни к чему не привязаны. Привязки удалённых за это время персонажей пропускаются. Версии автора, удалившего аккаунт, переходят владельцу книги.
 - Очистка — `private.cleanup_deleted_chapters()` по `pg_cron` (`deleted-chapters-cleanup`, ежедневно).
@@ -17,4 +17,4 @@
 
 Корзины для персонажей, заметок, событий и книг; файлы картинок из Storage.
 
-Миграции: `20261213120000_deleted_chapters.sql`, `20261217120000_trash_restore_position.sql`; SQL-тесты: `supabase/tests/deleted_chapters.sql`, `supabase/tests/deleted_chapters_position.sql`.
+Миграции: `20261213120000_deleted_chapters.sql`, `20261217120000_trash_restore_position.sql`, `20261217180000_trash_restore_hardening.sql`; SQL-тесты: `supabase/tests/deleted_chapters.sql`, `supabase/tests/deleted_chapters_position.sql`, `supabase/tests/deleted_chapters_hardening.sql`.

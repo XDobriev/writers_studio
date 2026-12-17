@@ -1,9 +1,10 @@
 // Корзина удалённых глав (F-17, B-51): вернуть на прежнее место (или выбранное) либо удалить навсегда. Описание: docs/features/trash.md.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Dialog } from './Dialog';
 import { describeLastEdit } from '../lib/continueWriting';
 import {
+  TrashError,
   hasRestorableAnchor,
   purgeDeletedChapter,
   restoreDeletedChapter,
@@ -33,6 +34,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
   const isOnline = useOnlineStatus();
   const { data: items, error: loadError } = useDeletedChapters(open ? bookId : undefined);
   const [busy, setBusy] = useState<string | null>(null);
+  const busyRef = useRef<string | null>(null);
   const [rowAction, setRowAction] = useState<RowAction | null>(null);
   const [targetPos, setTargetPos] = useState(0);
   const [notice, setNotice] = useState('');
@@ -49,7 +51,14 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
     setFailure('');
   }, [open, bookId, isOnline, queryClient]);
 
-  const runAction = async (itemId: string, fn: () => Promise<void>, done: string) => {
+  const runAction = async (
+    itemId: string,
+    fn: () => Promise<void>,
+    done: string,
+    onError?: (e: unknown) => Promise<boolean> | boolean,
+  ) => {
+    if (busyRef.current !== null) return;
+    busyRef.current = itemId;
     setBusy(itemId);
     setRowAction(null);
     setNotice('');
@@ -58,8 +67,10 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
       await fn();
       setNotice(done);
     } catch (e) {
+      if (onError && await onError(e)) return;
       setFailure(e instanceof Error ? e.message : 'Не получилось. Попробуйте ещё раз.');
     } finally {
+      busyRef.current = null;
       setBusy(null);
     }
   };
@@ -76,19 +87,38 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
     const done = list.length === 0
       ? `Глава «${item.title}» возвращена в книгу.`
       : `Глава «${item.title}» возвращена на прежнее место.`;
-    void runAction(item.id, () => restoreDeletedChapter(queryClient, bookId, item.id), done);
+    void runAction(
+      item.id,
+      () => restoreDeletedChapter(queryClient, bookId, item.id, undefined, { requireAnchor: true }),
+      done,
+      async (e) => {
+        if (!(e instanceof TrashError) || e.code !== 'anchor_missing') return false;
+        // Пока окно было открыто, соседние главы удалил другой участник: освежаем список и спрашиваем место.
+        await queryClient.refetchQueries({ queryKey: QUERY_KEYS.chapters(bookId), type: 'active' });
+        const fresh = queryClient.getQueryData<readonly { id: string; title: string }[]>(QUERY_KEYS.chapters(bookId))
+          ?? chapters
+          ?? [];
+        setRowAction({ kind: 'pick', id: item.id });
+        setTargetPos(fresh.length);
+        return true;
+      },
+    );
   };
 
   const handleConfirmPosition = (item: DeletedChapter) => {
     const list = chapters ?? [];
     const pos = Math.max(0, Math.min(targetPos, list.length));
-    const done = pos === 0
-      ? `Глава «${item.title}» возвращена в начало книги.`
-      : pos >= list.length
-        ? `Глава «${item.title}» возвращена в конец книги.`
-        : `Глава «${item.title}» возвращена после «${list[pos - 1].title}».`;
+    const done = list.length === 0
+      ? `Глава «${item.title}» возвращена в книгу.`
+      : pos === 0
+        ? `Глава «${item.title}» возвращена в начало книги.`
+        : pos >= list.length
+          ? `Глава «${item.title}» возвращена в конец книги.`
+          : `Глава «${item.title}» возвращена после «${list[pos - 1].title}».`;
     void runAction(item.id, () => restoreDeletedChapter(queryClient, bookId, item.id, pos), done);
   };
+
+  const clampedTargetPos = Math.max(0, Math.min(targetPos, (chapters ?? []).length));
 
   return (
     <Dialog open={open} onClose={onClose} labelledBy="trash-title" describedBy="trash-desc" width={480}>
@@ -126,7 +156,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
                     <select
                       id={`trash-pos-${item.id}`}
                       className="input"
-                      value={targetPos}
+                      value={clampedTargetPos}
                       disabled={busy !== null}
                       onChange={(e) => setTargetPos(Number(e.target.value))}
                     >
@@ -134,7 +164,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
                       {chapters.slice(0, -1).map((ch, idx) => (
                         <option key={ch.id} value={idx + 1}>После «{ch.title}»</option>
                       ))}
-                      <option value={chapters.length}>В конец книги</option>
+                      {chapters.length > 0 && <option value={chapters.length}>В конец книги</option>}
                     </select>
                     <button
                       type="button"

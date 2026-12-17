@@ -1332,7 +1332,7 @@ export type Database = {
         }[]
       }
       purge_deleted_chapter: { Args: { p_id: string }; Returns: undefined }
-      restore_deleted_chapter: { Args: { p_id: string; p_position?: number }; Returns: string }
+      restore_deleted_chapter: { Args: { p_id: string; p_position?: number; p_require_anchor?: boolean }; Returns: string }
       list_book_collaborators: {
         Args: { p_book: string }
         Returns: {
