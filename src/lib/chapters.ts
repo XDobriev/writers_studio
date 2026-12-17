@@ -28,6 +28,8 @@ export type ChapterPatch = Partial<Pick<Chapter, 'title' | 'content' | 'words' |
 
 export interface ChapterActions {
   onSelectChapter?: (id: string) => void;
+  /** Главу открыли с клавиатуры (Enter, Space): редактор переводит курсор в её текст (B-52). */
+  onOpenedByKeyboard?: (id: string) => void;
   onCreateChapter?: () => void;
   onStatusChange?: (id: string, status: ChapterStatus) => void;
   onTypeChange?: (id: string, type: ChapterType) => void;

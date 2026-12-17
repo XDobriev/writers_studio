@@ -14,6 +14,8 @@ interface UseKeyboardShortcutsParams {
   isReal: boolean;
   setMode: Dispatch<SetStateAction<Mode>>;
   openMobileRight: () => void;
+  /** Alt+L: фокус на открытую главу в списке (на телефоне — открыть список). */
+  focusChapterList?: () => void;
 }
 
 export function useKeyboardShortcuts({
@@ -25,6 +27,7 @@ export function useKeyboardShortcuts({
   isReal,
   setMode,
   openMobileRight,
+  focusChapterList,
 }: UseKeyboardShortcutsParams) {
   const [showNoteForm, setShowNoteForm] = useState(false);
 
@@ -36,6 +39,8 @@ export function useKeyboardShortcuts({
   useEffect(() => { chaptersRef.current = chapters; }, [chapters]);
   const activeChapterRef = useRef(activeChapter);
   useEffect(() => { activeChapterRef.current = activeChapter; }, [activeChapter]);
+  const focusChapterListRef = useRef(focusChapterList);
+  useEffect(() => { focusChapterListRef.current = focusChapterList; }, [focusChapterList]);
   const isMobileRef = useRef(false);
   const isRealRef = useRef(false);
   useEffect(() => { isMobileRef.current = isMobile; }, [isMobile]);
@@ -110,6 +115,13 @@ export function useKeyboardShortcuts({
         if (!inInput) {
           e.preventDefault();
           setMode((prev) => (prev === 'page' ? 'studio' : 'page'));
+        }
+      } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyL') {
+        // На macOS Option+L печатает знак в тексте: внутри contenteditable не перехватываем.
+        const isMacContentEditable = isMac && Boolean(target?.closest?.('.tiptap, .ProseMirror, [contenteditable="true"], [contenteditable=""]'));
+        if (!inInput && !isMacContentEditable && focusChapterListRef.current) {
+          e.preventDefault();
+          focusChapterListRef.current();
         }
       } else if (e.altKey && !mod && !e.shiftKey && (e.code === 'KeyN' || e.key?.toLowerCase() === 'n' || e.key?.toLowerCase() === 'т')) {
         if (!inInput) {
