@@ -315,3 +315,26 @@ describe('CharacterHeroBlock — аватар и заглушка персона
     expect(el!.querySelector('[data-testid="char-portrait-img"]')).not.toBeNull();
   });
 });
+
+describe('CharacterHeroBlock — длинное имя персонажа (B-27)', () => {
+  it('имя рендерится в многострочной textarea, переводы строк при вставке заменяются пробелом, Enter завершает ввод', async () => {
+    const { onChange } = await mount({ name: 'Александр Константинович Воздвиженский-Серебряный' });
+    const field = el!.querySelector<HTMLTextAreaElement>('textarea[aria-label="Имя персонажа"]')!;
+    expect(field).not.toBeNull();
+    expect(field.value).toBe('Александр Константинович Воздвиженский-Серебряный');
+    expect(field.style.overflowWrap).toBe('anywhere');
+
+    const blurSpy = vi.spyOn(field, 'blur');
+    await act(async () => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(blurSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Анна\nКаренина');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(field.value).toBe('Анна Каренина');
+    expect(onChange).toHaveBeenLastCalledWith({ name: 'Анна Каренина' });
+  });
+});

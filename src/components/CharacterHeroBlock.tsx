@@ -37,6 +37,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   const [avatarDeleting, setAvatarDeleting] = useState(false);
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const avatarBusy = avatarUploading || avatarDeleting;
+  const nameRef = useRef<HTMLTextAreaElement>(null);
   const quoteRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previousAliasPropsRef = useRef({ id: character.id, aliases: character.aliases ?? [] });
@@ -47,6 +48,21 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   };
 
   useEffect(() => { setName(character.name); }, [character.id, character.name]);
+  useEffect(() => {
+    if (nameRef.current) autoResize(nameRef.current);
+  }, [name, character.id, isMobile]);
+  useEffect(() => {
+    const el = nameRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let lastWidth = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === lastWidth) return;
+      lastWidth = el.clientWidth;
+      autoResize(el);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => { setQuote(character.quote); }, [character.id, character.quote]);
   useEffect(() => {
     const previous = previousAliasPropsRef.current;
@@ -67,10 +83,11 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
     }
   }, [editingQuote]);
 
-  const onNameChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const v = e.target.value;
+  const onNameChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
+    const v = e.target.value.replace(/[\r\n]+/g, ' ');
     setName(v);
     onChange({ name: v });
+    autoResize(e.target);
   };
   const onQuoteChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     const v = e.target.value;
@@ -240,15 +257,26 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
           ))}
         </div>
 
-        <input
+        <textarea
+          ref={nameRef}
           value={name}
           onChange={onNameChange}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
           placeholder="Имя персонажа"
           aria-label="Имя персонажа"
           maxLength={100}
+          rows={1}
           readOnly={readOnly}
           autoFocus={!readOnly && !character.name}
-          style={{ width: '100%', font: `600 ${isMobile ? 28 : 44}px var(--font-serif)`, letterSpacing: '-0.018em', marginBottom: 6, background: 'transparent', border: 'none', outline: 'none', color: 'var(--ink)', padding: '4px 0', textAlign: isMobile ? 'center' : 'left' }}
+          style={{
+            display: 'block', width: '100%',
+            fontFamily: 'var(--font-serif)', fontWeight: 600,
+            fontSize: isMobile ? 'var(--fs-display-sm)' : 'clamp(var(--fs-display-sm), 4vw, var(--fs-display))',
+            lineHeight: 1.15, letterSpacing: '-0.018em',
+            marginBottom: 6, background: 'transparent', border: 'none',
+            color: 'var(--ink)', padding: '4px 0', resize: 'none', overflow: 'hidden',
+            overflowWrap: 'anywhere', textAlign: isMobile ? 'center' : 'left',
+          }}
         />
 
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-10)', padding: '10px 14px', marginBottom: 14 }}>

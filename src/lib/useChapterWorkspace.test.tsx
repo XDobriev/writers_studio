@@ -8,7 +8,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ChapterMeta } from './chapters';
 import type { DraftScene } from './draftScenes';
 
+const listDeletedChapters = vi.hoisted(() => vi.fn(async () => [] as Array<{ id: string; chapterId: string; title: string; words: number; deletedAt: string }>));
 vi.mock('./supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
+vi.mock('./deletedChapters', () => ({ listDeletedChapters }));
 
 const autosave = {
   flush: vi.fn(() => Promise.resolve()),
@@ -294,5 +296,44 @@ describe('useChapterWorkspace', () => {
     expect(onEdit).not.toHaveBeenCalled();
     ws.changeDraftTitle('Сцена');
     expect(autosave.scheduleDraft).toHaveBeenCalledWith('d1', { title: 'Сцена' });
+  });
+
+  it('если запомненная последняя глава лежит в корзине — открывает первую и объясняет причину (B-27)', async () => {
+    listDeletedChapters.mockResolvedValueOnce([
+      { id: 't1', chapterId: 'c-trashed', title: 'Пропавшая глава', words: 50, deletedAt: '2026-12-17T10:00:00Z' },
+    ]);
+    localStorage.setItem('lastChapter_b1', 'c-trashed');
+    mount('/books/b1/editor', [ch('c1', 0), ch('c2', 1)]);
+    expect(new URLSearchParams(search).get('chapter')).toBe('c1');
+    await vi.waitFor(() => {
+      expect(ws.missingChapterNotice).toContain('Пропавшая глава');
+      expect(ws.missingChapterNotice).toContain('в корзине');
+      expect(ws.missingChapterNotice).toContain('c1');
+    });
+    expect(listDeletedChapters).toHaveBeenCalledWith('b1');
+
+    // Выбор другой главы убирает уведомление.
+    act(() => ws.chapterActions.onSelectChapter('c2'));
+    expect(ws.missingChapterNotice).toBeNull();
+  });
+
+  it('если глава из ссылки не в корзине — уведомление не показывается', async () => {
+    listDeletedChapters.mockResolvedValueOnce([]);
+    mount('/books/b1/editor?chapter=c-gone', [ch('c1', 0)]);
+    await vi.waitFor(() => expect(listDeletedChapters).toHaveBeenCalledWith('b1'));
+    await act(async () => {});
+    expect(ws.missingChapterNotice).toBeNull();
+  });
+
+  it('поздний ответ корзины не возвращает уведомление после ручного переключения главы', async () => {
+    let resolveTrash!: (v: Array<{ id: string; chapterId: string; title: string; words: number; deletedAt: string }>) => void;
+    listDeletedChapters.mockReturnValueOnce(new Promise((r) => { resolveTrash = r; }));
+    localStorage.setItem('lastChapter_b1', 'c-trashed');
+    mount('/books/b1/editor', [ch('c1', 0), ch('c2', 1)]);
+    act(() => ws.chapterActions.onSelectChapter('c2'));
+    await act(async () => {
+      resolveTrash([{ id: 't1', chapterId: 'c-trashed', title: 'Пропавшая', words: 10, deletedAt: '2026-12-17T10:00:00Z' }]);
+    });
+    expect(ws.missingChapterNotice).toBeNull();
   });
 });

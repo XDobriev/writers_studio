@@ -119,7 +119,7 @@ describe('персонажи у соавтора-читателя', () => {
 
   it('карточка читается, но не правится', async () => {
     await open('?character=c1');
-    expect((labelled('Имя персонажа') as HTMLInputElement).readOnly).toBe(true);
+    expect((labelled('Имя персонажа') as HTMLTextAreaElement).readOnly).toBe(true);
     const fields = [...el.querySelectorAll('textarea')];
     expect(fields.length).toBeGreaterThan(0);
     expect(fields.every((f) => f.readOnly)).toBe(true);
@@ -149,7 +149,7 @@ describe('персонажи у того, кто может править', () 
     collaborations = roles;
     await open('?character=c1');
     expect(el.textContent).not.toContain('Только чтение');
-    expect((labelled('Имя персонажа') as HTMLInputElement).readOnly).toBe(false);
+    expect((labelled('Имя персонажа') as HTMLTextAreaElement).readOnly).toBe(false);
     expect(el.querySelector('input[type="file"]')).not.toBeNull();
     expect(labelled('Псевдонимы персонажа')).not.toBeNull();
     expect(buttonByText('найти в тексте')).toBeDefined();
@@ -167,9 +167,9 @@ describe('статус сохранения персонажа', () => {
       return { offline: true };
     });
     await open('?character=c1');
-    const input = labelled('Имя персонажа') as HTMLInputElement;
+    const input = labelled('Имя персонажа') as HTMLTextAreaElement;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Мира');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Мира');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     // Изменения React видны только после выхода из act, поэтому ждём короткими шагами (debounce 700 мс).

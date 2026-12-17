@@ -36,7 +36,6 @@
     "@fontsource/spectral": "^5.2.8",
     "@sentry/react": "^10.55.0",
     "@supabase/supabase-js": "^2.45.4",
-    "@tanstack/query-sync-storage-persister": "^5.100.14",
     "@tanstack/react-query": "^5.100.10",
     "@tanstack/react-query-persist-client": "^5.100.14",
     "@tanstack/react-virtual": "^3.14.2",

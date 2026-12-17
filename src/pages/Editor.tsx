@@ -129,6 +129,13 @@ export default function Editor() {
             {bookId && importNotice && (
               <SaveNotice message={importNotice} onDismiss={() => { clearImportNotice(bookId); setDismissedImportNotice(bookId); }} />
             )}
+            {bookId && workspace.missingChapterNotice && (
+              <SaveNotice
+                message={workspace.missingChapterNotice}
+                action={{ label: 'Открыть структуру', to: `/books/${bookId}/outline` }}
+                onDismiss={workspace.clearMissingChapterNotice}
+              />
+            )}
             {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
           </>
         )}

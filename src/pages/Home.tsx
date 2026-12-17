@@ -17,6 +17,7 @@ import { COVERS } from '../components/CoverPicker';
 import { OnboardingChecklist } from '../components/OnboardingChecklist';
 import { type Book } from '../lib/supabase';
 import { useBookMutations } from '../lib/useBookMutations';
+import { flushPersistedQueryCache } from '../lib/queryPersister';
 import { updateSeries, uploadBookCover, type Series } from '../lib/books';
 import {
   INITIAL_SERIES_TRANSFER,
@@ -163,18 +164,16 @@ export default function Home() {
     }
   };
 
-  const handleForkSuccess = (bookOrId: Book | string) => {
-    const bookId = typeof bookOrId === 'string' ? bookOrId : bookOrId.id;
-    if (typeof bookOrId !== 'string') {
-      queryClient.setQueryData<Book[]>(QUERY_KEYS.books(user!.id), (prev) => [bookOrId, ...(prev ?? [])]);
-    } else {
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.books(user!.id) });
-    }
+  const handleForkSuccess = (book: Book) => {
+    queryClient.setQueryData<Book[]>(QUERY_KEYS.books(user!.id), (prev) => [book, ...(prev ?? []).filter((b) => b.id !== book.id)]);
+    void flushPersistedQueryCache();
     if (forkSeriesTransfer.enabled) {
+      // Перенос серии обновляет series_id/series_order на сервере у обеих книг.
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.books(user!.id) });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.seriesList(user!.id) });
     }
     setShowFork(false);
-    navigate(`/books/${bookId}/editor`);
+    navigate(`/books/${book.id}/editor`);
   };
 
   // Импорт создаёт новую книгу — тот же лимит Free, что и «Новая книга».
