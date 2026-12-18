@@ -53,6 +53,12 @@ describe('Поисковые страницы и метаданные (G-22)', (
     expect(host!.textContent).toContain('вставленное останется, удалённое пропадёт');
   });
 
+  it('/import-docx не обещает того, чего импорт не делает: цитаты и удаление разделов', () => {
+    mount(createElement(ImportDocxPage));
+    expect(host!.textContent).not.toMatch(/цитат/i);
+    expect(host!.textContent).not.toMatch(/убрать лишние/i);
+  });
+
   it('/import-docx показывает списки с маркерами, а не сплошным текстом', () => {
     mount(createElement(ImportDocxPage));
     const lists = Array.from(host!.querySelectorAll('ul'));
