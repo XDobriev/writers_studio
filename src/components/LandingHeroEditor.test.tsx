@@ -11,8 +11,14 @@ import { HERO_CAPTURE } from '../data/heroCapture';
 let root: Root;
 let host: HTMLDivElement;
 let path = '';
+let search = '';
 
-function Path() { path = useLocation().pathname; return null; }
+function Path() {
+  const loc = useLocation();
+  path = loc.pathname;
+  search = loc.search;
+  return null;
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -110,9 +116,10 @@ describe('LandingHeroEditor', () => {
     expect((card() as HTMLElement).style.animation).toContain('toast-in');
   });
 
-  it('«Открыть карточку» ведёт в демо', () => {
+  it('«Открыть карточку» ведёт на карточку героя в демо', () => {
     click(card()!.querySelector('button')!);
     expect(path).toBe('/demo');
+    expect(search).toBe('?view=characters');
   });
 
   it('картинка объявлена с размерами и приоритетом, для узкого экрана — свой снимок', () => {

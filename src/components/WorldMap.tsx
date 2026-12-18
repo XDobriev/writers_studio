@@ -40,6 +40,8 @@ interface WorldMapProps {
   onOpenChapter?: (chapterId: string) => void;
   /** Локация, выбранная при открытии (из ссылки редактора). */
   initialSelectedId?: string | null;
+  /** Режим чтения (демо): панорамирование, масштаб и просмотр описаний без редактирования. */
+  readOnly?: boolean;
   /** Слой поверх холста (без списка локаций). Свой интерактив обязан гасить pointerdown. */
   children?: ReactNode;
 }
@@ -141,6 +143,7 @@ export function WorldMap({
   stamps,
   onCreateStamp, onUpdateStamp, onDeleteStamp,
   chaptersByLocation, onOpenChapter, initialSelectedId,
+  readOnly = false,
   children,
 }: WorldMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -439,7 +442,7 @@ export function WorldMap({
     const stampEl = target.closest('[data-stamp-id]');
     const locEl   = target.closest('[data-loc-id]');
 
-    if (mode === 'stamp' && stampEl) {
+    if (!readOnly && mode === 'stamp' && stampEl) {
       const id = stampEl.getAttribute('data-stamp-id')!;
       e.currentTarget.setPointerCapture(e.pointerId);
       const stamp = stamps.find(s => s.id === id);
@@ -449,8 +452,13 @@ export function WorldMap({
       return;
     }
 
-    if (locEl && mode !== 'stamp') {
+    if (locEl && (readOnly || mode !== 'stamp')) {
       const id = locEl.getAttribute('data-loc-id')!;
+      if (readOnly) {
+        setSelectedId(prev => prev === id ? null : id);
+        setSelectedConnId(null);
+        return;
+      }
       if (mode === 'connect') return;
       e.currentTarget.setPointerCapture(e.pointerId);
       const loc = locations.find(l => l.id === id);
@@ -522,7 +530,7 @@ export function WorldMap({
     if (panRef.current) {
       const dx = Math.abs(e.clientX - panRef.current.px);
       const dy = Math.abs(e.clientY - panRef.current.py);
-      if (dx <= DRAG_THRESHOLD && dy <= DRAG_THRESHOLD) {
+      if (!readOnly && dx <= DRAG_THRESHOLD && dy <= DRAG_THRESHOLD) {
         const id = panRef.current.connId;
         if (id && mode !== 'stamp') {
           setSelectedConnId(prev => prev === id ? null : id);
@@ -585,7 +593,11 @@ export function WorldMap({
     : 0;
 
   // Hint text
-  const hintText = mode === 'stamp'
+  const hintText = readOnly
+    ? isMobile
+      ? 'Перетащите карту · щипком — масштаб · нажмите на место для описания'
+      : 'Перетащите карту · колесо мыши — масштаб · кликните на место для описания'
+    : mode === 'stamp'
     ? 'Кликните на карту чтобы поставить штамп · тяните штамп для перемещения'
     : mode === 'connect'
     ? connectFrom
@@ -643,7 +655,7 @@ export function WorldMap({
             const geo = connectionGeometry(conn, x1, y1, x2, y2);
             const pathD = geo.d;
             return (
-              <g key={conn.id} data-conn-id={conn.id} style={{ cursor: 'pointer' }}>
+              <g key={conn.id} data-conn-id={conn.id} style={{ cursor: readOnly ? 'default' : 'pointer' }}>
                 <path d={pathD} fill="none"
                   stroke={isSel ? 'var(--accent)' : cs.stroke}
                   strokeWidth={cs.width + (isSel ? 1 : 0)}
@@ -732,8 +744,39 @@ export function WorldMap({
 
         {children}
 
+        {/* ── Desktop popup (read-only) ── */}
+        {readOnly && !isMobile && selected && selected.x != null && (
+          <div
+            role="dialog"
+            aria-label={`Локация: ${selected.name}`}
+            style={{
+              position: 'absolute', left: popupLeft, top: popupTop,
+              width: 248, background: 'var(--surface)', border: '1px solid var(--border)',
+              borderRadius: 10, padding: '12px 14px',
+              boxShadow: '0 6px 28px oklch(0 0 0 / 0.45)', zIndex: 20,
+            }}
+            onPointerDown={e => e.stopPropagation()}
+            onKeyDown={e => { if (e.key === 'Escape') { focusListItem(selected.id); setSelectedId(null); } }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
+              <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-4)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
+                {TYPE_GLYPHS[selected.type]} {TYPE_LABELS[selected.type]}
+              </span>
+              <button type="button" onClick={() => { focusListItem(selected.id); setSelectedId(null); }} aria-label="Закрыть" title="Закрыть" style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'var(--ink-4)', cursor: 'pointer', font: '18px var(--font-ui)', lineHeight: 1, padding: '0 3px' }}>×</button>
+            </div>
+            <div style={{ font: '500 15px var(--font-serif)', color: 'var(--ink)', marginBottom: selected.description ? 6 : 0 }}>
+              {selected.name}
+            </div>
+            {selected.description && (
+              <p style={{ margin: 0, font: '400 12.5px/1.55 var(--font-serif)', color: 'var(--ink-2)' }}>
+                {selected.description}
+              </p>
+            )}
+          </div>
+        )}
+
         {/* ── Desktop popup ── */}
-        {!isMobile && selected && selected.x != null && mode === 'place' && (
+        {!readOnly && !isMobile && selected && selected.x != null && mode === 'place' && (
           <div
             style={{
               position: 'absolute', left: popupLeft, top: popupTop,
@@ -915,11 +958,33 @@ export function WorldMap({
           onMove={handleListMove}
           chaptersByLocation={chaptersByLocation}
           onOpenChapter={onOpenChapter}
+          readOnly={readOnly}
         />
       )}
 
+      {/* ── Mobile: bottom sheet (read-only) ── */}
+      {readOnly && isMobile && selected && (
+        <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'var(--surface)', borderTop: '1px solid var(--border)', borderRadius: '16px 16px 0 0', padding: '0 16px 24px', boxShadow: '0 -4px 32px oklch(0 0 0 / 0.5)', zIndex: 30 }}>
+          <div style={{ width: 36, height: 4, borderRadius: 2, background: 'var(--surface-3)', margin: '10px auto 12px' }} onPointerDown={() => setSelectedId(null)} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-4)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
+              {TYPE_GLYPHS[selected.type]} {TYPE_LABELS[selected.type]}
+            </span>
+            <button type="button" onClick={() => setSelectedId(null)} aria-label="Закрыть" title="Закрыть" className="icon-close-btn" style={{ marginLeft: 'auto', fontSize: 20 }}>×</button>
+          </div>
+          <div style={{ font: '500 16px var(--font-serif)', color: 'var(--ink)', marginBottom: selected.description ? 6 : 0 }}>
+            {selected.name}
+          </div>
+          {selected.description && (
+            <p style={{ margin: 0, font: '400 13px/1.55 var(--font-serif)', color: 'var(--ink-2)' }}>
+              {selected.description}
+            </p>
+          )}
+        </div>
+      )}
+
       {/* ── Mobile: bottom sheet (edit location) ── */}
-      {isMobile && selected && mode === 'place' && (
+      {!readOnly && isMobile && selected && mode === 'place' && (
         <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'var(--surface)', borderTop: '1px solid var(--border)', borderRadius: '16px 16px 0 0', padding: '0 16px 24px', boxShadow: '0 -4px 32px oklch(0 0 0 / 0.5)', zIndex: 30 }}>
           <div style={{ width: 36, height: 4, borderRadius: 2, background: 'var(--surface-3)', margin: '10px auto 12px' }} onPointerDown={() => setSelectedId(null)} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>

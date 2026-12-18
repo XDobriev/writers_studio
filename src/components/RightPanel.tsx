@@ -93,7 +93,7 @@ export function RightPanel({
   const navigate = useNavigate();
   // В демо разделы книги закрыты: переход увёл бы на страницу входа.
   const demoCast = useContext(DemoCastContext);
-  const openSection = (path: string) => (demoCast ? demoCast.openSection() : navigate(path));
+  const openSection = (path: string) => (demoCast ? demoCast.openSection(path) : navigate(path));
   const queryClient = useQueryClient();
   const labels: Record<string, string> = { idea: 'Идея', question: 'Вопрос', todo: 'TODO', important: 'Важно', custom: 'Прочее' };
   const KIND_COLORS: Record<string, string> = {

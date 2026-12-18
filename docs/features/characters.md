@@ -42,7 +42,7 @@
 
 ## Герои в демо и на лендинге
 
-- Герои `/demo` берутся из учебного набора `src/data/sampleCharacters.ts` (он же создаёт учебную книгу). `DemoCastContext` из `src/lib/demoCast.ts` подменяет источник в `useCharacters` и `useChapterMembers`: запросов о героях из демо нет.
+- Герои `/demo` берутся из учебного набора `src/data/sampleCharacters.ts` (он же создаёт учебную книгу). `DemoCastContext` из `src/lib/demoCast.ts` подменяет источник в `useCharacters`, `useChapterMembers`, `useRelationships` и `useLocations`: запросов о героях и местах из демо нет. «Персонажи» и «Карта мира» открываются в самом `/demo` (`?view=characters`, `?view=map`) в режиме чтения (`src/components/DemoWorldViews.tsx`): досье и граф текущих связей, без истории по главам. Остальные разделы по-прежнему объясняет диалог «Раздел доступен в студии».
 - Досье в демо не открывается: вместо страницы персонажей показывается то же приглашение, что и у других разделов.
 - `CharacterCard` — вид карточки без положения и роутера: в редакторе его ставит `CharacterHoverCard`, на первом экране лендинга — `LandingHeroEditor` ([правило](../design.md)).
 
