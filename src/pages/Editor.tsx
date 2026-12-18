@@ -19,7 +19,9 @@ export default function Editor() {
   const bookMutations = useBookMutations();
 
   const { data: book, error: bookError } = useBook(bookId);
-  const { data: chapters, error: chaptersError } = useChapters(bookId);
+  const chaptersQuery = useChapters(bookId);
+  const { data: chapters, error: chaptersError } = chaptersQuery;
+  const chaptersChecked = useCheckedOnOpen(chaptersQuery, bookId);
   const draftsQuery = useDraftScenes(bookId);
   const { data: draftScenes = [], isSuccess: draftsLoaded } = draftsQuery;
   const draftsChecked = useCheckedOnOpen(draftsQuery, bookId);
@@ -50,6 +52,7 @@ export default function Editor() {
     isPro,
     isOfflineSession,
     chapters,
+    chaptersChecked,
     draftScenes,
     draftsLoaded,
     setError,

@@ -272,3 +272,139 @@ describe('VersionModal: различается только оформление
     done();
   });
 });
+
+// T-39: наблюдения по сравнению версий и быстрому переключению (склейка, блоки, inline-теги, сброс состояния).
+describe('VersionModal: границы блоков, inline-разметка и переключение версий (T-39)', () => {
+  async function openDiff(snapshot: string, current: string) {
+    getVersionContentMock.mockResolvedValueOnce(snapshot);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <VersionModal open version={version('v1', 3)} chapterId="c1" bookId="b1" userId="u1"
+            currentContent={current} onClose={() => {}} onRestored={() => {}} />
+        </QueryClientProvider>,
+      );
+    });
+    const toggle = Array.from(container.querySelectorAll('button')).find((b) => /Изменения|Показать изменения/.test(b.textContent!))!;
+    act(() => toggle.click());
+    const paras = Array.from(container.querySelectorAll('.dialog__body p')).slice(1);
+    return { container, paras, done: () => { act(() => root.unmount()); container.remove(); } };
+  }
+
+  it('не склеивает заголовок и следующий абзац в один блок', async () => {
+    const { paras, done } = await openDiff(
+      '<h2>Первая строка.</h2><p>За окном темно.</p>',
+      '<h2>Первая строка.</h2><p>За окном светло.</p>',
+    );
+    expect(paras).toHaveLength(2);
+    expect(paras[0].textContent).toBe('Первая строка.');
+    expect(paras[1].textContent).not.toContain('Первая строка.');
+    done();
+  });
+
+  it('не склеивает пункты списка в один абзац', async () => {
+    const { paras, done } = await openDiff(
+      '<ul><li>Первая строка.</li><li>За окном темно.</li></ul>',
+      '<ul><li>Первая строка.</li><li>За окном светло.</li></ul>',
+    );
+    expect(paras).toHaveLength(2);
+    expect(paras[0].textContent).toBe('Первая строка.');
+    done();
+  });
+
+  it('inline-теги вокруг пунктуации, сущности HTML и мягкие переносы не дают ложных расхождений', async () => {
+    const { container, done } = await openDiff(
+      '<p>Первая <strong>стро\u00ADка</strong>. &laquo;Привет&raquo; &mdash; м<sup>2</sup></p>',
+      '<p>Первая строка. «Привет» — м2</p>',
+    );
+    expect(container.textContent).toContain('различается только оформление');
+    expect(container.querySelector('del')).toBeNull();
+    expect(container.querySelector('mark')).toBeNull();
+    done();
+  });
+
+  it('на границе форматированного абзаца и пустой строки новый абзац идёт отдельным блоком без склейки «строка.За»', async () => {
+    const { paras, done } = await openDiff(
+      '<p><strong>Первая строка.</strong></p><p></p>',
+      '<p><strong>Первая строка.</strong></p><p></p><p>За окном темно.</p>',
+    );
+    expect(paras).toHaveLength(2);
+    expect(paras[0].textContent).toBe('Первая строка.');
+    expect(paras[1].textContent).toBe('Сейчас: За окном темно.');
+    done();
+  });
+
+  it('переключение на другую версию сбрасывает режим сравнения и игнорирует запоздалый ответ прежней', async () => {
+    let resolveA!: (html: string) => void;
+    let resolveB!: (html: string) => void;
+    getVersionContentMock
+      .mockReturnValueOnce(new Promise((r) => { resolveA = r; }))
+      .mockReturnValueOnce(new Promise((r) => { resolveB = r; }));
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const qc = new QueryClient();
+    const render = (open: boolean, v: ChapterVersionMeta | null) => {
+      act(() => {
+        root.render(
+          <QueryClientProvider client={qc}>
+            <VersionModal open={open} version={v} chapterId="c1" bookId="b1" userId="u1"
+              currentContent="<p>Текущий</p>" onClose={() => {}} onRestored={() => {}} />
+          </QueryClientProvider>,
+        );
+      });
+    };
+
+    render(true, version('vA', 2));
+    await act(async () => { resolveA('<p>Текст версии A</p>'); await Promise.resolve(); });
+    const diffBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent!.startsWith('Изменения'))!;
+    act(() => diffBtn.click());
+    expect(container.textContent).toContain('Показать версию');
+
+    // Быстрое переключение на другую версию должно вернуть обычный просмотр, а не старый diff.
+    render(true, version('vB', 2));
+    await act(async () => { resolveB('<p>Текст версии B</p>'); await Promise.resolve(); });
+    expect(container.textContent).toContain('Текст версии B');
+    expect(container.textContent).not.toContain('Показать версию');
+
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('клик по закрывающейся подложке диалога не вызывает onClose повторно', async () => {
+    getVersionContentMock.mockResolvedValue('<p>Текст</p>');
+    const onClose = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const qc = new QueryClient();
+
+    const render = (open: boolean) => {
+      act(() => {
+        root.render(
+          <QueryClientProvider client={qc}>
+            <VersionModal open={open} version={open ? version('v1', 1) : null} chapterId="c1" bookId="b1" userId="u1"
+              currentContent="<p>Текст</p>" onClose={onClose} onRestored={() => {}} />
+          </QueryClientProvider>,
+        );
+      });
+    };
+
+    render(true);
+    await act(async () => { await Promise.resolve(); });
+    const scrim = container.querySelector('.dialog-scrim') as HTMLElement;
+    expect(scrim).not.toBeNull();
+
+    // Закрываем диалог: пока AnimatePresence проигрывает exit, подложка ещё в DOM.
+    render(false);
+    act(() => { scrim.click(); });
+    expect(onClose).not.toHaveBeenCalled();
+
+    act(() => root.unmount());
+    container.remove();
+  });
+});

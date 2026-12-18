@@ -51,6 +51,8 @@ export interface UseChapterWorkspaceOptions {
   isPro: boolean;
   isOfflineSession: boolean;
   chapters: ChapterMeta[] | undefined;
+  /** Список глав сверен с сервером после открытия (или читать неоткуда); до этого не сбрасываем главу на первую. */
+  chaptersChecked?: boolean;
   draftScenes: DraftScene[];
   draftsLoaded: boolean;
   setError: (message: string) => void;
@@ -64,6 +66,7 @@ export function useChapterWorkspace({
   isPro,
   isOfflineSession,
   chapters,
+  chaptersChecked = true,
   draftScenes,
   draftsLoaded,
   setError,
@@ -96,6 +99,7 @@ export function useChapterWorkspace({
   const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
   const [missingNotice, setMissingNotice] = useState<{ bookId: string; message: string } | null>(null);
   const checkedMissingRef = useRef<string | null>(null);
+  const recheckedMissingRef = useRef<string | null>(null);
   const selectionSeqRef = useRef(0);
   const activeBookIdRef = useRef<string | undefined>(bookId);
   activeBookIdRef.current = bookId;
@@ -129,6 +133,20 @@ export function useChapterWorkspace({
     if (deletingChapterId && activeId === deletingChapterId) return;
     const exists = chapters.some((c) => c.id === activeId);
     const storedId = bookId ? localStorage.getItem(lastChapterStorageKey(bookId)) : null;
+    const wantedId = activeId ?? storedId;
+    const wantedExists = wantedId ? chapters.some((c) => c.id === wantedId) : false;
+    // Пока список глав не сверен с сервером или не наложена очередь outbox, устаревший кэш
+    // не должен сбрасывать открытую или запомненную главу на первую (T-39).
+    const offline = isOfflineSession || isNavigatorOffline();
+    const chaptersReady = (chaptersChecked || offline) && autosave.outboxRestored !== false;
+    if (wantedId && !wantedExists && !chaptersReady) {
+      const recheckKey = `${bookId ?? ''}:${wantedId}`;
+      if (!chaptersChecked && !offline && bookId && recheckedMissingRef.current !== recheckKey) {
+        recheckedMissingRef.current = recheckKey;
+        void queryClient.refetchQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
+      }
+      return;
+    }
     const nextChapter = exists
       ? chapters.find((c) => c.id === activeId)!
       : (chapters.find((c) => c.id === storedId) ?? chapters[0]);
@@ -165,7 +183,7 @@ export function useChapterWorkspace({
         })
         .catch(() => { /* не мешаем работе редактора, если корзина недоступна */ });
     }
-  }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId, isOfflineSession]);
+  }, [chapters, chaptersChecked, autosave.outboxRestored, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId, isOfflineSession, queryClient]);
 
   const activeChapter = useMemo(
     () => (chapters && activeId ? chapters.find((c) => c.id === activeId) ?? null : null),
