@@ -147,6 +147,21 @@ export default function Changelog() {
             </ul>
           </section>
         ))}
+
+        <div
+          style={{
+            marginTop: 48,
+            paddingTop: 24,
+            borderTop: '1px solid var(--border-soft)',
+            display: 'flex',
+            gap: 12,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+          }}
+        >
+          <Link to="/demo" className="btn btn--primary">Попробовать демо без регистрации</Link>
+          <Link to="/login?tab=signup" className="btn">Начать писать бесплатно</Link>
+        </div>
       </div>
     </div>
   );
