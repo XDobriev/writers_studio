@@ -26,6 +26,8 @@ import type { Character } from '../lib/characters';
 import { DecorationSet } from '@tiptap/pm/view';
 import { replaceKeepingCursor } from '../lib/replaceKeepingCursor';
 import type { ExternalTextSource } from '../lib/chapterSignal';
+import { SearchHighlight } from '../extensions/SearchHighlight';
+import { useSearchJump } from '../lib/useSearchJump';
 import { editorSchemaExtensions } from '../lib/editorSchema';
 import { stripSoftHyphensFromHtml, stripSoftHyphensFromText } from '../lib/softHyphens';
 
@@ -171,6 +173,7 @@ export function RichEditor({
       placeHighlightExt,
       hyphenationExt,
       langToolExt,
+      SearchHighlight,
     ],
     content: stripSoftHyphensFromHtml(value || ''),
     editorProps: {
@@ -188,7 +191,10 @@ export function RichEditor({
         keydown: (_view, event) => event.key === 'Escape' && !event.isComposing,
       },
     },
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor, transaction }) => {
+      // Служебная транзакция (подсветка, курсор) текст не меняла: пустой абзац за списком или цитатой,
+      // который плагин дописал следом, — не правка автора и не повод сохранять главу.
+      if (!transaction.docChanged) return;
       onChange(stripSoftHyphensFromHtml(editor.getHTML()));
     },
   }, [contentKey]);
@@ -233,6 +239,8 @@ export function RichEditor({
   // Сбрасывается при пересоздании редактора (смена главы через contentKey) и когда
   // contentReady снова false: текст переписали мимо редактора, его надо взять заново.
   const seededRef = useRef(false);
+  // Какой инстанс уже получил текст: переходу из поиска нужен не пустой редактор.
+  const [seededEditor, setSeededEditor] = useState<Editor | null>(null);
   useEffect(() => { seededRef.current = false; }, [editor]);
   useEffect(() => { if (!contentReady) seededRef.current = false; }, [contentReady]);
   const onSeedRef = useRef(onSeed);
@@ -258,7 +266,10 @@ export function RichEditor({
       editor.view.dispatch(editor.state.tr.setMeta(CHARACTER_HIGHLIGHT_KEY, decos));
     }
     onSeedRef.current?.();
+    setSeededEditor(editor);
   }, [editor, value, contentReady, highlightCharacters]);
+
+  useSearchJump(editor, seededEditor, contentKey);
 
   // Текст переписали не здесь, а здесь ничего не набрано: берём его, не пересоздавая редактор.
   useEffect(() => {

@@ -10,6 +10,8 @@ import { useBook, useChapters, useCheckedOnOpen, useDraftScenes } from '../lib/q
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterWorkspace } from '../lib/useChapterWorkspace';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
+import { SearchJumpContext } from '../lib/searchJump';
+import { useIncomingSearchJump } from '../lib/useIncomingSearchJump';
 import { clearImportNotice, readImportNotice } from '../lib/importNotice';
 
 export default function Editor() {
@@ -17,6 +19,7 @@ export default function Editor() {
   const { user, isOfflineSession } = useAuth();
 
   const bookMutations = useBookMutations();
+  const searchJump = useIncomingSearchJump();
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
@@ -96,51 +99,54 @@ export default function Editor() {
 
   return (
     <div style={{ height: '100dvh', overflow: 'hidden', position: 'relative' }}>
-      <EditorHybrid
-        defaultMode="studio"
-        book={book}
-        chapters={chapters}
-        activeChapter={activeChapter}
-        activeContent={workspace.content}
-        activeContentReady={workspace.contentReady}
-        onContentSeed={workspace.contentSeeded}
-        onExternalText={workspace.onExternalText}
-        onDraftSeed={workspace.draftSeeded}
-        // Лист сцены засеивается один раз: ждём очередь и ответ сервера (без сети — сразу кэш).
-        activeDraftReady={autosave.outboxRestored && draftsChecked}
-        chapterActions={workspace.chapterActions}
-        onContentChange={workspace.changeContent}
-        onTitleChange={workspace.changeTitle}
-        draftScenes={draftScenes}
-        activeDraft={activeDraft}
-        draftActions={workspace.draftActions}
-        onDraftContentChange={workspace.changeDraftContent}
-        onDraftTitleChange={workspace.changeDraftTitle}
-        onGoalChange={onGoalChange}
-        onSave={workspace.saveNow}
-        onBeforeRestore={workspace.beforeRestore}
-        onRebase={autosave.rebase}
-        saveState={workspace.saveState}
-        savedAt={workspace.savedAt}
-        notices={(
-          <>
-            {workspace.saveState === 'error' && <UnsavedBanner onRetry={workspace.saveNow} />}
-            {mutationError && <ErrorBanner message={mutationError} onDismiss={clearError} style={{ borderRadius: 0, flexShrink: 0 }} />}
-            {bookId && importNotice && (
-              <SaveNotice message={importNotice} onDismiss={() => { clearImportNotice(bookId); setDismissedImportNotice(bookId); }} />
-            )}
-            {bookId && workspace.missingChapterNotice && (
-              <SaveNotice
-                message={workspace.missingChapterNotice}
-                action={{ label: 'Открыть структуру', to: `/books/${bookId}/outline` }}
-                onDismiss={workspace.clearMissingChapterNotice}
-              />
-            )}
-            {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
-          </>
-        )}
-        versionToast={versionToast}
-      />
+      <SearchJumpContext.Provider value={searchJump.value}>
+        <EditorHybrid
+          defaultMode="studio"
+          book={book}
+          chapters={chapters}
+          activeChapter={activeChapter}
+          activeContent={workspace.content}
+          activeContentReady={workspace.contentReady}
+          onContentSeed={workspace.contentSeeded}
+          onExternalText={workspace.onExternalText}
+          onDraftSeed={workspace.draftSeeded}
+          // Лист сцены засеивается один раз: ждём очередь и ответ сервера (без сети — сразу кэш).
+          activeDraftReady={autosave.outboxRestored && draftsChecked}
+          chapterActions={workspace.chapterActions}
+          onContentChange={workspace.changeContent}
+          onTitleChange={workspace.changeTitle}
+          draftScenes={draftScenes}
+          activeDraft={activeDraft}
+          draftActions={workspace.draftActions}
+          onDraftContentChange={workspace.changeDraftContent}
+          onDraftTitleChange={workspace.changeDraftTitle}
+          onGoalChange={onGoalChange}
+          onSave={workspace.saveNow}
+          onBeforeRestore={workspace.beforeRestore}
+          onRebase={autosave.rebase}
+          saveState={workspace.saveState}
+          savedAt={workspace.savedAt}
+          notices={(
+            <>
+              {workspace.saveState === 'error' && <UnsavedBanner onRetry={workspace.saveNow} />}
+              {mutationError && <ErrorBanner message={mutationError} onDismiss={clearError} style={{ borderRadius: 0, flexShrink: 0 }} />}
+              {bookId && importNotice && (
+                <SaveNotice message={importNotice} onDismiss={() => { clearImportNotice(bookId); setDismissedImportNotice(bookId); }} />
+              )}
+              {bookId && workspace.missingChapterNotice && (
+                <SaveNotice
+                  message={workspace.missingChapterNotice}
+                  action={{ label: 'Открыть структуру', to: `/books/${bookId}/outline` }}
+                  onDismiss={workspace.clearMissingChapterNotice}
+                />
+              )}
+              {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
+              {searchJump.missed && <SaveNotice message="Этого фрагмента уже нет." onDismiss={searchJump.dismissMissed} />}
+            </>
+          )}
+          versionToast={versionToast}
+        />
+      </SearchJumpContext.Provider>
     </div>
   );
 }
