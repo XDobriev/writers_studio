@@ -1353,6 +1353,24 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 .dialog__message { margin: 0; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dialog__actions { display: flex; gap: 8px; justify-content: flex-end; }
 
+/* Окно поиска по книге: высота постоянна, чтобы окно не прыгало при наборе; сверху — под клавиатурой телефона видно поле. */
+.book-search { align-self: flex-start; height: min(600px, calc(100dvh - 32px)); }
+.book-search__head { display: flex; align-items: center; gap: 8px; padding: 12px; }
+.book-search__head .input { flex: 1; min-width: 0; }
+.book-search__meta { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0 16px 10px; border-bottom: 1px solid var(--border-soft); font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--ink-4); }
+.book-search__warn { color: var(--ink); }
+.book-search__body { padding: 4px 8px 12px; }
+.book-search__section { margin: 14px 8px 0; font: 500 var(--fs-tiny) var(--font-ui); color: var(--ink-4); text-transform: uppercase; letter-spacing: 0.1em; }
+.book-search__title { margin: 0; padding: 12px 8px 4px; font: 600 var(--fs-sm)/1.4 var(--font-ui); color: var(--ink); overflow-wrap: anywhere; }
+.book-search__count { font: 500 var(--fs-meta) var(--font-mono); color: var(--ink-4); margin-left: 4px; }
+.book-search__list { list-style: none; margin: 0; padding: 0; }
+.book-search__hit { display: block; width: 100%; min-height: 36px; padding: 6px 8px; border: none; border-radius: var(--r-1); background: transparent; text-align: left; cursor: pointer; font: 400 var(--fs-ui)/1.5 var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
+.book-search__hit:hover { background: var(--surface-2); }
+.book-search__hit mark { background: var(--accent-soft); color: var(--ink); border-radius: 2px; }
+.book-search__body > .btn { margin: 8px; }
+@media (max-width: 767px) { .book-search__hit { min-height: 44px; } }
+@media (max-width: 479px) { .book-search__head .input { font-size: 16px; } }
+
 /* Корзина удалённых глав (F-17) */
 .trash-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; }
 .trash-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--border-soft); }

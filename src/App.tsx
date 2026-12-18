@@ -12,6 +12,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
 import { LostTextNotice } from './components/LostTextNotice';
 import { CoauthorCopyNotice } from './components/CoauthorCopyNotice';
+import BookSearchHost from './components/BookSearchHost';
 import { CookieBanner } from './components/CookieBanner';
 import { GlobalSaveHandler } from './components/GlobalSaveHandler';
 import { useGlobalOfflineSync } from './lib/offlineSync';
@@ -219,6 +220,7 @@ export default function App() {
         <CoauthorCopyNotice />
         <CookieBanner />
         <GlobalSaveHandler />
+        <BookSearchHost />
         <AppContent />
       </BrowserRouter>
     </AuthProvider>
