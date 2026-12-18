@@ -369,6 +369,8 @@ function LandingFooter() {
           {([
             ['Продукт', [
               { label: 'Возможности', href: '#features' },
+              { label: 'Импорт из Word', href: '/import-docx' },
+              { label: 'Связи персонажей', href: '/svyazi-personazhey' },
               { label: 'Цены', href: '#pricing' },
               { label: 'Вопросы', href: '#faq' },
               { label: 'История изменений', href: '/changelog' },

@@ -42,6 +42,8 @@ const ROUTES = [
   { path: '/terms', out: 'terms.html' },
   { path: '/offer', out: 'offer.html' },
   { path: '/changelog', out: 'changelog.html' },
+  { path: '/import-docx', out: 'import-docx.html' },
+  { path: '/svyazi-personazhey', out: 'svyazi-personazhey.html' },
 ];
 
 if (!existsSync(DIST)) {

@@ -51,7 +51,22 @@
         "inLanguage": "ru",
         "offers": [
           { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "RUB", "description": "1 книга, 3 персонажа, экспорт TXT/HTML/Markdown" },
-          { "@type": "Offer", "name": "Pro", "price": "399", "priceCurrency": "RUB", "description": "Безлимит книг, персонажей и хронологии, экспорт EPUB/FB2/DOCX/PDF" },
+          {
+            "@type": "Offer",
+            "name": "Pro (месяц)",
+            "price": "399",
+            "priceCurrency": "RUB",
+            "priceSpecification": { "@type": "UnitPriceSpecification", "price": "399", "priceCurrency": "RUB", "billingDuration": 1, "unitCode": "MON" },
+            "description": "Подписка на 1 месяц: безлимит книг, персонажей и хронологии, экспорт EPUB/FB2/DOCX/PDF"
+          },
+          {
+            "@type": "Offer",
+            "name": "Pro (год)",
+            "price": "3490",
+            "priceCurrency": "RUB",
+            "priceSpecification": { "@type": "UnitPriceSpecification", "price": "3490", "priceCurrency": "RUB", "billingDuration": 1, "unitCode": "ANN" },
+            "description": "Годовая подписка Pro со скидкой 27%: безлимит книг, персонажей и хронологии, экспорт EPUB/FB2/DOCX/PDF"
+          },
           { "@type": "Offer", "name": "Lifetime", "price": "4990", "priceCurrency": "RUB", "description": "Все возможности Pro навсегда, единоразовый платёж" }
         ]
       },
@@ -87,7 +102,7 @@
         try {
           var p = location.pathname.replace(/\/+$/, '') || '/';
           if (p === '/index.html') p = '/';
-          var prerendered = p === '/' || p === '/privacy' || p === '/consent' || p === '/terms' || p === '/offer' || p === '/changelog';
+          var prerendered = p === '/' || p === '/privacy' || p === '/consent' || p === '/terms' || p === '/offer' || p === '/changelog' || p === '/import-docx' || p === '/svyazi-personazhey';
           // Update canonical to current page for non-prerendered routes
           var c = document.querySelector('link[rel="canonical"]');
           if (c && !prerendered) c.href = location.origin + p;
