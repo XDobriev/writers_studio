@@ -102,7 +102,7 @@ describe('restoreDeletedChapter', () => {
     rpc.mockResolvedValue({ data: 'c1', error: null });
     const { client } = watchedClient(keys);
     await restoreDeletedChapter(client, 'b1', 't1', undefined, { requireAnchor: true });
-    expect(rpc).toHaveBeenCalledWith('restore_deleted_chapter', { p_id: 't1', p_require_anchor: true });
+    expect(rpc).toHaveBeenCalledWith('restore_deleted_chapter', { p_id: 't1', p_position: null, p_require_anchor: true });
   });
 
   it.each(['not_found', 'chapter_exists', 'anchor_missing'] as const)(

@@ -131,7 +131,7 @@ describe('TrashDialog', () => {
   it('«Вернуть» при живых соседях возвращает главу на прежнее место без вопроса', async () => {
     await open();
     await click('Вернуть главу «Пропавшая глава»');
-    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_require_anchor: true }]]);
+    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_position: null, p_require_anchor: true }]]);
     await shows('возвращена на прежнее место');
   });
 
@@ -165,7 +165,7 @@ describe('TrashDialog', () => {
     });
     await open(true, []);
     await click('Вернуть главу «Пропавшая глава»');
-    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_require_anchor: true }]]);
+    expect(calls('restore_deleted_chapter')).toEqual([['restore_deleted_chapter', { p_id: 't1', p_position: null, p_require_anchor: true }]]);
     await shows('возвращена в книгу');
   });
 
@@ -238,7 +238,7 @@ describe('TrashDialog', () => {
     await selectOption('0');
     await click('Поставить');
     expect(calls('restore_deleted_chapter')).toEqual([
-      ['restore_deleted_chapter', { p_id: 't1', p_require_anchor: true }],
+      ['restore_deleted_chapter', { p_id: 't1', p_position: null, p_require_anchor: true }],
       ['restore_deleted_chapter', { p_id: 't1', p_position: 0 }],
     ]);
     await shows('возвращена в начало книги');
@@ -307,7 +307,7 @@ describe('TrashDialog', () => {
     await shows('возвращена в книгу');
     expect(document.querySelector('select')).toBeNull();
     expect(calls('restore_deleted_chapter')).toEqual([
-      ['restore_deleted_chapter', { p_id: 't1', p_require_anchor: true }],
+      ['restore_deleted_chapter', { p_id: 't1', p_position: null, p_require_anchor: true }],
       ['restore_deleted_chapter', { p_id: 't1', p_position: 0 }],
     ]);
   });
@@ -329,7 +329,7 @@ describe('TrashDialog', () => {
       .toBe('Этой главы в корзине уже нет: её вернули, удалили навсегда или вышел срок хранения.'));
     expect(button('Вернуть главу «Пропавшая глава»')?.disabled).toBe(false);
     expect(calls('restore_deleted_chapter')).toEqual([
-      ['restore_deleted_chapter', { p_id: 't1', p_require_anchor: true }],
+      ['restore_deleted_chapter', { p_id: 't1', p_position: null, p_require_anchor: true }],
       ['restore_deleted_chapter', { p_id: 't1', p_position: 0 }],
     ]);
   });
@@ -345,7 +345,7 @@ describe('TrashDialog', () => {
     await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent)
       .toBe('Прежних соседних глав уже нет — выберите, куда поставить главу.'));
     expect(calls('restore_deleted_chapter')).toEqual([
-      ['restore_deleted_chapter', { p_id: 't1', p_require_anchor: true }],
+      ['restore_deleted_chapter', { p_id: 't1', p_position: null, p_require_anchor: true }],
     ]);
   });
 

@@ -18,12 +18,10 @@
 --           восстановить restore_deleted_chapter(uuid, integer) из 20261217120000_trash_restore_position.sql
 --           и reorder_chapters(jsonb) из 20261206190000_book_collaborators.sql (вместе с GRANT/REVOKE).
 
-drop function if exists public.restore_deleted_chapter(uuid, integer);
-
-create function public.restore_deleted_chapter(
+create or replace function public.restore_deleted_chapter(
   p_id uuid,
-  p_position integer default null,
-  p_require_anchor boolean default false
+  p_position integer,
+  p_require_anchor boolean
 )
 returns uuid
 language plpgsql security definer
@@ -141,6 +139,21 @@ $$;
 
 revoke all on function public.restore_deleted_chapter(uuid, integer, boolean) from public, anon;
 grant execute on function public.restore_deleted_chapter(uuid, integer, boolean) to authenticated;
+
+-- Совместимость со старым клиентом и вызовами с 1–2 аргументами без DROP FUNCTION.
+create or replace function public.restore_deleted_chapter(
+  p_id uuid,
+  p_position integer default null
+)
+returns uuid
+language sql security invoker
+set search_path = ''
+as $$
+  select public.restore_deleted_chapter(p_id, p_position, false);
+$$;
+
+revoke all on function public.restore_deleted_chapter(uuid, integer) from public, anon;
+grant execute on function public.restore_deleted_chapter(uuid, integer) to authenticated;
 
 -- Согласуем блокировки reorder_chapters с restore_deleted_chapter:
 -- сначала проверка прав, затем advisory lock по book_id и блокировка строк chapters по id.

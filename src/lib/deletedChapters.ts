@@ -101,9 +101,12 @@ export async function restoreDeletedChapter(
   if (options?.chapterId) {
     await clearPendingChapterDelete(options.chapterId);
   }
-  const args: { p_id: string; p_position?: number; p_require_anchor?: boolean } = { p_id: id };
+  const args: { p_id: string; p_position?: number | null; p_require_anchor?: boolean } = { p_id: id };
   if (position !== undefined) args.p_position = position;
-  else if (options?.requireAnchor) args.p_require_anchor = true;
+  else if (options?.requireAnchor) {
+    args.p_position = null;
+    args.p_require_anchor = true;
+  }
   const { data: chapterId, error } = await supabase.rpc('restore_deleted_chapter', args);
   if (error) {
     void client.invalidateQueries({ queryKey: QUERY_KEYS.deletedChapters(bookId) });
