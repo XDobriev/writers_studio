@@ -39,4 +39,38 @@ describe('useLocationChapters', () => {
     expect(found).toEqual(['c1']);
     act(() => second.unmount());
   });
+
+  it('переименование места пересчитывает упоминания после паузы, а новое место — сразу', async () => {
+    const client = new QueryClient();
+    let found: Record<string, string[]> = {};
+    function Probe({ list }: { list: typeof places }) {
+      const { byLocation } = useLocationChapters('b2', list);
+      found = Object.fromEntries(list.map((p) => [p.id, (byLocation.get(p.id) ?? []).map((c) => c.id)]));
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    const show = (list: typeof places) => act(async () => {
+      root.render(createElement(QueryClientProvider, { client }, createElement(Probe, { list })));
+    });
+
+    texts.load.mockResolvedValueOnce([chapter('c1', 'Ривенделл и Мордор.')]);
+    await show(places);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(found).toEqual({ city: ['c1'] });
+
+    vi.useFakeTimers();
+    try {
+      const renamed = [{ id: 'city', name: 'Гондор' }];
+      await show(renamed);
+      expect(found).toEqual({ city: ['c1'] });
+      await act(async () => { vi.advanceTimersByTime(600); });
+      expect(found).toEqual({ city: [] });
+
+      await show([...renamed, { id: 'dark', name: 'Мордор' }]);
+      expect(found).toEqual({ city: [], dark: ['c1'] });
+    } finally {
+      vi.useRealTimers();
+      act(() => root.unmount());
+    }
+  });
 });

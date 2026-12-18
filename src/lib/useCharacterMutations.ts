@@ -5,7 +5,7 @@ import { isPlanLimitError } from './profiles';
 import { syncCharacterAcrossAllChapters } from './crossrefs';
 import type { CharacterRelationship } from './relationships';
 import { QUERY_KEYS } from './queries';
-import { invalidateCharacterDerived } from './chapterMutations';
+import { invalidateCharacterDerived, patchCharacterInDerivedCaches } from './chapterMutations';
 import { newClientUuid } from './offlineStore';
 import { charactersAdapter, charactersMutations } from './offlineAdapters';
 import { seenBefore, type SeenText } from './longText';
@@ -142,6 +142,7 @@ export function useCharacterMutations({
     if (patch.name !== undefined || patch.aliases !== undefined) previousNamesRef.current.set(id, namesOf(id));
     const before = charactersAdapter.cache.find(env.queryClient, key, id);
     charactersMutations.patchCache(env, id, patch);
+    patchCharacterInDerivedCaches(env.queryClient, env.bookId, id, patch);
     return before && seenBefore('characters', before, patch);
   }, [env, namesOf]);
 
@@ -153,6 +154,11 @@ export function useCharacterMutations({
     const { row, offline } = await charactersMutations.update(env, id, patch, { optimistic: false, seen });
     if (offline || !row) return { offline: true };
     if (patch.name !== undefined || patch.aliases !== undefined || patch.role !== undefined) {
+      patchCharacterInDerivedCaches(env.queryClient, env.bookId, id, {
+        name: row.name,
+        aliases: row.aliases,
+        role: row.role,
+      });
       invalidateDerived(env.bookId);
     }
     if (patch.name !== undefined || patch.aliases !== undefined) {

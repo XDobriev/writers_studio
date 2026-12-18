@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { loadChapterTextEntries } from './crossrefs';
 import { locationChapters, type ChapterRef } from './locationMentions';
@@ -22,12 +22,29 @@ export function useChapterTextEntries(bookId: string | undefined, enabled: boole
   });
 }
 
+const RENAME_SETTLE_MS = 600;
+
+/**
+ * Название места набирают по буквам, а пересчёт идёт по текстам всех глав: переименование ждёт
+ * паузы в наборе, новый состав мест — нет.
+ */
+function useSettledPlaces<T extends { id: string }>(places: T[]): T[] {
+  const [settled, setSettled] = useState(places);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(places), RENAME_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [places]);
+  const sameSet = settled.length === places.length && settled.every((p, i) => p.id === places[i].id);
+  return sameSet ? settled : places;
+}
+
 /** В каких главах упоминается каждое место карты. Считается в браузере по текстам глав, ничего не пишет в базу. */
 export function useLocationChapters(bookId: string | undefined, locations: Pick<Location, 'id' | 'name'>[]) {
   const query = useChapterTextEntries(bookId, locations.length > 0);
+  const places = useSettledPlaces(locations);
   const byLocation = useMemo<Map<string, ChapterRef[]>>(
-    () => locationChapters(query.data ?? [], locations),
-    [query.data, locations],
+    () => locationChapters(query.data ?? [], places),
+    [query.data, places],
   );
   return { byLocation, isPending: query.isPending && locations.length > 0 };
 }
