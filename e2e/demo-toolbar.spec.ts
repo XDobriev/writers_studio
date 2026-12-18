@@ -43,21 +43,22 @@ test('demo explains a closed section and keeps the draft until the visitor choos
   await page.keyboard.insertText('Локальный черновик');
   await expect(editor).toContainText('Локальный черновик');
 
-  const characters = page.getByRole('navigation', { name: 'Разделы книги' }).getByRole('link', { name: 'Персонажи' });
-  await characters.press('Enter');
+  // Персонажи и карта в демо открыты (G-21); диалог объясняет остальные разделы.
+  const closed = page.getByRole('navigation', { name: 'Разделы книги' }).getByRole('link', { name: 'Хронология' });
+  await closed.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Раздел доступен в студии' });
   await expect(page).toHaveURL(/\/demo$/);
   await expect(dialog).toHaveAccessibleDescription(/Войдите или создайте аккаунт/);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(characters).toBeFocused();
+  await expect(closed).toBeFocused();
 
-  await characters.click();
+  await closed.click();
   await dialog.getByRole('button', { name: 'Продолжить в демо' }).click();
   await expect(dialog).toBeHidden();
   await expect(editor).toContainText('Локальный черновик');
 
-  await characters.click();
+  await closed.click();
   await dialog.getByRole('link', { name: 'Зарегистрироваться' }).click();
   await expect(page).toHaveURL(/\/login\?tab=signup$/);
 });
@@ -67,7 +68,7 @@ test('demo explains a closed section above the mobile navigation drawer', async 
   await page.goto('/demo');
   await page.getByRole('button', { name: 'Главы', exact: true }).click();
   const navigation = page.getByRole('dialog', { name: 'Навигация' });
-  await navigation.getByRole('link', { name: 'Карта мира' }).click();
+  await navigation.getByRole('link', { name: 'Хронология' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Раздел доступен в студии' });
   await expect(page).toHaveURL(/\/demo$/);
@@ -75,7 +76,7 @@ test('demo explains a closed section above the mobile navigation drawer', async 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(navigation).toBeVisible();
-  await expect(navigation.getByRole('link', { name: 'Карта мира' })).toBeFocused();
+  await expect(navigation.getByRole('link', { name: 'Хронология' })).toBeFocused();
 });
 
 const viewports = [

@@ -32,8 +32,8 @@ interface DemoTopBarProps {
 
 function DemoSectionBar({ active, onBackToEditor, onOpenCharacters, onOpenMap }: DemoTopBarProps) {
   return (
+    // Не .tb: у панели инструментов жёсткая высота 44px, на телефоне вторая строка пряталась под разделом.
     <header
-      className="tb"
       style={{
         display: 'flex',
         alignItems: 'center',

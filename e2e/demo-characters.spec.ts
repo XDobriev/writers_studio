@@ -27,19 +27,46 @@ test('demo links a name in the text to a character card without touching the dat
   await expect(open).toBeVisible();
   await open.click();
 
-  const dialog = page.getByRole('dialog', { name: 'Раздел доступен в студии' });
-  await expect(dialog).toBeVisible();
+  const heading = page.getByRole('heading', { level: 1, name: 'Иней Ворон' });
+  await expect(heading).toBeVisible();
   await expect(open).toBeHidden();
+  await expect(page).toHaveURL(/\/demo\?view=characters&char=/);
+  await page.getByRole('button', { name: '← К тексту' }).click();
   await expect(page).toHaveURL(/\/demo$/);
-  await dialog.getByRole('button', { name: 'Продолжить в демо' }).click();
-  // Кнопка карточки уже удалена: фокус возвращается в текст, а не пропадает.
-  await expect(page.locator('.tiptap')).toBeFocused();
 
-  // Та же кнопка в досье правой панели.
+  // Та же карточка из досье правой панели.
   await page.getByRole('button', { name: 'Иней Ворон (POV)' }).click();
   await page.getByRole('button', { name: 'В картотеку →' }).click();
-  await expect(dialog).toBeVisible();
-  await expect(page).toHaveURL(/\/demo$/);
+  await expect(heading).toBeVisible();
 
   expect(characterRequests).toEqual([]);
 });
+
+test('demo keeps the draft while the visitor looks at characters and the map', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/demo');
+  const editor = page.locator('.tiptap');
+  await editor.press('End');
+  await page.keyboard.insertText('Локальный черновик');
+
+  // Сразу, не дожидаясь никаких пауз: редактор размонтируется вместе с переходом.
+  await page.getByRole('navigation', { name: 'Разделы книги' }).getByRole('link', { name: 'Персонажи' }).click();
+  await page.getByRole('navigation', { name: 'Разделы демо' }).getByRole('button', { name: 'Карта мира' }).click();
+  await page.getByRole('button', { name: '← К тексту' }).click();
+
+  await expect(editor).toContainText('Локальный черновик');
+});
+
+for (const view of ['characters', 'map']) {
+  test(`demo section bar fits a phone screen (${view})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/demo?view=${view}`);
+
+    await expect(page.getByRole('link', { name: 'создать свою книгу →' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: '← К тексту' })).toBeInViewport({ ratio: 1 });
+    if (view === 'map') {
+      await expect(page.getByText('Перетащите карту')).toBeVisible();
+      await expect(page.getByText(/колесо мыши/)).toHaveCount(0);
+    }
+  });
+}
