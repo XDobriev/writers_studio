@@ -103,6 +103,20 @@ describe('окно поиска по книге', () => {
     expect(text()).not.toContain('Без названия');
   });
 
+  // Sentry кладёт aria-label и title нажатого элемента и его предков в «крошки».
+  it('не выносит названия и текст в атрибуты, а группы называет заголовками', async () => {
+    await mount();
+    await open();
+    await type('кот');
+    await settled(() => expect(rows()).toHaveLength(3));
+
+    const attributes = [...dialog()!.querySelectorAll('[aria-label], [title]')]
+      .map((n) => `${n.getAttribute('aria-label')} ${n.getAttribute('title')}`).join(' ');
+    expect(attributes).not.toMatch(/Начало|Набросок|кот/i);
+    const section = rows()[0].closest('section')!;
+    expect(document.getElementById(section.getAttribute('aria-labelledby')!)!.textContent).toContain('Начало');
+  });
+
   it('пока тексты грузятся, не говорит, что ничего не найдено', async () => {
     let finish!: (value: BookCorpus) => void;
     load.mockReturnValue(new Promise<BookCorpus>((resolve) => { finish = resolve; }));

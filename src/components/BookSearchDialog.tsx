@@ -213,8 +213,9 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
           return (
             <Fragment key={`${source.kind}:${source.id}`}>
               {heading && <h3 className="book-search__section">Свободные сцены</h3>}
-              <section aria-label={titleOf(source)}>
-                <h4 className="book-search__title">
+              {/* Не aria-label: его Sentry кладёт в «крошки», а название — текст автора. */}
+              <section aria-labelledby={`book-search-${source.id}`}>
+                <h4 id={`book-search-${source.id}`} className="book-search__title">
                   {titleOf(source)} <span className="book-search__count">{hits.length}</span>
                 </h4>
                 <ul className="book-search__list">
