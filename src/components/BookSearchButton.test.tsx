@@ -71,4 +71,28 @@ describe('кнопка поиска по книге', () => {
     await act(async () => button()!.click());
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  // Закрытие панели и фокус поля поиска приходят в любом порядке.
+  it('закрывшаяся панель не отбирает фокус у того, что открылось поверх', async () => {
+    const opener = el.appendChild(document.createElement('button'));
+    const field = document.body.appendChild(document.createElement('input'));
+    const slot = el.appendChild(document.createElement('div'));
+    const panel = createRoot(slot);
+    const show = (open: boolean) => act(async () => {
+      panel.render(createElement(MemoryRouter, null, createElement(MobileSidebarDrawer, { open, onClose: () => {} })));
+    });
+    opener.focus();
+    await show(true);
+    field.focus();
+    await show(false);
+    expect(document.activeElement).toBe(field);
+
+    // Ничего не открылось — фокус, как и раньше, возвращается к кнопке.
+    opener.focus();
+    await show(true);
+    await show(false);
+    expect(document.activeElement).toBe(opener);
+    act(() => panel.unmount());
+    field.remove();
+  });
 });

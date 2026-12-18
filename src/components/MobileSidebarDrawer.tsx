@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Book } from '../lib/supabase';
 import type { ChapterMeta, ChapterActions } from '../lib/chapters';
 import { Sidebar } from './Sidebar';
-import { trapTab } from '../lib/useModalFocus';
+import { returnFocus, trapTab } from '../lib/useModalFocus';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { useCloseOnBookSearch } from '../lib/bookSearchStore';
 
@@ -44,7 +44,7 @@ export function MobileSidebarDrawer({
       prevFocusRef.current = document.activeElement as HTMLElement;
       panelRef.current?.focus();
     } else {
-      prevFocusRef.current?.focus();
+      returnFocus(prevFocusRef.current, panelRef.current);
       prevFocusRef.current = null;
     }
   }, [open]);

@@ -32,7 +32,7 @@ import { useLocationHover } from '../lib/useLocationHover';
 import { useCharacterHover } from '../lib/useCharacterHover';
 import { useAutoResize } from '../lib/useAutoResize';
 import { useCloseOnBookSearch } from '../lib/bookSearchStore';
-import { trapTab } from '../lib/useModalFocus';
+import { returnFocus, trapTab } from '../lib/useModalFocus';
 const LocationHoverCard = lazy(() => import('./LocationHoverCard').then(m => ({ default: m.LocationHoverCard })));
 const CharacterHoverCard = lazy(() => import('./CharacterHoverCard').then(m => ({ default: m.CharacterHoverCard })));
 import { addWordToDictionary, type Profile } from '../lib/profiles';
@@ -516,7 +516,7 @@ export function EditorHybrid({
     const panel = sidebar.isOpen ? mobileSidebarPanelRef.current : mobileRightPanelRef.current;
     const prevFocus = document.activeElement as HTMLElement | null;
     panel?.focus();
-    return () => { prevFocus?.focus(); };
+    return () => returnFocus(prevFocus, panel);
     // Только isOpen: объекты sidebar/right новые на каждом рендере, и фокус прыгал бы из поля на панель.
   }, [sidebar.isOpen, right.isOpen]);
   useEscapeToClose(sidebar.isOpen || right.isOpen, () => {
