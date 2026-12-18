@@ -6,9 +6,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const { listCharactersPage, listChapterMembers } = vi.hoisted(() => ({
+const { listCharactersPage, listChapterMembers, listRelationships, listLocations } = vi.hoisted(() => ({
   listCharactersPage: vi.fn(async () => []),
   listChapterMembers: vi.fn(async () => []),
+  listRelationships: vi.fn(async () => []),
+  listLocations: vi.fn(async () => []),
 }));
 
 vi.mock('./supabase', () => ({ supabase: {}, storagePathFromPublicUrl: vi.fn() }));
@@ -20,12 +22,46 @@ vi.mock('./crossrefs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./crossrefs')>()),
   listChapterMembers,
 }));
+vi.mock('./relationships', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./relationships')>()),
+  listRelationships,
+}));
+vi.mock('./locations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./locations')>()),
+  listLocations,
+}));
 
-import { DemoCastContext, demoCharacters, demoMembers, type DemoCast } from './demoCast';
-import { useChapterMembers, useCharacters } from './queries';
+import {
+  DemoCastContext,
+  demoCharacters,
+  demoConnections,
+  demoLocations,
+  demoMembers,
+  demoRelationships,
+  type DemoCast,
+} from './demoCast';
+import { useChapterMembers, useCharacters, useLocations, useRelationships } from './queries';
 import { CharacterHoverCard } from '../components/CharacterHoverCard';
+import { LocationHoverCard } from '../components/LocationHoverCard';
+import { DemoCharactersView, DemoMapView } from '../components/DemoWorldViews';
+
+if (!window.matchMedia) {
+  window.matchMedia = () => ({
+    matches: false,
+    media: '',
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  }) as MediaQueryList;
+}
 
 const characters = demoCharacters('book-1', 'user-1');
+const relationships = demoRelationships('book-1', 'user-1', characters);
+const locations = demoLocations('book-1', 'user-1');
+const connections = demoConnections('book-1', 'user-1', locations);
 
 let root: Root | null = null;
 let host: HTMLDivElement;
@@ -50,6 +86,8 @@ afterEach(() => {
 
 const cast = (patch: Partial<DemoCast> = {}): DemoCast => ({
   characters,
+  relationships,
+  locations,
   membersOf: () => [],
   openSection: vi.fn(),
   ...patch,
@@ -100,12 +138,28 @@ describe('хуки внутри демо', () => {
     expect(seen).toMatchObject({ isPending: false, isSuccess: true, status: 'success' });
     expect(listChapterMembers).not.toHaveBeenCalled();
   });
+
+  it('useRelationships и useLocations отдают демо-данные без запроса в БД', async () => {
+    let seenRels: ReturnType<typeof useRelationships> | null = null;
+    let seenLocs: ReturnType<typeof useLocations> | null = null;
+    function Probe() {
+      seenRels = useRelationships('book-1');
+      seenLocs = useLocations('book-1');
+      return null;
+    }
+    await render(createElement(Probe), cast());
+
+    expect(seenRels!.data).toBe(relationships);
+    expect(seenLocs!.data).toBe(locations);
+    expect(listRelationships).not.toHaveBeenCalled();
+    expect(listLocations).not.toHaveBeenCalled();
+  });
 });
 
 describe('карточка героя в демо', () => {
-  it('сначала закрывается, потом открывает окно о разделе и не меняет адрес', async () => {
+  it('сначала закрывается, потом передаёт путь к карточке героя и не меняет адрес напрямую', async () => {
     const order: string[] = [];
-    const openSection = vi.fn(() => { order.push('open'); });
+    const openSection = vi.fn((p?: string) => { order.push(`open:${p ?? ''}`); });
     const onMouseLeave = vi.fn(() => { order.push('leave'); });
     let path = '';
     function Path() { path = useLocation().pathname; return null; }
@@ -122,7 +176,101 @@ describe('карточка героя в демо', () => {
 
     act(() => { document.body.querySelector<HTMLButtonElement>('.ym-hide-content button')!.click(); });
 
-    expect(order).toEqual(['leave', 'open']);
+    expect(order).toEqual(['leave', `open:/books/book-1/characters?char=${characters[0].id}`]);
+    expect(path).toBe('/demo');
+  });
+
+  it('DemoCharactersView показывает заполненный профиль и отношения в режиме чтения', async () => {
+    const onSelectTab = vi.fn();
+    const onSelectChar = vi.fn();
+    await render(
+      createElement(DemoCharactersView, {
+        characters,
+        relationships,
+        chaptersByCharacter: new Map(),
+        activeCharId: characters[0].id,
+        activeTab: 'info',
+        onSelectChar,
+        onSelectTab,
+        onOpenChapter: vi.fn(),
+        onBackToEditor: vi.fn(),
+        onOpenMap: vi.fn(),
+      }),
+      cast(),
+    );
+
+    expect(host.textContent).toContain('Иней Ворон');
+    expect(host.textContent).toContain('Картограф ордена Тереи');
+    expect(host.textContent).toContain('Режим чтения');
+    expect(host.querySelector('a[href="/login?tab=signup"]')).not.toBeNull();
+
+    const relTab = host.querySelector<HTMLButtonElement>('#demo-char-tab-relationships')!;
+    act(() => { relTab.click(); });
+    expect(onSelectTab).toHaveBeenCalledWith('relationships');
+  });
+
+  it('DemoCharactersView на вкладке отношений показывает связи героя и граф', async () => {
+    await render(
+      createElement(DemoCharactersView, {
+        characters,
+        relationships,
+        chaptersByCharacter: new Map(),
+        activeCharId: characters[0].id,
+        activeTab: 'relationships',
+        onSelectChar: vi.fn(),
+        onSelectTab: vi.fn(),
+        onOpenChapter: vi.fn(),
+        onBackToEditor: vi.fn(),
+        onOpenMap: vi.fn(),
+      }),
+      cast(),
+    );
+
+    expect(host.textContent).toContain('Наставник');
+    expect(host.textContent).toContain('Проводник');
+    expect(host.querySelector('svg[aria-label="Связи персонажа"]')).not.toBeNull();
+  });
+
+  it('DemoMapView показывает карту в режиме чтения без кнопок редактирования', async () => {
+    await render(
+      createElement(DemoMapView, {
+        locations,
+        connections,
+        chaptersByLocation: new Map(),
+        initialLocationId: locations[0].id,
+        onOpenChapter: vi.fn(),
+        onBackToEditor: vi.fn(),
+        onOpenCharacters: vi.fn(),
+      }),
+      cast(),
+    );
+
+    expect(host.textContent).toContain('Терея');
+    expect(host.textContent).toContain('Столица ордена картографов');
+    expect(host.querySelector('.map-loclist__add')).toBeNull();
+    expect(host.querySelector('input[aria-label="Название локации"]')).toBeNull();
+  });
+
+  it('LocationHoverCard в демо открывает карту через demo.openSection и не уводит на /books', async () => {
+    const openSection = vi.fn();
+    const onMouseLeave = vi.fn();
+    let path = '';
+    function Path() { path = useLocation().pathname; return null; }
+    await render([
+      createElement(Path, { key: 'path' }),
+      createElement(LocationHoverCard, {
+        key: 'loc',
+        state: { location: locations[0], x: 100, y: 100 },
+        bookId: 'book-1',
+        onMouseEnter: vi.fn(),
+        onMouseLeave,
+      }),
+    ], cast({ openSection }));
+
+    act(() => { document.body.querySelector<HTMLButtonElement>('.loc-card__open')!.click(); });
+
+    expect(onMouseLeave).toHaveBeenCalled();
+    expect(openSection).toHaveBeenCalledWith(`/books/book-1/map?loc=${locations[0].id}`);
     expect(path).toBe('/demo');
   });
 });

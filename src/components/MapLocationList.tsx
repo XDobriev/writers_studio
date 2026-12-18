@@ -22,6 +22,8 @@ interface MapLocationListProps {
   /** В каких главах упоминается место (по тексту) и переход в главу. */
   chaptersByLocation?: Map<string, ChapterRef[]>;
   onOpenChapter?: (chapterId: string) => void;
+  /** Режим чтения (демо): без добавления и сдвига локаций, выбор открывает описание. */
+  readOnly?: boolean;
 }
 
 // Клавиатурный путь к карте: холст управляется указателем, поэтому все локации
@@ -29,14 +31,14 @@ interface MapLocationListProps {
 // разместить, добавить. Только UI: состояние и мутации — в WorldMap.
 export function MapLocationList({
   locations, mode, selectedId, connectFrom, pendingPlaceId,
-  onActivate, onTogglePlace, onPlaceCenter, onAdd, onMove, chaptersByLocation, onOpenChapter,
+  onActivate, onTogglePlace, onPlaceCenter, onAdd, onMove, chaptersByLocation, onOpenChapter, readOnly = false,
 }: MapLocationListProps) {
   const mapped = locations.filter((l) => l.x != null && l.y != null);
   const unmapped = locations.filter((l) => l.x == null || l.y == null);
-  const isActive = mode === 'place' || mode === 'connect';
+  const isActive = readOnly || mode === 'place' || mode === 'connect';
 
   const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, id: string) => {
-    if (mode !== 'place') return;
+    if (readOnly || mode !== 'place') return;
     const step = e.shiftKey ? STEP_BIG : STEP;
     const delta: Record<string, [number, number]> = {
       ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step],
@@ -51,13 +53,15 @@ export function MapLocationList({
     <aside className="map-loclist" aria-label="Список локаций">
       <div className="map-loclist__head">
         <span>Локации · {locations.length}</span>
-        <button
-          type="button"
-          className="map-loclist__add"
-          aria-label="Добавить локацию в центре карты"
-          title="Добавить локацию в центре карты"
-          onClick={onAdd}
-        >+</button>
+        {!readOnly && (
+          <button
+            type="button"
+            className="map-loclist__add"
+            aria-label="Добавить локацию в центре карты"
+            title="Добавить локацию в центре карты"
+            onClick={onAdd}
+          >+</button>
+        )}
       </div>
       <div className="map-loclist__body">
         {locations.length === 0 && <p className="map-loclist__empty">Локаций пока нет</p>}
@@ -70,7 +74,7 @@ export function MapLocationList({
                   className={'map-loclist__item' + (selectedId === loc.id || connectFrom === loc.id ? ' map-loclist__item--on' : '')}
                   data-loc-list-id={loc.id}
                   aria-pressed={selectedId === loc.id || connectFrom === loc.id}
-                  aria-describedby={mode === 'place' ? 'map-loclist-hint' : undefined}
+                  aria-describedby={!readOnly && mode === 'place' ? 'map-loclist-hint' : undefined}
                   disabled={!isActive}
                   title={isActive ? undefined : 'Переключитесь в режим «Место» или «Связь»'}
                   onClick={() => onActivate(loc.id)}
@@ -113,7 +117,7 @@ export function MapLocationList({
           </>
         )}
       </div>
-      {mode === 'place' && mapped.length > 0 && (
+      {!readOnly && mode === 'place' && mapped.length > 0 && (
         <p id="map-loclist-hint" className="map-loclist__hint">Enter — править · стрелки — сдвинуть, Shift — крупнее</p>
       )}
     </aside>

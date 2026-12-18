@@ -35,7 +35,7 @@ export function CharacterHoverCard({ state, bookId, onMouseEnter, onMouseLeave }
         if (!demo) { navigate(`/books/${bookId}/characters?char=${character.id}`); return; }
         // Карточка лежит выше окна диалога (--z-popover > --z-modal): сначала закрыть её.
         onMouseLeave();
-        demo.openSection();
+        demo.openSection(`/books/${bookId}/characters?char=${character.id}`);
       }}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}

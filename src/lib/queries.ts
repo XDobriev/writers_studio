@@ -263,11 +263,17 @@ export function useNotes(bookId: string | undefined) {
 }
 
 export function useRelationships(bookId: string | undefined) {
-  return useQuery<CharacterRelationship[]>(makeQuery(
-    bookId ? QUERY_KEYS.relationships(bookId) : ['relationships', null],
-    () => listRelationships(bookId!),
-    2 * 60_000,
-  ));
+  const demo = useContext(DemoCastContext);
+  const result = useQuery<CharacterRelationship[]>({
+    ...makeQuery(
+      bookId ? QUERY_KEYS.relationships(bookId) : ['relationships', null],
+      () => listRelationships(bookId!),
+      2 * 60_000,
+    ),
+    ...(demo ? { enabled: false } : null),
+  });
+  if (!demo) return result;
+  return { ...result, ...DEMO_QUERY_DONE, data: demo.relationships };
 }
 
 const WRITING_HISTORY_DAYS = 366;
@@ -286,11 +292,17 @@ export function useWritingSnapshots(bookId: string | undefined) {
 }
 
 export function useLocations(bookId: string | undefined) {
-  return useQuery<Location[]>(makeQuery(
-    bookId ? QUERY_KEYS.locations(bookId) : ['locations', null],
-    () => listLocations(bookId!),
-    2 * 60_000,
-  ));
+  const demo = useContext(DemoCastContext);
+  const result = useQuery<Location[]>({
+    ...makeQuery(
+      bookId ? QUERY_KEYS.locations(bookId) : ['locations', null],
+      () => listLocations(bookId!),
+      2 * 60_000,
+    ),
+    ...(demo ? { enabled: false } : null),
+  });
+  if (!demo) return result;
+  return { ...result, ...DEMO_QUERY_DONE, data: demo.locations };
 }
 
 async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Promise<TimelineEvent[]> {

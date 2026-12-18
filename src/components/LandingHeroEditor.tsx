@@ -123,7 +123,7 @@ export function LandingHeroEditor() {
           <div ref={cardRef} id={cardId} className="lnd-hero-card">
             <CharacterCard
               character={HERO}
-              onOpen={() => navigate('/demo')}
+              onOpen={() => navigate('/demo?view=characters')}
               style={closedOnce.current ? { animation: 'toast-in 0.15s var(--ease-out-quint) both' } : undefined}
             />
           </div>
