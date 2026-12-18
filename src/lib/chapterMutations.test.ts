@@ -148,4 +148,21 @@ describe('chapterMutations', () => {
       .toBe('Рута Ворон');
     client.clear();
   });
+
+  it('правка других полей героя не снимает с производных кэшей пометку «устарели»', async () => {
+    const client = new QueryClient();
+    const members = [
+      { character_id: 'char-1', is_pov: true, auto_detected: true, manually_added: false, characters: { id: 'char-1', name: 'Иней Ворон', role: 'protagonist' } },
+    ];
+    client.setQueryData(QUERY_KEYS.chapterMembers('ch-1'), members);
+    client.setQueryData(['character-search', 'book', '', 'all'], [{ id: 'char-1', name: 'Иней Ворон', role: 'protagonist' }]);
+    await client.invalidateQueries();
+
+    patchCharacterInDerivedCaches(client, 'book', 'char-1', { notes: 'набираю заметку' });
+
+    expect(client.getQueryData(QUERY_KEYS.chapterMembers('ch-1'))).toEqual(members);
+    expect(client.getQueryState(QUERY_KEYS.chapterMembers('ch-1'))?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['character-search', 'book', '', 'all'])?.isInvalidated).toBe(true);
+    client.clear();
+  });
 });

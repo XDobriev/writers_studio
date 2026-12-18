@@ -98,6 +98,15 @@ export function patchCharacterInDerivedCaches(
   characterId: string,
   patch: CharacterPatch,
 ): void {
+  // Только поля, которые эти кэши показывают. Любой `setQueryData` снимает пометку «устарел», поэтому
+  // набор в других полях карточки не должен их трогать: иначе глава открылась бы со старыми связями.
+  const { name, aliases, role } = patch;
+  if (name === undefined && aliases === undefined && role === undefined) return;
+  const shown = {
+    ...(name !== undefined ? { name } : null),
+    ...(aliases !== undefined ? { aliases } : null),
+    ...(role !== undefined ? { role } : null),
+  };
   if (patch.name !== undefined) {
     const nextName = patch.name;
     queryClient.setQueryData<PovEntry[]>(QUERY_KEYS.chapterPovMap(bookId), (prev) =>
@@ -120,12 +129,12 @@ export function patchCharacterInDerivedCaches(
   queryClient.setQueriesData<ChapterMemberRow[]>({ queryKey: QUERY_KEYS.chapterMembersAll() }, (prev) =>
     prev?.map((row) => (
       row.character_id === characterId && row.characters
-        ? { ...row, characters: { ...row.characters, ...patch } }
+        ? { ...row, characters: { ...row.characters, ...shown } }
         : row
     )),
   );
   queryClient.setQueriesData<Character[]>({ queryKey: ['character-search', bookId] }, (prev) =>
-    prev?.map((c) => (c.id === characterId ? { ...c, ...patch } : c)),
+    prev?.map((c) => (c.id === characterId ? { ...c, ...shown } : c)),
   );
 }
 
