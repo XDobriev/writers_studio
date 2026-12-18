@@ -5,6 +5,7 @@ import {
   createChapterWithCache,
   invalidateAfterChapterDelete,
   lastChapterStorageKey,
+  patchCharacterInDerivedCaches,
   removeChapterFromCache,
 } from './chapterMutations';
 import type { ChapterMeta } from './chapters';
@@ -115,6 +116,36 @@ describe('chapterMutations', () => {
 
     expect(client.getQueryData<ChapterMeta[]>(key)?.map((c) => c.id)).toContain('new');
     expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    client.clear();
+  });
+
+  it('patchCharacterInDerivedCaches сразу обновляет имя героя в структуре, редакторе и поиске (B-53)', () => {
+    const client = new QueryClient();
+    client.setQueryData(QUERY_KEYS.chapterPovMap('book'), [
+      { id: 'pov-1', chapter_id: 'ch-1', character_id: 'char-1', character_name: 'Иней Ворон', character_index: 0 },
+      { id: 'pov-2', chapter_id: 'ch-2', character_id: 'char-2', character_name: 'Стен Кальм', character_index: 1 },
+    ]);
+    client.setQueryData(QUERY_KEYS.matchableCharacters('book'), [
+      { id: 'char-1', name: 'Иней Ворон', aliases: [] },
+      { id: 'char-2', name: 'Стен Кальм', aliases: [] },
+    ]);
+    client.setQueryData(QUERY_KEYS.chapterMembers('ch-1'), [
+      { character_id: 'char-1', is_pov: true, auto_detected: true, manually_added: false, characters: { id: 'char-1', name: 'Иней Ворон', role: 'protagonist' } },
+    ]);
+    client.setQueryData(['character-search', 'book', '', 'all'], [
+      { id: 'char-1', name: 'Иней Ворон', role: 'protagonist' },
+    ]);
+
+    patchCharacterInDerivedCaches(client, 'book', 'char-1', { name: 'Рута Ворон', aliases: ['Иней'] });
+
+    expect(client.getQueryData<Array<{ character_name: string }>>(QUERY_KEYS.chapterPovMap('book'))?.map((r) => r.character_name))
+      .toEqual(['Рута Ворон', 'Стен Кальм']);
+    expect(client.getQueryData<Array<{ name: string; aliases: string[] }>>(QUERY_KEYS.matchableCharacters('book'))?.[0])
+      .toEqual({ id: 'char-1', name: 'Рута Ворон', aliases: ['Иней'] });
+    expect(client.getQueryData<Array<{ characters?: { name: string } }>>(QUERY_KEYS.chapterMembers('ch-1'))?.[0]?.characters?.name)
+      .toBe('Рута Ворон');
+    expect(client.getQueryData<Array<{ name: string }>>(['character-search', 'book', '', 'all'])?.[0]?.name)
+      .toBe('Рута Ворон');
     client.clear();
   });
 });

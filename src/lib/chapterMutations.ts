@@ -1,6 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { invalidateBookStats, QUERY_KEYS } from './queries';
 import type { Chapter, ChapterMeta } from './chapters';
+import type { Character, CharacterPatch } from './characters';
+import type { ChapterMemberRow, MatchableCharacter } from './crossrefs';
+import type { PovEntry } from './pov';
 import type { Note } from './notes';
 import type { TimelineEvent } from './timeline';
 import { clearDraft } from './chapterDrafts';
@@ -85,6 +88,45 @@ export function invalidateCharacterDerived(queryClient: QueryClient, bookId: str
   void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.matchableCharacters(bookId) });
   void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterPovMap(bookId) });
   void queryClient.invalidateQueries({ queryKey: ['chapter-members'] });
+}
+
+// Сразу обновляет поля персонажа в производных кэшах (структура, редактор, поиск),
+// чтобы после переименования в них не мелькало старое имя до завершения фонового refetch (B-53).
+export function patchCharacterInDerivedCaches(
+  queryClient: QueryClient,
+  bookId: string,
+  characterId: string,
+  patch: CharacterPatch,
+): void {
+  if (patch.name !== undefined) {
+    const nextName = patch.name;
+    queryClient.setQueryData<PovEntry[]>(QUERY_KEYS.chapterPovMap(bookId), (prev) =>
+      prev?.map((entry) => (entry.character_id === characterId ? { ...entry, character_name: nextName } : entry)),
+    );
+  }
+  if (patch.name !== undefined || patch.aliases !== undefined) {
+    queryClient.setQueryData<MatchableCharacter[]>(QUERY_KEYS.matchableCharacters(bookId), (prev) =>
+      prev?.map((item) => (
+        item.id === characterId
+          ? {
+            ...item,
+            ...(patch.name !== undefined ? { name: patch.name } : null),
+            ...(patch.aliases !== undefined ? { aliases: patch.aliases } : null),
+          }
+          : item
+      )),
+    );
+  }
+  queryClient.setQueriesData<ChapterMemberRow[]>({ queryKey: QUERY_KEYS.chapterMembersAll() }, (prev) =>
+    prev?.map((row) => (
+      row.character_id === characterId && row.characters
+        ? { ...row, characters: { ...row.characters, ...patch } }
+        : row
+    )),
+  );
+  queryClient.setQueriesData<Character[]>({ queryKey: ['character-search', bookId] }, (prev) =>
+    prev?.map((c) => (c.id === characterId ? { ...c, ...patch } : c)),
+  );
 }
 
 /**

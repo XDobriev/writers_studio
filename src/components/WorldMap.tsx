@@ -26,6 +26,8 @@ interface WorldMapProps {
   template?: string | null;
   mode: MapMode;
   onUpdate: (id: string, patch: LocationPatch, seen?: SeenText) => Promise<boolean> | void;
+  /** Немедленный локальный патч кэша при вводе названия, чтобы список мест и редактор не показывали старое имя (B-53). */
+  onPatchLocal?: (id: string, patch: LocationPatch) => void;
   onCreate: (x: number, y: number) => void;
   onDelete: (id: string) => void;
   onCreateConnection: (fromId: string, toId: string) => Promise<LocationConnection | undefined>;
@@ -138,7 +140,7 @@ function TemplateBg({ id }: { id: MapTemplateId }) {
 
 export function WorldMap({
   locations, connections, bgUrl, template, mode,
-  onUpdate, onCreate, onDelete,
+  onUpdate, onPatchLocal, onCreate, onDelete,
   onCreateConnection, onDeleteConnection, onUpdateConnection,
   stamps,
   onCreateStamp, onUpdateStamp, onDeleteStamp,
@@ -796,7 +798,12 @@ export function WorldMap({
             <input
               ref={nameInputRef}
               value={editName}
-              onChange={e => { setEditName(e.target.value); scheduleUpdate(selected.id, { name: e.target.value.trim() || 'Без названия' }); }}
+              onChange={e => {
+                const nextName = e.target.value.trim() || 'Без названия';
+                setEditName(e.target.value);
+                onPatchLocal?.(selected.id, { name: nextName });
+                scheduleUpdate(selected.id, { name: nextName });
+              }}
               aria-label="Название локации"
               style={{ width: '100%', height: 34, padding: '0 9px', border: '1px solid var(--border-input)', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', outline: 'none', marginBottom: 7 }}
             />
@@ -996,7 +1003,12 @@ export function WorldMap({
           <input
             ref={nameInputRef}
             value={editName}
-            onChange={e => { setEditName(e.target.value); scheduleUpdate(selected.id, { name: e.target.value.trim() || 'Без названия' }); }}
+            onChange={e => {
+              const nextName = e.target.value.trim() || 'Без названия';
+              setEditName(e.target.value);
+              onPatchLocal?.(selected.id, { name: nextName });
+              scheduleUpdate(selected.id, { name: nextName });
+            }}
             aria-label="Название локации"
             style={{ width: '100%', height: 36, padding: '0 10px', border: '1px solid var(--border-input)', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', outline: 'none', marginBottom: 8 }}
           />

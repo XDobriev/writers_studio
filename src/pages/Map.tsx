@@ -76,7 +76,7 @@ export default function MapScreen() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
-    onCreate, onUpdate, onDeleteConfirmed,
+    onCreate, onUpdate, onPatchLocal, onDeleteConfirmed,
     onCreateStamp, onUpdateStamp, onDeleteStamp,
     onCreateConnection, onUpdateConnection, onDeleteConnection,
     onFileChange, onTemplateChange, onRemoveBg,
@@ -261,6 +261,7 @@ export default function MapScreen() {
               template={book.map_template}
               mode={mode}
               onUpdate={onUpdate}
+              onPatchLocal={onPatchLocal}
               onCreate={(x, y) => { void onCreate(x, y); }}
               onDelete={onDelete}
               onCreateConnection={onCreateConnection}

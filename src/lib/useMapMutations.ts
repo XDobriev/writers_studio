@@ -51,6 +51,11 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
     } catch (e) { fail(e); }
   }, [env, userId, locations, fail]);
 
+  const onPatchLocal = useCallback((id: string, patch: LocationPatch) => {
+    if (!env) return;
+    locationsMutations.patchCache(env, id, patch);
+  }, [env]);
+
   // true — записано. При ошибке набранное не откатывается (очередь в WorldMap повторит запись).
   const onUpdate = useCallback(async (id: string, patch: LocationPatch, seen?: SeenText): Promise<boolean> => {
     if (!env) return false;
@@ -173,7 +178,7 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
   }, [bookId, userId, queryClient, setError]);
 
   return {
-    onCreate, onUpdate, onDeleteConfirmed,
+    onCreate, onUpdate, onPatchLocal, onDeleteConfirmed,
     onCreateStamp, onUpdateStamp, onDeleteStamp,
     onCreateConnection, onUpdateConnection, onDeleteConnection,
     onFileChange, onTemplateChange, onRemoveBg,

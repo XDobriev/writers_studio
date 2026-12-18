@@ -46,4 +46,31 @@ describe('WorldMap: подписи дорог (B-27)', () => {
     mount([conn('')]);
     expect(host.querySelector('[data-conn-id="c1"] text')).toBeNull();
   });
+
+  it('переименование локации сразу вызывает onPatchLocal до debounce сохранения (B-53)', () => {
+    const onPatchLocal = vi.fn();
+    const onUpdate = vi.fn();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const noop = () => {};
+    act(() => {
+      root.render(createElement(WorldMap, {
+        locations: [loc('a', 'Северный дозор', 0.2)], connections: [], bgUrl: null, mode: 'place',
+        initialSelectedId: 'a',
+        onUpdate, onPatchLocal, onCreate: noop, onDelete: noop, onCreateConnection: async () => undefined,
+        onDeleteConnection: noop, onUpdateConnection: noop, stamps: [], onCreateStamp: noop, onUpdateStamp: noop, onDeleteStamp: noop,
+      }));
+    });
+
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="Название локации"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setValue.call(input, 'Полярный дозор');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    expect(onPatchLocal).toHaveBeenCalledWith('a', { name: 'Полярный дозор' });
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
 });
