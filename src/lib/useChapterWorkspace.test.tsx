@@ -401,4 +401,29 @@ describe('useChapterWorkspace', () => {
     expect(new URLSearchParams(search).get('chapter')).toBe('c3');
     expect(localStorage.getItem('lastChapter_b1')).toBe('c3');
   });
+
+  it('если refetchQueries для отсутствующей главы завершился без неё (удалена или ошибка сети), редактор откатывается на первую главу', () => {
+    const refetchSpy = vi.spyOn(qc, 'refetchQueries').mockResolvedValue(undefined);
+    localStorage.setItem('lastChapter_b1', 'c3');
+    const stale = [ch('c1', 0), ch('c2', 1)];
+    let rerender!: (chapters: ChapterMeta[], checked: boolean) => void;
+    function Host() {
+      const [state, setState] = useState({ chapters: stale, checked: false });
+      rerender = (chapters, checked) => setState({ chapters, checked });
+      return createElement(Probe, { chapters: state.chapters, drafts: [], draftsLoaded: true, chaptersChecked: state.checked });
+    }
+    act(() => {
+      root.render(createElement(QueryClientProvider, { client: qc },
+        createElement(MemoryRouter, { initialEntries: ['/books/b1/editor?chapter=c3'] }, createElement(Host))));
+    });
+    expect(refetchSpy).toHaveBeenCalledTimes(1);
+    expect(new URLSearchParams(search).get('chapter')).toBe('c3');
+
+    // Сверка завершилась (useCheckedOnOpen перешёл в true даже при ошибке сети), c3 так и нет → откат на c1.
+    act(() => { rerender(stale, true); });
+    expect(new URLSearchParams(search).get('chapter')).toBe('c1');
+    expect(ws.activeChapter?.id).toBe('c1');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c1');
+    refetchSpy.mockRestore();
+  });
 });

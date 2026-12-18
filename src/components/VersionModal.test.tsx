@@ -337,12 +337,40 @@ describe('VersionModal: границы блоков, inline-разметка и 
     done();
   });
 
+  it('не склеивает вложенные списки, таблицы и смешанные цитаты/блоки', async () => {
+    const nested = await openDiff(
+      '<ul><li>Первая строка.<ul><li>За окном темно.</li></ul></li></ul>',
+      '<ul><li>Первая строка.<ul><li>За окном светло.</li></ul></li></ul>',
+    );
+    expect(nested.paras).toHaveLength(2);
+    expect(nested.paras[0].textContent).toBe('Первая строка.');
+    expect(nested.paras[1].textContent).not.toContain('Первая строка.');
+    nested.done();
+
+    const table = await openDiff(
+      '<table><tr><td>Первая строка.</td><td>За окном темно.</td></tr></table>',
+      '<table><tr><td>Первая строка.</td><td>За окном светло.</td></tr></table>',
+    );
+    expect(table.paras[0].textContent).not.toContain('строка.За');
+    table.done();
+
+    const quote = await openDiff(
+      '<blockquote>Первая строка.<p>За окном темно.</p></blockquote>',
+      '<blockquote>Первая строка.<p>За окном светло.</p></blockquote>',
+    );
+    expect(quote.paras).toHaveLength(2);
+    expect(quote.paras[0].textContent).toBe('Первая строка.');
+    quote.done();
+  });
+
   it('переключение на другую версию сбрасывает режим сравнения и игнорирует запоздалый ответ прежней', async () => {
     let resolveA!: (html: string) => void;
     let resolveB!: (html: string) => void;
+    let resolveC!: (html: string) => void;
     getVersionContentMock
       .mockReturnValueOnce(new Promise((r) => { resolveA = r; }))
-      .mockReturnValueOnce(new Promise((r) => { resolveB = r; }));
+      .mockReturnValueOnce(new Promise((r) => { resolveB = r; }))
+      .mockReturnValueOnce(new Promise((r) => { resolveC = r; }));
 
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -365,17 +393,20 @@ describe('VersionModal: границы блоков, inline-разметка и 
     act(() => diffBtn.click());
     expect(container.textContent).toContain('Показать версию');
 
-    // Быстрое переключение на другую версию должно вернуть обычный просмотр, а не старый diff.
+    // Быстрое переключение B → C: B ещё грузится, C приходит первым, затем запоздалый B не перетирает C.
     render(true, version('vB', 2));
+    render(true, version('vC', 2));
+    await act(async () => { resolveC('<p>Текст версии C</p>'); await Promise.resolve(); });
     await act(async () => { resolveB('<p>Текст версии B</p>'); await Promise.resolve(); });
-    expect(container.textContent).toContain('Текст версии B');
+    expect(container.textContent).toContain('Текст версии C');
+    expect(container.textContent).not.toContain('Текст версии B');
     expect(container.textContent).not.toContain('Показать версию');
 
     act(() => root.unmount());
     container.remove();
   });
 
-  it('клик по закрывающейся подложке диалога не вызывает onClose повторно', async () => {
+  it('быстрое закрытие и повторное открытие диалога во время exit-анимации возвращает pointer-events: auto', async () => {
     getVersionContentMock.mockResolvedValue('<p>Текст</p>');
     const onClose = vi.fn();
     const container = document.createElement('div');
@@ -399,10 +430,19 @@ describe('VersionModal: границы блоков, inline-разметка и 
     const scrim = container.querySelector('.dialog-scrim') as HTMLElement;
     expect(scrim).not.toBeNull();
 
-    // Закрываем диалог: пока AnimatePresence проигрывает exit, подложка ещё в DOM.
+    // Закрываем диалог: пока AnimatePresence проигрывает exit, подложка ещё в DOM и не должна перехватывать клики.
     render(false);
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(scrim.style.pointerEvents).toBe('none');
     act(() => { scrim.click(); });
     expect(onClose).not.toHaveBeenCalled();
+
+    // Повторно открываем до завершения 150 мс exit-анимации: подложка не должна остаться с pointer-events: none.
+    render(true);
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    const reopenedScrim = container.querySelector('.dialog-scrim') as HTMLElement;
+    expect(reopenedScrim).not.toBeNull();
+    expect(reopenedScrim.style.pointerEvents).not.toBe('none');
 
     act(() => root.unmount());
     container.remove();

@@ -7,7 +7,7 @@ const springLanding: Transition = { type: 'spring', stiffness: 300, damping: 30 
 
 export const overlayVariants: Variants = {
   initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.2 } },
+  animate: { opacity: 1, pointerEvents: 'auto', transition: { duration: 0.2 } },
   exit:    { opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } },
 };
 
