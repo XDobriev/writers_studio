@@ -28,6 +28,7 @@
 - [src/lib/offlineStore.ts](../../src/lib/offlineStore.ts): база `avtorstudio-offline` (v1) с тремя object stores (`chapters`, `outbox`, `meta`) и fallback в память для окружений без IndexedDB.
 - [src/lib/offlinePreload.ts](../../src/lib/offlinePreload.ts): хук `useOfflineBookPreload(bookId, chapters)` (подключён в `Editor` и `Dashboard`) в фоне докачивает пачками по 15 глав отсутствующие или обновлённые тексты книги, не перезаписывая главы с несинхронизированными правками в `outbox`.
 - `getChapterContentOfflineAware()` в [src/lib/chapters.ts](../../src/lib/chapters.ts) + `networkMode: 'offlineFirst'` в `useChapterContent()` ([src/lib/queries.ts](../../src/lib/queries.ts)): при офлайне или обрыве сети отдаёт главу из `outbox` → `IndexedDB` → `chapterDrafts`.
+- **Поиск по книге без сети** ([editor.md](editor.md#book-search)): ищется всё, что есть на устройстве, — неотправленные правки, черновики и копии глав в IndexedDB, свободные сцены из кэша. Главы без копии окно считает непроверенными («нет сети»).
 
 ### 4. Персистентная очередь синхронизации (Outbox) и UX
 - [src/lib/useChapterAutosave.ts](../../src/lib/useChapterAutosave.ts) (очередь — [saveQueue.ts](../../src/lib/saveQueue.ts)):
