@@ -655,7 +655,7 @@ export function WorldMap({
             const geo = connectionGeometry(conn, x1, y1, x2, y2);
             const pathD = geo.d;
             return (
-              <g key={conn.id} data-conn-id={conn.id} style={{ cursor: 'pointer' }}>
+              <g key={conn.id} data-conn-id={conn.id} style={{ cursor: readOnly ? 'default' : 'pointer' }}>
                 <path d={pathD} fill="none"
                   stroke={isSel ? 'var(--accent)' : cs.stroke}
                   strokeWidth={cs.width + (isSel ? 1 : 0)}

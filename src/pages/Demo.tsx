@@ -240,9 +240,12 @@ export default function Demo() {
     openSection,
   }), [contentMap, openSection]);
 
+  // Упоминания по всем главам нужны только разделам: в редакторе не пересчитывать их на каждое нажатие.
+  const worldChapters = useMemo(() => (activeView === 'editor' ? [] : chapters), [activeView, chapters]);
+
   const chaptersByCharacter = useMemo(() => {
     const map = new Map<string, ChapterMeta[]>();
-    for (const ch of chapters) {
+    for (const ch of worldChapters) {
       for (const row of demoMembers(DEMO_CHARACTERS, contentMap[ch.id] ?? '')) {
         const list = map.get(row.character_id) ?? [];
         list.push(ch);
@@ -250,11 +253,11 @@ export default function Demo() {
       }
     }
     return map;
-  }, [chapters, contentMap]);
+  }, [worldChapters, contentMap]);
 
   const chaptersByLocation = useMemo(
     () => locationChapters(
-      chapters.map((ch) => ({
+      worldChapters.map((ch) => ({
         id: ch.id,
         title: ch.title,
         position: ch.position,
@@ -262,7 +265,7 @@ export default function Demo() {
       })),
       DEMO_LOCATIONS,
     ),
-    [chapters, contentMap],
+    [worldChapters, contentMap],
   );
 
   const openChapterFromWorld = useCallback((chapterId: string) => {

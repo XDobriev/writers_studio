@@ -31,6 +31,8 @@ test('demo links a name in the text to a character card without touching the dat
   await expect(heading).toBeVisible();
   await expect(open).toBeHidden();
   await expect(page).toHaveURL(/\/demo\?view=characters&char=/);
+  const mentions = page.getByRole('article').filter({ hasText: 'Упоминания в главах' });
+  await expect(mentions.getByRole('button').first()).toBeVisible();
   await page.getByRole('button', { name: '← К тексту' }).click();
   await expect(page).toHaveURL(/\/demo$/);
 

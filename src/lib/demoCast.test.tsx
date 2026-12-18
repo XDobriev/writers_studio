@@ -249,6 +249,10 @@ describe('карточка героя в демо', () => {
     expect(host.textContent).toContain('Столица ордена картографов');
     expect(host.querySelector('.map-loclist__add')).toBeNull();
     expect(host.querySelector('input[aria-label="Название локации"]')).toBeNull();
+    // Линию связи в режиме чтения открыть нечем, курсор-«рука» обещал бы обратное.
+    const lines = Array.from(host.querySelectorAll<SVGGElement>('g[data-conn-id]'));
+    expect(lines.length).toBe(connections.length);
+    for (const line of lines) expect(line.style.cursor).toBe('default');
   });
 
   it('LocationHoverCard в демо открывает карту через demo.openSection и не уводит на /books', async () => {
