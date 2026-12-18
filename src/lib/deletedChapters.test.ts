@@ -11,7 +11,8 @@ import {
   restoreDeletedChapter,
 } from './deletedChapters';
 import { offlineChapters } from './offlineEntities';
-import { clearOfflineStore, getOutboxItem, upsertOutboxItem } from './offlineStore';
+import { replayOutboxItem } from './offlineSync';
+import { clearOfflineStore, getOutboxItem, isOutboxKeyHeld, upsertOutboxItem } from './offlineStore';
 import { QUERY_KEYS } from './queries';
 
 const row = {
@@ -128,15 +129,38 @@ describe('restoreDeletedChapter', () => {
 
   it('неотправленный текст из удаления после возврата уходит правкой главы, а не пропадает', async () => {
     await upsertOutboxItem(unsentDelete);
-    let duringRpc: unknown = 'not-checked';
-    rpc.mockImplementation(async () => {
-      duringRpc = await getOutboxItem(offlineChapters.key('c1'));
-      return { data: 'c1', error: null };
-    });
+    rpc.mockResolvedValue({ data: 'c1', error: null });
     const { client } = watchedClient(keys);
     await restoreDeletedChapter(client, 'b1', 't1', undefined, { chapterId: 'c1' });
-    expect(duringRpc).toBeNull();
     expect(await getOutboxItem(offlineChapters.key('c1'))).toMatchObject(requeued);
+  });
+
+  it('пока идёт возврат, текст лежит в очереди (переживёт закрытие вкладки), но не отправляется', async () => {
+    await upsertOutboxItem(unsentDelete);
+    const { client } = watchedClient(keys);
+    const replay = async () => {
+      const item = await getOutboxItem(offlineChapters.key('c1'));
+      return replayOutboxItem(item!, { userId: 'u1', pendingChapterCreateIds: new Set(), queryClient: client });
+    };
+    let during: unknown = 'not-checked';
+    let replayed: unknown = 'not-checked';
+    rpc.mockImplementation(async () => {
+      during = await getOutboxItem(offlineChapters.key('c1'));
+      replayed = await replay();
+      return { data: 'c1', error: null };
+    });
+    await restoreDeletedChapter(client, 'b1', 't1', undefined, { chapterId: 'c1' });
+    expect(during).toMatchObject(requeued);
+    expect(replayed).toBeNull();
+    expect(isOutboxKeyHeld(offlineChapters.key('c1'))).toBe(false);
+  });
+
+  it('упавший запрос возврата не оставляет правку придержанной навсегда', async () => {
+    await upsertOutboxItem(unsentDelete);
+    rpc.mockRejectedValue(new Error('boom'));
+    const { client } = watchedClient(keys);
+    await expect(restoreDeletedChapter(client, 'b1', 't1', undefined, { chapterId: 'c1' })).rejects.toThrow('boom');
+    expect(isOutboxKeyHeld(offlineChapters.key('c1'))).toBe(false);
   });
 
   it('при отказе возврата неотправленный текст остаётся в очереди правкой, а удаление не повторяется', async () => {

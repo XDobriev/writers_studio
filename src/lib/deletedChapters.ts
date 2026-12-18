@@ -4,7 +4,7 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import { offlineChapters } from './offlineEntities';
-import { getOutboxItem, removeOutboxItem, upsertOutboxItem, type OutboxItem } from './offlineStore';
+import { getOutboxItem, holdOutboxKey, removeOutboxItem, replaceOutboxItem, type OutboxItem } from './offlineStore';
 import { isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 
 /** Подтверждение удаления главы: в структуре, на доске и в боковой панели. */
@@ -83,31 +83,36 @@ export function useDeletedChapters(bookId: string | undefined) {
 
 type PendingChapterDelete = Extract<OutboxItem, { kind: 'chapter_delete' }>;
 
-/** Убирает из очереди удаление возвращаемой главы и отдаёт его: в нём может лежать неотправленный текст. */
-async function takePendingChapterDelete(chapterId: string): Promise<PendingChapterDelete | null> {
-  const pending = await getOutboxItem(offlineChapters.key(chapterId));
-  if (pending?.kind !== 'chapter_delete') return null;
-  await removeOutboxItem(pending.id);
-  return pending;
-}
-
-/**
- * Текст, который удаление не успело дослать, уходит обычной правкой главы: вернувшейся — в неё,
- * не вернувшейся — в свободную сцену. Только после RPC: отправка из очереди стартует сразу
- * и не застала бы главу.
- */
-async function requeueUnsentText(item: PendingChapterDelete | null): Promise<void> {
-  if (!item) return;
-  const { id, entityId, bookId, queuedAt, unsent, unsentCreate } = item;
+/** Правка главы из того, что удаление не успело дослать; null — досылать нечего. */
+function unsentAsUpdate({ id, entityId, bookId, queuedAt, unsent, unsentCreate }: PendingChapterDelete): OutboxItem | null {
   const base = { id, kind: 'chapter_update' as const, entityId, bookId, queuedAt };
   if (unsent && !unsent.delivered) {
     const { patch, baseUpdatedAt, baseContent, sentContent } = unsent;
-    await upsertOutboxItem({ ...base, patch, baseUpdatedAt, baseContent, sentContent });
-  } else if (unsentCreate) {
-    const { content, synopsis } = unsentCreate;
-    // Заведомо старая отметка: чужой текст на сервере сначала сохранится версией.
-    await upsertOutboxItem({ ...base, patch: { content, synopsis }, baseUpdatedAt: new Date(0).toISOString() });
+    return { ...base, patch, baseUpdatedAt, baseContent, sentContent };
   }
+  if (!unsentCreate) return null;
+  const { content, synopsis } = unsentCreate;
+  // Заведомо старая отметка: чужой текст на сервере сначала сохранится версией.
+  return { ...base, patch: { content, synopsis }, baseUpdatedAt: new Date(0).toISOString() };
+}
+
+/**
+ * Убирает из очереди удаление возвращаемой главы. Неотправленный текст из него одной записью
+ * становится правкой и остаётся в очереди: закрытая посреди возврата вкладка его не потеряет.
+ * Правка придержана до вызова возвращённой функции — отправка из очереди не застала бы главу,
+ * пока та в корзине. Не вернувшаяся глава — текст уйдёт в свободную сцену.
+ */
+async function cancelPendingChapterDelete(chapterId: string): Promise<() => void> {
+  const pending = await getOutboxItem(offlineChapters.key(chapterId));
+  if (pending?.kind !== 'chapter_delete') return () => {};
+  const update = unsentAsUpdate(pending);
+  if (!update) {
+    await removeOutboxItem(pending.id);
+    return () => {};
+  }
+  const release = holdOutboxKey(update.id);
+  await replaceOutboxItem(update);
+  return release;
 }
 
 export async function restoreDeletedChapter(
@@ -120,22 +125,27 @@ export async function restoreDeletedChapter(
   // Если главу удаляли офлайн, а ответ DELETE потерялся, в outbox мог остаться chapter_delete:
   // убираем его ДО RPC (глава уже в корзине на сервере), чтобы фоновый offlineSync не успел
   // повторно удалить только что возвращённую главу, пока запрос восстановления в полёте.
-  const pending = options?.chapterId ? await takePendingChapterDelete(options.chapterId) : null;
+  const release = options?.chapterId ? await cancelPendingChapterDelete(options.chapterId) : null;
   const args: { p_id: string; p_position?: number | null; p_require_anchor?: boolean } = { p_id: id };
   if (position !== undefined) args.p_position = position;
   else if (options?.requireAnchor) {
     args.p_position = null;
     args.p_require_anchor = true;
   }
-  const { data: chapterId, error } = await supabase.rpc('restore_deleted_chapter', args);
-  await requeueUnsentText(pending);
+  let result;
+  try {
+    result = await supabase.rpc('restore_deleted_chapter', args);
+  } finally {
+    release?.();
+  }
+  const { data: chapterId, error } = result;
   if (error) {
     void client.invalidateQueries({ queryKey: QUERY_KEYS.deletedChapters(bookId) });
     void client.invalidateQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
     throw toTrashError(error);
   }
   if (!options?.chapterId || options.chapterId !== chapterId) {
-    await requeueUnsentText(await takePendingChapterDelete(chapterId));
+    (await cancelPendingChapterDelete(chapterId))();
   }
   await Promise.all([
     ...[
