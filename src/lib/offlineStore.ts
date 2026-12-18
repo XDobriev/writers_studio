@@ -337,6 +337,8 @@ const knownOutboxKeys = new Set<string>();
 const pendingRemovals = new Map<string, symbol>();
 // Ключи *_create, которые прямо сейчас отправляются на сервер (чтобы удаление во время полёта ставило tombstone).
 const inFlightCreateKeys = new Set<string>();
+// Записи, которые пока нельзя отправлять: их судьбу решает идущий запрос этой вкладки (возврат главы из корзины).
+const heldOutboxKeys = new Set<string>();
 const keyChains = new Map<string, Promise<void>>();
 let ownerBarrier: Promise<void> = Promise.resolve();
 let idbWriteFailed = false;
@@ -346,6 +348,18 @@ let idbOpened = false;
 const memoryOnlyKeys = new Set<string>();
 let reportedState: OfflineStorageState | null = null;
 let dbPromise: Promise<IDBDatabase | null> | null = null;
+
+/** Придерживает отправку записи; возвращённая функция отпускает её и будит фоновый синк. */
+export function holdOutboxKey(id: string): () => void {
+  heldOutboxKeys.add(id);
+  return () => {
+    if (heldOutboxKeys.delete(id)) notifyOutboxChanged();
+  };
+}
+
+export function isOutboxKeyHeld(id: string): boolean {
+  return heldOutboxKeys.has(id);
+}
 
 export function markOutboxCreateInFlight(id: string): void {
   inFlightCreateKeys.add(id);
@@ -1394,6 +1408,7 @@ async function clearStoresRaw(): Promise<void> {
   memMeta.clear();
   knownOutboxKeys.clear();
   inFlightCreateKeys.clear();
+  heldOutboxKeys.clear();
   memoryOnlyKeys.clear();
   setWriteFailed(false);
   clearAllDrafts();

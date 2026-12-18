@@ -45,8 +45,12 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
 
+  // Итог действия теряет смысл, только когда окно закрыли или открыли для другой книги, но не от мигнувшей сети.
   useEffect(() => {
     sessionRef.current += 1;
+  }, [open, bookId]);
+
+  useEffect(() => {
     if (open) {
       // Соседние главы мог удалить соавтор в другой вкладке: освежаем список глав при открытии корзины.
       if (isOnline) void queryClient.refetchQueries({ queryKey: QUERY_KEYS.chapters(bookId), type: 'active' });

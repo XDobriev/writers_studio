@@ -364,4 +364,18 @@ describe('TrashDialog', () => {
     await shows('Пропавшая глава');
     expect(document.querySelector('[role="status"]')).toBeNull();
   });
+
+  it('мигнувшая сеть не проглатывает итог начатого возврата', async () => {
+    let finish!: (value: unknown) => void;
+    rpc.mockImplementation((name: string) => (name === 'restore_deleted_chapter'
+      ? new Promise((resolve) => { finish = resolve; })
+      : Promise.resolve({ data: rows, error: null })));
+    await open();
+    await click('Вернуть главу «Пропавшая глава»');
+    await vi.waitFor(() => expect(calls('restore_deleted_chapter')).toHaveLength(1));
+    await act(async () => { window.dispatchEvent(new Event('offline')); });
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    await act(async () => { finish({ data: 'c1', error: null }); });
+    await shows('возвращена на прежнее место');
+  });
 });

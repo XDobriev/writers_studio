@@ -4,7 +4,7 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import { offlineChapters } from './offlineEntities';
-import { getOutboxItem, removeOutboxItem } from './offlineStore';
+import { getOutboxItem, holdOutboxKey, removeOutboxItem, replaceOutboxItem, type OutboxItem } from './offlineStore';
 import { isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 
 /** Подтверждение удаления главы: в структуре, на доске и в боковой панели. */
@@ -81,11 +81,38 @@ export function useDeletedChapters(bookId: string | undefined) {
   });
 }
 
-async function clearPendingChapterDelete(chapterId: string): Promise<void> {
-  const pending = await getOutboxItem(offlineChapters.key(chapterId));
-  if (pending?.kind === 'chapter_delete') {
-    await removeOutboxItem(pending.id);
+type PendingChapterDelete = Extract<OutboxItem, { kind: 'chapter_delete' }>;
+
+/** Правка главы из того, что удаление не успело дослать; null — досылать нечего. */
+function unsentAsUpdate({ id, entityId, bookId, queuedAt, unsent, unsentCreate }: PendingChapterDelete): OutboxItem | null {
+  const base = { id, kind: 'chapter_update' as const, entityId, bookId, queuedAt };
+  if (unsent && !unsent.delivered) {
+    const { patch, baseUpdatedAt, baseContent, sentContent } = unsent;
+    return { ...base, patch, baseUpdatedAt, baseContent, sentContent };
   }
+  if (!unsentCreate) return null;
+  const { content, synopsis } = unsentCreate;
+  // Заведомо старая отметка: чужой текст на сервере сначала сохранится версией.
+  return { ...base, patch: { content, synopsis }, baseUpdatedAt: new Date(0).toISOString() };
+}
+
+/**
+ * Убирает из очереди удаление возвращаемой главы. Неотправленный текст из него одной записью
+ * становится правкой и остаётся в очереди: закрытая посреди возврата вкладка его не потеряет.
+ * Правка придержана до вызова возвращённой функции — отправка из очереди не застала бы главу,
+ * пока та в корзине. Не вернувшаяся глава — текст уйдёт в свободную сцену.
+ */
+async function cancelPendingChapterDelete(chapterId: string): Promise<() => void> {
+  const pending = await getOutboxItem(offlineChapters.key(chapterId));
+  if (pending?.kind !== 'chapter_delete') return () => {};
+  const update = unsentAsUpdate(pending);
+  if (!update) {
+    await removeOutboxItem(pending.id);
+    return () => {};
+  }
+  const release = holdOutboxKey(update.id);
+  await replaceOutboxItem(update);
+  return release;
 }
 
 export async function restoreDeletedChapter(
@@ -98,23 +125,27 @@ export async function restoreDeletedChapter(
   // Если главу удаляли офлайн, а ответ DELETE потерялся, в outbox мог остаться chapter_delete:
   // убираем его ДО RPC (глава уже в корзине на сервере), чтобы фоновый offlineSync не успел
   // повторно удалить только что возвращённую главу, пока запрос восстановления в полёте.
-  if (options?.chapterId) {
-    await clearPendingChapterDelete(options.chapterId);
-  }
+  const release = options?.chapterId ? await cancelPendingChapterDelete(options.chapterId) : null;
   const args: { p_id: string; p_position?: number | null; p_require_anchor?: boolean } = { p_id: id };
   if (position !== undefined) args.p_position = position;
   else if (options?.requireAnchor) {
     args.p_position = null;
     args.p_require_anchor = true;
   }
-  const { data: chapterId, error } = await supabase.rpc('restore_deleted_chapter', args);
+  let result;
+  try {
+    result = await supabase.rpc('restore_deleted_chapter', args);
+  } finally {
+    release?.();
+  }
+  const { data: chapterId, error } = result;
   if (error) {
     void client.invalidateQueries({ queryKey: QUERY_KEYS.deletedChapters(bookId) });
     void client.invalidateQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
     throw toTrashError(error);
   }
   if (!options?.chapterId || options.chapterId !== chapterId) {
-    await clearPendingChapterDelete(chapterId);
+    (await cancelPendingChapterDelete(chapterId))();
   }
   await Promise.all([
     ...[

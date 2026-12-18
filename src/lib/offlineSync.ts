@@ -32,6 +32,7 @@ import {
   OFFLINE_OUTBOX_EVENT,
   completeOutboxItem,
   deleteCachedChapterContent,
+  isOutboxKeyHeld,
   listOutboxItems,
   markOutboxCreateInFlight,
   markUnsentDelivered,
@@ -451,6 +452,7 @@ const entityOf = (item: OutboxItem) =>
  */
 export async function replayOutboxItem(item: OutboxItem, ctx: ReplayContext): Promise<SyncedName | null> {
   if (isEditorManagedItem(item) && isBookOwnedByActiveEditor(item.bookId)) return null;
+  if (isOutboxKeyHeld(item.id)) return null;
   const replay = REPLAY[item.kind] as (it: OutboxItem, c: ReplayContext) => Promise<ReplayOutcome>;
   const resyncMentions = await prepareMentionsResync(item, ctx);
   if (await replay(item, ctx) === 'skip') return null;

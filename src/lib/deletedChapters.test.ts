@@ -11,7 +11,8 @@ import {
   restoreDeletedChapter,
 } from './deletedChapters';
 import { offlineChapters } from './offlineEntities';
-import { clearOfflineStore, getOutboxItem, upsertOutboxItem } from './offlineStore';
+import { replayOutboxItem } from './offlineSync';
+import { clearOfflineStore, getOutboxItem, isOutboxKeyHeld, upsertOutboxItem } from './offlineStore';
 import { QUERY_KEYS } from './queries';
 
 const row = {
@@ -115,6 +116,77 @@ describe('restoreDeletedChapter', () => {
       expect(stale(QUERY_KEYS.chapters('b1'))).toBe(true);
     },
   );
+
+  const unsentDelete = {
+    id: offlineChapters.key('c1'),
+    kind: 'chapter_delete' as const,
+    entityId: 'c1',
+    bookId: 'b1',
+    queuedAt: 1,
+    unsent: { patch: { content: '<p>офлайн-абзац</p>' }, baseUpdatedAt: '2026-12-01T00:00:00Z', baseContent: '<p>было</p>' },
+  };
+  const requeued = { kind: 'chapter_update', patch: unsentDelete.unsent.patch, baseUpdatedAt: '2026-12-01T00:00:00Z', baseContent: '<p>было</p>' };
+
+  it('неотправленный текст из удаления после возврата уходит правкой главы, а не пропадает', async () => {
+    await upsertOutboxItem(unsentDelete);
+    rpc.mockResolvedValue({ data: 'c1', error: null });
+    const { client } = watchedClient(keys);
+    await restoreDeletedChapter(client, 'b1', 't1', undefined, { chapterId: 'c1' });
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toMatchObject(requeued);
+  });
+
+  it('пока идёт возврат, текст лежит в очереди (переживёт закрытие вкладки), но не отправляется', async () => {
+    await upsertOutboxItem(unsentDelete);
+    const { client } = watchedClient(keys);
+    const replay = async () => {
+      const item = await getOutboxItem(offlineChapters.key('c1'));
+      return replayOutboxItem(item!, { userId: 'u1', pendingChapterCreateIds: new Set(), queryClient: client });
+    };
+    let during: unknown = 'not-checked';
+    let replayed: unknown = 'not-checked';
+    rpc.mockImplementation(async () => {
+      during = await getOutboxItem(offlineChapters.key('c1'));
+      replayed = await replay();
+      return { data: 'c1', error: null };
+    });
+    await restoreDeletedChapter(client, 'b1', 't1', undefined, { chapterId: 'c1' });
+    expect(during).toMatchObject(requeued);
+    expect(replayed).toBeNull();
+    expect(isOutboxKeyHeld(offlineChapters.key('c1'))).toBe(false);
+  });
+
+  it('упавший запрос возврата не оставляет правку придержанной навсегда', async () => {
+    await upsertOutboxItem(unsentDelete);
+    rpc.mockRejectedValue(new Error('boom'));
+    const { client } = watchedClient(keys);
+    await expect(restoreDeletedChapter(client, 'b1', 't1', undefined, { chapterId: 'c1' })).rejects.toThrow('boom');
+    expect(isOutboxKeyHeld(offlineChapters.key('c1'))).toBe(false);
+  });
+
+  it('при отказе возврата неотправленный текст остаётся в очереди правкой, а удаление не повторяется', async () => {
+    await upsertOutboxItem(unsentDelete);
+    rpc.mockResolvedValue({ data: null, error: { message: 'not_found', code: 'P0002' } });
+    const { client } = watchedClient(keys);
+    await expect(restoreDeletedChapter(client, 'b1', 't1', undefined, { chapterId: 'c1' })).rejects.toMatchObject({ code: 'not_found' });
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toMatchObject(requeued);
+  });
+
+  it('текст главы из неподтверждённого создания досылается с заведомо старой отметкой', async () => {
+    await upsertOutboxItem({
+      id: offlineChapters.key('c1'),
+      kind: 'chapter_delete',
+      entityId: 'c1',
+      bookId: 'b1',
+      queuedAt: 1,
+      unsentCreate: { id: 'c1', title: 'Глава', content: '<p>черновик</p>', position: 0, words: 1, status: 'draft', synopsis: '' },
+    });
+    rpc.mockResolvedValue({ data: 'c1', error: null });
+    const { client } = watchedClient(keys);
+    await restoreDeletedChapter(client, 'b1', 't1', undefined, { chapterId: 'c1' });
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toMatchObject({
+      kind: 'chapter_update', patch: { content: '<p>черновик</p>' }, baseUpdatedAt: '1970-01-01T00:00:00.000Z',
+    });
+  });
 
   it('убирает зависший chapter_delete из outbox, чтобы фоновый синк не удалил возвращённую главу снова', async () => {
     await upsertOutboxItem({
