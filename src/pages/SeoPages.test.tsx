@@ -32,7 +32,7 @@ describe('Поисковые страницы и метаданные (G-22)', (
     mount(createElement(ImportDocxPage));
     expect(host!.querySelector('h1')?.textContent).toContain('Word');
     expect(host!.textContent).toContain('Таблицы Word');
-    expect(host!.textContent).toContain('Режим рецензирования');
+    expect(host!.textContent).toContain('режима рецензирования');
     expect(host!.querySelector('a[href="/demo"]')).not.toBeNull();
     expect(host!.querySelector('a[href="/login?tab=signup"]')).not.toBeNull();
     expect(document.title).toContain('Импорт рукописи из Word');
@@ -45,6 +45,43 @@ describe('Поисковые страницы и метаданные (G-22)', (
     expect(host!.querySelector('a[href="/demo"]')).not.toBeNull();
     expect(host!.querySelector('a[href="/login?tab=signup"]')).not.toBeNull();
     expect(document.title).toContain('Связи персонажей');
+  });
+
+  it('/import-docx прямо говорит, что комментарии не переносятся, а правки принимаются', () => {
+    mount(createElement(ImportDocxPage));
+    expect(host!.textContent).toContain('Комментарии на полях не переносятся');
+    expect(host!.textContent).toContain('вставленное останется, удалённое пропадёт');
+  });
+
+  it('/import-docx показывает списки с маркерами, а не сплошным текстом', () => {
+    mount(createElement(ImportDocxPage));
+    const lists = Array.from(host!.querySelectorAll('ul'));
+    expect(lists.length).toBeGreaterThan(0);
+    // Глобальный стиль .as снимает маркеры у всех списков.
+    for (const list of lists) expect(list.getAttribute('style')).toContain('list-style: disc');
+  });
+
+  it('/svyazi-personazhey ведёт в демо на героев и не обещает там историю по главам', () => {
+    mount(createElement(CharacterLinksPage));
+    expect(host!.querySelector('a[href="/demo?view=characters"]')).not.toBeNull();
+    expect(host!.textContent).toContain('Историю по главам вы ведёте уже в своей книге');
+  });
+
+  it('/svyazi-personazhey предупреждает, что для второго тома нужен платный тариф', () => {
+    mount(createElement(CharacterLinksPage));
+    expect(host!.textContent).toContain('для второго тома нужен Pro или Lifetime');
+  });
+
+  it('у каждой пререндеренной страницы адрес с .html уводит на чистый, и она названа в llms.txt', () => {
+    const read = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
+    const routes = [...read('scripts/prerender.mjs').matchAll(/path: '\/([^']+)', out:/g)].map((m) => m[1]);
+    expect(routes).toContain('import-docx');
+    const redirected = read('deploy/nginx.conf').match(/location ~ \^\/\(([^)]+)\)\\\.html\$/)?.[1].split('|') ?? [];
+    expect([...redirected].sort()).toEqual([...routes].sort());
+    for (const file of ['public/llms.txt', 'public/llms-full.txt']) {
+      expect(read(file)).toContain('/import-docx');
+      expect(read(file)).toContain('/svyazi-personazhey');
+    }
   });
 
   it('/changelog содержит ссылку на демо внизу страницы', () => {

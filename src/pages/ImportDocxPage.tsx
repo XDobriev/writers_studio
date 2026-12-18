@@ -61,7 +61,7 @@ export default function ImportDocxPage() {
           <h2 style={{ font: '600 var(--fs-title)/1.25 var(--font-serif)', color: 'var(--ink)', marginBottom: 12 }}>
             Что переносится из документа
           </h2>
-          <ul style={{ font: '400 var(--fs-md)/1.75 var(--font-ui)', color: 'var(--ink-2)', margin: 0, paddingLeft: 20 }}>
+          <ul style={{ listStyle: 'disc', font: '400 var(--fs-md)/1.75 var(--font-ui)', color: 'var(--ink-2)', margin: 0, paddingLeft: 20 }}>
             <li>Абзацы, полужирный, курсив, подчёркивание, списки, цитаты и выравнивание.</li>
             <li>Иллюстрации из документа и их описания (<code>alt</code>) — они попадают в нужные главы и сохраняются при обратном экспорте.</li>
             <li>Сноски Word — переносятся в конец соответствующей главы, чтобы текст не потерялся.</li>
@@ -81,9 +81,10 @@ export default function ImportDocxPage() {
           <h2 style={{ font: '600 var(--fs-lg)/1.3 var(--font-serif)', color: 'var(--ink)', margin: '0 0 10px' }}>
             Честно про таблицы, правки и комментарии
           </h2>
-          <ul style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', margin: 0, paddingLeft: 20 }}>
+          <ul style={{ listStyle: 'disc', font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', margin: 0, paddingLeft: 20 }}>
             <li><strong>Таблицы Word</strong> при импорте превращаются в обычные абзацы — сетка строк и столбцов пока не сохраняется.</li>
-            <li><strong>Режим рецензирования (исправления)</strong> и <strong>комментарии на полях</strong> лучше принять или отклонить в Word заранее: иначе в текст попадёт итоговый вариант без истории правок, а студия предупредит об этом в окне предпросмотра.</li>
+            <li><strong>Исправления из режима рецензирования</strong> будут приняты: вставленное останется, удалённое пропадёт. Если с какими-то правками вы не согласны, отклоните их в Word до загрузки.</li>
+            <li><strong>Комментарии на полях не переносятся</strong>. Если они нужны, сохраните исходный файл. О таблицах, правках и комментариях студия предупредит в окне предпросмотра.</li>
             <li>Если вы переносите проект из Scrivener, сначала выгрузите его в DOCX.</li>
           </ul>
         </section>

@@ -82,10 +82,14 @@ export default function CharacterLinksPage() {
           </h2>
           <p style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
             Если роман вырастает в серию, не придётся заново заполнять картотеку: при создании второго тома герои,
-            их актуальные связи, локации и карта мира переносятся одним действием.
+            их актуальные связи, локации и карта мира переносятся одним действием. На бесплатном тарифе доступна
+            одна книга, поэтому для второго тома нужен Pro или Lifetime.
           </p>
         </section>
 
+        <p style={{ font: '400 var(--fs-ui)/1.6 var(--font-ui)', color: 'var(--ink-3)', marginBottom: 16 }}>
+          В демо открыты карточки героев и граф их связей. Историю по главам вы ведёте уже в своей книге.
+        </p>
         <div
           style={{
             display: 'flex',
@@ -96,7 +100,7 @@ export default function CharacterLinksPage() {
             borderTop: '1px solid var(--border-soft)',
           }}
         >
-          <Link to="/demo" className="btn btn--primary">Посмотреть в демо без регистрации</Link>
+          <Link to="/demo?view=characters" className="btn btn--primary">Открыть героев в демо без регистрации</Link>
           <Link to="/login?tab=signup" className="btn">Создать свою книгу</Link>
           <Link to="/import-docx" style={{ marginLeft: 'auto', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--accent)', textDecoration: 'none' }}>
             Импорт рукописи из Word →
