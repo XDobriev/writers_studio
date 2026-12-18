@@ -19,4 +19,7 @@ export interface SearchJumpValue {
   done: (found: boolean) => void;
 }
 
+/** Ключ редактора, в котором лежит текст: у листа свободной сцены он с приставкой. */
+export const editorKeyOf = ({ kind, id }: Pick<SearchJump, 'kind' | 'id'>) => (kind === 'draft' ? `draft-${id}` : id);
+
 export const SearchJumpContext = createContext<SearchJumpValue | null>(null);

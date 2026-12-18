@@ -24,12 +24,12 @@ const scrolled = vi.fn<(el: Element) => void>();
 
 const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 
-async function render(jump: SearchJump | null, props: { contentReady?: boolean; value?: string } = {}) {
+async function render(jump: SearchJump | null, props: { contentReady?: boolean; value?: string; contentKey?: string } = {}) {
   await act(async () => {
     root.render(
       <SearchJumpContext.Provider value={{ jump, done }}>
         <RichEditor value={props.value ?? HTML} contentReady={props.contentReady ?? true} onChange={onChange}
-          contentKey="c1" onEditor={(e) => { if (e) editor = e; }} />
+          contentKey={props.contentKey ?? 'c1'} onEditor={(e) => { if (e) editor = e; }} />
       </SearchJumpContext.Provider>,
     );
   });
@@ -100,6 +100,13 @@ describe('переход к совпадению', () => {
     await render(jumpTo(1, { id: 'c2' }));
     expect(all()).toBe(0);
     expect(done).not.toHaveBeenCalled();
+  });
+
+  // Лист свободной сцены даёт редактору ключ с приставкой.
+  it('срабатывает в свободной сцене', async () => {
+    await render(jumpTo(1, { kind: 'draft', id: 'd1' }), { contentKey: 'draft-d1' });
+    expect(active()).toBe('кот');
+    expect(done).toHaveBeenCalledWith(true);
   });
 
   it('фрагмента больше нет — сообщает и ничего не подсвечивает', async () => {

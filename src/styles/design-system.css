@@ -4258,7 +4258,8 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .tiptap .book-search-active,
 .tiptap .book-search-active .ProseMirror-search-match {
   background: color-mix(in oklch, var(--accent) 45%, transparent);
-  outline: 2px solid var(--accent); border-radius: 2px;
+  /* Черта, а не рамка: переносы режут выделение на куски, и рамка рвалась бы внутри слова. */
+  box-shadow: 0 2px 0 var(--accent); border-radius: 0;
 }
 
 /* Главы, где упоминается место (список локаций карты) */
