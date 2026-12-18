@@ -964,6 +964,21 @@ describe('удаление главы из устаревшего окна', () 
       expect(await listOutboxItems('b1')).toEqual([]);
     });
 
+    it('главу удалили в другом месте, а спасти текст сразу не вышло — он остаётся в очереди до повтора', async () => {
+      typeChapter();
+      await remove();
+      chapters().delete('c1');
+      server.failInserts = 1;
+
+      await expect(sync()).rejects.toThrow();
+      expect(await listOutboxItems('b1')).toMatchObject([{ kind: 'chapter_delete', unsent: { patch: { content: MINE } } }]);
+
+      await sync();
+
+      expect(contents()).toContain(MINE);
+      expect(await listOutboxItems('b1')).toEqual([]);
+    });
+
     it('ответ на удаление потерялся: повтор не плодит копию того, что уже в корзине', async () => {
       typeChapter();
       await remove();

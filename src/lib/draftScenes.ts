@@ -307,7 +307,10 @@ export async function deleteChapterKeeping(
       .maybeSingle();
     if (error) throw error;
     if (!server) {
-      forgetDeletedChapter(id);
+      // Неотправленное лежит только в записи очереди, а спасать его вызывающий будет после:
+      // стёртая сейчас запись при обрыве связи унесла бы текст. Её уберёт удачная отправка.
+      if (unsent) void dismissOfflineConflictByChapter(id);
+      else forgetDeletedChapter(id);
       return false;
     }
     // Тот же updated_at, что в начале правки: на сервере то, от чего писали.
