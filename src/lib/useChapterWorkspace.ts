@@ -129,7 +129,7 @@ export function useChapterWorkspace({
       return;
     }
     movingDraftRef.current = null;
-    if (!chapters || chapters.length === 0) return;
+    if (!chapters) return;
     if (deletingChapterId && activeId === deletingChapterId) return;
     const exists = chapters.some((c) => c.id === activeId);
     const storedId = bookId ? localStorage.getItem(lastChapterStorageKey(bookId)) : null;
@@ -147,6 +147,7 @@ export function useChapterWorkspace({
       }
       return;
     }
+    if (chapters.length === 0) return;
     const nextChapter = exists
       ? chapters.find((c) => c.id === activeId)!
       : (chapters.find((c) => c.id === storedId) ?? chapters[0]);

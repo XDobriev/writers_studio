@@ -426,4 +426,25 @@ describe('useChapterWorkspace', () => {
     expect(localStorage.getItem('lastChapter_b1')).toBe('c1');
     refetchSpy.mockRestore();
   });
+
+  it('при пустом устаревшем кэше и известной главе в URL/lastChapter всё равно запрашивает свежий список глав', () => {
+    const refetchSpy = vi.spyOn(qc, 'refetchQueries').mockResolvedValue(undefined);
+    localStorage.setItem('lastChapter_b1', 'c1');
+    let rerender!: (chapters: ChapterMeta[], checked: boolean) => void;
+    function Host() {
+      const [state, setState] = useState<{ chapters: ChapterMeta[]; checked: boolean }>({ chapters: [], checked: false });
+      rerender = (chapters, checked) => setState({ chapters, checked });
+      return createElement(Probe, { chapters: state.chapters, drafts: [], draftsLoaded: true, chaptersChecked: state.checked });
+    }
+    act(() => {
+      root.render(createElement(QueryClientProvider, { client: qc },
+        createElement(MemoryRouter, { initialEntries: ['/books/b1/editor?chapter=c1'] }, createElement(Host))));
+    });
+    expect(refetchSpy).toHaveBeenCalledTimes(1);
+
+    act(() => { rerender([ch('c1', 0)], true); });
+    expect(new URLSearchParams(search).get('chapter')).toBe('c1');
+    expect(ws.activeChapter?.id).toBe('c1');
+    refetchSpy.mockRestore();
+  });
 });

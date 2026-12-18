@@ -11,7 +11,7 @@ import { invalidateBookStats, QUERY_KEYS } from '../lib/queries';
 type WordDiff = { type: 'same' | 'added' | 'removed'; text: string };
 type ParaDiff = { type: 'same'; text: string } | { type: 'changed'; parts: WordDiff[] } | { type: 'added'; text: string } | { type: 'removed'; text: string };
 
-const BLOCK_BREAK = /<\/?(?:p|h[1-6]|li|ul|ol|blockquote|pre|div|tr|table|section|article)(?:\s[^>]*)?>|<(?:br|hr)\s*\/?>/gi;
+const BLOCK_BREAK = /<\/?(?:p|h[1-6]|li|ul|ol|blockquote|pre|div|tr|table|section|article)(?:\s[^>]*)?>|<(?:br|hr)(?:\s[^>]*)?\/?>/gi;
 const CELL_BREAK = /<\/(?:td|th)>/gi;
 
 function extractParas(html: string): string[] {

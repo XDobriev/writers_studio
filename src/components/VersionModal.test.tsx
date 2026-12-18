@@ -361,6 +361,24 @@ describe('VersionModal: границы блоков, inline-разметка и 
     expect(quote.paras).toHaveLength(2);
     expect(quote.paras[0].textContent).toBe('Первая строка.');
     quote.done();
+
+    const brAttr = await openDiff(
+      '<p>Первая строка.<br class="ProseMirror-trailingBreak">За окном темно.</p>',
+      '<p>Первая строка.<br class="ProseMirror-trailingBreak">За окном светло.</p>',
+    );
+    expect(brAttr.paras).toHaveLength(2);
+    expect(brAttr.paras[0].textContent).toBe('Первая строка.');
+    expect(brAttr.paras[1].textContent).not.toContain('строка.За');
+    brAttr.done();
+
+    const hrAttr = await openDiff(
+      '<p>Первая строка.<hr class="scene-break">За окном темно.</p>',
+      '<p>Первая строка.<hr class="scene-break">За окном светло.</p>',
+    );
+    expect(hrAttr.paras).toHaveLength(2);
+    expect(hrAttr.paras[0].textContent).toBe('Первая строка.');
+    expect(hrAttr.paras[1].textContent).not.toContain('строка.За');
+    hrAttr.done();
   });
 
   it('переключение на другую версию сбрасывает режим сравнения и игнорирует запоздалый ответ прежней', async () => {
