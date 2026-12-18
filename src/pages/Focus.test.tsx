@@ -40,6 +40,12 @@ vi.mock('../lib/useChapterAutosave', () => ({
   useRecoveredChapterContent: () => ({ content: '<p>Привет мир</p>', ready: true }),
 }));
 
+const listChaptersMeta = vi.fn();
+vi.mock('../lib/chapters', async (original) => ({
+  ...(await original<typeof import('../lib/chapters')>()),
+  listChaptersMeta: (...args: unknown[]) => listChaptersMeta(...args),
+}));
+
 import Focus from './Focus';
 
 const baseBook = (goal: number): Book => ({
@@ -137,5 +143,54 @@ describe('Focus word count footer', () => {
     const foot = el.querySelector('.focus-foot')?.textContent ?? '';
     expect(foot).toContain('500 слов в книге');
     expect(foot).not.toContain('999');
+  });
+});
+
+// T-39: после перезагрузки на только что созданной главе список из кэша её ещё не знает.
+describe('Focus: глава из адреса ещё не в списке', () => {
+  async function renderAt(url: string, retry: boolean | number = false) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry, retryDelay: 60_000, staleTime: Infinity } } });
+    qc.setQueryData(QUERY_KEYS.book('b1'), baseBook(0));
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), chapters);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={[url]}>
+            <Routes><Route path="/books/:id/focus" element={<Focus />} /></Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+  }
+  const c3: ChapterMeta = { ...chapters[0], id: 'c3', title: 'Новая глава', position: 2 };
+
+  it('не открывает вместо неё первую: перечитывает список', async () => {
+    let answer!: (rows: ChapterMeta[]) => void;
+    listChaptersMeta.mockReset().mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await renderAt('/books/b1/focus?chapter=c3');
+    expect(container!.querySelector('.page-spinner')).not.toBeNull();
+    expect(container!.textContent).not.toContain('Глава 1');
+
+    await act(async () => { answer([...chapters, c3]); await new Promise((r) => setTimeout(r, 20)); });
+    expect(container!.textContent).toContain('Новая глава');
+  });
+
+  it('после первой неудачной попытки не ждёт остальных повторов', async () => {
+    listChaptersMeta.mockReset().mockRejectedValue(new Error('Failed to fetch'));
+    await renderAt('/books/b1/focus?chapter=c3', 2);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(listChaptersMeta).toHaveBeenCalledTimes(1);
+    expect(container!.textContent).toContain('Глава 1');
+  });
+
+  it('перечитать не вышло — открывает первую из списка, а не экран ошибки', async () => {
+    listChaptersMeta.mockReset().mockRejectedValue(new Error('Failed to fetch'));
+    await renderAt('/books/b1/focus?chapter=c3');
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(container!.textContent).not.toContain('Ошибка');
+    expect(container!.textContent).toContain('Глава 1');
   });
 });

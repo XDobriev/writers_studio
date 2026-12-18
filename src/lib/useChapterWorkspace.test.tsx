@@ -365,11 +365,13 @@ describe('useChapterWorkspace', () => {
     });
     expect(new URLSearchParams(search).get('chapter')).toBe('c3');
     expect(localStorage.getItem('lastChapter_b1')).toBe('c3');
+    expect(ws.chapterPending).toBe(true);
 
     act(() => { rerender(fresh, true); });
     expect(new URLSearchParams(search).get('chapter')).toBe('c3');
     expect(ws.activeChapter?.id).toBe('c3');
     expect(localStorage.getItem('lastChapter_b1')).toBe('c3');
+    expect(ws.chapterPending).toBe(false);
   });
 
   it('пока список глав не сверен с сервером, запомненная lastChapter не сбрасывается на первую', () => {

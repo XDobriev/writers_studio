@@ -5,6 +5,7 @@ import { saveStatusLabel, useSaveShortcut } from '../lib/saveStatus';
 import { computeChapterRanks } from '../lib/chapterNumbering';
 import { plural } from '../lib/i18n';
 import { useBook, useChapters } from '../lib/queries';
+import { useAwaitedChapter, useChaptersChecked } from '../lib/useAwaitedChapter';
 import { useAuth } from '../lib/auth';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterAutosave } from '../lib/useChapterAutosave';
@@ -20,18 +21,24 @@ export default function Focus() {
   const { isPro } = useBookEntitlements(bookId);
 
   const { data: book, error: bookError } = useBook(bookId);
-  const { data: chapters, error: chaptersError } = useChapters(bookId);
-
-  const requestedId = search.get('chapter');
-  const activeId = useMemo(() => {
-    if (!chapters || chapters.length === 0) return null;
-    if (requestedId && chapters.some((c) => c.id === requestedId)) return requestedId;
-    return chapters[0].id;
-  }, [chapters, requestedId]);
+  const chaptersQuery = useChapters(bookId);
+  const { data: chapters, error: chaptersError } = chaptersQuery;
+  const chaptersChecked = useChaptersChecked(chaptersQuery, bookId);
 
   // Тот же путь сохранения, что в редакторе: очередь, черновик, версии, бэклинки.
   const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
+
+  const requestedId = search.get('chapter');
+  const chapterPending = useAwaitedChapter({
+    bookId, wantedId: requestedId, chapters, checked: chaptersChecked,
+    outboxRestored: autosave.outboxRestored !== false, isOfflineSession,
+  });
+  const activeId = useMemo(() => {
+    if (!chapters || chapters.length === 0 || chapterPending) return null;
+    if (requestedId && chapters.some((c) => c.id === requestedId)) return requestedId;
+    return chapters[0].id;
+  }, [chapters, requestedId, chapterPending]);
   const { content: activeContent, ready: contentReady, onSeed, onEdit: onContentChange, onExternalText } = useChapterSession(autosave, {
     chapterId: activeId,
     bookId,
@@ -50,17 +57,19 @@ export default function Focus() {
     [chapters, book?.words],
   );
 
-  const error = (bookError ?? chaptersError)?.message ?? null;
+  // Неудачное фоновое перечитывание не убирает экран, пока показывать есть что.
+  const error = ((book ? null : bookError) ?? (chapters ? null : chaptersError))?.message ?? null;
 
   // Выход: дождаться записи (не дольше 3 с), чтобы редактор открылся с актуальной
   // точкой отсчёта на сервере. Текст в любом случае уже в кэше и в локальном черновике.
   const exit = useCallback(async () => {
     await Promise.race([flush(), new Promise((r) => setTimeout(r, 3000))]);
-    const target = activeId
-      ? `/books/${bookId}/editor?chapter=${activeId}`
+    const chapterId = activeId ?? (chapterPending ? requestedId : null);
+    const target = chapterId
+      ? `/books/${bookId}/editor?chapter=${chapterId}`
       : `/books/${bookId}/editor`;
     navigate(target);
-  }, [activeId, bookId, flush, navigate]);
+  }, [activeId, chapterPending, requestedId, bookId, flush, navigate]);
 
   useEffect(() => {
     const onExitKey = (e: KeyboardEvent) => {
@@ -82,7 +91,7 @@ export default function Focus() {
     );
   }
 
-  if (!book || !chapters) {
+  if (!book || !chapters || chapterPending) {
     return (
       <div className="as" style={{ minHeight: '100dvh', background: 'oklch(0.10 0.012 50)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div className="page-spinner" style={{ borderColor: 'oklch(0.35 0.012 50)', borderTopColor: 'var(--accent)' }} />

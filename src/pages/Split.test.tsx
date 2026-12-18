@@ -48,6 +48,12 @@ vi.mock('../lib/useChapterAutosave', () => ({
   useRecoveredChapterContent: () => ({ content: '<p>Текст</p>', ready: true }),
 }));
 
+const listChaptersMeta = vi.fn();
+vi.mock('../lib/chapters', async (original) => ({
+  ...(await original<typeof import('../lib/chapters')>()),
+  listChaptersMeta: (...args: unknown[]) => listChaptersMeta(...args),
+}));
+
 import Split from './Split';
 
 const chapter = (id: string, position: number, words: number): ChapterMeta => ({
@@ -142,5 +148,37 @@ describe('Split', () => {
     expect(flush).toHaveBeenCalledTimes(2);
     expect(press({ ctrlKey: true, shiftKey: true, code: 'KeyS', key: 'S' }).defaultPrevented).toBe(false);
     expect(flush).toHaveBeenCalledTimes(2);
+  });
+});
+
+// T-39: список из кэша ещё не знает главу, открытую в панели до перезагрузки.
+describe('Split: глава из адреса ещё не в списке', () => {
+  const stale = [chapter('c1', 0, 10), chapter('c2', 1, 20)];
+  const fresh = [...stale, chapter('c3', 2, 30)];
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  const shownIn = (el: HTMLElement) =>
+    [...el.querySelectorAll('[data-testid="mock-rich-editor"]')].map((e) => e.getAttribute('data-chapter'));
+
+  it('не подменяет её в адресе, а перечитывает список', async () => {
+    let answer!: (rows: ChapterMeta[]) => void;
+    listChaptersMeta.mockReset().mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const el = renderSplit('/books/b1/split?left=c1&right=c3', stale);
+    await settle();
+    expect(new URLSearchParams(search).get('right')).toBe('c3');
+    expect(el.querySelector('.page-spinner')).not.toBeNull();
+
+    await act(async () => { answer(fresh); });
+    await settle();
+    expect(new URLSearchParams(search).get('right')).toBe('c3');
+    expect(shownIn(el)).toEqual(['c1', 'c3']);
+  });
+
+  it('перечитать не вышло — подставляет главу из списка, а не экран ошибки', async () => {
+    listChaptersMeta.mockReset().mockRejectedValue(new Error('Failed to fetch'));
+    const el = renderSplit('/books/b1/split?left=c1&right=c3', stale);
+    await settle();
+    await settle();
+    expect(el.textContent).not.toContain('Ошибка');
+    expect(shownIn(el)).toEqual(['c1', 'c2']);
   });
 });
