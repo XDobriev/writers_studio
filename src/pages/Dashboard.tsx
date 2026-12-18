@@ -28,6 +28,7 @@ import { OfflineBookCard } from '../components/OfflineBookCard';
 import { ContinueWriting } from '../components/ContinueWriting';
 import { forecastDays, lastWeekWriting, pagesLabel, pickContinueChapter } from '../lib/continueWriting';
 import { trapTab } from '../lib/useModalFocus';
+import { useCloseOnBookSearch } from '../lib/bookSearchStore';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 
 const STATUS_DOT: Record<Chapter['status'], string> = {
@@ -103,6 +104,7 @@ export default function Dashboard() {
     return () => { prevFocus?.focus(); };
   }, [showMobileSb]);
   useEscapeToClose(showMobileSb, () => setShowMobileSb(false));
+  useCloseOnBookSearch(() => setShowMobileSb(false));
 
   const trapMobileSbTab = (e: React.KeyboardEvent<HTMLElement>) => trapTab(e, mobileSbPanelRef.current);
 

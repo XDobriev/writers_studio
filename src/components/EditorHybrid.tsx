@@ -31,6 +31,7 @@ import { PlaceMentionsContext } from '../lib/placeMentions';
 import { useLocationHover } from '../lib/useLocationHover';
 import { useCharacterHover } from '../lib/useCharacterHover';
 import { useAutoResize } from '../lib/useAutoResize';
+import { useCloseOnBookSearch } from '../lib/bookSearchStore';
 import { trapTab } from '../lib/useModalFocus';
 const LocationHoverCard = lazy(() => import('./LocationHoverCard').then(m => ({ default: m.LocationHoverCard })));
 const CharacterHoverCard = lazy(() => import('./CharacterHoverCard').then(m => ({ default: m.CharacterHoverCard })));
@@ -522,6 +523,10 @@ export function EditorHybrid({
     if (sidebar.isOpen) sidebar.close();
     if (right.isOpen) right.close();
   });
+  useCloseOnBookSearch(() => {
+    if (sidebar.isOpen) sidebar.close();
+    if (right.isOpen) right.close();
+  });
 
   const trapTabIn = (panelRef: React.RefObject<HTMLDivElement>) => (e: React.KeyboardEvent<HTMLElement>) => trapTab(e, panelRef.current);
   const isReal = Boolean(chapters);
@@ -659,7 +664,7 @@ export function EditorHybrid({
     <PlaceMentionsContext.Provider value={places}>
     <div className="as" style={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--bg)', position: 'relative' }}>
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: cols, overflow: 'hidden' }}>
-      {isPage && !isMobile && <RailNav active="editor" bookId={book?.id} style={{ position: 'relative', height: '100%' }} />}
+      {isPage && !isMobile && <RailNav active="editor" bookId={book?.id} search={!demo} style={{ position: 'relative', height: '100%' }} />}
 
       {showLeft && (
         <div style={{ animation: 'fade-in 0.15s cubic-bezier(0.22, 1, 0.36, 1) both', display: 'contents' }}>

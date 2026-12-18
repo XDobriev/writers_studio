@@ -1,12 +1,15 @@
 import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icon } from '../Icon';
+import { openBookSearch } from '../../lib/bookSearchStore';
 
 interface SidebarNavProps {
   bookId: string;
+  /** Без поиска по книге: в демо искать нечем. */
+  search?: boolean;
 }
 
-export function SidebarNav({ bookId }: SidebarNavProps) {
+export function SidebarNav({ bookId, search = true }: SidebarNavProps) {
   const { pathname } = useLocation();
   const onCorkboard = pathname.replace(/\/$/, '') === `/books/${bookId}/corkboard`;
   const navItems = useMemo<Array<[Parameters<typeof Icon>[0]['name'], string, string | null]>>(() => [
@@ -28,6 +31,14 @@ export function SidebarNav({ bookId }: SidebarNavProps) {
 
   return (
     <nav aria-label="Разделы книги" style={{ padding: '10px 8px 4px', display: 'flex', flexDirection: 'column', gap: 1 }}>
+      {search && bookId && (
+        <button type="button" className="sb-item sb-item--add" data-book-search onClick={openBookSearch}>
+          <span style={{ display: 'flex', justifyContent: 'center', color: 'var(--ink-3)' }}>
+            <Icon name="search" size={15} />
+          </span>
+          <span className="sb-item-title" style={{ color: 'var(--ink-2)' }}>Поиск по книге</span>
+        </button>
+      )}
       {navItems.map(([icn, label, href]) => {
         const on = isNavActive(href);
         const cls = 'sb-item' + (on ? ' sb-item--on' : '');
