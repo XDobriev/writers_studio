@@ -86,3 +86,30 @@ describe('EditorToolbar с клавиатуры', () => {
     expect(document.body.textContent).not.toContain('Заголовок 1');
   });
 });
+
+describe('выравнивание в узком тулбаре', () => {
+  it('одна кнопка «Выравнивание» открывает все четыре варианта и применяет выбранный', () => {
+    mount();
+    const trigger = byLabel('Выравнивание');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    act(() => { trigger.click(); });
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const item = [...document.querySelectorAll('button')].find((b) => b.textContent === 'По ширине')!;
+    act(() => { item.click(); });
+    expect(calls).toContain('setTextAlign(justify)');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('на кнопке значок текущего выравнивания', () => {
+    mount();
+    const left = byLabel('Выравнивание').querySelector('svg')!.innerHTML;
+    act(() => root!.unmount());
+    document.body.innerHTML = '';
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    root = createRoot(el);
+    const centered = { ...fakeEditor(), isActive: (a: { textAlign?: string }) => a.textAlign === 'center' } as unknown as Editor;
+    act(() => root!.render(createElement(EditorToolbar, { editor: centered, showModes: false })));
+    expect(byLabel('Выравнивание').querySelector('svg')!.innerHTML).not.toBe(left);
+  });
+});
