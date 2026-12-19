@@ -42,7 +42,7 @@ describe('OfflineBookCard: конфликт свободной сцены', () =
 
     expect(hrefs()).toContain('/books/b1/editor?draft=s1');
     expect(container.textContent).toContain('копия сохранена в «Черновиках»');
-    expect(container.textContent).toContain('В сцене ваш текст');
+    expect(container.textContent).toContain('При сохранении в сцену записан ваш текст');
     expect(container.textContent).not.toContain('«Версиях»');
   });
 
