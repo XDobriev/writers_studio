@@ -681,7 +681,7 @@ export default function Outline() {
     <WithMode>
       <div className="as as-app as-app--no-right" style={{ height: '100%' }}>
         {!isMobile && (
-          <Sidebar book={book} subtitle={`структура · ${wordsOfGoalLabel(totals.words, book?.goal)}`}>
+          <Sidebar book={book} subtitle={chapters ? `структура · ${wordsOfGoalLabel(totals.words, book?.goal)}` : 'структура'}>
             <div className="sb-tabs">
               <button className="sb-tab sb-tab--on" aria-current="true">Структура</button>
               <button className="sb-tab" onClick={() => bookId && navigate(`/books/${bookId}/corkboard`)}>Доска</button>
@@ -704,7 +704,7 @@ export default function Outline() {
                 </button>
               )}
               <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>Структура</span>
-              {!isMobile && <span className="chip">{totals.count} {plural(totals.count, 'глава', 'главы', 'глав')} · {totals.words.toLocaleString('ru')} сл</span>}
+              {!isMobile && chapters && <span className="chip">{totals.count} {plural(totals.count, 'глава', 'главы', 'глав')} · {totals.words.toLocaleString('ru')} сл</span>}
             </div>
             <div className="workspace-toolbar__actions">
               {!isMobile && chapters && chapters.length > 0 && characters.length > 0 && (
@@ -810,7 +810,7 @@ export default function Outline() {
         open={sbOpen}
         onClose={() => setSbOpen(false)}
         book={book}
-        subtitle={`структура · ${wordsOfGoalLabel(totals.words, book?.goal)}`}
+        subtitle={chapters ? `структура · ${wordsOfGoalLabel(totals.words, book?.goal)}` : 'структура'}
       >
         <div className="sb-tabs">
           <button className="sb-tab sb-tab--on" aria-current="true">Структура</button>

@@ -696,3 +696,23 @@ describe('Sidebar — глава открыта с клавиатуры (B-52)',
     expect(onOpenedByKeyboard).not.toHaveBeenCalled();
   });
 });
+
+describe('Sidebar — книга ещё не загрузилась', () => {
+  it('не подписывает панель названием и автором демо-романа', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(MemoryRouter, null, createElement(Sidebar, {})),
+        ),
+      );
+    });
+    expect(container.querySelector('.sb-book-title')?.textContent).toBe('Загрузка…');
+    expect(container.querySelector('.sb-book-author')?.textContent).toBe('');
+    act(() => root.unmount());
+    container.remove();
+  });
+});
