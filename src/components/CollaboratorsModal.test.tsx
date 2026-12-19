@@ -58,6 +58,13 @@ describe('CollaboratorsModal', () => {
     expect(document.body.textContent).toContain('Пока никого. Книга видна только вам.');
   });
 
+  it('заранее предупреждает, что одновременные правки одной главы не объединяются', async () => {
+    await mount();
+    const desc = q('#' + q('[role="dialog"]')!.getAttribute('aria-describedby'))!;
+    expect(desc.textContent).toContain('Не правьте одну главу одновременно: тексты не объединяются.');
+    expect(desc.textContent).toContain('второй попадёт в «Версии»');
+  });
+
   it('показывает участников и ожидающие приглашения', async () => {
     await mount([MEMBER, PENDING]);
     expect(document.body.textContent).toContain('anna@example.com');
