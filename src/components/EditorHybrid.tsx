@@ -23,6 +23,7 @@ import type { ExternalTextSource } from '../lib/chapterSignal';
 import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConvertDraftModal, InsertDraftModal } from './DraftModals';
+import { Skeleton } from './Skeleton';
 import { useWritingStats } from '../lib/useWritingStats';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useAuth } from '../lib/auth';
@@ -426,6 +427,8 @@ interface EditorHybridProps {
   book?: Book | null;
   chapters?: ChapterMeta[];
   activeChapter?: ChapterMeta | null;
+  /** Главу из адреса ещё ищут в свежем списке (T-39). */
+  chapterPending?: boolean;
   activeContent?: string;
   chapterActions?: ChapterActions;
   activeContentReady?: boolean;
@@ -460,6 +463,7 @@ export function EditorHybrid({
   book,
   chapters,
   activeChapter,
+  chapterPending = false,
   activeContent = '',
   activeContentReady = true,
   chapterActions,
@@ -841,6 +845,11 @@ export function EditorHybrid({
                 highlightCharacters={!focusMode}
                 onMentionClick={handleFocusCharacter}
               />
+            ) : chapterPending || chapters?.length !== 0 ? (
+              // Глава ещё ищется в свежем списке или вот-вот откроется: «глав нет» писать нельзя.
+              <div className="sheet" style={{ width: sheetWidth, padding: sheetPad }} aria-busy="true">
+                <Skeleton tone="paper" lines={9} height={14} gap={18} widths={[96, 100, 100, 58, 96, 100, 100, 100, 42]} />
+              </div>
             ) : (
               <div className="sheet" style={{ width: sheetWidth, padding: sheetPad, color: 'var(--ink-3)', textAlign: 'center' }}>
                 <div style={{ font: '500 var(--fs-title) var(--font-serif)', color: 'var(--ink-2)', marginBottom: 8 }}>Глав пока нет.</div>

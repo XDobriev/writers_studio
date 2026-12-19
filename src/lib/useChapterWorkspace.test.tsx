@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -22,6 +22,7 @@ const autosave = {
   hasUnsaved: vi.fn(() => false),
   schedule: vi.fn(),
   discard: vi.fn(() => Promise.resolve()),
+  outboxRestored: true,
   saveState: 'saved',
   savedAt: new Date(1),
   draftSaveState: 'saving',
@@ -67,25 +68,35 @@ let ws: ReturnType<typeof useChapterWorkspace>;
 let search = '';
 let qc: QueryClient;
 
-function Probe({ chapters, drafts, draftsLoaded }: { chapters: ChapterMeta[]; drafts: DraftScene[]; draftsLoaded: boolean }) {
+function Probe({
+  chapters, drafts, draftsLoaded, chaptersChecked = true,
+}: { chapters: ChapterMeta[]; drafts: DraftScene[]; draftsLoaded: boolean; chaptersChecked?: boolean }) {
   search = useLocation().search;
   ws = useChapterWorkspace({
     bookId: 'b1', userId: 'u1', isPro: true, isOfflineSession: false,
-    chapters, draftScenes: drafts, draftsLoaded, setError: vi.fn(),
+    chapters, chaptersChecked, draftScenes: drafts, draftsLoaded, setError: vi.fn(),
   });
   return null;
 }
 
-function mount(url: string, chapters = [ch('c1', 0), ch('c2', 1)], drafts: DraftScene[] = [], draftsLoaded = true) {
+function mount(
+  url: string,
+  chapters = [ch('c1', 0), ch('c2', 1)],
+  drafts: DraftScene[] = [],
+  draftsLoaded = true,
+  chaptersChecked = true,
+) {
   qc.setQueryData(QUERY_KEYS.chapters('b1'), chapters);
   act(() => {
     root.render(createElement(QueryClientProvider, { client: qc },
-      createElement(MemoryRouter, { initialEntries: [url] }, createElement(Probe, { chapters, drafts, draftsLoaded }))));
+      createElement(MemoryRouter, { initialEntries: [url] },
+        createElement(Probe, { chapters, drafts, draftsLoaded, chaptersChecked }))));
   });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  autosave.outboxRestored = true;
   localStorage.clear();
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   root = createRoot(document.createElement('div'));
@@ -335,5 +346,107 @@ describe('useChapterWorkspace', () => {
       resolveTrash([{ id: 't1', chapterId: 'c-trashed', title: 'Пропавшая', words: 10, deletedAt: '2026-12-17T10:00:00Z' }]);
     });
     expect(ws.missingChapterNotice).toBeNull();
+  });
+
+  // T-39: после перезагрузки устаревший кэш списка глав не должен сбрасывать открытую главу на «Главу 1».
+  it('пока список глав не сверен с сервером, глава из URL не сбрасывается на первую и lastChapter не затирается', () => {
+    localStorage.setItem('lastChapter_b1', 'c3');
+    const stale = [ch('c1', 0), ch('c2', 1)];
+    const fresh = [ch('c1', 0), ch('c2', 1), ch('c3', 2)];
+    let rerender!: (chapters: ChapterMeta[], checked: boolean) => void;
+    function Host() {
+      const [state, setState] = useState({ chapters: stale, checked: false });
+      rerender = (chapters, checked) => setState({ chapters, checked });
+      return createElement(Probe, { chapters: state.chapters, drafts: [], draftsLoaded: true, chaptersChecked: state.checked });
+    }
+    act(() => {
+      root.render(createElement(QueryClientProvider, { client: qc },
+        createElement(MemoryRouter, { initialEntries: ['/books/b1/editor?chapter=c3'] }, createElement(Host))));
+    });
+    expect(new URLSearchParams(search).get('chapter')).toBe('c3');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c3');
+    expect(ws.chapterPending).toBe(true);
+
+    act(() => { rerender(fresh, true); });
+    expect(new URLSearchParams(search).get('chapter')).toBe('c3');
+    expect(ws.activeChapter?.id).toBe('c3');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c3');
+    expect(ws.chapterPending).toBe(false);
+  });
+
+  it('пока список глав не сверен с сервером, запомненная lastChapter не сбрасывается на первую', () => {
+    localStorage.setItem('lastChapter_b1', 'c3');
+    const stale = [ch('c1', 0), ch('c2', 1)];
+    const fresh = [ch('c1', 0), ch('c2', 1), ch('c3', 2)];
+    let rerender!: (chapters: ChapterMeta[], checked: boolean) => void;
+    function Host() {
+      const [state, setState] = useState({ chapters: stale, checked: false });
+      rerender = (chapters, checked) => setState({ chapters, checked });
+      return createElement(Probe, { chapters: state.chapters, drafts: [], draftsLoaded: true, chaptersChecked: state.checked });
+    }
+    act(() => {
+      root.render(createElement(QueryClientProvider, { client: qc },
+        createElement(MemoryRouter, { initialEntries: ['/books/b1/editor'] }, createElement(Host))));
+    });
+    expect(new URLSearchParams(search).get('chapter')).toBeNull();
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c3');
+
+    act(() => { rerender(fresh, true); });
+    expect(new URLSearchParams(search).get('chapter')).toBe('c3');
+    expect(ws.activeChapter?.id).toBe('c3');
+  });
+
+  it('пока очередь outbox не наложена, глава из URL не сбрасывается на первую', () => {
+    autosave.outboxRestored = false;
+    localStorage.setItem('lastChapter_b1', 'c3');
+    mount('/books/b1/editor?chapter=c3', [ch('c1', 0), ch('c2', 1)], [], true, true);
+    expect(new URLSearchParams(search).get('chapter')).toBe('c3');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c3');
+  });
+
+  it('если refetchQueries для отсутствующей главы завершился без неё (удалена или ошибка сети), редактор откатывается на первую главу', () => {
+    const refetchSpy = vi.spyOn(qc, 'refetchQueries').mockResolvedValue(undefined);
+    localStorage.setItem('lastChapter_b1', 'c3');
+    const stale = [ch('c1', 0), ch('c2', 1)];
+    let rerender!: (chapters: ChapterMeta[], checked: boolean) => void;
+    function Host() {
+      const [state, setState] = useState({ chapters: stale, checked: false });
+      rerender = (chapters, checked) => setState({ chapters, checked });
+      return createElement(Probe, { chapters: state.chapters, drafts: [], draftsLoaded: true, chaptersChecked: state.checked });
+    }
+    act(() => {
+      root.render(createElement(QueryClientProvider, { client: qc },
+        createElement(MemoryRouter, { initialEntries: ['/books/b1/editor?chapter=c3'] }, createElement(Host))));
+    });
+    expect(refetchSpy).toHaveBeenCalledTimes(1);
+    expect(new URLSearchParams(search).get('chapter')).toBe('c3');
+
+    // Сверка завершилась (useCheckedOnOpen перешёл в true даже при ошибке сети), c3 так и нет → откат на c1.
+    act(() => { rerender(stale, true); });
+    expect(new URLSearchParams(search).get('chapter')).toBe('c1');
+    expect(ws.activeChapter?.id).toBe('c1');
+    expect(localStorage.getItem('lastChapter_b1')).toBe('c1');
+    refetchSpy.mockRestore();
+  });
+
+  it('при пустом устаревшем кэше и известной главе в URL/lastChapter всё равно запрашивает свежий список глав', () => {
+    const refetchSpy = vi.spyOn(qc, 'refetchQueries').mockResolvedValue(undefined);
+    localStorage.setItem('lastChapter_b1', 'c1');
+    let rerender!: (chapters: ChapterMeta[], checked: boolean) => void;
+    function Host() {
+      const [state, setState] = useState<{ chapters: ChapterMeta[]; checked: boolean }>({ chapters: [], checked: false });
+      rerender = (chapters, checked) => setState({ chapters, checked });
+      return createElement(Probe, { chapters: state.chapters, drafts: [], draftsLoaded: true, chaptersChecked: state.checked });
+    }
+    act(() => {
+      root.render(createElement(QueryClientProvider, { client: qc },
+        createElement(MemoryRouter, { initialEntries: ['/books/b1/editor?chapter=c1'] }, createElement(Host))));
+    });
+    expect(refetchSpy).toHaveBeenCalledTimes(1);
+
+    act(() => { rerender([ch('c1', 0)], true); });
+    expect(new URLSearchParams(search).get('chapter')).toBe('c1');
+    expect(ws.activeChapter?.id).toBe('c1');
+    refetchSpy.mockRestore();
   });
 });

@@ -9,6 +9,7 @@ import { useOfflineBookPreload } from '../lib/offlinePreload';
 import { useBook, useChapters, useCheckedOnOpen, useDraftScenes } from '../lib/queries';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterWorkspace } from '../lib/useChapterWorkspace';
+import { useChaptersChecked } from '../lib/useAwaitedChapter';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { clearImportNotice, readImportNotice } from '../lib/importNotice';
 
@@ -19,7 +20,9 @@ export default function Editor() {
   const bookMutations = useBookMutations();
 
   const { data: book, error: bookError } = useBook(bookId);
-  const { data: chapters, error: chaptersError } = useChapters(bookId);
+  const chaptersQuery = useChapters(bookId);
+  const { data: chapters, error: chaptersError } = chaptersQuery;
+  const chaptersChecked = useChaptersChecked(chaptersQuery, bookId);
   const draftsQuery = useDraftScenes(bookId);
   const { data: draftScenes = [], isSuccess: draftsLoaded } = draftsQuery;
   const draftsChecked = useCheckedOnOpen(draftsQuery, bookId);
@@ -30,7 +33,8 @@ export default function Editor() {
   const importNotice = bookId ? readImportNotice(bookId) : null;
   // Только фатальные ошибки загрузки (книга/главы) заменяют экран целиком.
   // Ошибки действий показываются внутри редактора, чтобы можно было продолжать работу.
-  const error = (bookError ?? chaptersError)?.message;
+  // Неудачное фоновое перечитывание не убирает редактор, пока показывать есть что.
+  const error = ((book ? null : bookError) ?? (chapters ? null : chaptersError))?.message;
 
   const { isPro } = useBookEntitlements(bookId);
   const [versionToast, setVersionToast] = useState(false);
@@ -50,6 +54,7 @@ export default function Editor() {
     isPro,
     isOfflineSession,
     chapters,
+    chaptersChecked,
     draftScenes,
     draftsLoaded,
     setError,
@@ -101,6 +106,7 @@ export default function Editor() {
         book={book}
         chapters={chapters}
         activeChapter={activeChapter}
+        chapterPending={workspace.chapterPending}
         activeContent={workspace.content}
         activeContentReady={workspace.contentReady}
         onContentSeed={workspace.contentSeeded}

@@ -39,6 +39,8 @@ export function Dialog({
   // Выделение текста, отпущенное за краем панели, не должно закрывать окно:
   // подложка закрывает, только если и нажатие началось на ней.
   const pressedInPanel = useRef(false);
+  const openRef = useRef(open);
+  openRef.current = open;
   useEscapeToClose(open, onClose);
   useModalFocus(open, panelRef, initialFocusRef);
 
@@ -53,7 +55,7 @@ export function Dialog({
           animate="animate"
           exit="exit"
           onMouseDown={(e) => { pressedInPanel.current = e.target !== e.currentTarget; }}
-          onClick={() => { if (!pressedInPanel.current) onClose(); }}
+          onClick={() => { if (openRef.current && !pressedInPanel.current) onClose(); }}
         >
           <motion.div
             ref={panelRef}

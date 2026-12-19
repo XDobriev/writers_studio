@@ -252,6 +252,16 @@ describe('Editor — удаление главы, отмена autosave и оч�
     });
   }
 
+  // T-39: перечитывание ради пропавшей главы не должно превращать сбой сети в экран ошибки.
+  it('глава из URL не в списке, а перечитать не вышло — редактор остаётся и открывает первую', async () => {
+    mountEditor([makeChapter('c1', 0, 'Глава 1'), makeChapter('c2', 1, 'Глава 2')], `/books/${BOOK_ID}/editor?chapter=c3`);
+    listChaptersMetaMock.mockRejectedValue(new Error('Failed to fetch'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(listChaptersMetaMock).toHaveBeenCalled();
+    expect(container!.textContent).not.toContain('Ошибка');
+    expect(latestSearch).toBe('?chapter=c1');
+  });
+
   it('отменяет отложенный autosave при удалении активной главы и переключает URL и localStorage на оставшуюся', async () => {
     const ch1 = makeChapter('ch-1', 0, 'Глава 1');
     const ch2 = makeChapter('ch-2', 1, 'Глава 2');

@@ -158,4 +158,27 @@ describe('beforeunload: keepalive', () => {
     expect(e.defaultPrevented).toBe(true);
     expect(api.hasUnsaved()).toBe(true);
   });
+
+  // T-39: немедленная перезагрузка после ввода сохраняет HTML и порядок абзацев без сдвига строки.
+  it('немедленная перезагрузка после правки в середине главы сохраняет HTML и абзац без смещения', () => {
+    const before = Array.from({ length: 20 }, (_, i) => `<p>[Абзац ${i + 1}] Текст абзаца ${i + 1}.</p>`).join('');
+    const edited = before.replace(
+      '<p>[Абзац 10] Текст абзаца 10.</p>',
+      '<p>[Абзац 10] Текст абзаца 10. Контрольная строка.</p>',
+    );
+    act(() => api.scheduleContent('c1', edited));
+    fire();
+
+    const calls = patchCalls();
+    expect(calls).toHaveLength(1);
+    const body = JSON.parse(String(calls[0][1]?.body)) as { content: string };
+    expect(body.content).toBe(edited);
+    expect(body.content).toContain('<p>[Абзац 10] Текст абзаца 10. Контрольная строка.</p><p>[Абзац 11]');
+
+    const rawDraft = localStorage.getItem('as-draft:c1');
+    expect(rawDraft).not.toBeNull();
+    const draft = JSON.parse(rawDraft!) as { content: string; base: string | null };
+    expect(draft.content).toBe(edited);
+    expect(draft.base).toBe('v1');
+  });
 });

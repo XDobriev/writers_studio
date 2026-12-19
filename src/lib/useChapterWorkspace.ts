@@ -12,6 +12,7 @@ import { offlineChapters, offlineDrafts } from './offlineEntities';
 import { getOutboxItem, listOutboxItems } from './offlineStore';
 import { isNavigatorOffline } from './useOnlineStatus';
 import { useChapterAutosave } from './useChapterAutosave';
+import { useAwaitedChapter } from './useAwaitedChapter';
 import { useChapterSession } from './useChapterSession';
 
 // Рабочее место главы для Editor: что открыто (глава или свободная сцена), переходы между ними,
@@ -51,6 +52,8 @@ export interface UseChapterWorkspaceOptions {
   isPro: boolean;
   isOfflineSession: boolean;
   chapters: ChapterMeta[] | undefined;
+  /** Список глав сверен с сервером после открытия (или читать неоткуда); до этого не сбрасываем главу на первую. */
+  chaptersChecked?: boolean;
   draftScenes: DraftScene[];
   draftsLoaded: boolean;
   setError: (message: string) => void;
@@ -64,6 +67,7 @@ export function useChapterWorkspace({
   isPro,
   isOfflineSession,
   chapters,
+  chaptersChecked = true,
   draftScenes,
   draftsLoaded,
   setError,
@@ -114,6 +118,18 @@ export function useChapterWorkspace({
   const autosave = useChapterAutosave({ bookId, userId, isPro, isOfflineSession });
   const { flush, flushDraft, scheduleDraft, cancelDraft } = autosave;
 
+  // Глава из URL или запомненная, которой нет в ещё не проверенном списке: ждём, а не подменяем (T-39).
+  const chapterPending = useAwaitedChapter({
+    bookId,
+    wantedId: activeDraftId || (deletingChapterId && activeId === deletingChapterId)
+      ? null
+      : activeId ?? (bookId ? localStorage.getItem(lastChapterStorageKey(bookId)) : null),
+    chapters,
+    checked: chaptersChecked,
+    outboxRestored: autosave.outboxRestored !== false,
+    isOfflineSession,
+  });
+
   // Нет открытой главы — вернуть в последнюю открытую, иначе в первую. Сцена пропала — в первую.
   useEffect(() => {
     if (activeDraftId) {
@@ -125,10 +141,11 @@ export function useChapterWorkspace({
       return;
     }
     movingDraftRef.current = null;
-    if (!chapters || chapters.length === 0) return;
+    if (!chapters) return;
     if (deletingChapterId && activeId === deletingChapterId) return;
     const exists = chapters.some((c) => c.id === activeId);
     const storedId = bookId ? localStorage.getItem(lastChapterStorageKey(bookId)) : null;
+    if (chapterPending || chapters.length === 0) return;
     const nextChapter = exists
       ? chapters.find((c) => c.id === activeId)!
       : (chapters.find((c) => c.id === storedId) ?? chapters[0]);
@@ -165,7 +182,7 @@ export function useChapterWorkspace({
         })
         .catch(() => { /* не мешаем работе редактора, если корзина недоступна */ });
     }
-  }, [chapters, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId, isOfflineSession]);
+  }, [chapters, chapterPending, activeId, activeDraftId, deletingChapterId, draftScenes, draftsLoaded, search, setSearch, bookId, isOfflineSession]);
 
   const activeChapter = useMemo(
     () => (chapters && activeId ? chapters.find((c) => c.id === activeId) ?? null : null),
@@ -433,6 +450,7 @@ export function useChapterWorkspace({
   const clearMissingChapterNotice = useCallback(() => setMissingNotice(null), []);
 
   return {
+    chapterPending,
     autosave,
     activeChapter,
     activeDraft,

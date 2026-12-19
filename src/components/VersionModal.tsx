@@ -11,12 +11,21 @@ import { invalidateBookStats, QUERY_KEYS } from '../lib/queries';
 type WordDiff = { type: 'same' | 'added' | 'removed'; text: string };
 type ParaDiff = { type: 'same'; text: string } | { type: 'changed'; parts: WordDiff[] } | { type: 'added'; text: string } | { type: 'removed'; text: string };
 
-function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
-}
+const BLOCK_BREAK = /<\/?(?:p|h[1-6]|li|ul|ol|blockquote|pre|div|tr|table|section|article)(?:\s[^>]*)?>|<(?:br|hr)(?:\s[^>]*)?\/?>/gi;
+const CELL_BREAK = /<\/(?:td|th)>/gi;
 
 function extractParas(html: string): string[] {
-  return html.split(/<\/p>|<br\s*\/?>/).map(p => stripHtml(p)).filter(Boolean);
+  const withBreaks = stripSoftHyphensFromHtml(html)
+    .replace(/\r?\n/g, ' ')
+    .replace(CELL_BREAK, ' ')
+    .replace(BLOCK_BREAK, '\n');
+  const text = typeof DOMParser !== 'undefined'
+    ? (new DOMParser().parseFromString(withBreaks, 'text/html').body.textContent ?? '')
+    : withBreaks.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ');
+  return text
+    .split('\n')
+    .map((p) => p.replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
 }
 
 // Разметка без пробелов между тегами: так видно, отличается ли оформление, а не отступы в записи.
@@ -137,6 +146,8 @@ export function VersionModal({
   );
 
   useEffect(() => {
+    setShowDiff(false);
+    setConfirm(false);
     if (!version) return;
     let active = true;
     setLoading(true);

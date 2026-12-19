@@ -15,6 +15,7 @@ import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { type ChapterMeta } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
 import { useBook, useChapters, useCharacters, useLocations } from '../lib/queries';
+import { useAwaitedChapter, useChaptersChecked } from '../lib/useAwaitedChapter';
 import { useAuth } from '../lib/auth';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterAutosave, type ChapterAutosave } from '../lib/useChapterAutosave';
@@ -42,8 +43,11 @@ export default function Split() {
   // Данные через React Query — тот же кэш, что у редактора: правки отсюда
   // сразу видны в «Студии» и не перезаписываются её устаревшей копией.
   const { data: book, error: bookError } = useBook(bookId);
-  const { data: chapters, error: chaptersError } = useChapters(bookId);
-  const loadError = (bookError ?? chaptersError)?.message ?? null;
+  const chaptersQuery = useChapters(bookId);
+  const { data: chapters, error: chaptersError } = chaptersQuery;
+  const chaptersChecked = useChaptersChecked(chaptersQuery, bookId);
+  // Неудачное фоновое перечитывание не убирает экран, пока показывать есть что.
+  const loadError = ((book ? null : bookError) ?? (chapters ? null : chaptersError))?.message ?? null;
   // Подсветка героев и мест — та же, что в редакторе.
   const { data: characters = NO_CHARACTERS } = useCharacters(bookId);
   const { data: places = NO_PLACES } = useLocations(bookId);
@@ -53,11 +57,18 @@ export default function Split() {
 
   const leftId = search.get('left');
   const rightId = search.get('right');
+  const awaiting = {
+    bookId, chapters, checked: chaptersChecked,
+    outboxRestored: autosave.outboxRestored !== false, isOfflineSession,
+  };
+  const leftPending = useAwaitedChapter({ ...awaiting, wantedId: leftId });
+  const rightPending = useAwaitedChapter({ ...awaiting, wantedId: rightId });
+  const chapterPending = leftPending || rightPending;
 
   // Одна глава в обеих панелях запрещена: два независимых редактора одного текста
   // затирали бы правки друг друга.
   useEffect(() => {
-    if (!chapters || chapters.length < 2) return;
+    if (!chapters || chapters.length < 2 || chapterPending) return;
     const next = new URLSearchParams(search);
     let changed = false;
     const has = (id: string | null) => !!id && chapters.some((c) => c.id === id);
@@ -73,7 +84,7 @@ export default function Split() {
       changed = true;
     }
     if (changed) setSearch(next, { replace: true });
-  }, [chapters, leftId, rightId, search, setSearch]);
+  }, [chapters, chapterPending, leftId, rightId, search, setSearch]);
 
   const select = useCallback((side: Side, id: string) => {
     const next = new URLSearchParams(search);
@@ -105,7 +116,7 @@ export default function Split() {
     );
   }
 
-  if (!book || !chapters) {
+  if (!book || !chapters || (chapterPending && !isMobile)) {
     return (
       <div className="as page-fill--center">
         <div className="page-spinner" />
