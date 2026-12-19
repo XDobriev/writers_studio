@@ -5,6 +5,7 @@ import { LogoMark } from './LogoMark';
 import { SettingsModal } from './SettingsModal';
 import { useUserDisplay } from '../lib/useUserDisplay';
 import { openBookSearch } from '../lib/bookSearchStore';
+import { bookSearchTitle } from '../lib/shortcuts';
 
 type RailKey = 'editor' | 'characters' | 'map' | 'timeline' | 'notes' | 'dashboard' | 'outline';
 
@@ -48,7 +49,7 @@ export function RailNav({ active = 'editor', bookId, style, search = true }: Rai
         <LogoMark size={28} />
       </Link>
       {search && bookId && (
-        <button type="button" className="tb-btn" title="Поиск по книге" aria-label="Поиск по книге" style={{ width: 36, height: 36, borderRadius: 'var(--r-2)' }} onClick={openBookSearch}>
+        <button type="button" className="tb-btn" title={bookSearchTitle()} aria-label="Поиск по книге" style={{ width: 36, height: 36, borderRadius: 'var(--r-2)' }} onClick={openBookSearch}>
           <Icon name="search" size={17} />
         </button>
       )}

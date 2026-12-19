@@ -2,7 +2,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useLocation, useMatch } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
-import { closeBookSearch, useBookSearchOpen } from '../lib/bookSearchStore';
+import { closeBookSearch, openBookSearch, useBookSearchOpen } from '../lib/bookSearchStore';
+import { isBookSearchShortcut } from '../lib/shortcuts';
 
 const BookSearchDialog = lazy(() => import('./BookSearchDialog'));
 
@@ -25,6 +26,19 @@ export default function BookSearchHost() {
   // Ушли со страницы («назад», ссылка) — окно не переезжает следом.
   useEffect(() => { closeBookSearch(); }, [pathname]);
   useEffect(() => { if (requested && !bookId) closeBookSearch(); }, [requested, bookId]);
+
+  useEffect(() => {
+    if (!bookId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || !isBookSearchShortcut(event)) return;
+      // Поверх другого окна поиск оказался бы под ним.
+      if (!open && document.querySelector('[aria-modal="true"]')) return;
+      event.preventDefault();
+      openBookSearch();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [bookId, open]);
 
   if (!bookId || (!used && !open)) return null;
   const params = new URLSearchParams(search);

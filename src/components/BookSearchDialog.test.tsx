@@ -225,6 +225,42 @@ describe('окно поиска по книге', () => {
     expect(rows()).toHaveLength(200);
   });
 
+  const press = (target: EventTarget, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', {
+      code: 'KeyF', key: 'а', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true, ...init,
+    });
+    act(() => { target.dispatchEvent(event); });
+    return event;
+  };
+
+  it('открывается по Ctrl+Shift+F из поля и из текста, в любой раскладке', async () => {
+    await mount();
+    const text = document.body.appendChild(document.createElement('div'));
+    text.setAttribute('contenteditable', 'true');
+
+    expect(press(text).defaultPrevented).toBe(true);
+    await settled(() => expect(dialog()).not.toBeNull());
+  });
+
+  it('по клавишам не открывается в «Фокусе», поверх другого окна и с другими модификаторами', async () => {
+    await mount(`/books/${book}/focus`);
+    expect(press(document.body).defaultPrevented).toBe(false);
+
+    await act(async () => { root.unmount(); });
+    root = createRoot(el);
+    await mount();
+    const other = document.body.appendChild(document.createElement('div'));
+    other.setAttribute('aria-modal', 'true');
+    press(document.body);
+    other.remove();
+    press(document.body, { shiftKey: false });
+    press(document.body, { altKey: true });
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+
+    expect(dialog()).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it('в режиме «Фокус» не открывается', async () => {
     await mount(`/books/${book}/focus`);
     await act(async () => { openBookSearch(); });

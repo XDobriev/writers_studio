@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icon } from '../Icon';
 import { openBookSearch } from '../../lib/bookSearchStore';
+import { bookSearchTitle } from '../../lib/shortcuts';
 
 interface SidebarNavProps {
   bookId: string;
@@ -32,7 +33,7 @@ export function SidebarNav({ bookId, search = true }: SidebarNavProps) {
   return (
     <nav aria-label="Разделы книги" style={{ padding: '10px 8px 4px', display: 'flex', flexDirection: 'column', gap: 1 }}>
       {search && bookId && (
-        <button type="button" className="sb-item sb-item--add" data-book-search onClick={openBookSearch}>
+        <button type="button" className="sb-item sb-item--add" data-book-search title={bookSearchTitle()} onClick={openBookSearch}>
           <span style={{ display: 'flex', justifyContent: 'center', color: 'var(--ink-3)' }}>
             <Icon name="search" size={15} />
           </span>
