@@ -38,6 +38,17 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
   });
 }
 
+// Читатель щёлкает по шапке: секции выше цели ещё не отрисованы, а раздел должен встать под шапку.
+test('щелчок по ссылке в шапке приводит к началу раздела', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('link', { name: 'Вопросы' }).click();
+  await settleScroll(page);
+  // html { scroll-padding-top: 96px }
+  const top = (await page.locator('section#faq').boundingBox())!.y;
+  expect(Math.abs(top - 96)).toBeLessThan(20);
+});
+
 test('футер и последняя секция отрисовываются после прокрутки вниз', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

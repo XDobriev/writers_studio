@@ -1,4 +1,5 @@
-import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
@@ -29,8 +30,13 @@ export default function Landing() {
 
   // Нижние секции откладываем (content-visibility), только если в ссылке нет якоря: высоты пропущенных секций
   // браузер оценивает приблизительно, и переход на /#faq промахивался бы мимо цели.
-  const [deferBelowFold] = useState(() => !window.location.hash);
+  const [deferBelowFold, setDeferBelowFold] = useState(() => !window.location.hash);
   const deferClass = deferBelowFold ? 'lnd-defer' : undefined;
+
+  // То же с щелчком по ссылке на раздел: настоящие высоты нужны до того, как браузер посчитает, куда прокрутить.
+  const showAllBeforeAnchor = (event: MouseEvent) => {
+    if ((event.target as Element).closest('a[href^="#"]')) flushSync(() => setDeferBelowFold(false));
+  };
 
   // Лендинг рисуется уже после загрузки страницы, поэтому браузер сам к якорю (/#pricing) не прокручивает.
   const landingVisible = !initializing && !session;
@@ -45,7 +51,7 @@ export default function Landing() {
   if (session) return <Navigate to="/books" replace />;
 
   return (
-    <div className="as" style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', overflowX: 'hidden' }}>
+    <div className="as" onClickCapture={showAllBeforeAnchor} style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', overflowX: 'hidden' }}>
       <LandingNav />
       <main>
         <LandingHero />
