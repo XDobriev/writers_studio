@@ -22,6 +22,9 @@ for (const screen of SCREENS) {
           : route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
       await page.addInitScript(() => localStorage.setItem('cookie_consent_v1', 'rejected'));
       await page.goto('/');
+      // На сборке с пререндером первый h1 сначала лежит в слое: мерить после подмены, иначе замер
+      // попадает на уже удалённый элемент.
+      await expect(page.locator('#prerender')).toHaveCount(0);
       const heading = page.locator('h1').first();
       // На dev-сервере пререндера нет, и герой въезжает анимацией: мерить после неё.
       await expect(heading).toHaveCSS('transform', 'none');
