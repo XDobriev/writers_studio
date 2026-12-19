@@ -49,4 +49,12 @@ describe('герой лендинга и пререндер', () => {
     settlePrerender(prerendered, html);
     expect(heroOpacity()).toBe('1');
   });
+
+  // Пререндер прокручивают до того, как страница готова: события scroll после монтирования не будет.
+  it('страница смонтирована уже прокрученной: у шапки есть фон', () => {
+    vi.stubGlobal('scrollY', 900);
+    heroOpacity();
+    expect((host.querySelector('header') as HTMLElement).style.background).toBe('var(--bg-deep)');
+    vi.unstubAllGlobals();
+  });
 });

@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import * as Sentry from '../lib/monitoring';
+import { releasePrerender } from '../lib/prerendered';
 import { isChunkError, reloadOnceForChunkError, resetChunkReloadGuard } from '../lib/chunkReload';
 
 interface Props {
@@ -19,6 +20,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    // Не загрузился чанк первой страницы: слой с пререндером закрыл бы сообщение об ошибке.
+    releasePrerender();
     const chunk = isChunkError(error);
     console.error(chunk ? '[ChunkLoadError]' : '[AppError]', error.message, '\n', error.stack, '\nComponent stack:', info.componentStack);
 

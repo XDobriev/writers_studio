@@ -1,22 +1,38 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { isPrerenderKept, releasePrerender, settlePrerender } from './prerendered';
 
 const page = (rootHtml: string, stale = false) => {
   const html = document.createElement('html');
   if (stale) html.classList.add('prerender-stale');
+  const body = document.createElement('body');
   const root = document.createElement('div');
   root.innerHTML = rootHtml;
-  return { html, root };
+  body.append(root);
+  return { html, root, body };
 };
 
+// Слой с пререндером один на модуль: каждый тест убирает свой за собой.
+afterEach(() => { releasePrerender(); });
+
 describe('settlePrerender', () => {
-  it('пререндер на месте: запоминает, не трогает разметку и переживает повторный рендер', () => {
-    const { html, root } = page('<h1>Пишите роман</h1>');
+  it('пререндер на месте: остаётся на экране рядом с пустым #root и переживает повторный рендер', () => {
+    const { html, root, body } = page('<h1>Пишите роман</h1>');
     settlePrerender(root, html);
-    expect(root.innerHTML).toBe('<h1>Пишите роман</h1>');
+    // React заменит содержимое #root на «Загрузка…», поэтому разметка переезжает в соседний слой.
+    expect(root.innerHTML).toBe('');
+    expect(root.style.visibility).toBe('hidden');
+    expect(body.firstElementChild!.innerHTML).toBe('<h1>Пишите роман</h1>');
     expect(isPrerenderKept()).toBe(true);
     expect(isPrerenderKept()).toBe(true);
+  });
+
+  it('страница готова: слой убран, #root снова виден', () => {
+    const { html, root, body } = page('<h1>Пишите роман</h1>');
+    settlePrerender(root, html);
+    releasePrerender();
+    expect(body.children).toHaveLength(1);
+    expect(root.getAttribute('style')).toBeFalsy();
   });
 
   it('после первой страницы пререндер освобождён', () => {
