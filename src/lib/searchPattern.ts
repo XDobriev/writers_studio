@@ -1,5 +1,5 @@
 // Единственное правило совпадения поиска по книге: по нему считают и список результатов, и редактор.
-export const MIN_QUERY_LENGTH = 2;
+const MIN_QUERY_LENGTH = 2;
 
 const QUOTES = /["«»„“”]/;
 const DASHES = /[-‐‑‒–—―−]/;
