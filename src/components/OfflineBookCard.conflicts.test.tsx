@@ -66,6 +66,8 @@ describe('OfflineBookCard: конфликт свободной сцены', () =
 
     expect(hrefs()).toContain('/books/b1/editor?chapter=c1');
     expect(container.textContent).toContain('«Версиях»');
+    // Запись — о прошлом сохранении: соавтор или другое устройство могли с тех пор записать своё.
+    expect(container.textContent).toContain('При сохранении в главу записан ваш текст · копия: Из другого окна · 14:32');
   });
 
   it('персонаж, событие, локация или заметка ведут в «Заметки», где лежит копия', async () => {
