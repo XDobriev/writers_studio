@@ -321,6 +321,11 @@ export default function Corkboard() {
     );
   }, [chapters]);
 
+  // Пока главы или книга не пришли, числа не подставляются: «0 глав» читалось бы как пустая книга.
+  const summary = chapters
+    ? `${counts.all} ${plural(counts.all, 'глава', 'главы', 'глав')}${book ? ` · ${(book.words ?? 0).toLocaleString('ru')} сл` : ''}`
+    : 'доска';
+
   // Мутации глав — общие со «Структурой» (useOutlineMutations), без копии здесь.
   const { onCreate, onDelete: onDeleteChapter, onPatch, onDragEnd } = useOutlineMutations({
     bookId, userId: user?.id, chapters, navigate, setError,
@@ -379,7 +384,7 @@ export default function Corkboard() {
   return (
     <WithMode>
       <div className="as as-app as-app--no-right" style={{ height: '100%' }}>
-        {!isMobile && <Sidebar book={book} subtitle={`${counts.all} ${plural(counts.all, 'глава', 'главы', 'глав')} · ${(book?.words ?? 0).toLocaleString('ru')} сл`}>
+        {!isMobile && <Sidebar book={book} subtitle={summary}>
           <div className="sb-tabs">
             <button className="sb-tab" onClick={() => bookId && navigate(`/books/${bookId}/outline`)}>Структура</button>
             <button className="sb-tab sb-tab--on" aria-current="true">Доска</button>
@@ -414,7 +419,7 @@ export default function Corkboard() {
                     className={'tb-btn collection-filter' + (filter === key ? ' tb-btn--on' : '')}
                   >
                     <span>{label}</span>
-                    <span className="chapter-filters__count">{counts[key]}</span>
+                    {chapters && <span className="chapter-filters__count">{counts[key]}</span>}
                   </button>
                 ))}
               </div>
@@ -459,7 +464,7 @@ export default function Corkboard() {
         open={sbOpen}
         onClose={() => setSbOpen(false)}
         book={book}
-        subtitle={`${counts.all} ${plural(counts.all, 'глава', 'главы', 'глав')} · ${(book?.words ?? 0).toLocaleString('ru')} сл`}
+        subtitle={summary}
       >
         <div className="sb-tabs">
           <button className="sb-tab" onClick={() => { setSbOpen(false); if (bookId) navigate(`/books/${bookId}/outline`); }}>Структура</button>
@@ -485,7 +490,7 @@ export default function Corkboard() {
                   <span />
                 )}
                 <span className="sb-item-title">{label}</span>
-                <span className="sb-item-meta" style={{ fontFamily: 'var(--font-mono)' }}>{counts[key]}</span>
+                {chapters && <span className="sb-item-meta" style={{ fontFamily: 'var(--font-mono)' }}>{counts[key]}</span>}
               </button>
             );
           })}

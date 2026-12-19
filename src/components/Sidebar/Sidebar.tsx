@@ -178,6 +178,8 @@ export function Sidebar({
   }, [activeChapterId, activeDraftId, chapters?.length, draftList.length]);
 
   const bid = book?.id ?? '';
+  // Название демо-романа — только в демо: пока своя книга грузится, чужое имя не подставляется.
+  const bookTitle = book?.title ?? (demo ? NOVEL.title : 'Загрузка…');
   return (
     <aside className="sb">
       <div className="sb-head">
@@ -186,12 +188,12 @@ export function Sidebar({
           <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-3)' }}>авторская студия</span>
         </Link>
         {bid ? (
-          <Link to={`/books/${bid}`} className="sb-book-title" title={book?.title ?? NOVEL.title} style={{ textDecoration: 'none' }}>{book?.title ?? NOVEL.title}</Link>
+          <Link to={`/books/${bid}`} className="sb-book-title" title={bookTitle} style={{ textDecoration: 'none' }}>{bookTitle}</Link>
         ) : (
-          <div className="sb-book-title" title={book?.title ?? NOVEL.title}>{book?.title ?? NOVEL.title}</div>
+          <div className="sb-book-title" title={bookTitle}>{bookTitle}</div>
         )}
         <div className="sb-book-author">
-          {subtitle ?? (book ? [book.author || authorProfile?.display_name?.trim(), book.genres?.length ? book.genres.join(', ') : book.genre].filter(Boolean).join(' · ') || 'без описания' : `${NOVEL.author} · ${NOVEL.genre}`)}
+          {subtitle ?? (book ? [book.author || authorProfile?.display_name?.trim(), book.genres?.length ? book.genres.join(', ') : book.genre].filter(Boolean).join(' · ') || 'без описания' : demo ? `${NOVEL.author} · ${NOVEL.genre}` : '')}
         </div>
         {!demo && book?.id && shareEnabled && isOwner && (
           <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
