@@ -4,7 +4,6 @@ import type { ChapterMeta, ChapterActions } from '../lib/chapters';
 import { Sidebar } from './Sidebar';
 import { returnFocus, trapTab } from '../lib/useModalFocus';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
-import { useCloseOnBookSearch } from '../lib/bookSearchStore';
 
 interface MobileSidebarDrawerProps {
   open: boolean;
@@ -36,7 +35,6 @@ export function MobileSidebarDrawer({
   const [entered, setEntered] = useState(false);
 
   useEscapeToClose(open, onClose);
-  useCloseOnBookSearch(() => { if (open) onClose(); });
 
   // Save focus on open, restore on close
   useEffect(() => {

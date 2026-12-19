@@ -14,7 +14,7 @@ import { StatusBar } from './StatusBar';
 import { RightPanel } from './RightPanel';
 import { SAMPLE_PROSE, withDemoDictionary } from '../data/sample';
 import { RichEditor, stripSoftHyphensFromHtml, type Editor } from './RichEditor';
-import { EditorToolbar, ModeSegment } from './EditorToolbar';
+import { EditorToolbar, ModeSegment, SearchButton } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import type { Book } from '../lib/supabase';
 import { countChars, countWords, type ChapterMeta, type ChapterActions, type SaveState } from '../lib/chapters';
@@ -33,7 +33,6 @@ import { PlaceMentionsContext } from '../lib/placeMentions';
 import { useLocationHover } from '../lib/useLocationHover';
 import { useCharacterHover } from '../lib/useCharacterHover';
 import { useAutoResize } from '../lib/useAutoResize';
-import { useCloseOnBookSearch } from '../lib/bookSearchStore';
 import { returnFocus, trapTab } from '../lib/useModalFocus';
 const LocationHoverCard = lazy(() => import('./LocationHoverCard').then(m => ({ default: m.LocationHoverCard })));
 const CharacterHoverCard = lazy(() => import('./CharacterHoverCard').then(m => ({ default: m.CharacterHoverCard })));
@@ -528,10 +527,6 @@ export function EditorHybrid({
     if (sidebar.isOpen) sidebar.close();
     if (right.isOpen) right.close();
   });
-  useCloseOnBookSearch(() => {
-    if (sidebar.isOpen) sidebar.close();
-    if (right.isOpen) right.close();
-  });
 
   const trapTabIn = (panelRef: React.RefObject<HTMLDivElement>) => (e: React.KeyboardEvent<HTMLElement>) => trapTab(e, panelRef.current);
   const isReal = Boolean(chapters);
@@ -670,7 +665,7 @@ export function EditorHybrid({
     <PlaceMentionsContext.Provider value={places}>
     <div className="as" style={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--bg)', position: 'relative' }}>
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: cols, overflow: 'hidden' }}>
-      {isPage && !isMobile && <RailNav active="editor" bookId={book?.id} search={!demo} style={{ position: 'relative', height: '100%' }} />}
+      {isPage && !isMobile && <RailNav active="editor" bookId={book?.id} style={{ position: 'relative', height: '100%' }} />}
 
       {showLeft && (
         <div style={{ animation: 'fade-in 0.15s cubic-bezier(0.22, 1, 0.36, 1) both', display: 'contents' }}>
@@ -705,6 +700,7 @@ export function EditorHybrid({
                 {(activeDraft ? activeDraft.title : activeChapter?.title) || 'Без названия'}
               </span>
             )}
+            {!demo && <SearchButton />}
             {isReal && (
               <button
                 type="button"
@@ -747,6 +743,7 @@ export function EditorHybrid({
                   {activeChapter.title || 'Без названия'}
                 </span>
               )}
+              {!demo && <SearchButton />}
               <button
                 type="button"
                 className="tb-btn tb-btn--on"
@@ -759,7 +756,8 @@ export function EditorHybrid({
               </button>
             </div>
           ) : (
-            <div style={{ height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 16px', borderBottom: '1px solid var(--border-soft)', background: 'var(--bg)' }}>
+            <div style={{ height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, padding: '0 16px', borderBottom: '1px solid var(--border-soft)', background: 'var(--bg)' }}>
+              {!demo && <SearchButton />}
               <ModeSegment mode={mode} setMode={setMode} />
             </div>
           )
@@ -770,6 +768,7 @@ export function EditorHybrid({
             setMode={setMode}
             variant="studio"
             showModes={!isMobile}
+            search={!demo}
             isMobile={isMobile}
             onToggleRight={rightAsDrawer && isReal ? () => (right.isOpen ? right.close() : right.open()) : undefined}
             rightOpen={right.isOpen}

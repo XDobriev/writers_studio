@@ -51,7 +51,7 @@ describe('EDITOR_SHORTCUTS', () => {
 
   it('называет поиск по книге и режим «Страница»', () => {
     const byLabel = Object.fromEntries(EDITOR_SHORTCUTS.map((s) => [s.label, s.keys]));
-    expect(byLabel['Поиск по книге']).toBe('Ctrl + Shift + F');
+    expect(byLabel['Поиск по книге']).toBe('Ctrl + F');
     expect(byLabel['Режим «Страница»']).toBe('Alt + P');
   });
 

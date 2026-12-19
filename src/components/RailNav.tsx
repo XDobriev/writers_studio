@@ -4,8 +4,6 @@ import { Icon } from './Icon';
 import { LogoMark } from './LogoMark';
 import { SettingsModal } from './SettingsModal';
 import { useUserDisplay } from '../lib/useUserDisplay';
-import { openBookSearch } from '../lib/bookSearchStore';
-import { bookSearchTitle } from '../lib/shortcuts';
 
 type RailKey = 'editor' | 'characters' | 'map' | 'timeline' | 'notes' | 'dashboard' | 'outline';
 
@@ -13,10 +11,9 @@ interface RailNavProps {
   active?: RailKey;
   bookId?: string;
   style?: CSSProperties;
-  search?: boolean;
 }
 
-export function RailNav({ active = 'editor', bookId, style, search = true }: RailNavProps) {
+export function RailNav({ active = 'editor', bookId, style }: RailNavProps) {
   const { displayName, initials, avatarUrl } = useUserDisplay();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -48,11 +45,6 @@ export function RailNav({ active = 'editor', bookId, style, search = true }: Rai
       <Link to="/books" title="Библиотека" aria-label="Библиотека" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36, marginBottom: 8, opacity: 0.75 }}>
         <LogoMark size={28} />
       </Link>
-      {search && bookId && (
-        <button type="button" className="tb-btn" title={bookSearchTitle()} aria-label="Поиск по книге" style={{ width: 36, height: 36, borderRadius: 'var(--r-2)' }} onClick={openBookSearch}>
-          <Icon name="search" size={17} />
-        </button>
-      )}
       {items.map(([k, icn, label, segment]) => (
         <Link
           key={k}
