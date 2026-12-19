@@ -5,6 +5,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Запись сверх лимита Free, созданная офлайн: сервер её не примет, и автор должен это видеть.
@@ -71,8 +72,9 @@ async function mount() {
   root = createRoot(host);
   act(() => {
     root!.render(createElement(QueryClientProvider, { client: new QueryClient() },
-      createElement(Fragment, null, createElement(Probe), createElement(OfflineBanner),
-        createElement(OfflineBookCard, { bookId: 'b1', chapters: [] }))));
+      createElement(MemoryRouter, null,
+        createElement(Fragment, null, createElement(Probe), createElement(OfflineBanner),
+          createElement(OfflineBookCard, { bookId: 'b1', chapters: [] })))));
   });
   await tick();
 }

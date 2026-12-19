@@ -60,13 +60,26 @@ const SPLIT_LABELS: Record<SaveState, string> = {
 
 const TAB_ONLY = 'офлайн · только в этой вкладке';
 
+const QUIET_OFFLINE: Record<SaveLabelVariant, SaveLabel> = {
+  studio: { text: 'Офлайн' },
+  focus: { text: '● офлайн', color: 'var(--warn)' },
+  split: { text: '● офлайн' },
+};
+
+/** Сети нет, а сохранение об этом молчит: править было нечего или всё уже отправлено. */
+export function isQuietOffline(state: SaveState, online: boolean): boolean {
+  return !online && (state === 'idle' || state === 'saved');
+}
+
 /** Подпись состояния сохранения: `studio` — статусная плашка редактора, `focus` — пилюля, `split` — строка статуса. */
 export function saveStatusLabel(
   variant: SaveLabelVariant,
   state: SaveState,
   savedAt: Date | null = null,
   persistent: boolean = isOfflineStoragePersistent(),
+  online = true,
 ): SaveLabel {
+  if (isQuietOffline(state, online)) return QUIET_OFFLINE[variant];
   // Без локального хранилища «на устройстве» обещать нечего (L-32).
   if (state === 'offline' && !persistent) {
     if (variant === 'focus') return { text: `● ${TAB_ONLY}`, color: 'var(--warn)' };

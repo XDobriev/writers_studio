@@ -18,7 +18,8 @@ import { EditorToolbar, ModeSegment } from './EditorToolbar';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import type { Book } from '../lib/supabase';
 import { countChars, countWords, type ChapterMeta, type ChapterActions, type SaveState } from '../lib/chapters';
-import { saveStatusLabel } from '../lib/saveStatus';
+import { isQuietOffline, saveStatusLabel } from '../lib/saveStatus';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { ExternalTextSource } from '../lib/chapterSignal';
 import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -648,6 +649,7 @@ export function EditorHybrid({
     return () => window.removeEventListener('online', onSave);
   }, [saveState, onSave]);
 
+  const online = useOnlineStatus();
   const { visible: showPageHint, dismiss: dismissPageHint } = usePageHint(isPage);
 
   // Escape выходит из верхнего режима «Фокус», как из отдельной страницы фокуса (B-55).
@@ -900,8 +902,8 @@ export function EditorHybrid({
           <StatusBar
             words={activeDraft ? activeDraft.words : (shownWords ?? activeChapter?.words ?? 0)}
             chars={(activeDraft ? activeDraftReady : activeContentReady) ? countChars(activeDraft ? activeDraft.content : activeContent) : undefined}
-            statusLabel={saveStatusLabel('studio', saveState, savedAt).text}
-            saveState={saveState}
+            statusLabel={saveStatusLabel('studio', saveState, savedAt, undefined, online).text}
+            saveState={isQuietOffline(saveState, online) ? 'offline' : saveState}
             todayWords={writingStats.pending ? null : writingStats.todayWords}
             goalWords={book?.daily_goal ?? 1000}
             streak={writingStats.streak}

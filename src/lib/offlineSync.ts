@@ -446,12 +446,17 @@ const AFTER_SYNC: Record<SyncedName, (qc: QueryClient, bookId: string) => void> 
 const entityOf = (item: OutboxItem) =>
   item.kind.slice(0, item.kind.lastIndexOf('_')) as SyncedName;
 
+/** Запись досылает открытый редактор: для плашки это обычное сохранение, а не офлайн-правка. */
+export function isSentByOpenEditor(item: OutboxItem): boolean {
+  return isEditorManagedItem(item) && isBookOwnedByActiveEditor(item.bookId);
+}
+
 /**
  * Отправляет одну запись outbox. Возвращает сущность, кэши которой надо освежить,
  * или null, если запись осталась в очереди. Ошибка сети или сервера пробрасывается.
  */
 export async function replayOutboxItem(item: OutboxItem, ctx: ReplayContext): Promise<SyncedName | null> {
-  if (isEditorManagedItem(item) && isBookOwnedByActiveEditor(item.bookId)) return null;
+  if (isSentByOpenEditor(item)) return null;
   if (isOutboxKeyHeld(item.id)) return null;
   const replay = REPLAY[item.kind] as (it: OutboxItem, c: ReplayContext) => Promise<ReplayOutcome>;
   const resyncMentions = await prepareMentionsResync(item, ctx);

@@ -59,7 +59,7 @@ export function usePlanLimitRejections(bookId?: string): RejectedCreate[] {
  * Сколько правок действительно ждёт отправки. Считается по одному снимку очереди: разность
  * двух счётчиков, обновляющихся в разное время, мигала «Синхронизацией» после удаления.
  */
-export function useSendingCount(bookId?: string): number {
+export function useSendingCount(bookId?: string, skip?: (item: OutboxItem) => boolean): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
     let alive = true;
@@ -67,7 +67,7 @@ export function useSendingCount(bookId?: string): number {
     const refresh = () => {
       const id = ++reqId;
       void listOutboxItems(bookId).then((items) => {
-        if (alive && id === reqId) setCount(items.filter((it) => !rejected.has(it.id)).length);
+        if (alive && id === reqId) setCount(items.filter((it) => !rejected.has(it.id) && !skip?.(it)).length);
       });
     };
     refresh();
@@ -78,6 +78,6 @@ export function useSendingCount(bookId?: string): number {
       window.removeEventListener(EVENT, refresh);
       window.removeEventListener(OFFLINE_OUTBOX_EVENT, refresh);
     };
-  }, [bookId]);
+  }, [bookId, skip]);
   return count;
 }
