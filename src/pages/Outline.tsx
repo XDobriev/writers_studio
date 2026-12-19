@@ -387,7 +387,7 @@ function SortableChapterRow({
   rankInfo,
   onTypeChange,
 }: RowProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id, attributes: sortableRoleDescription, data: { label: c.title || 'Без названия' } });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: c.id, attributes: sortableRoleDescription, data: { label: c.title || 'Без названия' } });
   const renameInputRef = useRef<HTMLInputElement>(null);
   const [renameValue, setRenameValue] = useState('');
   const pct = c.words > 0 ? Math.round((c.words / maxWords) * 100) : 0;
@@ -410,7 +410,6 @@ function SortableChapterRow({
   return (
     <div
       ref={setNodeRef}
-      {...attributes}
       style={{
         transform: CSS.Transform.toString(transform),
         transition,
@@ -423,6 +422,8 @@ function SortableChapterRow({
     >
       <button
         type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
         {...listeners}
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -433,7 +434,7 @@ function SortableChapterRow({
           touchAction: 'none',
         }}
         title="Перетащить"
-        aria-label="Перетащить"
+        aria-label={`Перетащить «${c.title || 'Без названия'}»`}
       >
         <Icon name="drag" size={12} />
       </button>
