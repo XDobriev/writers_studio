@@ -45,7 +45,7 @@ function conflictSummary(c: OfflineConflictRecord): string {
   if (c.deleted === 'chapter-elsewhere') return `Главу удалили в другом месте · ваш текст: ${c.versionLabel}`;
   if (c.deleted === 'elsewhere') return `Сцену удалили или перенесли · ваш текст: ${c.versionLabel}`;
   if (c.kind === 'note') return `Записан ваш текст · другой вариант: ${c.versionLabel}`;
-  return `${c.kind === 'draft' ? 'В сцене' : 'В главе'} ваш текст · копия: ${c.versionLabel}`;
+  return `При сохранении ${c.kind === 'draft' ? 'в сцену' : 'в главу'} записан ваш текст · копия: ${c.versionLabel}`;
 }
 
 function conflictTarget(bookId: string, c: OfflineConflictRecord): { to: string; action: string; label: string } {
