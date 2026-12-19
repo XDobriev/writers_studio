@@ -108,6 +108,17 @@ describe('Sidebar — публичная ссылка', () => {
     expect(button('✓ Скопировано')).toBeUndefined();
   });
 
+  it('окно отзыва не обещает закрыть уже открытую страницу', async () => {
+    render({ ...BOOK, share_token: 'token' });
+    await click('Отозвать');
+
+    // Страница читателя загружает книгу один раз: открытая вкладка текст не теряет (T-39).
+    const dialog = document.querySelector('[role="alertdialog"]');
+    expect(dialog?.textContent).toContain('уже открыл');
+    expect(dialog?.textContent).toContain('до перезагрузки');
+    expect(dialog?.textContent).not.toContain('потеряют доступ');
+  });
+
   it('пока сервер не подтвердил отзыв, «Поделиться» не появляется', async () => {
     await click('Поделиться');
     await click('Создать ссылку');
