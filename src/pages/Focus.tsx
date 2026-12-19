@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { RichEditor } from '../components/RichEditor';
 import { saveStatusLabel, useSaveShortcut } from '../lib/saveStatus';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { computeChapterRanks } from '../lib/chapterNumbering';
 import { plural } from '../lib/i18n';
 import { useBook, useChapters } from '../lib/queries';
@@ -28,6 +29,7 @@ export default function Focus() {
   // Тот же путь сохранения, что в редакторе: очередь, черновик, версии, бэклинки.
   const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
+  const online = useOnlineStatus();
 
   const requestedId = search.get('chapter');
   const chapterPending = useAwaitedChapter({
@@ -112,7 +114,7 @@ export default function Focus() {
   const activeRank = chapterRanks.get(activeChapter.id);
 
   const idx = chapters.findIndex((c) => c.id === activeChapter.id);
-  const saveLabel = saveStatusLabel('focus', saveState);
+  const saveLabel = saveStatusLabel('focus', saveState, null, undefined, online);
 
   const focusEditorStyle =
     'outline:none;font-family:var(--font-serif);color:oklch(0.92 0.014 85);font-size:18px;line-height:1.85;letter-spacing:0.005em;caret-color:oklch(0.76 0.25 68);';

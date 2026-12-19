@@ -71,6 +71,15 @@ describe('saveStatusLabel', () => {
       expect(text).not.toMatch(/устройств|диск|локально/i);
     }
   });
+  it('без сети, пока править было нечего или всё уже отправлено, пишет «Офлайн»', () => {
+    for (const state of ['idle', 'saved'] as const) {
+      expect(saveStatusLabel('studio', state, at, true, false).text).toBe('Офлайн');
+      expect(saveStatusLabel('split', state, null, true, false).text).toBe('● офлайн');
+      expect(saveStatusLabel('focus', state, null, true, false)).toEqual({ text: '● офлайн', color: 'var(--warn)' });
+    }
+    expect(saveStatusLabel('studio', 'offline', at, true, false).text).toBe('Сохранено локально · 09:05');
+    expect(saveStatusLabel('studio', 'error', null, true, false).text).toBe('Изменения не отправлены');
+  });
   it('focus: текст и цвет', () => {
     expect(saveStatusLabel('focus', 'idle').text).toBe('');
     expect(saveStatusLabel('focus', 'saved')).toEqual({ text: '● сохранено', color: 'var(--ok)' });

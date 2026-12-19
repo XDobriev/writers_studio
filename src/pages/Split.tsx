@@ -21,6 +21,7 @@ import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterAutosave, type ChapterAutosave } from '../lib/useChapterAutosave';
 import { useChapterSession } from '../lib/useChapterSession';
 import { saveStatusLabel, useSaveShortcut } from '../lib/saveStatus';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
 
 type Side = 'left' | 'right';
 
@@ -54,6 +55,7 @@ export default function Split() {
 
   const autosave = useChapterAutosave({ bookId, userId: user?.id, isPro, isOfflineSession });
   const { flush, saveState } = autosave;
+  const online = useOnlineStatus();
 
   const leftId = search.get('left');
   const rightId = search.get('right');
@@ -138,7 +140,7 @@ export default function Split() {
     );
   }
 
-  const statusText = saveStatusLabel('split', saveState).text;
+  const statusText = saveStatusLabel('split', saveState, null, undefined, online).text;
 
   return (
     <div className="as as-app" style={{ height: '100dvh', overflow: 'hidden' }}>

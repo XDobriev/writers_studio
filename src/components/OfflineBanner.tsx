@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useMatch } from 'react-router-dom';
 import { FOREIGN_TEXT_EVENT } from '../lib/foreignText';
+import { isSentByOpenEditor } from '../lib/offlineSync';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import {
   OFFLINE_OUTBOX_EVENT,
@@ -34,6 +35,9 @@ const PILL = {
   padding: '7px 14px',
   borderRadius: 'var(--r-4)',
 } as const;
+
+// Здесь пишут: плашка статуса легла бы на текст, а сохранение и офлайн эти страницы показывают сами.
+const WRITING_PAGES = new Set(['editor', 'focus', 'split']);
 
 type LimitDialog = 'delete' | 'upgrade';
 
@@ -160,7 +164,7 @@ export function OfflineBanner() {
   const isOnline = useOnlineStatus();
   const pendingCount = useOfflinePendingCount();
   const rejected = usePlanLimitRejections();
-  const sendingCount = useSendingCount();
+  const sendingCount = useSendingCount(undefined, isSentByOpenEditor);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [target, setTarget] = useState<RejectedCreate | null>(null);
   const [dialog, setDialog] = useState<LimitDialog | null>(null);
@@ -218,6 +222,7 @@ function StatusPill({ isOnline, pendingCount, sendingCount }: { isOnline: boolea
   const [dismissed, setDismissed] = useState(false);
   const [copy, setCopy] = useState<'copied' | 'failed' | null>(null);
   const storageLost = useOfflineStorageLost();
+  const writing = WRITING_PAGES.has(useMatch('/books/:id/:section')?.params.section ?? '');
   // Показываем баннер заново при смене режима (онлайн ↔ офлайн) или появлении очереди синка,
   // а также когда хранилище перестало писать.
   useEffect(() => {
@@ -232,6 +237,8 @@ function StatusPill({ isOnline, pendingCount, sendingCount }: { isOnline: boolea
 
   const isSyncing = isOnline;
   const tabOnly = !isSyncing && storageLost;
+  // Без локального хранилища плашка остаётся и над текстом: это единственный способ его забрать.
+  if (writing && !tabOnly) return null;
   const copyText = async () => {
     try {
       await navigator.clipboard.writeText(outboxPlainText(await listOutboxItems()));

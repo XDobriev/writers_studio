@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
@@ -35,7 +36,9 @@ beforeEach(async () => {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   act(() => {
-    root.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(OfflineBanner)));
+    // Страница редактора: здесь плашка статуса скрыта, но не тогда, когда текст под угрозой.
+    root.render(createElement(QueryClientProvider, { client: new QueryClient() },
+      createElement(MemoryRouter, { initialEntries: ['/books/b1/editor'] }, createElement(OfflineBanner))));
   });
   await settle();
 });
