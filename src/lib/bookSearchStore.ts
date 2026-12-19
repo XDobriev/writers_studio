@@ -1,5 +1,5 @@
 // Окно поиска по книге одно на приложение: кнопки разных экранов открывают его отсюда.
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 
 let open = false;
 const listeners = new Set<() => void>();
@@ -18,16 +18,6 @@ function subscribe(listener: () => void) {
 export const openBookSearch = () => set(true);
 export const closeBookSearch = () => set(false);
 export const useBookSearchOpen = () => useSyncExternalStore(subscribe, () => open, () => false);
-
-/** Выезжающая панель, из которой открыли поиск, не должна остаться под окном. */
-export function useCloseOnBookSearch(close: () => void) {
-  const searching = useBookSearchOpen();
-  const latest = useRef(close);
-  latest.current = close;
-  useEffect(() => {
-    if (searching) latest.current();
-  }, [searching]);
-}
 
 // Только в памяти: перезагрузку вкладки запрос не переживает и в хранилище не попадает.
 const queries = new Map<string, string>();

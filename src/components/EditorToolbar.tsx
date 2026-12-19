@@ -4,6 +4,8 @@ import type { Editor } from './RichEditor';
 import { Icon } from './Icon';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { trapTab } from '../lib/useModalFocus';
+import { openBookSearch } from '../lib/bookSearchStore';
+import { bookSearchTitle } from '../lib/shortcuts';
 
 // Кнопки тулбара действуют по click (работает и с клавиатуры); mousedown гасим,
 // чтобы клик мышью не уводил фокус и выделение из текста.
@@ -21,6 +23,16 @@ interface ToolbarProps {
   /** Правая панель не помещается в ряд (планшет): кнопка в тулбаре выдвигает её (B-17). */
   onToggleRight?: () => void;
   rightOpen?: boolean;
+  /** Лупа «Поиск по книге»; в демо искать нечем. */
+  search?: boolean;
+}
+
+export function SearchButton() {
+  return (
+    <button type="button" className="tb-btn" title={bookSearchTitle()} aria-label="Поиск по книге" onMouseDown={keepFocus} onClick={openBookSearch} style={{ flexShrink: 0 }}>
+      <Icon name="search" size={16} />
+    </button>
+  );
 }
 
 const STUDIO_TIP = 'Студия — обе боковые панели рядом с текстом';
@@ -482,7 +494,7 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
   );
 }
 
-export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showModes = true, isMobile = false, onToggleRight, rightOpen = false }: ToolbarProps) {
+export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showModes = true, isMobile = false, onToggleRight, rightOpen = false, search = false }: ToolbarProps) {
   const can = editor !== null;
   const run = (fn: (e: Editor) => void) => (ev: React.MouseEvent) => {
     ev.preventDefault();
@@ -658,6 +670,7 @@ export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showM
         </div>
         {showModes && mode && setMode && (
           <div className="editor-toolbar__modes">
+            {search && <SearchButton />}
             {onToggleRight && (
               <button
                 type="button"

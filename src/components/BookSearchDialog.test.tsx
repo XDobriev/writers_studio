@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Окно поиска по книге: результаты, непроверенное и переход.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -69,6 +69,9 @@ async function settled(check: () => void) {
     await act(() => new Promise((r) => setTimeout(r, 20)));
   }
 }
+
+// Окно грузится лениво: под нагрузкой первый разбор модуля не укладывался в ожидание.
+beforeAll(async () => { await import('./BookSearchDialog'); }, 30_000);
 
 beforeEach(() => {
   book = `b${++bookNo}`;
@@ -240,6 +243,14 @@ describe('окно поиска по книге', () => {
 
     expect(press(text).defaultPrevented).toBe(true);
     await settled(() => expect(dialog()).not.toBeNull());
+  });
+
+  it('в редакторе открывается по Ctrl+F, в любой раскладке', async () => {
+    await mount(`/books/${book}/editor`);
+    expect(press(document.body, { shiftKey: false }).defaultPrevented).toBe(true);
+    await settled(() => expect(dialog()).not.toBeNull());
+    // Повторное нажатие тоже не отдаётся поиску браузера.
+    expect(press(input(), { shiftKey: false }).defaultPrevented).toBe(true);
   });
 
   it('по клавишам не открывается в «Фокусе», поверх другого окна и с другими модификаторами', async () => {

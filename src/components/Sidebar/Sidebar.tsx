@@ -265,7 +265,7 @@ export function Sidebar({
       {/* Разделы и главы прокручиваются одним списком: на невысоком окне закреплённые разделы
           оставляли главам 2–3 строки. Закреплены только шапка и футер. */}
       <div className="sb-body" ref={bodyRef}>
-      <SidebarNav bookId={bid} search={!demo} />
+      <SidebarNav bookId={bid} />
 
       <nav aria-label="Главы книги">
       {isReal ? (

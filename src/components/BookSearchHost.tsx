@@ -21,6 +21,7 @@ export default function BookSearchHost() {
     ? match.params.id
     : undefined;
   const open = requested && bookId !== undefined;
+  const inEditor = match?.params.section === 'editor';
 
   useEffect(() => { if (open) setUsed(true); }, [open]);
   // Ушли со страницы («назад», ссылка) — окно не переезжает следом.
@@ -30,7 +31,7 @@ export default function BookSearchHost() {
   useEffect(() => {
     if (!bookId) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || !isBookSearchShortcut(event)) return;
+      if (event.repeat || !isBookSearchShortcut(event, inEditor)) return;
       // Поверх другого окна поиск оказался бы под ним.
       if (!open && document.querySelector('[aria-modal="true"]')) return;
       event.preventDefault();
@@ -38,11 +39,10 @@ export default function BookSearchHost() {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [bookId, open]);
+  }, [bookId, open, inEditor]);
 
   if (!bookId || (!used && !open)) return null;
   const params = new URLSearchParams(search);
-  const inEditor = match?.params.section === 'editor';
   return (
     <Suspense fallback={null}>
       <BookSearchDialog

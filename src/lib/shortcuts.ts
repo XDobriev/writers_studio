@@ -13,7 +13,7 @@ export const EDITOR_SHORTCUTS: ShortcutDef[] = [
   { keys: 'Ctrl + Enter',      macKeys: '⌘ Enter', label: 'Новая глава',            group: 'general' },
   { keys: 'Alt + ←',           macKeys: '⌥ ←',     label: 'Предыдущая глава',       group: 'general' },
   { keys: 'Alt + →',           macKeys: '⌥ →',     label: 'Следующая глава',        group: 'general' },
-  { keys: 'Ctrl + Shift + F',  macKeys: '⌘ ⇧ F',   label: 'Поиск по книге',         group: 'general' },
+  { keys: 'Ctrl + F',          macKeys: '⌘ F',     label: 'Поиск по книге',         group: 'general' },
   { keys: 'Alt + P',           macKeys: '⌥ P',     label: 'Режим «Страница»',       group: 'general' },
   { keys: 'Alt + L',           macKeys: '⌥ L',     label: 'К списку глав',          group: 'general' },
   { keys: 'Alt + N',           macKeys: '⌥ N',     label: 'Новая заметка на полях',  group: 'general' },
@@ -36,9 +36,12 @@ export function bookSearchTitle(): string {
   return `Поиск по книге (${shortcutLabel(EDITOR_SHORTCUTS.find((s) => s.label === 'Поиск по книге')!)})`;
 }
 
-/** Ctrl/⌘ + Shift + F по физической клавише: раскладка не важна. */
-export function isBookSearchShortcut(e: KeyboardEvent): boolean {
+/**
+ * Ctrl/⌘ + F в редакторе, Ctrl/⌘ + Shift + F на любой странице книги (по физической клавише:
+ * раскладка не важна). Вне редактора Ctrl+F остаётся поиском браузера по странице.
+ */
+export function isBookSearchShortcut(e: KeyboardEvent, inEditor: boolean): boolean {
   const mod = isMac() ? e.metaKey : e.ctrlKey;
-  return mod && e.shiftKey && !e.altKey && e.code === 'KeyF';
+  return mod && (e.shiftKey || inEditor) && !e.altKey && e.code === 'KeyF';
 }
 
