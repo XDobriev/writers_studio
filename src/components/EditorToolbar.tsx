@@ -264,6 +264,58 @@ function HeadingDropdown({ editor }: { editor: Editor | null }) {
   );
 }
 
+const ALIGNMENTS = [
+  { value: 'left',    icon: 'align',        label: 'По левому краю' },
+  { value: 'center',  icon: 'aligncenter',  label: 'По центру' },
+  { value: 'right',   icon: 'alignright',   label: 'По правому краю' },
+  { value: 'justify', icon: 'alignjustify', label: 'По ширине' },
+] as const;
+
+/** Четыре выравнивания одной кнопкой — для узкого тулбара (что видно, решает CSS). */
+function AlignDropdown({ editor }: { editor: Editor | null }) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const current = ALIGNMENTS.find((a) => editor?.isActive({ textAlign: a.value })) ?? ALIGNMENTS[0];
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        className="tb-btn tb-align-menu"
+        title="Выравнивание"
+        aria-label="Выравнивание"
+        aria-expanded={open}
+        aria-haspopup="true"
+        disabled={!editor}
+        onMouseDown={keepFocus} onClick={(ev) => { ev.preventDefault(); setOpen((v) => !v); }}
+      >
+        <Icon name={current.icon} /> <Icon name="chevd" size={12} />
+      </button>
+      {open && btnRef.current && (
+        <PortalDropdown anchor={btnRef.current} onClose={() => setOpen(false)}>
+          <div style={{
+            background: 'var(--bg-deep)', border: '1px solid var(--border)', borderRadius: 'var(--r-2)',
+            padding: 4, boxShadow: 'var(--shadow-pop)',
+            minWidth: 180, display: 'flex', flexDirection: 'column', gap: 2,
+          }}>
+            {ALIGNMENTS.map((a) => (
+              <button
+                key={a.value}
+                type="button"
+                className={btnCls(!!editor?.isActive({ textAlign: a.value }))}
+                style={{ justifyContent: 'flex-start', gap: 8, padding: '6px 10px', fontSize: 'var(--fs-ui)' }}
+                onMouseDown={keepFocus}
+                onClick={(ev) => { ev.preventDefault(); editor?.chain().focus().setTextAlign(a.value).run(); setOpen(false); }}
+              ><Icon name={a.icon} />{a.label}</button>
+            ))}
+          </div>
+        </PortalDropdown>
+      )}
+    </>
+  );
+}
+
 interface ColorPopoverProps {
   editor: Editor | null;
   kind: 'text' | 'highlight';
@@ -580,38 +632,20 @@ export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showM
 
       {!isMobile && (
         <>
-          <button
-            type="button"
-            title="По левому краю"
-            aria-label="По левому краю"
-            className={btnCls(!!editor?.isActive({ textAlign: 'left' }))}
-            disabled={!can}
-            onMouseDown={keepFocus} onClick={run((e) => e.chain().focus().setTextAlign('left').run())}
-          ><Icon name="align" /></button>
-          <button
-            type="button"
-            title="По центру"
-            aria-label="По центру"
-            className={btnCls(!!editor?.isActive({ textAlign: 'center' }))}
-            disabled={!can}
-            onMouseDown={keepFocus} onClick={run((e) => e.chain().focus().setTextAlign('center').run())}
-          ><Icon name="aligncenter" /></button>
-          <button
-            type="button"
-            title="По правому краю"
-            aria-label="По правому краю"
-            className={btnCls(!!editor?.isActive({ textAlign: 'right' }))}
-            disabled={!can}
-            onMouseDown={keepFocus} onClick={run((e) => e.chain().focus().setTextAlign('right').run())}
-          ><Icon name="alignright" /></button>
-          <button
-            type="button"
-            title="По ширине"
-            aria-label="По ширине"
-            className={btnCls(!!editor?.isActive({ textAlign: 'justify' }))}
-            disabled={!can}
-            onMouseDown={keepFocus} onClick={run((e) => e.chain().focus().setTextAlign('justify').run())}
-          ><Icon name="alignjustify" /></button>
+          <span className="tb-align">
+            {ALIGNMENTS.map((a) => (
+              <button
+                key={a.value}
+                type="button"
+                title={a.label}
+                aria-label={a.label}
+                className={btnCls(!!editor?.isActive({ textAlign: a.value }))}
+                disabled={!can}
+                onMouseDown={keepFocus} onClick={run((e) => e.chain().focus().setTextAlign(a.value).run())}
+              ><Icon name={a.icon} /></button>
+            ))}
+          </span>
+          <AlignDropdown editor={editor} />
           <span className="tb-sep" />
         </>
       )}
@@ -662,7 +696,7 @@ export function EditorToolbar({ editor, mode, setMode, variant = 'studio', showM
 
   if (variant === 'studio') {
     return (
-      <div className={'editor-toolbar' + (isMobile ? ' editor-toolbar--mobile' : '')}>
+      <div className={'editor-toolbar' + (isMobile ? ' editor-toolbar--mobile' : '') + (onToggleRight ? ' editor-toolbar--notes-btn' : '')}>
         <div className="editor-toolbar__formatting">
           <div ref={scrollRef} className="tb">
             {buttons}

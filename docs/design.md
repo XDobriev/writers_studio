@@ -358,6 +358,7 @@ The toolbar is 44px tall, `oak-dark` background — the same as the main content
 - **Toolbar buttons:** 28px height, 5px horizontal padding, 4px radius. Transparent at rest; `oak-surface` on hover; `oak-surface-2` when active/on. `ink-secondary` text at rest; `ink` on hover.
 - **Separator:** 1px vertical rule, `oak-border-soft`, 18px tall, 2px margin each side.
 - **Min touch target (mobile):** 44×44px, enforced via `@media (max-width: 768px)`.
+- **Narrow editor toolbar:** the four alignment buttons collapse into one «Выравнивание» menu when the full row no longer fits (container query on `.editor-toolbar`, `design-system.css`). A new button in this row raises the thresholds there by its width.
 
 Keep the section title and primary action visible in the 44px toolbar row. In Notes and Corkboard, move the filter group below the title and action when the content panel narrows. Use the same selected background (`--surface-2`) and mobile touch target for section filters.
 

@@ -470,6 +470,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 }
 .tb::-webkit-scrollbar { display: none; }
 .editor-toolbar {
+  container: editor-toolbar / inline-size;
   display: grid;
   /* Боковые колонки уравновешивают друг друга, пока хватает места. */
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
@@ -576,6 +577,19 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 }
 .tb-btn:hover { background: var(--surface); color: var(--ink); }
 .tb-btn--on { background: var(--surface-2); color: var(--ink); }
+/* Выравнивание: четыре кнопки, а когда тулбару редактора тесно — одна с меню.
+   Порог — ширина тулбара, при которой ряд из всех кнопок уже не помещается. */
+.tb-align { display: contents; }
+.tb-btn.tb-align-menu { display: none; gap: 2px; }
+@container editor-toolbar (max-width: 859px) {
+  .editor-toolbar .tb-align { display: none; }
+  .editor-toolbar .tb-btn.tb-align-menu { display: inline-flex; }
+}
+/* С кнопкой «Заметки и версии» справа ряду нужно на 36 px больше. */
+@container editor-toolbar (max-width: 895px) {
+  .editor-toolbar--notes-btn .tb-align { display: none; }
+  .editor-toolbar--notes-btn .tb-btn.tb-align-menu { display: inline-flex; }
+}
 .collection-header { container-type: inline-size; flex-shrink: 0; }
 .collection-toolbar {
   display: grid;
