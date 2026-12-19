@@ -30,6 +30,7 @@ import { SearchHighlight } from '../extensions/SearchHighlight';
 import { useSearchJump } from '../lib/useSearchJump';
 import { editorSchemaExtensions } from '../lib/editorSchema';
 import { stripSoftHyphensFromHtml, stripSoftHyphensFromText } from '../lib/softHyphens';
+import { keepSpaces } from '../lib/keepSpaces';
 
 export type { Editor };
 export { stripSoftHyphensFromHtml, stripSoftHyphensFromText };
@@ -195,7 +196,7 @@ export function RichEditor({
       // Служебная транзакция (подсветка, курсор) текст не меняла: пустой абзац за списком или цитатой,
       // который плагин дописал следом, — не правка автора и не повод сохранять главу.
       if (!transaction.docChanged) return;
-      onChange(stripSoftHyphensFromHtml(editor.getHTML()));
+      onChange(keepSpaces(stripSoftHyphensFromHtml(editor.getHTML())));
     },
   }, [contentKey]);
 
