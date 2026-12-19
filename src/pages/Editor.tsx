@@ -11,6 +11,8 @@ import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterWorkspace } from '../lib/useChapterWorkspace';
 import { useChaptersChecked } from '../lib/useAwaitedChapter';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
+import { SearchJumpContext } from '../lib/searchJump';
+import { useIncomingSearchJump } from '../lib/useIncomingSearchJump';
 import { clearImportNotice, readImportNotice } from '../lib/importNotice';
 
 export default function Editor() {
@@ -18,6 +20,7 @@ export default function Editor() {
   const { user, isOfflineSession } = useAuth();
 
   const bookMutations = useBookMutations();
+  const searchJump = useIncomingSearchJump();
 
   const { data: book, error: bookError } = useBook(bookId);
   const chaptersQuery = useChapters(bookId);
@@ -101,6 +104,7 @@ export default function Editor() {
 
   return (
     <div style={{ height: '100dvh', overflow: 'hidden', position: 'relative' }}>
+      <SearchJumpContext.Provider value={searchJump.value}>
       <EditorHybrid
         defaultMode="studio"
         book={book}
@@ -143,10 +147,12 @@ export default function Editor() {
               />
             )}
             {autosave.notice && <SaveNotice message={autosave.notice} onDismiss={autosave.clearNotice} />}
+            {searchJump.missed && <SaveNotice message="Этого фрагмента уже нет." onDismiss={searchJump.dismissMissed} />}
           </>
         )}
         versionToast={versionToast}
       />
+      </SearchJumpContext.Provider>
     </div>
   );
 }

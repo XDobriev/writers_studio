@@ -27,7 +27,8 @@ import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { OfflineBookCard } from '../components/OfflineBookCard';
 import { ContinueWriting } from '../components/ContinueWriting';
 import { forecastDays, lastWeekWriting, pagesLabel, pickContinueChapter } from '../lib/continueWriting';
-import { trapTab } from '../lib/useModalFocus';
+import { returnFocus, trapTab } from '../lib/useModalFocus';
+import { useCloseOnBookSearch } from '../lib/bookSearchStore';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 
 const STATUS_DOT: Record<Chapter['status'], string> = {
@@ -99,10 +100,12 @@ export default function Dashboard() {
   useEffect(() => {
     if (!showMobileSb) return;
     const prevFocus = document.activeElement as HTMLElement | null;
-    mobileSbPanelRef.current?.focus();
-    return () => { prevFocus?.focus(); };
+    const panel = mobileSbPanelRef.current;
+    panel?.focus();
+    return () => returnFocus(prevFocus, panel);
   }, [showMobileSb]);
   useEscapeToClose(showMobileSb, () => setShowMobileSb(false));
+  useCloseOnBookSearch(() => setShowMobileSb(false));
 
   const trapMobileSbTab = (e: React.KeyboardEvent<HTMLElement>) => trapTab(e, mobileSbPanelRef.current);
 

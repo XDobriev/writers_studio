@@ -9,21 +9,8 @@ import { Skeleton } from './Skeleton';
 import { ImageAltField } from './ImageAltField';
 import { NodeSelection } from '@tiptap/pm/state';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
-import StarterKit from '@tiptap/starter-kit';
 import { Extension, textInputRule } from '@tiptap/core';
-import { BulletList } from '@tiptap/extension-bullet-list';
-import { HardBreak } from '@tiptap/extension-hard-break';
 import { Placeholder } from '@tiptap/extension-placeholder';
-import { Underline } from '@tiptap/extension-underline';
-import { TextStyle, Color } from '@tiptap/extension-text-style';
-import { Highlight } from '@tiptap/extension-highlight';
-import { Link } from '@tiptap/extension-link';
-import { TextAlign } from '@tiptap/extension-text-align';
-import { TaskList } from '@tiptap/extension-task-list';
-import { TaskItem } from '@tiptap/extension-task-item';
-import { Subscript } from '@tiptap/extension-subscript';
-import { Superscript } from '@tiptap/extension-superscript';
-import { Image } from '@tiptap/extension-image';
 import { LanguageTool, LT_KEY } from '../extensions/LanguageTool';
 import { Hyphenation, HYPH_KEY, buildHyphenationDecos, collectExclusions } from '../extensions/Hyphenation';
 import Focus from '@tiptap/extension-focus';
@@ -39,24 +26,13 @@ import type { Character } from '../lib/characters';
 import { DecorationSet } from '@tiptap/pm/view';
 import { replaceKeepingCursor } from '../lib/replaceKeepingCursor';
 import type { ExternalTextSource } from '../lib/chapterSignal';
+import { SearchHighlight } from '../extensions/SearchHighlight';
+import { useSearchJump } from '../lib/useSearchJump';
+import { editorSchemaExtensions } from '../lib/editorSchema';
+import { stripSoftHyphensFromHtml, stripSoftHyphensFromText } from '../lib/softHyphens';
 
 export type { Editor };
-
-// BulletList без InputRule: `- ` в начале строки не создаёт список.
-// Явное создание через тулбар и горячие клавиши остаётся рабочим.
-const BulletListNoAutoFormat = BulletList.extend({
-  addInputRules() { return []; },
-});
-
-// HardBreak без перехвата Mod-Enter: Shift-Enter вставляет <br>,
-// а Mod-Enter свободно всплывает наверх для создания новой главы.
-const HardBreakNoModEnter = HardBreak.extend({
-  addKeyboardShortcuts() {
-    return {
-      'Shift-Enter': () => this.editor.commands.setHardBreak(),
-    };
-  },
-});
+export { stripSoftHyphensFromHtml, stripSoftHyphensFromText };
 
 // `- ` (дефис + пробел) → `— ` везде в тексте.
 // Дефис в словах (кому-то, из-за) пробелом не окружён — ложных срабатываний нет.
@@ -76,16 +52,6 @@ const TEXT_COLORS = [
   { label: 'Фиолетовый',   value: '#8b5cf6', bg: '#8b5cf6' },
   { label: 'Розовый',      value: '#ec4899', bg: '#ec4899' },
 ];
-
-// Мягкие переносы существуют только как виджеты Hyphenation: вычищаем их при
-// вставке, загрузке и сохранении, чтобы в документ они не попадали.
-export function stripSoftHyphensFromText(text: string): string {
-  return text.replace(/\u00AD/g, '');
-}
-
-export function stripSoftHyphensFromHtml(html: string): string {
-  return html.replace(/\u00AD|&shy;|&#0*173;|&#x0*ad;/gi, '');
-}
 
 const FMT = [
   { name: 'bold',      icon: 'bold'      as const, label: 'Жирный' },
@@ -199,31 +165,15 @@ export function RichEditor({
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false, underline: false, bulletList: false, hardBreak: false }),
-      BulletListNoAutoFormat,
-      HardBreakNoModEnter,
+      ...editorSchemaExtensions(),
       EmDashRules,
-      Underline,
-      TextStyle,
-      Color.configure({ types: ['textStyle'] }),
-      Highlight.configure({ multicolor: true }),
-      Link.configure({
-        openOnClick: false,
-        autolink: true,
-        HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' },
-      }),
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Subscript,
-      Superscript,
-      Image.configure({ allowBase64: false }),
       Placeholder.configure({ placeholder: placeholder ?? 'Начните писать…' }),
       Focus.configure({ className: 'has-focus', mode: 'shallowest' }),
       charHighlightExt,
       placeHighlightExt,
       hyphenationExt,
       langToolExt,
+      SearchHighlight,
     ],
     content: stripSoftHyphensFromHtml(value || ''),
     editorProps: {
@@ -241,7 +191,10 @@ export function RichEditor({
         keydown: (_view, event) => event.key === 'Escape' && !event.isComposing,
       },
     },
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor, transaction }) => {
+      // Служебная транзакция (подсветка, курсор) текст не меняла: пустой абзац за списком или цитатой,
+      // который плагин дописал следом, — не правка автора и не повод сохранять главу.
+      if (!transaction.docChanged) return;
       onChange(stripSoftHyphensFromHtml(editor.getHTML()));
     },
   }, [contentKey]);
@@ -286,6 +239,8 @@ export function RichEditor({
   // Сбрасывается при пересоздании редактора (смена главы через contentKey) и когда
   // contentReady снова false: текст переписали мимо редактора, его надо взять заново.
   const seededRef = useRef(false);
+  // Какой инстанс уже получил текст: переходу из поиска нужен не пустой редактор.
+  const [seededEditor, setSeededEditor] = useState<Editor | null>(null);
   useEffect(() => { seededRef.current = false; }, [editor]);
   useEffect(() => { if (!contentReady) seededRef.current = false; }, [contentReady]);
   const onSeedRef = useRef(onSeed);
@@ -311,7 +266,10 @@ export function RichEditor({
       editor.view.dispatch(editor.state.tr.setMeta(CHARACTER_HIGHLIGHT_KEY, decos));
     }
     onSeedRef.current?.();
+    setSeededEditor(editor);
   }, [editor, value, contentReady, highlightCharacters]);
+
+  useSearchJump(editor, seededEditor, contentKey);
 
   // Текст переписали не здесь, а здесь ничего не набрано: берём его, не пересоздавая редактор.
   useEffect(() => {

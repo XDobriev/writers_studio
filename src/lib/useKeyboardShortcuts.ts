@@ -111,8 +111,10 @@ export function useKeyboardShortcuts({
             if (idx !== -1 && idx < chs.length - 1) chapterActionsRef.current?.onSelectChapter?.(chs[idx + 1].id);
           }
         }
-      } else if (mod && e.code === 'KeyF' && e.shiftKey && !e.altKey) {
-        if (!inInput) {
+      } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyP') {
+        // На macOS Option+P, как и Option+L, печатает знак в тексте: внутри contenteditable не перехватываем.
+        const isMacContentEditable = isMac && Boolean(target?.closest?.('.tiptap, .ProseMirror, [contenteditable="true"], [contenteditable=""]'));
+        if (!inInput && !isMacContentEditable) {
           e.preventDefault();
           setMode((prev) => (prev === 'page' ? 'studio' : 'page'));
         }

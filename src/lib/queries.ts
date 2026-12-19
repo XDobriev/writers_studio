@@ -456,7 +456,7 @@ export function useBookContentCounts(bookId: string | undefined) {
 
 // Неотправленная правка сцены новее серверной: редактор не должен засеяться старым текстом.
 // Очередь читается раньше сервера — иначе отправленная между чтениями правка пропала бы из обоих.
-async function fetchDraftScenesWithOfflineOverlay(bookId: string): Promise<DraftScene[]> {
+export async function fetchDraftScenesWithOfflineOverlay(bookId: string): Promise<DraftScene[]> {
   const outbox = await listOutboxItems(bookId);
   return offlineDrafts.overlay(bookId, await listDraftScenes(bookId), outbox);
 }

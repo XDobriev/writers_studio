@@ -421,12 +421,12 @@ describe('useKeyboardShortcuts', () => {
     });
   });
 
-  describe('Ctrl + Shift + F (Режим страницы)', () => {
+  describe('Alt + P (Режим страницы)', () => {
     it('переключает режим setMode', () => {
       const setMode = vi.fn();
       mountHook({ setMode });
 
-      const e = dispatchKey({ code: 'KeyF', ctrlKey: true, shiftKey: true });
+      const e = dispatchKey({ code: 'KeyP', altKey: true });
       expect(setMode).toHaveBeenCalledTimes(1);
       expect(e.defaultPrevented).toBe(true);
 
@@ -436,22 +436,44 @@ describe('useKeyboardShortcuts', () => {
       expect(updater('page')).toBe('studio');
     });
 
+    it('Ctrl + Shift + F режим не трогает: это поиск по книге', () => {
+      const setMode = vi.fn();
+      mountHook({ setMode });
+
+      dispatchKey({ code: 'KeyF', ctrlKey: true, shiftKey: true });
+      expect(setMode).not.toHaveBeenCalled();
+    });
+
     it('НЕ переключает режим, если фокус в input или sheet-title', () => {
       const setMode = vi.fn();
       mountHook({ setMode });
 
       const input = document.createElement('input');
       container.appendChild(input);
-
-      dispatchKey({ code: 'KeyF', ctrlKey: true, shiftKey: true, target: input });
-      expect(setMode).not.toHaveBeenCalled();
+      dispatchKey({ code: 'KeyP', altKey: true, target: input });
 
       const titleEl = document.createElement('textarea');
       titleEl.className = 'sheet-title';
       container.appendChild(titleEl);
+      dispatchKey({ code: 'KeyP', altKey: true, target: titleEl });
 
-      dispatchKey({ code: 'KeyF', ctrlKey: true, shiftKey: true, target: titleEl });
       expect(setMode).not.toHaveBeenCalled();
+    });
+
+    it('на macOS в тексте Option + P печатает знак, а не переключает режим', () => {
+      const platform = navigator.platform;
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
+      const setMode = vi.fn();
+      mountHook({ setMode });
+      const editorEl = document.createElement('div');
+      editorEl.className = 'tiptap ProseMirror';
+      container.appendChild(editorEl);
+
+      const e = dispatchKey({ code: 'KeyP', altKey: true, target: editorEl });
+      Object.defineProperty(navigator, 'platform', { value: platform, configurable: true });
+
+      expect(setMode).not.toHaveBeenCalled();
+      expect(e.defaultPrevented).toBe(false);
     });
   });
 

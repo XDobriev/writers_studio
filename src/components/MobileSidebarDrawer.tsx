@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Book } from '../lib/supabase';
 import type { ChapterMeta, ChapterActions } from '../lib/chapters';
 import { Sidebar } from './Sidebar';
-import { trapTab } from '../lib/useModalFocus';
+import { returnFocus, trapTab } from '../lib/useModalFocus';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
+import { useCloseOnBookSearch } from '../lib/bookSearchStore';
 
 interface MobileSidebarDrawerProps {
   open: boolean;
@@ -35,6 +36,7 @@ export function MobileSidebarDrawer({
   const [entered, setEntered] = useState(false);
 
   useEscapeToClose(open, onClose);
+  useCloseOnBookSearch(() => { if (open) onClose(); });
 
   // Save focus on open, restore on close
   useEffect(() => {
@@ -42,7 +44,7 @@ export function MobileSidebarDrawer({
       prevFocusRef.current = document.activeElement as HTMLElement;
       panelRef.current?.focus();
     } else {
-      prevFocusRef.current?.focus();
+      returnFocus(prevFocusRef.current, panelRef.current);
       prevFocusRef.current = null;
     }
   }, [open]);

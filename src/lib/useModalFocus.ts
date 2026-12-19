@@ -30,6 +30,16 @@ export function trapTab(e: KeyboardEvent<HTMLElement>, container: HTMLElement | 
   }
 }
 
+/**
+ * Возврат фокуса закрывшейся выезжающей панели. Если его уже забрал тот, кто открылся поверх
+ * (поиск по книге), не отбираем.
+ */
+export function returnFocus(to: HTMLElement | null, panel: HTMLElement | null) {
+  const active = document.activeElement;
+  if (active && active !== document.body && !panel?.contains(active)) return;
+  to?.focus();
+}
+
 export function useModalFocus(
   open: boolean,
   panelRef: RefObject<HTMLElement | null>,
