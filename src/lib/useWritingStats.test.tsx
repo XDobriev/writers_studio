@@ -41,6 +41,14 @@ describe('useWritingStats', () => {
     qc.clear();
   });
 
+  // Ждём загрузку, а не фиксированные миллисекунды: на загруженной машине 10 мс не хватало.
+  const WAIT = { timeout: 5000 };
+  const until = (check: () => void) => vi.waitFor(async () => {
+    await act(() => new Promise<void>((r) => setTimeout(r, 10)));
+    check();
+  }, WAIT);
+  const loaded = () => until(() => expect(latest.isLoading).toBe(false));
+
   it('использует единое 366-дневное окно writingSnapshots и считает серию > 31 дня', async () => {
     const today = new Date();
     const snapshots: WritingSnapshot[] = Array.from({ length: 40 }, (_, i) => {
@@ -53,11 +61,7 @@ describe('useWritingStats', () => {
     act(() => {
       root.render(createElement(QueryClientProvider, { client: qc }, createElement(Harness, { bookId: 'b1' })));
     });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-
-    expect(latest.isLoading).toBe(false);
+    await loaded();
     expect(listWritingSnapshots).toHaveBeenCalledTimes(1);
     expect(latest.streak).toBe(40);
     expect(latest.todayWords).toBe(50);
@@ -81,11 +85,7 @@ describe('useWritingStats', () => {
     act(() => {
       root.render(createElement(QueryClientProvider, { client: qc }, createElement(Harness, { bookId: 'b2' })));
     });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-
-    expect(latest.isLoading).toBe(false);
+    await loaded();
     expect(latest.streak).toBe(1);
     expect(latest.todayWords).toBe(0);
     expect(qc.getQueryData(QUERY_KEYS.writingSnapshots('b2'))).toBeDefined();
@@ -93,11 +93,7 @@ describe('useWritingStats', () => {
     act(() => {
       latest.refetch();
     });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-
-    expect(latest.todayWords).toBe(35);
+    await until(() => expect(latest.todayWords).toBe(35));
     expect(latest.streak).toBe(2);
   });
 
