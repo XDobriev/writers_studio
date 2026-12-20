@@ -1,4 +1,4 @@
-.rel-block.rel-workspace { max-width: 1040px; min-width: 0; padding: 0; border: 0; background: transparent; }
+.rel-block.rel-workspace { min-width: 0; padding: 0; border: 0; background: transparent; }
 .rel-workspace h3, .rel-workspace h4 { margin: 0; font: 600 var(--fs-title)/1.4 var(--font-ui); }
 .rel-workspace h4 { font-size: var(--fs-ui); }
 .rel-workspace p { margin: 4px 0; overflow-wrap: anywhere; }
@@ -233,7 +233,7 @@
 .rel-atlas__tools > span { color: var(--atlas-muted); font: 500 var(--fs-label)/1.6 var(--font-mono); text-align: center; margin-top: 5px; }
 .rel-atlas .rel-graph-scroll { height: 620px; display: flex; align-items: center; justify-content: center; overflow: auto; border: 0; border-radius: inherit; background: transparent; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 .rel-atlas .rel-graph-scroll:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -4px; }
-.rel-atlas .rel-graph { display: block; width: 100%; margin: var(--atlas-top-inset) 0 var(--atlas-bottom-inset); }
+.rel-atlas .rel-graph { display: block; width: 100%; margin: var(--atlas-top-inset) 0 var(--atlas-bottom-inset); overflow: visible; }
 .rel-atlas .rel-graph text { pointer-events: none; fill: var(--atlas-ink); }
 .rel-atlas__construction { fill: none; stroke: var(--border); stroke-opacity: .35; stroke-width: 1; pointer-events: none; }
 .rel-atlas__edge, .rel-atlas__node { cursor: pointer; outline: none; transition: opacity .22s ease; animation: rel-atlas-reveal .6s both; animation-delay: var(--reveal-delay); }
