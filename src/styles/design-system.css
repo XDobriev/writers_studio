@@ -1474,9 +1474,9 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
   }
 }
 
-.as ::-webkit-scrollbar { width: 10px; height: 10px; }
-.as ::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-full); }
-.as ::-webkit-scrollbar-track { background: transparent; }
+html::-webkit-scrollbar, .as ::-webkit-scrollbar { width: 10px; height: 10px; }
+html::-webkit-scrollbar-thumb, .as ::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-full); }
+html::-webkit-scrollbar-track, .as ::-webkit-scrollbar-track { background: transparent; }
 
 /* form inputs (used by Auth + book create) */
 .input {

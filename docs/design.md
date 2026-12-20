@@ -435,7 +435,7 @@ Every scrollable container in the product uses one of three explicit scrollbar p
 - **Thin panel** (`.sb-body`, `.rp-body` and similar overflow panels): `scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent`. A minimal thumb, no visible rail. The thumb appears only when the user scrolls.
 - **Hidden** (`.tb` toolbar): `scrollbar-width: none` + `::-webkit-scrollbar { display: none }`. The container is overflow-scrollable but the scrollbar is completely invisible — toolbars communicate overflow with fade gradients or truncation, not a scrollbar.
 - **Sheet** (`.sheet-wrap`): Custom webkit — 5px width, pill thumb (`border-radius: 999px`), `var(--surface-3)` fill at rest, `var(--border-strong)` on hover, transparent track. The manuscript scroll container is the most prominent in the product, so its scrollbar gets a deliberate hover state.
-- **Global fallback** (`.as ::-webkit-scrollbar`): 10px width, `var(--border)` thumb, transparent track — for any `.as` child container not explicitly covered above.
+- **Global fallback** (`html::-webkit-scrollbar` for the window itself, `.as ::-webkit-scrollbar` for containers): 10px width, `var(--border)` thumb, transparent track — for any `.as` child container not explicitly covered above.
 
 ### Named Rules
 
