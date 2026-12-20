@@ -50,6 +50,20 @@ describe('якоря лендинга', () => {
     expect(deferredAtNavigation(host.querySelector('a[href="#faq"]')!)).toBe(0);
   });
 
+  // Адресная строка и «назад» щелчка не дают: прокрутить надо заново, уже по настоящим высотам.
+  it('смена якоря без щелчка снимает отложенную отрисовку и прокручивает к разделу', () => {
+    const scrolled: [string, number][] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push([this.id, deferred()]); };
+
+    act(() => {
+      window.location.hash = 'faq';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    window.location.hash = '';
+
+    expect(scrolled.at(-1)).toEqual(['faq', 0]);
+  });
+
   it('прочие щелчки отложенную отрисовку не трогают', () => {
     const before = deferred();
     expect(deferredAtNavigation(host.querySelector('h1')!)).toBe(before);

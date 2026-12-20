@@ -48,6 +48,16 @@ export default function Landing() {
     return () => cancelAnimationFrame(frame);
   }, [landingVisible]);
 
+  // Якорь сменили без щелчка по странице (адресная строка, «назад»): браузер уже прокрутил по оценкам.
+  useEffect(() => {
+    const onHashChange = () => {
+      flushSync(() => setDeferBelowFold(false));
+      document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   if (initializing) return null;
   if (session) return <Navigate to="/books" replace />;
 
