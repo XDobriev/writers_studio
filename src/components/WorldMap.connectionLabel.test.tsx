@@ -74,6 +74,17 @@ describe('WorldMap: подписи дорог (B-27)', () => {
     expect(fitInto(3200, 1800).namePx).toBeCloseTo(12 * 1.7);
   });
 
+  // Название соседа, нарисованное поверх точки, перехватывало бы нажатие по ней.
+  it('все названия мест лежат под всеми точками', () => {
+    mount([]);
+    const names = [...host.querySelectorAll('[data-loc-id] text[font-weight="500"]')];
+    const pins = [...host.querySelectorAll('[data-loc-id] circle[r="16"]')];
+    expect([names.length, pins.length]).toEqual([2, 2]);
+    for (const name of names) for (const pin of pins) {
+      expect(name.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   it('без подписи текста нет', () => {
     mount([conn('')]);
     expect(host.querySelector('[data-conn-id="c1"] text')).toBeNull();

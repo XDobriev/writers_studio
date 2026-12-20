@@ -693,8 +693,8 @@ export function WorldMap({
             );
           })}
 
-          {/* Pins */}
-          {mapped.map(loc => {
+          {/* Pins: сначала все названия, поверх них все точки — иначе название соседа перехватывает нажатие по точке. */}
+          {(['name', 'pin'] as const).map(layer => mapped.map(loc => {
             const isSelected  = selectedId === loc.id;
             const isConnFrom  = connectFrom === loc.id;
             const isDragging  = dragPinPos?.id === loc.id;
@@ -720,36 +720,39 @@ export function WorldMap({
               ? 'rgba(247, 242, 232, 0.88)'
               : 'rgba(20, 15, 11, 0.85)';
             return (
-              <g key={loc.id} data-loc-id={loc.id} transform={`translate(${lx},${ly}) scale(${effectivePinSize})`} style={{ cursor: 'pointer' }}>
+              <g key={`${layer}-${loc.id}`} data-loc-id={loc.id} transform={`translate(${lx},${ly}) scale(${effectivePinSize})`} style={{ cursor: 'pointer' }}>
                 {loc.name.length > PIN_LABEL_MAX && <title>{loc.name}</title>}
-                {active && <circle r={24} fill="var(--accent)" opacity={0.14} />}
-                <circle
-                  r={16}
-                  fill={pinFill}
-                  stroke={pinStroke}
-                  strokeWidth={2}
-                />
-                <text textAnchor="middle" dominantBaseline="central" fontSize={13} fill={glyphFill} style={{ userSelect: 'none' }}>
-                  {TYPE_GLYPHS[loc.type]}
-                </text>
-                <text
-                  y={17 + labelSize(scale * effectivePinSize)}
-                  textAnchor="middle"
-                  fontSize={labelSize(scale * effectivePinSize)}
-                  fontWeight={500}
-                  fill={labelFill}
-                  stroke={labelHalo}
-                  strokeWidth={labelSize(scale * effectivePinSize) * 0.3}
-                  strokeLinejoin="round"
-                  paintOrder="stroke"
-                  fontFamily="var(--font-ui)"
-                  style={{ userSelect: 'none' }}
-                >
-                  {pinLabel(loc.name)}
-                </text>
+                {layer === 'pin' ? <>
+                  {active && <circle r={24} fill="var(--accent)" opacity={0.14} />}
+                  <circle
+                    r={16}
+                    fill={pinFill}
+                    stroke={pinStroke}
+                    strokeWidth={2}
+                  />
+                  <text textAnchor="middle" dominantBaseline="central" fontSize={13} fill={glyphFill} style={{ userSelect: 'none' }}>
+                    {TYPE_GLYPHS[loc.type]}
+                  </text>
+                </> : (
+                  <text
+                    y={17 + labelSize(scale * effectivePinSize)}
+                    textAnchor="middle"
+                    fontSize={labelSize(scale * effectivePinSize)}
+                    fontWeight={500}
+                    fill={labelFill}
+                    stroke={labelHalo}
+                    strokeWidth={labelSize(scale * effectivePinSize) * 0.3}
+                    strokeLinejoin="round"
+                    paintOrder="stroke"
+                    fontFamily="var(--font-ui)"
+                    style={{ userSelect: 'none' }}
+                  >
+                    {pinLabel(loc.name)}
+                  </text>
+                )}
               </g>
             );
-          })}
+          }))}
         </svg>
 
         {children}
