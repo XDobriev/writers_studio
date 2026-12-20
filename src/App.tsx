@@ -1,4 +1,5 @@
-import { useEffect, useState, lazy, Suspense, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, lazy, Suspense, type ReactNode } from 'react';
+import { releasePrerender } from './lib/prerendered';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { QueryClient, useIsRestoring, useQueryClient } from '@tanstack/react-query';
@@ -20,6 +21,8 @@ import { useFeatureFlag } from './lib/useFeatureFlag';
 import { trackPageView } from './lib/analytics';
 
 function MaintenancePage() {
+  // Иначе слой с пререндером остался бы поверх сообщения.
+  useLayoutEffect(() => { releasePrerender(); }, []);
   return (
     <div style={{ height: '100dvh', display: 'grid', placeItems: 'center', textAlign: 'center', gap: 12, padding: 24 }}>
       <div>

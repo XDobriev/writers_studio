@@ -1,4 +1,4 @@
-import { createContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useLayoutEffect, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { pageVariants } from '../lib/motion';
 import { isPrerenderKept, releasePrerender } from '../lib/prerendered';
@@ -10,7 +10,8 @@ export const PageEntranceContext = createContext(false);
 export function PageMotion({ children }: { children: ReactNode }) {
   const prefersReducedMotion = useReducedMotion();
   const [overPrerender] = useState(isPrerenderKept);
-  useEffect(() => { releasePrerender(); }, []);
+  // Layout-эффект: слой с пререндером уходит в том же кадре, в котором появляется страница.
+  useLayoutEffect(() => { releasePrerender(); }, []);
   return (
     <PageEntranceContext.Provider value={overPrerender}>
       <motion.div

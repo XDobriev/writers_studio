@@ -1,17 +1,22 @@
 import { useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 
+const MotionLink = motion.create(Link);
+
+// Ссылка, а не кнопка с переходом из скрипта: в пререндере лендинга она работает ещё до React.
 interface SpotlightButtonProps {
+  to: string;
   children: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
   onClick?: () => void;
 }
 
-export function SpotlightButton({ children, className = '', style, onClick }: SpotlightButtonProps) {
-  const btnRef = useRef<HTMLButtonElement>(null);
+export function SpotlightButton({ to, children, className = '', style, onClick }: SpotlightButtonProps) {
+  const btnRef = useRef<HTMLAnchorElement>(null);
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleMouseMove = (e: React.MouseEvent<HTMLAnchorElement>) => {
     const btn = btnRef.current;
     if (!btn) return;
     const r = btn.getBoundingClientRect();
@@ -20,7 +25,8 @@ export function SpotlightButton({ children, className = '', style, onClick }: Sp
   };
 
   return (
-    <motion.button
+    <MotionLink
+      to={to}
       ref={btnRef}
       className={`spotlight-btn ${className}`}
       style={style}
@@ -31,6 +37,6 @@ export function SpotlightButton({ children, className = '', style, onClick }: Sp
       onClick={onClick}
     >
       {children}
-    </motion.button>
+    </MotionLink>
   );
 }

@@ -53,6 +53,13 @@ describe('первый экран лендинга', () => {
     expect(controls('Посмотреть редактор')).toHaveLength(2); // первый экран и нижний блок
   });
 
+  it('кнопки первого экрана — ссылки: работают и по пререндеру, пока React не загрузился (G-16)', () => {
+    const [, hero, final] = controls('Начать писать бесплатно');
+    const [heroDemo] = controls('Посмотреть редактор');
+    expect([hero, final, heroDemo].map((el) => `${el.tagName} ${el.getAttribute('href')}`))
+      .toEqual(['A /login?tab=signup', 'A /login?tab=signup', 'A /demo']);
+  });
+
   it('в нижнем блоке второй путь — демо, а не вход: тот, кто не зарегистрировался, входить не может', () => {
     const [, final] = controls('Посмотреть редактор');
     expect(final.tagName).toBe('A');
