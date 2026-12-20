@@ -360,7 +360,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!reachable) forgetStoredSession();
     await clearOfflineStore();
     try {
-      await supabase.auth.signOut();
+      // local — только этот браузер. По умолчанию (global) «Выйти» отзывало сеансы везде, и другой
+      // браузер через час, когда кончался токен, показывал «Сессия завершена».
+      await supabase.auth.signOut({ scope: 'local' });
     } finally {
       // При ошибке supabase-js мог не удалить сессию и не прислать SIGNED_OUT.
       forgetStoredSession();
