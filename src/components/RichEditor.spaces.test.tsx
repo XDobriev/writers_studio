@@ -66,12 +66,33 @@ describe('RichEditor: повторные пробелы после повтор�
     expect(seen(await reopened(page.saved()))).toBe('Строка\n   вторая');
   });
 
-  it('сохранённое открывается без изменений и сохраняется тем же', async () => {
+  it('после повторного открытия правка сохраняет прежние пробелы', async () => {
     const page = await open('<p></p>');
     await page.type('   Раз.  Два');
-    const html = page.saved();
 
-    expect((await reopened(html)).getHTML()).toBe(html);
+    const again = await open(page.saved(), 'c2');
+    await again.type('!');
+
+    expect(again.saved()).toBe(page.saved().replace('</p>', '!</p>'));
+  });
+
+  // Иначе оставшийся от пары неразрывный пробел навсегда склеивал два слова: на экране его не отличить.
+  it('удалили один из двух пробелов после повторного открытия — остаётся обычный', async () => {
+    const page = await open('<p></p>');
+    await page.type('Раз.  Два');
+
+    const again = await open(page.saved(), 'c2');
+    const beforeWord = 1 + 'Раз.  '.length;
+    await act(async () => { again.editor().view.dispatch(again.editor().state.tr.delete(beforeWord - 1, beforeWord)); });
+
+    expect(again.saved()).toBe('<p>Раз. Два</p>');
+  });
+
+  it('одиночный неразрывный пробел из вставленного текста не трогает', async () => {
+    const page = await open('<p>ст.&nbsp;26</p>');
+    await page.type('!');
+
+    expect(page.saved()).toBe('<p>ст.&nbsp;26!</p>');
   });
 
   it('одиночные пробелы и пробел в конце абзаца остаются обычными', async () => {

@@ -53,6 +53,15 @@ describe('RichEditor: текст из другой вкладки', () => {
     expect(page.onChange).not.toHaveBeenCalled();
   });
 
+  it('повторные пробелы чужого текста в редакторе обычные, как при наборе (B-59)', async () => {
+    const page = await open('<p>Раз</p>');
+
+    await page.send('c1', '<p>Раз.&nbsp; Два</p>');
+
+    expect(page.editor().state.doc.textContent.replace(/\u00ad/g, '')).toBe('Раз.  Два');
+    expect(page.onChange).not.toHaveBeenCalled();
+  });
+
   it('отмена убирает только набранное здесь, чужой текст остаётся', async () => {
     const page = await open('<p>Текст</p>');
     await act(async () => { page.editor().commands.insertContentAt(1, 'Мой '); });

@@ -30,7 +30,7 @@ import { SearchHighlight } from '../extensions/SearchHighlight';
 import { useSearchJump } from '../lib/useSearchJump';
 import { editorSchemaExtensions } from '../lib/editorSchema';
 import { stripSoftHyphensFromHtml, stripSoftHyphensFromText } from '../lib/softHyphens';
-import { keepSpaces } from '../lib/keepSpaces';
+import { keepSpaces, loosenSpaces } from '../lib/keepSpaces';
 
 export type { Editor };
 export { stripSoftHyphensFromHtml, stripSoftHyphensFromText };
@@ -262,6 +262,8 @@ export function RichEditor({
       // Посев — не правка автора: из истории отмены исключён, иначе Ctrl+Z стирает загруженный текст.
       editor.chain().setMeta('addToHistory', false).setContent(clean, { emitUpdate: false }).run();
     }
+    const loose = loosenSpaces(editor.state.tr);
+    if (loose.docChanged) editor.view.dispatch(loose.setMeta('addToHistory', false).setMeta('preventUpdate', true));
     if (highlightCharacters !== false) {
       const decos = findCharacterDecorations(editor.state.doc, charsRef.current);
       editor.view.dispatch(editor.state.tr.setMeta(CHARACTER_HIGHLIGHT_KEY, decos));

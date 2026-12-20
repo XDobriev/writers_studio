@@ -7,6 +7,7 @@ import { ROLE_LABELS, type Character } from './characters';
 import { TYPE_LABELS, type Location } from './locations';
 import { plural } from './i18n';
 import { OWN_EXPORT_MARK, UNTITLED_CHAPTER_TITLE, parseHtmlBlocks, runsText, stripXmlInvalid, type Block, type Run } from './exportModel';
+import { plainSpaces } from './keepSpaces';
 
 export type Format = 'epub' | 'fb2' | 'docx' | 'html' | 'txt' | 'md' | 'pdf';
 export type ParagraphStyle = 'indent' | 'spacing' | 'both';
@@ -555,7 +556,7 @@ export function buildTextDoc(book: Book, chapters: Chapter[], opts: BuildOpts): 
     const bn = notesPlain(bookNotes(opts.notes), BOOK_NOTES_TITLE);
     if (bn) parts.push(bn);
   }
-  return [header, ...parts].filter(Boolean).join('\n\n\n').trim() + '\n';
+  return plainSpaces([header, ...parts].filter(Boolean).join('\n\n\n').trim()) + '\n';
 }
 
 export function buildMarkdownDoc(book: Book, chapters: Chapter[], opts: BuildOpts): string {
@@ -576,7 +577,7 @@ export function buildMarkdownDoc(book: Book, chapters: Chapter[], opts: BuildOpt
     const bn = notesMarkdown(bookNotes(opts.notes), BOOK_NOTES_TITLE);
     if (bn) parts.push(bn);
   }
-  return [header.trim(), ...parts].filter(Boolean).join('\n\n').trim() + `\n\n<!-- ${OWN_EXPORT_MARK} -->\n`;
+  return plainSpaces([header.trim(), ...parts].filter(Boolean).join('\n\n').trim()) + `\n\n<!-- ${OWN_EXPORT_MARK} -->\n`;
 }
 
 // ─── Size estimate ────────────────────────────────────────────────────────────
