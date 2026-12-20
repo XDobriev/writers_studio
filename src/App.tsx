@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useState, lazy, Suspense, type ReactNode } 
 import { releasePrerender } from './lib/prerendered';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { QueryClient, useIsRestoring, useQueryClient } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createIndexedDbQueryPersister } from './lib/queryPersister';
 import { revalidateRestoredCounts, shouldDehydrateAppQuery } from './lib/queries';
 import { AuthProvider, useAuth } from './lib/auth';
+import { AuthQuerySync } from './components/AuthQuerySync';
 import { AuthGuard } from './components/AuthGuard';
 import { PageMotion } from './components/PageMotion';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -150,29 +151,6 @@ function AnimatedRoutes() {
       </Routes>
     </AnimatePresence>
   );
-}
-
-// Сбрасывает кэш React Query при выходе/истечении сессии,
-// чтобы запросы с протухшим токеном не долетали до рендера.
-// В офлайн-сессии кэш сохраняем — пользователь продолжает работу с локальной книгой.
-function AuthQuerySync() {
-  const { session, isOfflineSession } = useAuth();
-  const queryClient = useQueryClient();
-  const isRestoring = useIsRestoring();
-  useEffect(() => {
-    if (!session && !isOfflineSession) {
-      // setDefaultOptions(enabled:false) закрывает race condition:
-      // новые запросы не стартуют пока сессии нет, уже летящие отменяются.
-      // Повторяем clear после завершения асинхронного restoreClient, чтобы
-      // старый кэш не гидрировался поверх пустой сессии.
-      queryClient.setDefaultOptions({ queries: { enabled: false } });
-      queryClient.cancelQueries();
-      queryClient.clear();
-    } else {
-      queryClient.setDefaultOptions({ queries: { enabled: true } });
-    }
-  }, [session, isOfflineSession, isRestoring, queryClient]);
-  return null;
 }
 
 function GlobalOfflineSync() {
