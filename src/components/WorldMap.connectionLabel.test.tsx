@@ -42,6 +42,49 @@ describe('WorldMap: подписи дорог (B-27)', () => {
     expect(host.querySelector('[data-conn-id="c1"] text')?.textContent).toBe('Королевский тракт');
   });
 
+  // Размер подписи на экране = размер в координатах карты × масштаб вписывания.
+  function fitInto(width: number, height: number) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      { x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON: () => ({}) } as DOMRect);
+    mount([conn('Королевский тракт')]);
+    const svg = host.querySelector<SVGSVGElement>('svg[viewBox="0 0 1600 900"]')!;
+    const scale = parseFloat(svg.style.width) / 1600;
+    const name = host.querySelector('[data-loc-id="a"] text:last-of-type')!;
+    const road = host.querySelector('[data-conn-id="c1"] text');
+    vi.restoreAllMocks();
+    return {
+      namePx: Number(name.getAttribute('font-size')) * scale,
+      roadPx: road && Number(road.getAttribute('font-size')) * scale,
+    };
+  }
+
+  it('на планшете название места не мельче 10 px, а дороги не подписаны: им негде встать', () => {
+    const { namePx, roadPx } = fitInto(374, 1136);
+    expect(namePx).toBeCloseTo(10);
+    expect(roadPx).toBeNull();
+  });
+
+  it('на компьютере читаются обе подписи', () => {
+    const { namePx, roadPx } = fitInto(995, 856);
+    expect(namePx).toBeCloseTo(10);
+    expect(roadPx).toBeCloseTo(10);
+  });
+
+  it('на крупной карте подпись растёт вместе с ней', () => {
+    expect(fitInto(3200, 1800).namePx).toBeCloseTo(12 * 1.7);
+  });
+
+  // Название соседа, нарисованное поверх точки, перехватывало бы нажатие по ней.
+  it('все названия мест лежат под всеми точками', () => {
+    mount([]);
+    const names = [...host.querySelectorAll('[data-loc-id] text[font-weight="500"]')];
+    const pins = [...host.querySelectorAll('[data-loc-id] circle[r="16"]')];
+    expect([names.length, pins.length]).toEqual([2, 2]);
+    for (const name of names) for (const pin of pins) {
+      expect(name.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   it('без подписи текста нет', () => {
     mount([conn('')]);
     expect(host.querySelector('[data-conn-id="c1"] text')).toBeNull();

@@ -138,6 +138,13 @@ function TemplateBg({ id }: { id: MapTemplateId }) {
   );
 }
 
+// Подписи масштабируются вместе с картой, но на экране не бывают мельче MIN_LABEL_PX:
+// на планшете карта вписана в полосу около 300 px, и названия были высотой 2–3 px (B-27).
+const MIN_LABEL_PX = 10;
+const labelSize = (scale: number) => Math.max(12, MIN_LABEL_PX / Math.max(scale, SCALE_MIN));
+// Названия дорог длиннее названий мест и на совсем мелкой карте ложатся поверх них.
+const ROAD_LABEL_MIN_SCALE = 0.35;
+
 export function WorldMap({
   locations, connections, bgUrl, template, mode,
   onUpdate, onPatchLocal, onCreate, onDelete,
@@ -196,6 +203,7 @@ export function WorldMap({
     const el = containerRef.current;
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
+    if (!width || !height) return; // холст ещё без размера: вписывать не во что
     // На телефоне (< 768 px) в портретной ориентации вписывание по ширине оставляет карту полоской в треть экрана —
     // там масштаб по высоте и видна середина (docs/features/maps.md). На планшете и десктопе вписываем карту целиком.
     const portrait = isMobile && height > width;
@@ -669,13 +677,13 @@ export function WorldMap({
                   stroke="transparent" strokeWidth={16} pointerEvents="stroke"
                 />
                 {/* Подпись дороги: раньше была только в PNG-экспорте (B-27). */}
-                {conn.label && (
+                {conn.label && scale >= ROAD_LABEL_MIN_SCALE && (
                   <text
-                    x={geo.midX} y={geo.midY - 8}
-                    textAnchor="middle" fontSize={12} fontStyle="italic"
+                    x={geo.midX} y={geo.midY - labelSize(scale) * 0.66}
+                    textAnchor="middle" fontSize={labelSize(scale)} fontStyle="italic"
                     fill={isLightMap ? '#3a2810' : '#e4dac8'}
                     stroke={isLightMap ? 'rgba(232, 220, 198, 0.9)' : 'rgba(34, 27, 21, 0.85)'}
-                    strokeWidth={3.5} strokeLinejoin="round" paintOrder="stroke"
+                    strokeWidth={labelSize(scale) * 0.3} strokeLinejoin="round" paintOrder="stroke"
                     fontFamily="var(--font-ui)" pointerEvents="none" style={{ userSelect: 'none' }}
                   >
                     {conn.label}
@@ -685,8 +693,8 @@ export function WorldMap({
             );
           })}
 
-          {/* Pins */}
-          {mapped.map(loc => {
+          {/* Pins: сначала все названия, поверх них все точки — иначе название соседа перехватывает нажатие по точке. */}
+          {(['name', 'pin'] as const).map(layer => mapped.map(loc => {
             const isSelected  = selectedId === loc.id;
             const isConnFrom  = connectFrom === loc.id;
             const isDragging  = dragPinPos?.id === loc.id;
@@ -712,36 +720,39 @@ export function WorldMap({
               ? 'rgba(247, 242, 232, 0.88)'
               : 'rgba(20, 15, 11, 0.85)';
             return (
-              <g key={loc.id} data-loc-id={loc.id} transform={`translate(${lx},${ly}) scale(${effectivePinSize})`} style={{ cursor: 'pointer' }}>
+              <g key={`${layer}-${loc.id}`} data-loc-id={loc.id} transform={`translate(${lx},${ly}) scale(${effectivePinSize})`} style={{ cursor: 'pointer' }}>
                 {loc.name.length > PIN_LABEL_MAX && <title>{loc.name}</title>}
-                {active && <circle r={24} fill="var(--accent)" opacity={0.14} />}
-                <circle
-                  r={16}
-                  fill={pinFill}
-                  stroke={pinStroke}
-                  strokeWidth={2}
-                />
-                <text textAnchor="middle" dominantBaseline="central" fontSize={13} fill={glyphFill} style={{ userSelect: 'none' }}>
-                  {TYPE_GLYPHS[loc.type]}
-                </text>
-                <text
-                  y={29}
-                  textAnchor="middle"
-                  fontSize={12}
-                  fontWeight={500}
-                  fill={labelFill}
-                  stroke={labelHalo}
-                  strokeWidth={3.5}
-                  strokeLinejoin="round"
-                  paintOrder="stroke"
-                  fontFamily="var(--font-ui)"
-                  style={{ userSelect: 'none' }}
-                >
-                  {pinLabel(loc.name)}
-                </text>
+                {layer === 'pin' ? <>
+                  {active && <circle r={24} fill="var(--accent)" opacity={0.14} />}
+                  <circle
+                    r={16}
+                    fill={pinFill}
+                    stroke={pinStroke}
+                    strokeWidth={2}
+                  />
+                  <text textAnchor="middle" dominantBaseline="central" fontSize={13} fill={glyphFill} style={{ userSelect: 'none' }}>
+                    {TYPE_GLYPHS[loc.type]}
+                  </text>
+                </> : (
+                  <text
+                    y={17 + labelSize(scale * effectivePinSize)}
+                    textAnchor="middle"
+                    fontSize={labelSize(scale * effectivePinSize)}
+                    fontWeight={500}
+                    fill={labelFill}
+                    stroke={labelHalo}
+                    strokeWidth={labelSize(scale * effectivePinSize) * 0.3}
+                    strokeLinejoin="round"
+                    paintOrder="stroke"
+                    fontFamily="var(--font-ui)"
+                    style={{ userSelect: 'none' }}
+                  >
+                    {pinLabel(loc.name)}
+                  </text>
+                )}
               </g>
             );
-          })}
+          }))}
         </svg>
 
         {children}
