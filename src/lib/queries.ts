@@ -305,7 +305,7 @@ export function useLocations(bookId: string | undefined) {
   return { ...result, ...DEMO_QUERY_DONE, data: demo.locations };
 }
 
-async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Promise<TimelineEvent[]> {
+export async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Promise<TimelineEvent[]> {
   const [serverEvents, outbox] = await Promise.all([
     listTimelineEvents(bookId),
     listOutboxItems(bookId),

@@ -26,18 +26,13 @@ export function hasAlias(aliases: readonly string[], value: string): boolean {
 const plain = (s: string) => s.replace(/[’ʼ]/g, "'").replace(/ё/g, 'е').replace(/Ё/g, 'Е');
 const words = (s: string) => plain(s).split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 
-/**
- * Главы, где после переименования осталось прежнее имя (в любом падеже): целиком или любой частью,
- * которой нет в новом и в «других» (в прозе героя зовут одним именем или фамилией). Уточнение имени
- * («Мира» → «Мира Орлова») и имя, оставленное в «других», переименованием не считаются.
- */
-export function oldNameChapters<T extends { position: number; text: string }>(
-  chapters: readonly T[], oldName: string, newName: string, aliases: readonly string[],
-): T[] {
+function oldNameMatcher(
+  oldName: string, newName: string, aliases: readonly string[],
+): ((text: string) => boolean) | null {
   const old = words(oldName);
   const next = words(newName).map(normalizeName);
-  if (oldName.trim().length < 2 || newName.trim().length < 2) return [];
-  if (hasAlias(aliases, oldName) || old.every((w) => next.includes(normalizeName(w)))) return [];
+  if (oldName.trim().length < 2 || newName.trim().length < 2) return null;
+  if (hasAlias(aliases, oldName) || old.every((w) => next.includes(normalizeName(w)))) return null;
   const forms = (w: string, i: number) =>
     `(?:${[...new Set([normalizeName(w), ...nameWordForms(w, { surname: i > 0 })])].join('|')})`;
   const kept = new Set([...next, ...aliases.flatMap(words).map(normalizeName)]);
@@ -48,8 +43,30 @@ export function oldNameChapters<T extends { position: number; text: string }>(
   const pattern = [old.map(forms).join('[\\s«»"]+'), ...alone].join('|');
   const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${pattern})(?![\\p{L}\\p{N}])`, 'giu');
   const capital = /^\p{Lu}/u.test(oldName.trim());
-  return chapters
-    .filter((c) => (plain(c.text).match(re) ?? [])
-      .some((found) => !capital || /^\p{Lu}/u.test(found)))
+  return (text: string) => (plain(text).match(re) ?? [])
+    .some((found) => !capital || /^\p{Lu}/u.test(found));
+}
+
+/**
+ * Главы, где после переименования осталось прежнее имя (в любом падеже): целиком или любой частью,
+ * которой нет в новом и в «других» (в прозе героя зовут одним именем или фамилией). Уточнение имени
+ * («Мира» → «Мира Орлова») и имя, оставленное в «других», переименованием не считаются.
+ */
+export function oldNameChapters<T extends { position: number; text: string }>(
+  chapters: readonly T[], oldName: string, newName: string, aliases: readonly string[],
+): T[] {
+  const match = oldNameMatcher(oldName, newName, aliases);
+  if (!match) return [];
+  return chapters.filter((c) => match(c.text)).sort((a, b) => a.position - b.position);
+}
+
+/** События хронологии (название или описание), где после переименования осталось прежнее имя. */
+export function oldNameTimelineEvents<T extends { position: number; title: string; description?: string | null }>(
+  events: readonly T[], oldName: string, newName: string, aliases: readonly string[],
+): T[] {
+  const match = oldNameMatcher(oldName, newName, aliases);
+  if (!match) return [];
+  return events
+    .filter((e) => match(`${e.title}\n${e.description ?? ''}`))
     .sort((a, b) => a.position - b.position);
 }

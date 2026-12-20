@@ -334,7 +334,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             searchSignal={searchSignal}
             onAdd={addAliases}
           />}
-          {!readOnly && <OldNameNotice key={character.id} name={character.name} aliases={aliases} bookId={bookId} />}
+          {!readOnly && <OldNameNotice key={character.id} name={character.name} aliases={aliases} bookId={bookId} onAddAlias={(alias) => addAliases([alias])} />}
         </div>
 
         {readOnly ? (

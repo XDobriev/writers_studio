@@ -7,6 +7,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { Editor } from '@tiptap/react';
 import { RichEditor } from './RichEditor';
 import type { ExternalTextListener, ExternalTextSource } from '../lib/chapterSignal';
+import { applyOpenEditorReplace } from '../lib/bookSearchStore';
+import { SearchJumpContext } from '../lib/searchJump';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -91,5 +93,33 @@ describe('RichEditor: текст из другой вкладки', () => {
     const page = await open('<p>Текст</p>');
     expect(await page.send('c2', '<p>Другая глава</p>')).toBe(false);
     expect(page.text()).toBe('Текст');
+  });
+
+  it('F-16: замена по книге в открытом редакторе вызывает onChange и откатывается через Ctrl+Z', async () => {
+    let editor: Editor | null = null;
+    const onChange = vi.fn();
+    root = createRoot(document.createElement('div'));
+    await act(async () => {
+      root!.render(
+        <SearchJumpContext.Provider value={{ jump: null, done: () => {} }}>
+          <RichEditor value="<p>Иней ждала у башни.</p><p>Второй абзац</p>" onChange={onChange} contentKey="c1" contentReady
+            onEditor={(e) => { if (e) editor = e; }} />
+        </SearchJumpContext.Provider>,
+      );
+    });
+    await vi.waitFor(() => expect(editor).not.toBeNull());
+    onChange.mockClear();
+
+    let handled = false;
+    await act(async () => {
+      handled = applyOpenEditorReplace('chapter', 'c1', '<p>Рута ждала у башни.</p><p>Второй абзац</p>');
+    });
+    expect(handled).toBe(true);
+    expect(editor!.getText({ blockSeparator: '\n' }).replace(/\u00ad/g, '')).toBe('Рута ждала у башни.\nВторой абзац');
+    expect(onChange).toHaveBeenCalledWith('<p>Рута ждала у башни.</p><p>Второй абзац</p>');
+
+    // Ctrl+Z откатывает замену к исходному тексту главы.
+    await act(async () => { editor!.commands.undo(); });
+    expect(editor!.getText({ blockSeparator: '\n' }).replace(/\u00ad/g, '')).toBe('Иней ждала у башни.\nВторой абзац');
   });
 });

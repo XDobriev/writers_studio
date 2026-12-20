@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { findHits, htmlToDoc, resolveHit } from './bookSearch';
+import {
+  findHits,
+  findPlainHits,
+  htmlToDoc,
+  renameSearchPair,
+  replaceHitsInDoc,
+  replacePlainHits,
+  resolveHit,
+} from './bookSearch';
 
 const hits = (html: string, query: string) => findHits(htmlToDoc(html), query);
 const matches = (html: string, query: string) => hits(html, query).map((h) => h.match);
@@ -65,5 +73,51 @@ describe('resolveHit', () => {
   it('фразы больше нет — −1, даже если слово встречается в другом месте', () => {
     expect(resolveHit(hits('<p>Совсем иной кот.</p>', 'кот'), target(html, 1))).toBe(-1);
     expect(resolveHit([], target(html, 0))).toBe(-1);
+  });
+});
+
+describe('replaceHitsInDoc', () => {
+  it('заменяет выбранные совпадения и сохраняет форматирование', () => {
+    const doc = htmlToDoc('<p><strong>Иней</strong> ждала у башни. <em>Иней</em> кивнула.</p>');
+    const found = findHits(doc, 'Иней');
+    expect(found).toHaveLength(2);
+
+    expect(replaceHitsInDoc(doc, found, 'Рута'))
+      .toBe('<p><strong>Рута</strong> ждала у башни. <em>Рута</em> кивнула.</p>');
+    // Только второе совпадение — первое не трогается.
+    expect(replaceHitsInDoc(doc, [found[1]], 'Рута'))
+      .toBe('<p><strong>Иней</strong> ждала у башни. <em>Рута</em> кивнула.</p>');
+  });
+
+  it('пустая замена удаляет найденное и бережёт двойной пробел через keepSpaces', () => {
+    const doc = htmlToDoc('<p>Старый кот спал.</p>');
+    const found = findHits(doc, 'кот');
+    expect(replaceHitsInDoc(doc, found, '')).toBe('<p>Старый&nbsp; спал.</p>');
+  });
+
+  it('ё/е и несколько абзацев заменяются без сдвига позиций', () => {
+    const doc = htmlToDoc('<p>Елка стояла.</p><p>Под ёлкой кот.</p>');
+    const found = findHits(doc, 'елка');
+    expect(replaceHitsInDoc(doc, found, 'Сосна')).toBe('<p>Сосна стояла.</p><p>Под ёлкой кот.</p>');
+  });
+});
+
+describe('findPlainHits / replacePlainHits', () => {
+  it('находит и заменяет в тексте хронологии по тем же правилам', () => {
+    const text = 'Союз Стена и Иней.\nИней нашла карту.';
+    const found = findPlainHits(text, 'иней', 'description');
+    expect(found).toHaveLength(2);
+    expect(found[0].field).toBe('description');
+    expect(replacePlainHits(text, [found[0]], 'Рута')).toBe('Союз Стена и Рута.\nИней нашла карту.');
+    expect(replacePlainHits(text, found, 'Рута')).toBe('Союз Стена и Рута.\nРута нашла карту.');
+  });
+});
+
+describe('renameSearchPair', () => {
+  it('отрезает общую фамилию или имя, если оставшаяся часть не короче двух знаков', () => {
+    expect(renameSearchPair('Иней Ворон', 'Рута Ворон')).toEqual({ query: 'Иней', replace: 'Рута' });
+    expect(renameSearchPair('Анна Петрова', 'Анна Орлова')).toEqual({ query: 'Петрова', replace: 'Орлова' });
+    expect(renameSearchPair('Иван Петров', 'Олег Сидоров')).toEqual({ query: 'Иван Петров', replace: 'Олег Сидоров' });
+    expect(renameSearchPair('Мира', 'Мира Орлова')).toEqual({ query: 'Мира', replace: 'Мира Орлова' });
   });
 });

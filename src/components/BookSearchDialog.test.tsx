@@ -7,13 +7,16 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { BookCorpus, SearchSource } from '../lib/bookSearchSources';
-import { closeBookSearch, openBookSearch } from '../lib/bookSearchStore';
+import { closeBookSearch, openBookReplace, openBookSearch } from '../lib/bookSearchStore';
 import { QUERY_KEYS } from '../lib/queries';
 
 const load = vi.hoisted(() => vi.fn());
+const loadTimeline = vi.hoisted(() => vi.fn());
+const replaceMatches = vi.hoisted(() => vi.fn());
 vi.mock('../lib/supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: { user: { id: 'u1' } }, isOfflineSession: false }) }));
-vi.mock('../lib/bookSearchSources', () => ({ loadBookCorpus: load }));
+vi.mock('../lib/bookSearchSources', () => ({ loadBookCorpus: load, loadTimelineSources: loadTimeline }));
+vi.mock('../lib/bookReplace', () => ({ replaceBookMatches: replaceMatches }));
 
 import BookSearchHost from './BookSearchHost';
 
@@ -84,6 +87,11 @@ beforeEach(() => {
     chapter('c2', '', '<p>Здесь никого.</p>'),
     { kind: 'draft', id: 'd1', title: 'Набросок', html: '<p>Кот в мешке.</p>' },
   ]));
+  loadTimeline.mockReset().mockResolvedValue({ sources: [], unchecked: false, reason: 'error' });
+  replaceMatches.mockReset().mockResolvedValue({
+    replacedHits: 2, chaptersUpdated: 1, draftsUpdated: 1, timelineUpdated: 0,
+    conflicts: 0, draftConflicts: 0, queuedOffline: 0, failedTitles: [],
+  });
 });
 
 afterEach(async () => {
@@ -278,5 +286,122 @@ describe('окно поиска по книге', () => {
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(dialog()).toBeNull();
     expect(load).not.toHaveBeenCalled();
+  });
+
+  it('F-16: замена требует подтверждения, отказ не меняет текст, а снятые галочки пропускаются', async () => {
+    await mount();
+    await open();
+    await type('кот');
+    await settled(() => expect(rows()).toHaveLength(3));
+
+    await act(async () => { button('Заменить')!.click(); });
+    await settled(() => expect(dialog()!.querySelector('input[aria-label="На что заменить"]')).not.toBeNull());
+
+    const replaceInput = dialog()!.querySelector<HTMLInputElement>('input[aria-label="На что заменить"]')!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(replaceInput, 'пёс');
+      replaceInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // Снимаем галочку с второго совпадения («Котёнок») — остаётся 2 выбранных.
+    const checks = [...dialog()!.querySelectorAll<HTMLInputElement>('.book-search__check')];
+    expect(checks).toHaveLength(3);
+    await act(async () => { checks[1].click(); });
+    expect(button('Заменить (2)')).toBeTruthy();
+
+    // Нажимаем «Заменить (2)», затем «Отмена» — замена не вызывается.
+    await act(async () => { button('Заменить (2)')!.click(); });
+    expect(text()).toContain('Заменить 2 совпадения на «пёс»');
+    await act(async () => { button('Отмена')!.click(); });
+    expect(replaceMatches).not.toHaveBeenCalled();
+
+    // Подтверждаем: уходят ровно 2 выбранных совпадения.
+    await act(async () => { button('Заменить (2)')!.click(); });
+    await act(async () => { button('Да, заменить')!.click(); });
+    await settled(() => expect(replaceMatches).toHaveBeenCalledTimes(1));
+
+    const call = replaceMatches.mock.calls[0][0];
+    expect(call.replacement).toBe('пёс');
+    expect(call.targets.reduce((n: number, t: { hits: unknown[] }) => n + t.hits.length, 0)).toBe(2);
+    expect(text()).toContain('Заменено 2 совпадения');
+  });
+
+  it('F-16: открытие из переименования героя сразу показывает главы и хронологию с подставленными именами', async () => {
+    load.mockResolvedValue(corpus([chapter('c1', 'Глава 1', '<p>Иней Ворон ждала у башни.</p>')]));
+    loadTimeline.mockResolvedValue({
+      sources: [{
+        kind: 'timeline',
+        id: 'e1',
+        title: 'Находка карты',
+        html: '',
+        timelineEvent: {
+          id: 'e1', book_id: book, user_id: 'u1', era: '', title: 'Находка карты',
+          description: 'Союз Стена и Иней', type: 'character', chapter_id: 'c1', position: 0,
+          created_at: '', updated_at: '',
+        },
+      }],
+      unchecked: false,
+      reason: 'error',
+    });
+
+    await mount(`/books/${book}/characters`);
+    await act(async () => {
+      openBookReplace({ query: 'Иней', replace: 'Рута' });
+    });
+    await settled(() => expect(rows()).toHaveLength(2));
+
+    expect(input().value).toBe('Иней');
+    const replaceInput = dialog()!.querySelector<HTMLInputElement>('input[aria-label="На что заменить"]')!;
+    expect(replaceInput.value).toBe('Рута');
+    expect(text()).toContain('Хронология');
+    expect(text()).toContain('Находка карты');
+
+    // Sentry privacy: даже в режиме замены текст автора не попадает в aria-label/title.
+    const attributes = [...dialog()!.querySelectorAll('[aria-label], [title]')]
+      .map((n) => `${n.getAttribute('aria-label')} ${n.getAttribute('title')}`).join(' ');
+    expect(attributes).not.toMatch(/Иней|Рута|Находка|Глава/i);
+
+    // Повторный вызов openBookReplace при уже открытом окне обновляет поля.
+    await act(async () => {
+      openBookReplace({ query: 'Ворон', replace: 'Сокол' });
+    });
+    expect(input().value).toBe('Ворон');
+    expect(dialog()!.querySelector<HTMLInputElement>('input[aria-label="На что заменить"]')!.value).toBe('Сокол');
+
+    // Повторное обычное открытие (Ctrl+F) сбрасывает режим замены и старый текст замены.
+    await act(async () => { closeBookSearch(); });
+    await open();
+    expect(dialog()!.querySelector('input[aria-label="На что заменить"]')).toBeNull();
+    await act(async () => { button('Заменить')!.click(); });
+    expect(dialog()!.querySelector<HTMLInputElement>('input[aria-label="На что заменить"]')!.value).toBe('');
+  });
+
+  it('F-16: для открытой главы не обещает «Версии», Escape закрывает подтверждение, а конфликт сцены назван честно', async () => {
+    load.mockResolvedValue(corpus([chapter('c1', 'Глава 1', '<p>Иней ждала.</p>')]));
+    replaceMatches.mockResolvedValue({
+      replacedHits: 1, chaptersUpdated: 0, draftsUpdated: 1, timelineUpdated: 0,
+      conflicts: 0, draftConflicts: 1, queuedOffline: 0, failedTitles: [],
+    });
+    await mount(`/books/${book}/editor?chapter=c1`);
+    await act(async () => { openBookReplace({ query: 'Иней', replace: 'Рута' }); });
+    await settled(() => expect(rows()).toHaveLength(1));
+
+    await act(async () => { button('Заменить (1)')!.click(); });
+    expect(text()).toContain('Ctrl+Z');
+    expect(text()).not.toContain('«Версиях»');
+
+    // Escape отменяет подтверждение, но оставляет окно поиска открытым.
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.querySelector('[role="alertdialog"]')).toBeNull();
+
+    // Конфликт свободной сцены сообщает об отдельной сцене, а не о «Версиях».
+    await act(async () => { button('Заменить (1)')!.click(); });
+    await act(async () => { button('Да, заменить')!.click(); });
+    await settled(() => expect(text()).toContain('отдельной сценой'));
+    expect(text()).not.toContain('сохранён в «Версиях»');
   });
 });

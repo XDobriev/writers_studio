@@ -4,17 +4,27 @@ import type { QueryClient } from '@tanstack/react-query';
 import { decideDraft, readDraft } from './chapterDrafts';
 import { listChaptersContentByIds, type ChapterMeta, type ChapterText } from './chapters';
 import type { DraftScene } from './draftScenes';
-import { offlineChapters, offlineDrafts } from './offlineEntities';
+import { offlineChapters, offlineDrafts, offlineTimeline } from './offlineEntities';
 import { preloadBookChaptersOffline } from './offlinePreload';
 import { listCachedChaptersForBook, listOutboxItems, type OutboxItem } from './offlineStore';
-import { fetchChapterList, fetchDraftScenesWithOfflineOverlay, QUERY_KEYS } from './queries';
+import {
+  fetchChapterList,
+  fetchDraftScenesWithOfflineOverlay,
+  fetchTimelineEventsWithOfflineOverlay,
+  QUERY_KEYS,
+} from './queries';
+import type { TimelineEvent } from './timeline';
 import { isNavigatorOffline } from './useOnlineStatus';
 
 export interface SearchSource {
-  kind: 'chapter' | 'draft';
+  kind: 'chapter' | 'draft' | 'timeline';
   id: string;
   title: string;
   html: string;
+  /** Точка отсчёта версии для безопасной замены (главы и свободные сцены). */
+  updatedAt?: string | null;
+  /** Исходное событие хронологии (только для `kind === 'timeline'`). */
+  timelineEvent?: TimelineEvent;
 }
 
 export interface BookCorpus {
@@ -108,7 +118,9 @@ async function chapterSources(options: Options, chapters: ChapterMeta[], outbox:
   const sources: SearchSource[] = [];
   for (const chapter of known) {
     const html = texts.get(chapter.id);
-    if (html !== undefined) sources.push({ kind: 'chapter', id: chapter.id, title: chapter.title, html });
+    if (html !== undefined) {
+      sources.push({ kind: 'chapter', id: chapter.id, title: chapter.title, html, updatedAt: chapter.updated_at });
+    }
   }
   return { sources, chapters: known, uncheckedChapters: known.length - sources.length };
 }
@@ -131,8 +143,40 @@ async function draftSources(options: Options, outbox: OutboxItem[], offline: boo
   const unchecked = scenes === undefined && cached === undefined;
   scenes ??= offlineDrafts.overlay(bookId, cached ?? [], outbox);
   return {
-    sources: scenes.map((d): SearchSource => ({ kind: 'draft', id: d.id, title: d.title, html: d.content })),
+    sources: scenes.map((d): SearchSource => ({
+      kind: 'draft', id: d.id, title: d.title, html: d.content, updatedAt: d.updated_at,
+    })),
     draftsUnchecked: unchecked,
+  };
+}
+
+export async function loadTimelineSources(
+  queryClient: QueryClient,
+  bookId: string,
+): Promise<{ sources: SearchSource[]; unchecked: boolean; reason: 'offline' | 'error' }> {
+  const offline = isNavigatorOffline();
+  const queryKey = QUERY_KEYS.timelineEvents(bookId);
+  const cached = queryClient.getQueryData<TimelineEvent[]>(queryKey);
+  const outbox = await listOutboxItems(bookId);
+  let events: TimelineEvent[] | undefined;
+  if (!offline) {
+    try {
+      events = await fetchTimelineEventsWithOfflineOverlay(bookId);
+      queryClient.setQueryData(queryKey, events);
+    } catch { /* ниже — то, что есть на устройстве */ }
+  }
+  const unchecked = events === undefined && cached === undefined;
+  events ??= offlineTimeline.overlay(bookId, cached ?? [], outbox);
+  return {
+    sources: events.map((e): SearchSource => ({
+      kind: 'timeline',
+      id: e.id,
+      title: e.title || 'Без названия',
+      html: '',
+      timelineEvent: e,
+    })),
+    unchecked,
+    reason: offline ? 'offline' : 'error',
   };
 }
 
