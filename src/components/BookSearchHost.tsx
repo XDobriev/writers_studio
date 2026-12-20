@@ -31,11 +31,12 @@ export default function BookSearchHost() {
   useEffect(() => {
     if (!bookId) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || !isBookSearchShortcut(event, inEditor)) return;
+      if (!isBookSearchShortcut(event, inEditor)) return;
       // Поверх другого окна поиск оказался бы под ним.
       if (!open && document.querySelector('[aria-modal="true"]')) return;
+      // И повтор удерживаемой клавиши забираем: иначе поверх окна открылся бы поиск браузера.
       event.preventDefault();
-      openBookSearch();
+      if (!event.repeat) openBookSearch();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
