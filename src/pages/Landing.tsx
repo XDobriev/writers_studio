@@ -1,5 +1,4 @@
-import { type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
@@ -15,6 +14,8 @@ import { faqJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { usePageMeta } from '../lib/usePageMeta';
 import { PageEntranceContext } from '../components/PageMotion';
 import { trackGoal } from '../lib/analytics';
+import type { MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 
 export default function Landing() {
   usePageMeta({
