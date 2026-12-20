@@ -133,6 +133,8 @@ jobs:
           DEST="/var/www/avtorstudio/dist"
 
           rsync -az --stats -e "$SSH_CMD" dist/assets/ "$REMOTE:$DEST/assets/"
+          # Снимки героя кэшируются на год по ?v=, поэтому картинка должна лечь раньше index.html с новым адресом.
+          rsync -az --stats -e "$SSH_CMD" dist/hero/ "$REMOTE:$DEST/hero/"
           rsync -az --stats --delete --exclude '/assets/' -e "$SSH_CMD" dist/ "$REMOTE:$DEST/"
           $SSH_CMD "$REMOTE" "find $DEST/assets -type f -mtime +14 -delete"
 
