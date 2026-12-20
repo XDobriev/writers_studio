@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import * as Sentry from '../lib/monitoring';
 import { releasePrerender } from '../lib/prerendered';
-import { isChunkError, reloadOnceForChunkError, resetChunkReloadGuard } from '../lib/chunkReload';
+import { isChunkError, isLeavingPage, reloadOnceForChunkError, resetChunkReloadGuard } from '../lib/chunkReload';
 
 interface Props {
   children: ReactNode;
@@ -20,9 +20,11 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    const chunk = isChunkError(error);
+    // Чанк оборвал переход, на который читатель уже ушёл: пререндер остаётся на экране до него.
+    if (chunk && isLeavingPage()) return;
     // Не загрузился чанк первой страницы: слой с пререндером закрыл бы сообщение об ошибке.
     releasePrerender();
-    const chunk = isChunkError(error);
     console.error(chunk ? '[ChunkLoadError]' : '[AppError]', error.message, '\n', error.stack, '\nComponent stack:', info.componentStack);
 
     // React 18: ошибки, пойманные boundary, не доходят до window.onerror — без явного

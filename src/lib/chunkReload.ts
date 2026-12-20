@@ -11,11 +11,21 @@ export function isChunkError(e: unknown): boolean {
 
 const RELOAD_KEY = 'chunk-reload-at';
 
+// Переход на другую страницу в Firefox и Safari обрывает ещё грузящийся чанк. Это не сломанная
+// загрузка: релоад отменил бы переход, и клик по ссылке до монтирования страницы пропадал бы.
+const LEAVING_MS = 10_000;
+let leftAt = 0;
+
+export function isLeavingPage(): boolean {
+  return Date.now() - leftAt < LEAVING_MS;
+}
+
 /**
  * Перезагружает страницу один раз. Метка в sessionStorage защищает от петли:
  * повторный авторелоад — не раньше чем через 15 с. Возвращает true, если релоад начат.
  */
 export function reloadOnceForChunkError(): boolean {
+  if (isLeavingPage()) return false;
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
     if (Date.now() - last <= 15_000) return false;
@@ -32,6 +42,7 @@ export function reloadOnceForChunkError(): boolean {
  * после `preventDefault()` Vite отдаёт из import() undefined, и React.lazy падает на `.default`.
  */
 export function listenForPreloadError(): void {
+  window.addEventListener('beforeunload', () => { leftAt = Date.now(); });
   window.addEventListener('vite:preloadError', () => { reloadOnceForChunkError(); });
 }
 
