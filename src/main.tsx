@@ -35,7 +35,10 @@ import { initAnalyticsIfConsented } from './lib/analytics';
 import { captureTelegramCallback } from './lib/telegramCallback';
 import { registerServiceWorker } from './lib/swRegister';
 import { settlePrerender } from './lib/prerendered';
+import { keepSelectPickerKeys } from './lib/selectPickerKeys';
 
+// Первым из слушателей window: клавиши из открытого списка не должны доходить до остальных.
+keepSelectPickerKeys();
 captureTelegramCallback();
 startMonitoring();
 registerServiceWorker();

@@ -394,6 +394,10 @@ Sidebar annotations that reference highlighted passages.
 - **Body text:** IBM Plex Sans, 12.5px, `ink`, line-height 1.55.
 - **Quote reference:** Italic, `ink-muted`, 11.5px, `oak-border` left-stroke 1.5px — the excerpt from the manuscript.
 
+### Dropdowns
+
+Value pickers are plain `<select>` elements. The closed field keeps its own class (`.input`, `.map-popup-select`, `.split-select`); the open list is styled once, globally, in `design-system.css` through `appearance: base-select`: `--bg-deep` surface, `--shadow-pop`, thin scrollbar, checked option on `--surface-3` with an accent checkmark. Don't style a single `select`'s list locally and don't replace `<select>` with a hand-made listbox. Browsers without `base-select` show the system list. Keys pressed inside the open list never reach the page (`src/lib/selectPickerKeys.ts`).
+
 ## 6. Do's and Don'ts
 
 ### Do:
@@ -431,7 +435,7 @@ Every scrollable container in the product uses one of three explicit scrollbar p
 - **Thin panel** (`.sb-body`, `.rp-body` and similar overflow panels): `scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent`. A minimal thumb, no visible rail. The thumb appears only when the user scrolls.
 - **Hidden** (`.tb` toolbar): `scrollbar-width: none` + `::-webkit-scrollbar { display: none }`. The container is overflow-scrollable but the scrollbar is completely invisible — toolbars communicate overflow with fade gradients or truncation, not a scrollbar.
 - **Sheet** (`.sheet-wrap`): Custom webkit — 5px width, pill thumb (`border-radius: 999px`), `var(--surface-3)` fill at rest, `var(--border-strong)` on hover, transparent track. The manuscript scroll container is the most prominent in the product, so its scrollbar gets a deliberate hover state.
-- **Global fallback** (`.as ::-webkit-scrollbar`): 10px width, `var(--border)` thumb, transparent track — for any `.as` child container not explicitly covered above.
+- **Global fallback** (`html::-webkit-scrollbar` for the window itself, `.as ::-webkit-scrollbar` for containers): 10px width, `var(--border)` thumb, transparent track — for any `.as` child container not explicitly covered above.
 
 ### Named Rules
 
