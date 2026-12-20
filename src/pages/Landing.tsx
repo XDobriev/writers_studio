@@ -14,6 +14,8 @@ import { faqJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { usePageMeta } from '../lib/usePageMeta';
 import { PageEntranceContext } from '../components/PageMotion';
 import { trackGoal } from '../lib/analytics';
+import type { MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 
 export default function Landing() {
   usePageMeta({
@@ -29,8 +31,13 @@ export default function Landing() {
 
   // Нижние секции откладываем (content-visibility), только если в ссылке нет якоря: высоты пропущенных секций
   // браузер оценивает приблизительно, и переход на /#faq промахивался бы мимо цели.
-  const [deferBelowFold] = useState(() => !window.location.hash);
+  const [deferBelowFold, setDeferBelowFold] = useState(() => !window.location.hash);
   const deferClass = deferBelowFold ? 'lnd-defer' : undefined;
+
+  // То же с щелчком по ссылке на раздел: настоящие высоты нужны до того, как браузер посчитает, куда прокрутить.
+  const showAllBeforeAnchor = (event: MouseEvent) => {
+    if ((event.target as Element).closest('a[href^="#"]')) flushSync(() => setDeferBelowFold(false));
+  };
 
   // Лендинг рисуется уже после загрузки страницы, поэтому браузер сам к якорю (/#pricing) не прокручивает.
   const landingVisible = !initializing && !session;
@@ -41,11 +48,21 @@ export default function Landing() {
     return () => cancelAnimationFrame(frame);
   }, [landingVisible]);
 
+  // Якорь сменили без щелчка по странице (адресная строка, «назад»): браузер уже прокрутил по оценкам.
+  useEffect(() => {
+    const onHashChange = () => {
+      flushSync(() => setDeferBelowFold(false));
+      document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   if (initializing) return null;
   if (session) return <Navigate to="/books" replace />;
 
   return (
-    <div className="as" style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', overflowX: 'hidden' }}>
+    <div className="as" onClickCapture={showAllBeforeAnchor} style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', overflowX: 'hidden' }}>
       <LandingNav />
       <main>
         <LandingHero />
