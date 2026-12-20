@@ -15,7 +15,7 @@ vi.mock('./supabase', () => ({
     auth: {
       getSession: () => getSession(),
       refreshSession: () => refreshSession(),
-      signOut: () => signOutMock(),
+      signOut: (...args: unknown[]) => signOutMock(...args),
       onAuthStateChange: (cb: (event: string, session: Session | null) => void) => {
         authListener = cb;
         return { data: { subscription: { unsubscribe: () => { authListener = null; } } } };
@@ -149,6 +149,8 @@ describe('AuthProvider (офлайн-сессия)', () => {
     });
 
     expect(await getCachedChapterContent('ch-secret')).toBeNull();
+    // Только этот браузер: по умолчанию supabase-js отзывает сеансы на всех устройствах.
+    expect(signOutMock).toHaveBeenCalledWith({ scope: 'local' });
   });
 });
 
