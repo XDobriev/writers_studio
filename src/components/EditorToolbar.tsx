@@ -146,7 +146,7 @@ function PortalDropdown({
     : { top: rect.bottom + 4 };
   const availableHeight = openAbove ? rect.top : spaceBelow;
   const scrollStyle = availableHeight < 240
-    ? { maxHeight: Math.max(0, availableHeight - 8), overflowY: 'auto' as const }
+    ? { maxHeight: Math.max(0, availableHeight - 8), overflowY: 'auto' as const, scrollbarWidth: 'thin' as const, scrollbarColor: 'var(--surface-3) transparent' }
     : undefined;
   const viewportWidth = window.innerWidth;
 

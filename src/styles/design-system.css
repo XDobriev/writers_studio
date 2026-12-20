@@ -1515,6 +1515,60 @@ select.input {
   padding-right: 32px;
   cursor: pointer;
 }
+
+/* ── Выпадающие списки ──
+   Окно списка и пункты в стиле продукта (вид — как у «Момента истории»).
+   Браузеры без base-select (Firefox, старый Safari) показывают системный список. */
+@supports (appearance: base-select) {
+  /* .input и .map-popup-select названы отдельно: их appearance: none иначе перебивает */
+  select, select.input, select.map-popup-select,
+  select::picker(select) { appearance: base-select; }
+
+  select {
+    min-width: 0; min-height: 0; flex-wrap: nowrap; align-items: center; gap: 4px;
+    overflow: hidden; white-space: nowrap; cursor: pointer;
+    /* !important: шеврон стоит у самой рамки, иначе за ним торчит хвост длинного названия */
+    padding-right: 0 !important;
+  }
+  /* свой шеврон один на всех, фоновый из .input и .map-popup-select не дублируем */
+  select.input, select.map-popup-select { background-image: none; }
+  /* sticky и фон поля: длинное название уходит под шеврон, а не выталкивает его */
+  select::picker-icon {
+    content: ''; flex: none; position: sticky; right: 0; margin-left: auto;
+    width: 28px; height: 16px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239a8a78' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") center no-repeat;
+    background-color: inherit;
+  }
+  select:open::picker-icon { transform: rotate(180deg); }
+
+  select::picker(select) {
+    box-sizing: border-box; margin-block: 4px; padding: 4px;
+    min-width: anchor-size(width); max-width: min(360px, calc(100vw - 16px)); max-height: min(280px, 100%);
+    overflow-x: hidden; overflow-y: auto;
+    background: var(--bg-deep); color: var(--ink);
+    border: 1px solid var(--border); border-radius: var(--r-2); box-shadow: var(--shadow-pop);
+    scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
+  }
+  select option {
+    box-sizing: border-box; min-height: 32px; padding: 6px 10px; gap: 8px; align-items: center;
+    border-radius: var(--r-1); background: transparent; color: var(--ink);
+    font: 400 var(--fs-ui)/1.4 var(--font-ui); white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+  }
+  select option:hover, select option:focus-visible { background: var(--surface-2); outline: none; }
+  select option:checked { background: var(--surface-3); font-weight: 500; }
+  select option:disabled { color: var(--ink-4); cursor: default; }
+  select option::checkmark { order: 1; margin-left: auto; color: var(--accent); font-size: var(--fs-meta); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (appearance: base-select) {
+    select:open::picker(select) { animation: dropdown-in 0.12s var(--ease-out-quint) both; }
+  }
+}
+@media (max-width: 767px) {
+  @supports (appearance: base-select) {
+    select option { min-height: 40px; }
+  }
+}
 .label {
   font: 500 var(--fs-meta) var(--font-mono);
   color: var(--ink-3);

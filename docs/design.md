@@ -394,6 +394,10 @@ Sidebar annotations that reference highlighted passages.
 - **Body text:** IBM Plex Sans, 12.5px, `ink`, line-height 1.55.
 - **Quote reference:** Italic, `ink-muted`, 11.5px, `oak-border` left-stroke 1.5px — the excerpt from the manuscript.
 
+### Dropdowns
+
+Value pickers are plain `<select>` elements. The closed field keeps its own class (`.input`, `.map-popup-select`, `.split-select`); the open list is styled once, globally, in `design-system.css` through `appearance: base-select`: `--bg-deep` surface, `--shadow-pop`, thin scrollbar, checked option on `--surface-3` with an accent checkmark. Don't style a single `select`'s list locally and don't replace `<select>` with a hand-made listbox. Browsers without `base-select` show the system list. Keys pressed inside the open list never reach the page (`src/lib/selectPickerKeys.ts`).
+
 ## 6. Do's and Don'ts
 
 ### Do:
