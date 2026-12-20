@@ -3,20 +3,18 @@ import { motion, useReducedMotion } from 'framer-motion';
 
 interface AnimatedPricingCardProps {
   children: ReactNode;
-  featured?: boolean;
   className?: string;
   style?: CSSProperties;
   onClick?: () => void;
 }
 
-export function AnimatedPricingCard({ children, featured = false, className = '', style, onClick }: AnimatedPricingCardProps) {
+export function AnimatedPricingCard({ children, className = '', style, onClick }: AnimatedPricingCardProps) {
   const prefersReducedMotion = useReducedMotion();
   return (
     <motion.div
       className={className}
-      initial={{ y: prefersReducedMotion ? 0 : (featured ? -6 : 0) }}
       whileHover={prefersReducedMotion ? {} : {
-        y: featured ? -10 : -6,
+        y: -6,
         scale: 1.02,
         boxShadow: '0 0 28px color-mix(in oklch, var(--accent) 20%, transparent), 0 12px 28px oklch(0 0 0 / 0.4)',
       }}
