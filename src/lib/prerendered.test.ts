@@ -35,6 +35,37 @@ describe('settlePrerender', () => {
     expect(root.getAttribute('style')).toBeFalsy();
   });
 
+  const showsAll = () => document.documentElement.classList.contains('lnd-show-all');
+
+  // Высоты отложенных секций браузер только оценивает: пока читатель смотрит пререндер, любое его
+  // действие включает настоящие высоты и в нём, и в странице под ним — иначе после подмены он в другом месте.
+  it.each(['wheel', 'touchstart', 'pointerdown', 'keydown', 'scroll'])('действие читателя (%s) до появления страницы выключает отложенную отрисовку', (type) => {
+    const { html, root } = page('<h1>Пишите роман</h1>');
+    settlePrerender(root, html);
+    expect(showsAll()).toBe(false);
+    window.dispatchEvent(new Event(type));
+    expect(showsAll()).toBe(true);
+    document.documentElement.classList.remove('lnd-show-all');
+  });
+
+  it('страница уже прокручена без события (восстановление позиции): тоже выключает', () => {
+    const { html, root } = page('<h1>Пишите роман</h1>');
+    settlePrerender(root, html);
+    Object.defineProperty(window, 'scrollY', { value: 1200, configurable: true });
+    releasePrerender();
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    expect(showsAll()).toBe(true);
+    document.documentElement.classList.remove('lnd-show-all');
+  });
+
+  it('читатель ничего не делал, и после подмены его действия уже не считаются', () => {
+    const { html, root } = page('<h1>Пишите роман</h1>');
+    settlePrerender(root, html);
+    releasePrerender();
+    window.dispatchEvent(new Event('wheel'));
+    expect(showsAll()).toBe(false);
+  });
+
   it('после первой страницы пререндер освобождён', () => {
     const { html, root } = page('<h1>Пишите роман</h1>');
     settlePrerender(root, html);

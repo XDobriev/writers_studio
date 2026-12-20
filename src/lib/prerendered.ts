@@ -9,6 +9,13 @@ let kept = false;
 let layer: HTMLElement | null = null;
 let covered: HTMLElement | null = null;
 
+// Высоты отложенных секций лендинга (.lnd-defer) браузер только оценивает, и у пререндера и страницы
+// React они расходятся. Как только читатель что-то делает с пререндером (раньше, чем страница сдвинется),
+// секции рисуются целиком в обоих, иначе после подмены он окажется в другом разделе.
+const INTENT = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'scroll'];
+const showAll = () => document.documentElement.classList.add('lnd-show-all');
+const watch = (on: boolean) => INTENT.forEach((type) => window[on ? 'addEventListener' : 'removeEventListener'](type, showAll, { capture: true, passive: true }));
+
 // До первого рендера. index.html помечает <html class="prerender-stale">, когда предотрисованный
 // лендинг из SPA-fallback не относится к текущему маршруту: его чистим, чтобы под React не было чужой
 // разметки. Иначе пререндер остаётся на экране, и первая страница читает это (isPrerenderKept).
@@ -28,6 +35,7 @@ export function settlePrerender(root: HTMLElement, html: Element): void {
   // Не display:none: страница под слоем должна мерить свои размеры по-настоящему.
   covered = root;
   root.style.cssText = 'position:absolute;top:0;left:0;width:100%;visibility:hidden';
+  watch(true);
 }
 
 // Только чтение: страница спрашивает это в рендере, а рендер может повториться (ленивое содержимое
@@ -41,6 +49,9 @@ export function isPrerenderKept(): boolean {
 // внутри сессии (например, из /login) входит как обычно.
 export function releasePrerender(): void {
   kept = false;
+  // Позицию могли восстановить без единого события.
+  if (layer && window.scrollY > 0) showAll();
+  watch(false);
   layer?.remove();
   covered?.removeAttribute('style');
   layer = null;

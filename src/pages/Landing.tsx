@@ -1,5 +1,5 @@
 import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
 import { Icon } from '../components/Icon';
@@ -106,7 +106,6 @@ function LandingNav() {
 function LandingHero() {
   // Страница смонтирована поверх пререндера: заголовок уже на экране, вход с нуля не проигрываем.
   const overPrerender = useContext(PageEntranceContext);
-  const navigate = useNavigate();
 
   return (
     <section className="lnd-hero">
@@ -126,12 +125,12 @@ function LandingHero() {
               Главы, персонажи, хронология и карта мира&nbsp;— рядом с рукописью. Пишете вы, не нейросеть.
             </motion.p>
             <motion.div variants={heroItemVariants} className="lnd-hero-actions">
-              <SpotlightButton className="btn btn--primary lnd-hero-btn" onClick={() => { trackGoal('cta_signup_hero'); navigate('/login?tab=signup'); }}>
+              <SpotlightButton to="/login?tab=signup" className="btn btn--primary lnd-hero-btn" onClick={() => trackGoal('cta_signup_hero')}>
                 Начать писать бесплатно
               </SpotlightButton>
-              <button type="button" className="btn lnd-hero-btn lnd-hero-btn--second" onClick={() => { trackGoal('cta_demo_hero'); navigate('/demo'); }}>
+              <Link to="/demo" className="btn lnd-hero-btn lnd-hero-btn--second" onClick={() => trackGoal('cta_demo_hero')}>
                 Посмотреть редактор
-              </button>
+              </Link>
             </motion.div>
             <motion.p variants={heroItemVariants} className="lnd-hero-note">
               Одна книга бесплатно навсегда. Без банковской карты.
@@ -289,7 +288,6 @@ function LandingFAQ() {
 // ─── CTA ──────────────────────────────────────────────────────────────────────
 
 function LandingCTA() {
-  const navigate = useNavigate();
   const decoRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -323,7 +321,7 @@ function LandingCTA() {
           Бесплатно, без банковской карты, без 14-дневного триала. Регистрация в три клика — и у вас открыт первый лист.
         </p>
         <div style={{ display: 'inline-flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
-          <SpotlightButton className="btn btn--primary" style={{ height: 50, padding: '0 28px', fontSize: 'var(--fs-lg)', display: 'inline-flex', alignItems: 'center' }} onClick={() => { trackGoal('cta_signup_final'); navigate('/login?tab=signup'); }}>
+          <SpotlightButton to="/login?tab=signup" className="btn btn--primary" style={{ height: 50, padding: '0 28px', fontSize: 'var(--fs-lg)', display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }} onClick={() => trackGoal('cta_signup_final')}>
             Начать писать бесплатно
           </SpotlightButton>
           <Link to="/demo" onClick={() => trackGoal('cta_demo_final')} className="btn" style={{ height: 50, padding: '0 22px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>

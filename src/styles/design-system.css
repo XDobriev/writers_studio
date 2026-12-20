@@ -3082,6 +3082,8 @@ select.input {
 /* Внимание: content-visibility включает paint-containment, всё выступающее за рамку обёртки обрежется
    (тени, бейджи у карточек тарифов лежат в паддингах секций). При изменении секций сверяйте скриншоты. */
 .lnd-defer { content-visibility: auto; contain-intrinsic-size: auto 720px; }
+/* Читатель действовал, пока на экране был пререндер: настоящие высоты нужны, чтобы после подмены он остался на месте (prerendered.ts). */
+.lnd-show-all .lnd-defer { content-visibility: visible; }
 /* Первый экран: текст и окно редактора. Две колонки — только от 1200px, ниже окно под текстом. */
 .lnd-hero { position: relative; overflow: hidden; background: var(--bg-deep); padding: clamp(120px,14vw,160px) clamp(20px,4vw,56px) clamp(64px,8vw,80px); }
 .lnd-hero-backdrop {
@@ -3100,7 +3102,7 @@ select.input {
 .lnd-max :is(h2, h3) { text-wrap: balance; }
 .lnd-hero-lead { font: 400 19px/1.55 var(--font-serif); color: color-mix(in oklch, var(--ink) 50%, var(--ink-2)); max-width: 480px; margin-bottom: 32px; }
 .lnd-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 28px; }
-.lnd-hero-btn { height: 50px; padding: 0 22px; font-size: var(--fs-lg); display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+.lnd-hero-btn { height: 50px; padding: 0 22px; font-size: var(--fs-lg); display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; text-decoration: none; }
 .lnd-hero-note { font: 400 var(--fs-lg)/1.5 var(--font-ui); color: color-mix(in oklch, var(--ink) 50%, var(--ink-2)); margin: 0; }
 @media (min-width: 1200px) {
   .lnd-hero { padding-top: 138px; }
