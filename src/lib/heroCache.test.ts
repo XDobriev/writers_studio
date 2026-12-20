@@ -21,6 +21,19 @@ describe('кэш снимков героя лендинга (T-37)', () => {
     expect(version).toBe(createHash('sha1').update(readFileSync(`public${path}`)).digest('hex').slice(0, 8));
   });
 
+  // Иначе отсутствующий снимок отдаётся как index.html и на год ложится в кэш под видом картинки.
+  it('отсутствующий снимок — 404, а не index.html', () => {
+    expect(nginx).toMatch(/location \^~ \/hero\/ \{\s*try_files \$uri =404;/);
+  });
+
+  // index.html с новым ?v= не должен появиться раньше самой картинки: старая закэшировалась бы на год.
+  it('деплой заливает снимки раньше index.html', () => {
+    const workflow = readFileSync('.github/workflows/deploy-timeweb.yml', 'utf8');
+    const hero = workflow.indexOf(' dist/hero/ ');
+    expect(hero).toBeGreaterThan(-1);
+    expect(hero).toBeLessThan(workflow.indexOf(" --exclude '/assets/' "));
+  });
+
   it('адрес с версией кэшируется на год, без версии — на сутки', () => {
     expect(cacheControl(HERO_CAPTURE.desktop.src)).toBe('public, max-age=31536000, immutable');
     expect(cacheControl('/hero/editor-desktop.webp')).toBe('public, max-age=86400');
