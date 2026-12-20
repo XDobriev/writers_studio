@@ -6,7 +6,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ChapterMeta } from './chapters';
 import type { DraftScene } from './draftScenes';
-import { QUERY_KEYS } from './queries';
+import { QUERY_KEYS, fetchChapterList, useChapters } from './queries';
+import { clearOfflineStore, ensureOfflineStoreOwner, keepDeleteForNextLaunch, listOutboxItems } from './offlineStore';
+import { offlineChapters } from './offlineEntities';
 
 const createChapterMock = vi.fn();
 const listChaptersMetaMock = vi.fn();
@@ -51,8 +53,10 @@ describe('useOutlineMutations chapter types & numbering', () => {
   const navigateMock = vi.fn();
   const setErrorMock = vi.fn();
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    localStorage.clear();
+    await clearOfflineStore();
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -584,5 +588,126 @@ describe('useOutlineMutations chapter types & numbering', () => {
     expect(result).toBe(false);
     expect(cancelChapterMock).not.toHaveBeenCalled();
     expect(deleteChapterMock).not.toHaveBeenCalled();
+  });
+
+  it('B-61: немедленная перезагрузка до ответа DELETE не возвращает удалённую главу', async () => {
+    const c1: ChapterMeta = {
+      id: 'c-1', book_id: 'book-1', user_id: 'user-1', title: 'Глава 1', position: 0,
+      words: 100, status: 'draft', synopsis: '', created_at: '2026-01-01', updated_at: '2026-01-01',
+    };
+    const c2: ChapterMeta = {
+      id: 'c-2', book_id: 'book-1', user_id: 'user-1', title: 'Глава 2', position: 1,
+      words: 200, status: 'draft', synopsis: '', created_at: '2026-01-02', updated_at: '2026-01-02',
+    };
+    await ensureOfflineStoreOwner('user-1');
+    localStorage.setItem('lastChapter_book-1', 'c-1');
+    setup([c1, c2]);
+    queryClient.setQueryData(QUERY_KEYS.chapterContent('c-1'), { id: 'c-1', content: '<p>Текст 1</p>' });
+    // Имитируем медленный ответ сервера: страница закрывается до завершения запроса.
+    deleteChapterMock.mockImplementationOnce(() => new Promise<void>(() => {}));
+
+    act(() => { void mutations!.deleteChapter('c-1'); });
+
+    // Синхронно, до любого await, намерение удалить уже лежит в localStorage, а lastChapter не тронут до ответа.
+    expect(localStorage.getItem('as-draft:delete:chapter:c-1')).not.toBeNull();
+    expect(localStorage.getItem('lastChapter_book-1')).toBe('c-1');
+
+    // Новый запуск после перезагрузки: сервер всё ещё отдаёт c-1, потому что DELETE не ушёл.
+    listChaptersMetaMock.mockResolvedValueOnce([c1, c2]);
+    await ensureOfflineStoreOwner('user-1');
+
+    const outbox = await listOutboxItems('book-1');
+    expect(outbox).toEqual([expect.objectContaining({
+      kind: 'chapter_delete',
+      entityId: 'c-1',
+      seen: ['<p>Текст 1</p>'],
+    })]);
+    expect((await fetchChapterList('book-1')).map((c) => c.id)).toEqual(['c-2']);
+  });
+
+  it('B-61: после обычного удаления или настоящей ошибки сервера синхронная запись удаляется', async () => {
+    const c1: ChapterMeta = {
+      id: 'c-1', book_id: 'book-1', user_id: 'user-1', title: 'Глава 1', position: 0,
+      words: 100, status: 'draft', synopsis: '', created_at: '2026-01-01', updated_at: '2026-01-01',
+    };
+    setup([c1]);
+    deleteChapterMock.mockResolvedValueOnce(undefined);
+    await act(async () => { await mutations!.deleteChapter('c-1'); });
+    expect(localStorage.getItem('as-draft:delete:chapter:c-1')).toBeNull();
+
+    localStorage.setItem('lastChapter_book-1', 'c-1');
+    setup([c1]);
+    deleteChapterMock.mockRejectedValueOnce(new Error('Нет прав'));
+    await act(async () => { await mutations!.deleteChapter('c-1'); });
+    expect(localStorage.getItem('as-draft:delete:chapter:c-1')).toBeNull();
+    expect(localStorage.getItem('lastChapter_book-1')).toBe('c-1');
+  });
+
+  it('B-61: обрыв сети во время удаления не откатывает главу и ставит удаление в очередь', async () => {
+    const c1: ChapterMeta = {
+      id: 'c-1', book_id: 'book-1', user_id: 'user-1', title: 'Глава 1', position: 0,
+      words: 100, status: 'draft', synopsis: '', created_at: '2026-01-01', updated_at: '2026-01-01',
+    };
+    setup([c1]);
+    deleteChapterMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    let ok = false;
+    await act(async () => { ok = await mutations!.deleteChapter('c-1'); });
+
+    expect(ok).toBe(true);
+    expect(setErrorMock).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters('book-1'))).toEqual([]);
+    expect((await listOutboxItems('book-1')).map((i) => i.kind)).toEqual(['chapter_delete']);
+  });
+
+  it('B-61: AbortError во время удаления тоже ставит удаление в очередь, а не оставляет только в localStorage', async () => {
+    const c1: ChapterMeta = {
+      id: 'c-1', book_id: 'book-1', user_id: 'user-1', title: 'Глава 1', position: 0,
+      words: 100, status: 'draft', synopsis: '', created_at: '2026-01-01', updated_at: '2026-01-01',
+    };
+    setup([c1]);
+    const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    deleteChapterMock.mockRejectedValueOnce(abortErr);
+
+    let ok = false;
+    await act(async () => { ok = await mutations!.deleteChapter('c-1'); });
+
+    expect(ok).toBe(true);
+    expect(setErrorMock).not.toHaveBeenCalled();
+    expect((await listOutboxItems('book-1')).map((i) => i.kind)).toEqual(['chapter_delete']);
+  });
+
+  it('B-61: синхронно записанное удаление скрывает главу в useChapters и fetchChapterList сразу до ответа IDB', async () => {
+    const c1: ChapterMeta = {
+      id: 'c-1', book_id: 'book-1', user_id: 'user-1', title: 'Глава 1', position: 0,
+      words: 100, status: 'draft', synopsis: '', created_at: '2026-01-01', updated_at: '2026-01-01',
+    };
+    const c2: ChapterMeta = {
+      id: 'c-2', book_id: 'book-1', user_id: 'user-1', title: 'Глава 2', position: 1,
+      words: 200, status: 'draft', synopsis: '', created_at: '2026-01-02', updated_at: '2026-01-02',
+    };
+    keepDeleteForNextLaunch({
+      id: offlineChapters.key('c-1'),
+      kind: 'chapter_delete',
+      entityId: 'c-1',
+      bookId: 'book-1',
+      queuedAt: 1,
+    });
+    // Даже до ensureOfflineStoreOwner / переноса в outbox fetchChapterList и первый рендер useChapters скрывают c-1.
+    listChaptersMetaMock.mockResolvedValueOnce([c1, c2]);
+    expect((await fetchChapterList('book-1')).map((c) => c.id)).toEqual(['c-2']);
+
+    queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters('book-1'), [c1, c2]);
+    let firstRenderIds: string[] | undefined;
+    function Probe() {
+      const { data } = useChapters('book-1');
+      if (firstRenderIds === undefined && data) firstRenderIds = data.map((c) => c.id);
+      return null;
+    }
+    await act(async () => {
+      root!.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Probe)));
+      await Promise.resolve();
+    });
+    expect(firstRenderIds).toEqual(['c-2']);
   });
 });

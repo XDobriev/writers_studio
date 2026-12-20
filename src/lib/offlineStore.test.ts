@@ -21,6 +21,7 @@ import {
   getBookOfflineStats,
   getCachedChapterContent,
   getOutboxItem,
+  keepDeleteForNextLaunch,
   keepEditForNextLaunch,
   listCachedChaptersForBook,
   listOfflineConflicts,
@@ -281,6 +282,62 @@ describe('offlineStore', () => {
       await ensureOfflineStoreOwner('user-A');
 
       expect(await listOutboxItems()).toHaveLength(0);
+    });
+  });
+
+  describe('удаление перед немедленным закрытием вкладки (B-61)', () => {
+    const delChapter = (entityId: string, seen?: string[]) => ({
+      id: offlineChapters.key(entityId),
+      kind: 'chapter_delete' as const,
+      entityId,
+      bookId: 'book-1',
+      ...(seen ? { seen } : null),
+      queuedAt: 2,
+    });
+
+    it('при следующем запуске переезжает в очередь и сохраняет неотправленную правку для корзины', async () => {
+      await ensureOfflineStoreOwner('user-A');
+      await upsertOutboxItem({
+        id: offlineChapters.key('ch-1'), kind: 'chapter_update', entityId: 'ch-1', bookId: 'book-1',
+        patch: { content: '<p>Свежий текст</p>', words: 2 }, baseUpdatedAt: 'v1', queuedAt: 1,
+      });
+      keepDeleteForNextLaunch(delChapter('ch-1', ['<p>Свежий текст</p>']));
+
+      await ensureOfflineStoreOwner('user-A');
+
+      const [item] = await listOutboxItems('book-1');
+      expect(item).toMatchObject({
+        kind: 'chapter_delete',
+        entityId: 'ch-1',
+        seen: ['<p>Свежий текст</p>'],
+        unsent: { patch: { content: '<p>Свежий текст</p>', words: 2 }, baseUpdatedAt: 'v1' },
+      });
+      expect(localStorage.getItem('as-draft:delete:chapter:ch-1')).toBeNull();
+    });
+
+    it('аннулирует несозданную пустую главу из очереди', async () => {
+      await ensureOfflineStoreOwner('user-A');
+      await upsertOutboxItem({
+        id: offlineChapters.key('ch-new'), kind: 'chapter_create', entityId: 'ch-new', bookId: 'book-1',
+        payload: { id: 'ch-new', title: 'Глава 1', position: 0, content: '', words: 0, status: 'draft', synopsis: '' },
+        queuedAt: 1,
+      });
+      keepDeleteForNextLaunch(delChapter('ch-new'));
+
+      await ensureOfflineStoreOwner('user-A');
+
+      expect(await listOutboxItems('book-1')).toEqual([]);
+      expect(localStorage.getItem('as-draft:delete:chapter:ch-new')).toBeNull();
+    });
+
+    it('другому пользователю не достаётся', async () => {
+      await ensureOfflineStoreOwner('user-A');
+      keepDeleteForNextLaunch(delChapter('ch-1'));
+
+      await ensureOfflineStoreOwner('user-B');
+
+      expect(await listOutboxItems()).toEqual([]);
+      expect(localStorage.getItem('as-draft:delete:chapter:ch-1')).toBeNull();
     });
   });
 

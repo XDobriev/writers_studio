@@ -135,7 +135,13 @@ function readLocalSession(): {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [initial] = useState(readLocalSession);
+  const [initial] = useState(() => {
+    const init = readLocalSession();
+    // Поднимаем барьер владельца до рендера детей: запросы списков должны увидеть
+    // перенесённые из localStorage удаления и правки при немедленной перезагрузке (B-61).
+    if (init.session?.user?.id) void ensureOfflineStoreOwner(init.session.user.id);
+    return init;
+  });
   const { session: localSession, staleSession, hadToken, offlineFallback } = initial;
   const [session, setSession] = useState<Session | null>(localSession);
   const [loading, setLoading] = useState(localSession === null);
@@ -162,10 +168,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const getSessionPending = useRef(true);
 
   useEffect(() => {
-    if (localSession?.user?.id) {
-      void ensureOfflineStoreOwner(localSession.user.id);
-    }
-
     // Fallback-таймаут на случай медленного Supabase (throttled ISP, VPS /sb прокси).
     // В офлайне со staleSession ждать 15 с не нужно — сразу открываем локальную книгу.
     const fallback = setTimeout(() => {

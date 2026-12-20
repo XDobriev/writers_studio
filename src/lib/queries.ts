@@ -33,7 +33,7 @@ import {
 } from './crossrefs';
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
-import { listOutboxItems, useOutboxBookItems } from './offlineStore';
+import { listKeptDeletesForBook, listOutboxItems, useOutboxBookItems } from './offlineStore';
 import { offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
 import { DemoCastContext } from './demoCast';
 
@@ -178,24 +178,35 @@ export function useBookOwnerIsPaid(bookId: string | undefined) {
   ));
 }
 
-// Глава, ждущая создания, есть только в очереди: без наложения перечитанный список терял бы её,
-// и редактор уходил бы в первую главу. Очередь читается раньше сервера, чтобы глава, отправленная
-// между чтениями, не пропала из обоих. Текст в список глав не кладётся.
+// Глава, ждущая создания или удаления, есть в очереди: перечитанный список не должен терять
+// созданную и возвращать удалённую до завершения фоновой синхронизации (B-61).
+// Очередь читается раньше сервера, чтобы глава, отправленная между чтениями, не пропала из обоих.
 export async function fetchChapterList(bookId: string): Promise<ChapterMeta[]> {
   const outbox = await listOutboxItems(bookId);
-  const creates = outbox.filter((item) => item.kind === 'chapter_create');
+  const keptDeletes = listKeptDeletesForBook(bookId, 'chapter_delete');
+  const structural = [
+    ...outbox.filter((item) => item.kind === 'chapter_create' || item.kind === 'chapter_delete'),
+    ...keptDeletes,
+  ];
   const rows = await listChaptersMeta(bookId);
-  if (creates.length === 0) return rows;
-  return offlineChapters.overlay(bookId, rows as Chapter[], creates)
+  if (structural.length === 0) return rows;
+  return offlineChapters.overlay(bookId, rows as Chapter[], structural)
     .map(({ content: _text, ...meta }) => meta);
 }
 
 export function useChapters(bookId: string | undefined) {
-  return useQuery<ChapterMeta[]>(makeQuery(
+  const query = useQuery<ChapterMeta[]>(makeQuery(
     bookId ? QUERY_KEYS.chapters(bookId) : ['chapters', null],
     () => fetchChapterList(bookId!),
     60_000,
   ));
+  const outbox = useOutboxBookItems(bookId);
+  const data = useMemo(() => {
+    if (!query.data || !bookId) return query.data;
+    const deleted = new Set(outbox.filter((i) => i.kind === 'chapter_delete').map((i) => i.entityId));
+    return deleted.size === 0 ? query.data : query.data.filter((c) => !deleted.has(c.id));
+  }, [query.data, bookId, outbox]);
+  return { ...query, data };
 }
 
 export function useChapterContent(chapterId: string | undefined, bookId?: string) {

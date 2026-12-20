@@ -33,10 +33,19 @@ import {
   getChaptersNeedingRenumber,
   type ChapterType,
 } from './chapterNumbering';
-import { getCachedChapterContent, newClientUuid, putCachedChapterContent } from './offlineStore';
+import {
+  forgetKeptDelete,
+  getCachedChapterContent,
+  keepDeleteForNextLaunch,
+  newClientUuid,
+  putCachedChapterContent,
+  watchOfflineWipe,
+} from './offlineStore';
 import { chaptersMutations, draftsMutations } from './offlineAdapters';
 import { offlineChapters, offlineDrafts } from './offlineEntities';
 import { isOfflineNow } from './offlineMutations';
+import { isLeavingPage } from './chunkReload';
+import { isNetworkFailure } from './useOnlineStatus';
 import { useMutationEnv } from './useMutationEnv';
 
 export interface UseOutlineMutationsOptions {
@@ -124,6 +133,7 @@ export function useOutlineMutations({
 
   const deleteChapterAction = useCallback(async (id: string): Promise<boolean> => {
     if (!env || !bookId) return false;
+    const wiped = watchOfflineWipe();
     // До отмены сохранения: она забывает, что показывал редактор.
     const seen = chapterSeenTexts?.(id) ?? [];
     // Решение синхронное: отмена автосохранения должна пройти до любого await.
@@ -136,10 +146,25 @@ export function useOutlineMutations({
     const prevContent = queryClient.getQueryData<{ id: string; content: string }>(
       QUERY_KEYS.chapterContent(id),
     );
+    if (seen.length === 0 && prevContent?.content !== undefined) seen.push(prevContent.content);
+    const keepDelete = () => keepDeleteForNextLaunch({
+      id: offlineChapters.key(id),
+      kind: 'chapter_delete',
+      entityId: id,
+      bookId,
+      ...(seen.length > 0 ? { seen: [...seen] } : null),
+      queuedAt: Date.now(),
+    });
+    // Намерение удалить пишем синхронно до любого await: немедленная перезагрузка или
+    // закрытие вкладки до ответа сервера не вернут главу (B-61).
+    keepDelete();
     removeChapterFromCache(queryClient, bookId, id);
     if (seen.length === 0) {
-      const text = prevContent?.content ?? (await getCachedChapterContent(id))?.content;
-      if (text !== undefined) seen.push(text);
+      const text = (await getCachedChapterContent(id))?.content;
+      if (text !== undefined) {
+        seen.push(text);
+        if (!wiped()) keepDelete();
+      }
     }
     if (useOfflinePath) {
       await queueChapterDeleteOffline(queryClient, bookId, id, seen);
@@ -150,10 +175,19 @@ export function useOutlineMutations({
         seen,
         onKept: (copy) => showKeptCopy(copy, `В удалённой главе был текст, которого не было на этом экране. Он сохранён свободной сценой «${copy.title}».`),
       });
+      if (wiped()) return true;
+      forgetKeptDelete('chapter_delete', id);
       clearStoredLastChapterIfMatches(bookId, id);
       invalidateAfterChapterDelete(queryClient, bookId);
       return true;
     } catch (e) {
+      if (wiped()) return true;
+      const aborted = (e as { name?: string } | null)?.name === 'AbortError' || isLeavingPage();
+      if (isOfflineNow(env) || isNetworkFailure(e) || aborted) {
+        await queueChapterDeleteOffline(queryClient, bookId, id, seen);
+        return true;
+      }
+      forgetKeptDelete('chapter_delete', id);
       setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
       if (removedChapter) {
         queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) => {

@@ -8,7 +8,7 @@
 // - meta: служебные данные (владелец кэша, статус предзагрузки книги, кэш React Query,
 //   журнал конфликтов после офлайн-синхронизации).
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChapterPatch, ChapterStatus } from './chapters';
 import type { DraftScenePatch } from './draftScenes';
 import type { NoteKind } from './notes';
@@ -620,7 +620,7 @@ export async function deleteCachedChapterContent(chapterId: string): Promise<voi
 
 // ── Персистентная очередь синхронизации (Outbox) ───────────────────
 
-function isDeleteKind(kind: OutboxItem['kind']): boolean {
+function isDeleteKind(kind: OutboxItem['kind']): kind is OutboxDeleteItem['kind'] {
   return (
     kind === 'chapter_delete'
     || kind === 'draft_delete'
@@ -990,6 +990,18 @@ function isCreateKind(kind: OutboxItem['kind']): boolean {
   );
 }
 
+function decideOfflineDelete(
+  existing: OutboxItem | undefined,
+  deleteItem: OutboxDeleteItem,
+  inFlightCreate: boolean,
+): OutboxDecision {
+  const next = deleteItem.kind === 'chapter_delete' ? keepUnsentChapter(existing, deleteItem) : deleteItem;
+  const neverSent = existing && isCreateKind(existing.kind) && !inFlightCreate;
+  return neverSent && !(next.kind === 'chapter_delete' && next.unsentCreate)
+    ? { delete: true }
+    : { put: withNextRev(existing, next) };
+}
+
 /**
  * Постановка удаления в outbox:
  * если сущность была создана в офлайне (лежит *_create) и её создание ещё не улетело на сервер,
@@ -999,12 +1011,14 @@ export function queueOfflineDelete(deleteItem: OutboxDeleteItem): Promise<void> 
   // Create, бывший в полёте хоть в какой-то момент, мог дойти до сервера — тогда нужен tombstone.
   const wasInFlight = inFlightCreateKeys.has(deleteItem.id);
   const inFlightCreate = () => wasInFlight || inFlightCreateKeys.has(deleteItem.id);
+  let decision: OutboxDecision = null;
   return mutateOutboxKey(deleteItem.id, (existing) => {
-    const next = deleteItem.kind === 'chapter_delete' ? keepUnsentChapter(existing, deleteItem) : deleteItem;
-    const neverSent = existing && isCreateKind(existing.kind) && !inFlightCreate();
-    return neverSent && !(next.kind === 'chapter_delete' && next.unsentCreate)
-      ? { delete: true }
-      : { put: withNextRev(existing, next) };
+    decision = decideOfflineDelete(existing, deleteItem, inFlightCreate());
+    return decision;
+  }).then(() => {
+    if ((decision && 'delete' in decision) || (isOfflineStoragePersistent() && !memoryOnlyKeys.has(deleteItem.id))) {
+      forgetKeptDelete(deleteItem.kind, deleteItem.entityId);
+    }
   });
 }
 
@@ -1036,6 +1050,7 @@ export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
   const sentRev = sentItem.rev ?? 0;
   // И после создания: копия сцены, ещё не бывшей на сервере, иначе вернулась бы при запуске.
   if (sentItem.kind === 'draft_update' || sentItem.kind === 'draft_create') forgetKeptEdit('draft_update', sentItem.entityId);
+  if (isDeleteKind(sentItem.kind)) forgetKeptDelete(sentItem.kind, sentItem.entityId);
   return mutateOutboxKey(sentItem.id, (existing) => {
     if (!existing) return { delete: true };
     if ((existing.rev ?? 0) === sentRev) return { delete: true };
@@ -1444,9 +1459,13 @@ export type KeptEdit = Extract<OutboxItem, {
 }>;
 
 const KEPT_KEY = /^as-draft:(scene|character|timeline|location|connection):/;
+const KEPT_DELETE_KEY = /^as-draft:delete:(chapter|draft|note|character|timeline):/;
 
 const keptKey = (kind: KeptEdit['kind'], entityId: string) =>
   `as-draft:${kind === 'draft_update' ? 'scene' : kind.slice(0, -'_update'.length)}:${entityId}`;
+
+const keptDeleteKey = (kind: OutboxDeleteItem['kind'], entityId: string) =>
+  `as-draft:delete:${kind.slice(0, -'_delete'.length)}:${entityId}`;
 
 export function keepEditForNextLaunch(item: KeptEdit): void {
   try {
@@ -1456,6 +1475,17 @@ export function keepEditForNextLaunch(item: KeptEdit): void {
 
 export function forgetKeptEdit(kind: KeptEdit['kind'], entityId: string): void {
   try { localStorage.removeItem(keptKey(kind, entityId)); } catch { /* noop */ }
+}
+
+/** Синхронная запись намерения удалить: переживает немедленное закрытие или перезагрузку (B-61). */
+export function keepDeleteForNextLaunch(item: OutboxDeleteItem): void {
+  try {
+    localStorage.setItem(keptDeleteKey(item.kind, item.entityId), JSON.stringify(item));
+  } catch { /* квота или приватный режим: остаются обычные пути отправки */ }
+}
+
+export function forgetKeptDelete(kind: OutboxDeleteItem['kind'], entityId: string): void {
+  try { localStorage.removeItem(keptDeleteKey(kind, entityId)); } catch { /* noop */ }
 }
 
 function listKeptEdits(): KeptEdit[] {
@@ -1471,10 +1501,33 @@ function listKeptEdits(): KeptEdit[] {
   return found;
 }
 
+export function listKeptDeletesForBook(
+  bookId: string,
+  kind?: OutboxDeleteItem['kind'],
+): OutboxDeleteItem[] {
+  return listKeptDeletes().filter((item) => item.bookId === bookId && (!kind || item.kind === kind));
+}
+
+function listKeptDeletes(): OutboxDeleteItem[] {
+  const found: OutboxDeleteItem[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !KEPT_DELETE_KEY.test(key)) continue;
+      try {
+        const item = JSON.parse(localStorage.getItem(key) ?? 'null') as OutboxDeleteItem | null;
+        if (item && isDeleteKind(item.kind) && keptDeleteKey(item.kind, item.entityId) === key) found.push(item);
+      } catch { /* повреждённая запись */ }
+    }
+  } catch { /* нет доступа к localStorage */ }
+  return found;
+}
+
 /** Только внутри цепочки ownerBarrier: обычная запись в outbox сама ждёт этот барьер. */
 async function restoreKeptEditsRaw(): Promise<void> {
   const kept = listKeptEdits();
-  if (kept.length === 0) return;
+  const deletes = listKeptDeletes();
+  if (kept.length === 0 && deletes.length === 0) return;
   const db = await openDb();
   for (const item of kept) {
     const merge = (existing: OutboxItem | undefined): OutboxDecision => ({ put: mergeOutboxItem(existing, item) });
@@ -1487,6 +1540,17 @@ async function restoreKeptEditsRaw(): Promise<void> {
     applyDecisionToMemory(item.id, decision);
     forgetKeptEdit(item.kind, item.entityId);
   }
+  for (const item of deletes) {
+    const decide = (existing: OutboxItem | undefined): OutboxDecision => decideOfflineDelete(existing, item, false);
+    let decision: OutboxDecision;
+    try {
+      decision = db ? await decideInIndexedDb(db, item.id, decide) : decide(memOutbox.get(item.id));
+    } catch {
+      continue;
+    }
+    applyDecisionToMemory(item.id, decision);
+    forgetKeptDelete(item.kind, item.entityId);
+  }
   notifyOutboxChanged();
 }
 
@@ -1497,6 +1561,7 @@ export async function forgetBookOnDevice(bookId: string, chapterIds: readonly st
   const ids = [...chapterIds, ...cached.map((c) => c.id), ...items.map((i) => i.entityId)];
   for (const id of ids) clearDraft(id);
   for (const edit of listKeptEdits()) if (edit.bookId === bookId) forgetKeptEdit(edit.kind, edit.entityId);
+  for (const del of listKeptDeletes()) if (del.bookId === bookId) forgetKeptDelete(del.kind, del.entityId);
   for (const text of listLostTexts()) if (text.bookId === bookId) forgetLostText(text.key);
   await Promise.all([
     ...items.map((i) => removeOutboxItem(i.id)),
@@ -1557,12 +1622,18 @@ export function useOfflinePendingCount(bookId?: string): number {
 
 /** Реактивный список записей outbox для книги (для оверлея кэша в useCharacters / useTimelineEvents). */
 export function useOutboxBookItems(bookId: string | undefined): OutboxItem[] {
-  const [items, setItems] = useState<OutboxItem[]>([]);
+  const [items, setItems] = useState<OutboxItem[]>(() => (bookId ? listKeptDeletesForBook(bookId) : []));
+  const lastBookRef = useRef(bookId);
 
   useEffect(() => {
     if (!bookId) {
+      lastBookRef.current = bookId;
       setItems([]);
       return;
+    }
+    if (lastBookRef.current !== bookId) {
+      lastBookRef.current = bookId;
+      setItems(listKeptDeletesForBook(bookId));
     }
     let alive = true;
     let reqId = 0;
