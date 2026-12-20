@@ -3059,7 +3059,6 @@ select.input {
 }
 
 /* ─── Landing layout ─────────────────────────────────────────────────────── */
-.lnd-price-card--accent { transform: translateY(-8px); }
 .faq-chevron.open { transform: rotate(180deg); }
 .faq-body { display: grid; grid-template-rows: 0fr; }
 .faq-body.open { grid-template-rows: 1fr; }
@@ -3072,9 +3071,6 @@ select.input {
   .faq-body { transition: grid-template-rows 0.3s cubic-bezier(0.16,1,0.3,1); }
   .lnd-browser-mock { transition: transform 0.22s cubic-bezier(0.16,1,0.3,1); }
   .lnd-browser-mock:hover { transform: translateY(-4px); }
-  .lnd-price-card { transition: transform 0.22s cubic-bezier(0.16,1,0.3,1); }
-  .lnd-price-card:hover { transform: translateY(-4px); }
-  .lnd-price-card--accent:hover { transform: translateY(-12px); }
 }
 .lnd-max { max-width: 1300px; margin: 0 auto; }
 /* Нижние секции лендинга: пропускаем отрисовку до прокрутки. `auto` в contain-intrinsic-size
@@ -3126,6 +3122,18 @@ select.input {
 .lnd-feat-row--rev > :last-child { order: 1; }
 .lnd-feat-row-full { padding: 56px 0; border-top: 1px solid var(--border-soft); }
 .lnd-prices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 1100px; margin: 0 auto; }
+.lnd-price-card { display: flex; flex-direction: column; }
+.lnd-price-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.lnd-price-head .bill-toggle__opt { flex: none; padding: 0 10px; }
+.lnd-price-body { display: flex; flex-direction: column; flex: 1; }
+.lnd-price-note { margin: 10px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-4); text-align: center; }
+.lnd-price-note:empty { display: none; }
+/* Три колонки: шапка, цена, описание и список с кнопкой стоят в общих строках сетки, карточки одной высоты. */
+@media (min-width: 1024px) {
+  .lnd-prices { row-gap: 0; }
+  .lnd-prices > *, .lnd-price-card { display: grid; grid-row: span 4; grid-template-rows: subgrid; }
+  .lnd-price-note, .lnd-price-note:empty { display: block; min-height: 3em; }
+}
 .lnd-nav-links { display: flex; gap: 28px; font-size: var(--fs-ui); color: var(--ink-2); }
 .lnd-nav-links a { padding: 12px 0; margin: -12px 0; }
 .lnd-nav-links a:hover { color: var(--ink); }

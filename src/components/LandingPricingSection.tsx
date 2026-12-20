@@ -164,17 +164,17 @@ export function LandingPricing() {
               viewport={{ once: true, margin: '-80px' }}
             >
               <AnimatedPricingCard
-                featured={t.accent}
                 className={`lnd-price-card${t.accent ? ' lnd-price-card--accent' : ''}`}
-                style={{ position: 'relative', background: t.accent ? 'var(--surface)' : 'var(--bg)', border: t.accent ? '1px solid var(--accent)' : '1px solid var(--border-soft)', borderRadius: 14, padding: '32px 28px 28px', display: 'flex', flexDirection: 'column', boxShadow: t.accent ? '0 20px 60px oklch(0 0 0 / 0.3),0 0 0 4px var(--accent-soft)' : 'none' }}
+                style={{ position: 'relative', background: t.accent ? 'var(--surface)' : 'var(--bg)', border: t.accent ? '1px solid var(--accent)' : '1px solid var(--border-soft)', borderRadius: 14, padding: '32px 28px 28px', boxShadow: t.accent ? '0 20px 60px oklch(0 0 0 / 0.3),0 0 0 4px var(--accent-soft)' : 'none' }}
               >
               {t.tag && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', padding: '4px 12px', borderRadius: 'var(--r-full)', background: t.accent ? 'var(--accent-deep)' : 'var(--surface-2)', color: t.accent ? 'var(--on-accent)' : 'var(--ink-2)', font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', border: t.accent ? 'none' : '1px solid var(--border)', whiteSpace: 'nowrap' }}>{t.tag}</div>}
-              <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: t.accent ? 'var(--accent)' : 'var(--ink-3)', marginBottom: 14 }}>{t.name}</div>
-              {t.name === 'Pro' && (
-                <div style={{ marginBottom: 14 }}>
+              <div className="lnd-price-head">
+                <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: t.accent ? 'var(--accent)' : 'var(--ink-3)' }}>{t.name}</div>
+                {t.name === 'Pro' && (
                   <BillingIntervalToggle value={billingInterval} onChange={chooseInterval} grandfathered={early} />
-                </div>
-              )}
+                )}
+              </div>
+              <div>
               <div style={{ marginBottom: 6 }}>
                 {'priceOld' in t && t.priceOld && (
                   <span style={{ display: 'block', font: '400 var(--fs-lg) var(--font-serif)', color: 'var(--ink-4)', textDecoration: 'line-through', marginBottom: 2 }}>
@@ -191,7 +191,9 @@ export function LandingPricing() {
                   {t.promoBadge}
                 </div>
               )}
+              </div>
               <p style={{ font: '400 var(--fs-md)/1.5 var(--font-serif)', color: 'var(--ink-2)', marginBottom: 24, paddingBottom: 24, borderBottom: '1px solid var(--border-soft)' }}>{t.summary}</p>
+              <div className="lnd-price-body">
               <ul style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 28, flex: 1 }}>
                 {t.features.map(([l, on], fi) => (
                   <li key={fi} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 'var(--fs-ui)', color: on ? 'var(--ink)' : 'var(--ink-3)' }}>
@@ -237,12 +239,16 @@ export function LandingPricing() {
                   {checkoutError.message}
                 </p>
               )}
-              {t.name !== 'Free' && (
-                <p style={{ margin: '10px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--ink-4)', textAlign: 'center', lineHeight: 1.5 }}>
-                  Нажимая кнопку, вы соглашаетесь с{' '}
-                  <Link to="/offer" style={{ color: 'var(--ink-3)', textDecoration: 'underline' }}>условиями оферты</Link>
-                </p>
-              )}
+              {/* У Free подписи нет, но место под неё остаётся: кнопки трёх карточек стоят на одном уровне. */}
+              <p className="lnd-price-note">
+                {t.name !== 'Free' && (
+                  <>
+                    Нажимая кнопку, вы соглашаетесь с{' '}
+                    <Link to="/offer" style={{ color: 'var(--ink-3)', textDecoration: 'underline' }}>условиями оферты</Link>
+                  </>
+                )}
+              </p>
+              </div>
               </AnimatedPricingCard>
             </motion.div>
           ))}
