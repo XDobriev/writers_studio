@@ -1,6 +1,8 @@
 import { createDocument, type Editor } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
+import { Transform } from '@tiptap/pm/transform';
 import type { Node } from '@tiptap/pm/model';
+import { loosenSpaces } from './keepSpaces';
 
 /** Та же позиция в абзаце, который не изменился; null — такого абзаца в новом тексте нет. */
 function samePlace(before: Node, after: Node, pos: number): number | null {
@@ -24,7 +26,7 @@ function samePlace(before: Node, after: Node, pos: number): number | null {
  * месте, Ctrl+Z отменяет лишь набранное здесь, а `onUpdate` не срабатывает — это не правка автора.
  */
 export function replaceKeepingCursor(editor: Editor, html: string): void {
-  const next = createDocument(html, editor.schema, editor.options.parseOptions);
+  const next = loosenSpaces(new Transform(createDocument(html, editor.schema, editor.options.parseOptions))).doc;
   const { doc } = editor.state;
   const start = doc.content.findDiffStart(next.content);
   if (start === null) return;

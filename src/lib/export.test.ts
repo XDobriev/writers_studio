@@ -284,6 +284,14 @@ describe('DOCX: ссылки', () => {
 });
 
 describe('TXT / Markdown', () => {
+  // Редактор хранит повторные пробелы неразрывными (B-59); в простом тексте они должны быть обычными.
+  it('двойной пробел выгружается обычными пробелами, одиночный неразрывный остаётся', () => {
+    const spaced = [chapter('c1', 'Глава', '<p>Раз.&nbsp; Два, ст.&nbsp;26</p>', 0)];
+    for (const text of [buildTextDoc(book, spaced, opts), buildMarkdownDoc(book, spaced, opts)]) {
+      expect(text).toContain('Раз.  Два, ст.\u00a026');
+    }
+  });
+
   it('код, списки и примечания попадают в текстовые форматы', () => {
     const txt = buildTextDoc(book, chapters, opts);
     expect(txt).toContain('письмо внутри кода');

@@ -30,6 +30,7 @@ import { SearchHighlight } from '../extensions/SearchHighlight';
 import { useSearchJump } from '../lib/useSearchJump';
 import { editorSchemaExtensions } from '../lib/editorSchema';
 import { stripSoftHyphensFromHtml, stripSoftHyphensFromText } from '../lib/softHyphens';
+import { keepSpaces, loosenSpaces } from '../lib/keepSpaces';
 
 export type { Editor };
 export { stripSoftHyphensFromHtml, stripSoftHyphensFromText };
@@ -195,7 +196,7 @@ export function RichEditor({
       // Служебная транзакция (подсветка, курсор) текст не меняла: пустой абзац за списком или цитатой,
       // который плагин дописал следом, — не правка автора и не повод сохранять главу.
       if (!transaction.docChanged) return;
-      onChange(stripSoftHyphensFromHtml(editor.getHTML()));
+      onChange(keepSpaces(stripSoftHyphensFromHtml(editor.getHTML())));
     },
   }, [contentKey]);
 
@@ -261,6 +262,8 @@ export function RichEditor({
       // Посев — не правка автора: из истории отмены исключён, иначе Ctrl+Z стирает загруженный текст.
       editor.chain().setMeta('addToHistory', false).setContent(clean, { emitUpdate: false }).run();
     }
+    const loose = loosenSpaces(editor.state.tr);
+    if (loose.docChanged) editor.view.dispatch(loose.setMeta('addToHistory', false).setMeta('preventUpdate', true));
     if (highlightCharacters !== false) {
       const decos = findCharacterDecorations(editor.state.doc, charsRef.current);
       editor.view.dispatch(editor.state.tr.setMeta(CHARACTER_HIGHLIGHT_KEY, decos));
