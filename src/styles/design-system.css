@@ -146,6 +146,7 @@
   --bp-large:  1440px;
 
   color-scheme: dark;
+  accent-color: var(--accent); /* ползунки и флажки браузера, иначе они голубые */
 }
 
 /* ─── Светлая тема ─────────────────────────────────────────────────────── */
@@ -1477,6 +1478,12 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 html::-webkit-scrollbar, .as ::-webkit-scrollbar { width: 10px; height: 10px; }
 html::-webkit-scrollbar-thumb, .as ::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-full); }
 html::-webkit-scrollbar-track, .as ::-webkit-scrollbar-track { background: transparent; }
+
+/* Firefox не знает ::-webkit-scrollbar. scrollbar-color наследуется, поэтому только для него:
+   в остальных он отключил бы webkit-стили полосы. */
+@supports not selector(::-webkit-scrollbar) {
+  :root { scrollbar-color: var(--border) transparent; }
+}
 
 /* form inputs (used by Auth + book create) */
 .input {
