@@ -17,7 +17,7 @@ import {
 import { clearDraft, keepLostText } from './chapterDrafts';
 import { LONG_TEXT_FIELDS, longTextOf } from './longText';
 import { trackPlanLimit } from './planLimitRejections';
-import { invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
+import { clearStoredLastChapterIfMatches, invalidateAfterChapterDelete, invalidateCharacterDerived } from './chapterMutations';
 import type { OfflineEntityName } from './offlineEntities';
 import { deleteChapterKeeping, deleteDraftScene, type DraftScene } from './draftScenes';
 import { createNote, deleteNote, reorderNotes, updateNote } from './notes';
@@ -295,6 +295,7 @@ const REPLAY: ReplayTable = {
       }
     } else await deleteChapter(item.entityId);
     invalidateAfterChapterDelete(queryClient, item.bookId);
+    clearStoredLastChapterIfMatches(item.bookId, item.entityId);
     clearDraft(item.entityId);
     await deleteCachedChapterContent(item.entityId);
     return 'sent';

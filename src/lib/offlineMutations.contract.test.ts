@@ -67,8 +67,15 @@ import {
   stampsAdapter, stampsMutations, timelineAdapter, timelineMutations,
 } from './offlineAdapters';
 import type { EntityAdapter, EntityMutations, MutationEnv } from './offlineMutations';
-import { clearOfflineStore, getOutboxItem, listOutboxItems } from './offlineStore';
+import {
+  clearOfflineStore,
+  ensureOfflineStoreOwner,
+  getOutboxItem,
+  listOutboxItems,
+  resetOfflineStoreLaunchForTest,
+} from './offlineStore';
 import { offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
+import { DbError } from './repository';
 
 const BOOK = 'b1';
 const USER = 'u1';
@@ -390,6 +397,49 @@ describe.each(cases)('контракт мутаций: $name', (c) => {
       await expect(c.mutations.remove(env(), 'a')).rejects.toThrow('row-level security');
       expect(find(c, 'a')).toBeDefined();
       expect(await listOutboxItems(BOOK)).toHaveLength(0);
+    });
+
+    const keptDeleteStorageKey = (id: string) => `as-draft:delete:${c.offline.kinds.delete.slice(0, -'_delete'.length)}:${id}`;
+
+    (removable ? it : it.skip)('B-61: синхронно пишет keepDelete и стирает при успехе и настоящей ошибке сервера', async () => {
+      seed(c);
+      let keptDuringRequest: string | null = null;
+      c.net.remove!.mockImplementationOnce(async () => {
+        keptDuringRequest = localStorage.getItem(keptDeleteStorageKey('a'));
+      });
+      await c.mutations.remove(env(), 'a');
+      expect(keptDuringRequest).not.toBeNull();
+      expect(localStorage.getItem(keptDeleteStorageKey('a'))).toBeNull();
+
+      seed(c);
+      c.net.remove!.mockRejectedValueOnce(serverError());
+      await expect(c.mutations.remove(env(), 'a')).rejects.toThrow('row-level security');
+      expect(localStorage.getItem(keptDeleteStorageKey('a'))).toBeNull();
+    });
+
+    (removable ? it : it.skip)('B-61: PostgREST и DbError AbortError переводят удаление в outbox', async () => {
+      seed(c);
+      c.net.remove!.mockRejectedValueOnce({ message: 'AbortError: The user aborted a request.', code: '' });
+      const res1 = await c.mutations.remove(env(), 'a');
+      expect(res1.offline).toBe(true);
+      expect((await outbox('a'))?.kind).toBe(c.offline.kinds.delete);
+
+      c.net.remove!.mockRejectedValueOnce(new DbError('AbortError: signal is aborted without reason', '', c.name));
+      const res2 = await c.mutations.remove(env(), 'b');
+      expect(res2.offline).toBe(true);
+      expect((await outbox('b'))?.kind).toBe(c.offline.kinds.delete);
+    });
+
+    (removable ? it : it.skip)('B-61: перезагрузка до ответа remove восстанавливает удаление в outbox', async () => {
+      await ensureOfflineStoreOwner(USER);
+      seed(c);
+      c.net.remove!.mockImplementationOnce(() => new Promise<void>(() => {}));
+      void c.mutations.remove(env(), 'a');
+      expect(localStorage.getItem(keptDeleteStorageKey('a'))).not.toBeNull();
+
+      resetOfflineStoreLaunchForTest();
+      await ensureOfflineStoreOwner(USER);
+      expect((await outbox('a'))?.kind).toBe(c.offline.kinds.delete);
     });
   });
 

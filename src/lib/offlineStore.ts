@@ -8,7 +8,7 @@
 // - meta: служебные данные (владелец кэша, статус предзагрузки книги, кэш React Query,
 //   журнал конфликтов после офлайн-синхронизации).
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChapterPatch, ChapterStatus } from './chapters';
 import type { DraftScenePatch } from './draftScenes';
 import type { NoteKind } from './notes';
@@ -337,10 +337,14 @@ const knownOutboxKeys = new Set<string>();
 const pendingRemovals = new Map<string, symbol>();
 // Ключи *_create, которые прямо сейчас отправляются на сервер (чтобы удаление во время полёта ставило tombstone).
 const inFlightCreateKeys = new Set<string>();
+// Ключи удалений, которые прямо сейчас идут в этой вкладке (чтобы restoreKeptEditsRaw не угонял их в outbox).
+const inFlightDeleteKeys = new Map<string, Set<symbol>>();
 // Записи, которые пока нельзя отправлять: их судьбу решает идущий запрос этой вкладки (возврат главы из корзины).
 const heldOutboxKeys = new Set<string>();
 const keyChains = new Map<string, Promise<void>>();
 let ownerBarrier: Promise<void> = Promise.resolve();
+let initializedOwnerId: string | null = null;
+let tabId = newClientUuid();
 let idbWriteFailed = false;
 let idbOpened = false;
 // Записи очереди, чья последняя запись в базу не прошла: они только в памяти вкладки, и успех
@@ -348,6 +352,23 @@ let idbOpened = false;
 const memoryOnlyKeys = new Set<string>();
 let reportedState: OfflineStorageState | null = null;
 let dbPromise: Promise<IDBDatabase | null> | null = null;
+
+/** Помечает ключ удаления как активный в этой вкладке; возвращённая функция снимает пометку. */
+export function markDeleteInFlight(id: string): () => void {
+  const token = Symbol();
+  let set = inFlightDeleteKeys.get(id);
+  if (!set) {
+    set = new Set();
+    inFlightDeleteKeys.set(id, set);
+  }
+  set.add(token);
+  return () => {
+    const cur = inFlightDeleteKeys.get(id);
+    if (!cur) return;
+    cur.delete(token);
+    if (cur.size === 0) inFlightDeleteKeys.delete(id);
+  };
+}
 
 /** Придерживает отправку записи; возвращённая функция отпускает её и будит фоновый синк. */
 export function holdOutboxKey(id: string): () => void {
@@ -437,8 +458,11 @@ export function hasOutboxItemSync(id: string): boolean {
 }
 
 function enqueueByKey(key: string, task: () => Promise<void>): Promise<void> {
+  // Захватываем барьер на момент постановки: операции после ensureOfflineStoreOwner/clearOfflineStore
+  // ждут новый барьер, а сам барьер безопасно ждёт только уже начатые до него операции без deadlock.
+  const barrier = ownerBarrier;
   const prev = keyChains.get(key) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(task);
+  const next = prev.catch(() => {}).then(() => barrier.catch(() => {})).then(task);
   keyChains.set(key, next);
   void next.finally(() => {
     if (keyChains.get(key) === next) keyChains.delete(key);
@@ -620,7 +644,7 @@ export async function deleteCachedChapterContent(chapterId: string): Promise<voi
 
 // ── Персистентная очередь синхронизации (Outbox) ───────────────────
 
-function isDeleteKind(kind: OutboxItem['kind']): boolean {
+function isDeleteKind(kind: OutboxItem['kind']): kind is OutboxDeleteItem['kind'] {
   return (
     kind === 'chapter_delete'
     || kind === 'draft_delete'
@@ -944,7 +968,6 @@ function mutateOutboxKey(
   notify: 'always' | 'on-change' = 'always',
 ): Promise<void> {
   return enqueueByKey(id, async () => {
-    await ownerBarrier;
     const db = await openDb();
     let decision: OutboxDecision;
     if (!db) {
@@ -990,6 +1013,22 @@ function isCreateKind(kind: OutboxItem['kind']): boolean {
   );
 }
 
+function decideOfflineDelete(
+  existing: OutboxItem | undefined,
+  deleteItem: OutboxDeleteItem,
+  inFlightCreate: boolean,
+): OutboxDecision {
+  const next = deleteItem.kind === 'chapter_delete'
+    ? keepUnsentChapter(existing, deleteItem)
+    : (deleteItem.kind === 'draft_delete' && existing?.kind === 'draft_delete' && !deleteItem.seen && existing.seen
+      ? { ...deleteItem, seen: existing.seen }
+      : deleteItem);
+  const neverSent = existing && isCreateKind(existing.kind) && !inFlightCreate;
+  return neverSent && !(next.kind === 'chapter_delete' && next.unsentCreate)
+    ? { delete: true }
+    : { put: withNextRev(existing, next) };
+}
+
 /**
  * Постановка удаления в outbox:
  * если сущность была создана в офлайне (лежит *_create) и её создание ещё не улетело на сервер,
@@ -999,12 +1038,14 @@ export function queueOfflineDelete(deleteItem: OutboxDeleteItem): Promise<void> 
   // Create, бывший в полёте хоть в какой-то момент, мог дойти до сервера — тогда нужен tombstone.
   const wasInFlight = inFlightCreateKeys.has(deleteItem.id);
   const inFlightCreate = () => wasInFlight || inFlightCreateKeys.has(deleteItem.id);
+  let decision: OutboxDecision = null;
   return mutateOutboxKey(deleteItem.id, (existing) => {
-    const next = deleteItem.kind === 'chapter_delete' ? keepUnsentChapter(existing, deleteItem) : deleteItem;
-    const neverSent = existing && isCreateKind(existing.kind) && !inFlightCreate();
-    return neverSent && !(next.kind === 'chapter_delete' && next.unsentCreate)
-      ? { delete: true }
-      : { put: withNextRev(existing, next) };
+    decision = decideOfflineDelete(existing, deleteItem, inFlightCreate());
+    return decision;
+  }).then(() => {
+    if ((decision && 'delete' in decision) || (isOfflineStoragePersistent() && !memoryOnlyKeys.has(deleteItem.id))) {
+      forgetKeptDelete(deleteItem.kind, deleteItem.entityId);
+    }
   });
 }
 
@@ -1023,7 +1064,12 @@ function keepUnsentChapter(existing: OutboxItem | undefined, item: ChapterDelete
     return empty ? item : { ...item, unsentCreate: existing.payload };
   }
   if (existing?.kind !== 'chapter_delete') return item;
-  return { ...item, unsent: existing.unsent, unsentCreate: existing.unsentCreate };
+  return {
+    ...item,
+    seen: item.seen ?? existing.seen,
+    unsent: existing.unsent,
+    unsentCreate: existing.unsentCreate,
+  };
 }
 
 /**
@@ -1036,6 +1082,7 @@ export function completeOutboxItem(sentItem: OutboxItem): Promise<void> {
   const sentRev = sentItem.rev ?? 0;
   // И после создания: копия сцены, ещё не бывшей на сервере, иначе вернулась бы при запуске.
   if (sentItem.kind === 'draft_update' || sentItem.kind === 'draft_create') forgetKeptEdit('draft_update', sentItem.entityId);
+  if (isDeleteKind(sentItem.kind)) forgetKeptDelete(sentItem.kind, sentItem.entityId);
   return mutateOutboxKey(sentItem.id, (existing) => {
     if (!existing) return { delete: true };
     if ((existing.rev ?? 0) === sentRev) return { delete: true };
@@ -1086,6 +1133,7 @@ function rebaseSentText(item: OutboxItem, sent: OutboxItem): OutboxItem {
 
 export function replaceOutboxItem(item: OutboxItem): Promise<void> {
   claimOutboxKey(item.id);
+  if (!isDeleteKind(item.kind)) forgetKeptDeleteByOutboxId(item.id);
   // Всегда уведомляем подписчиков (например, смена chapter_create → chapter_update разблокирует note_create).
   return mutateOutboxKey(item.id, (existing) => ({ put: withNextRev(existing, item) }));
 }
@@ -1149,10 +1197,10 @@ export function removeOutboxItem(id: string): Promise<void> {
   pendingRemovals.set(id, removal);
   // Правка сцены больше не нужна — не нужна и её синхронная копия.
   if (id.startsWith('draft:')) forgetKeptEdit('draft_update', id.slice('draft:'.length));
+  forgetKeptDeleteByOutboxId(id);
 
   return enqueueByKey(id, async () => {
     try {
-      await ownerBarrier;
       const hadMem = memOutbox.delete(id);
       const db = await openDb();
       if (!db) {
@@ -1317,12 +1365,51 @@ tabs?.addEventListener('message', (e: MessageEvent) => {
   } else if (e.data?.type === 'signed-out') {
     const sessionId = typeof e.data.sessionId === 'string' ? e.data.sessionId : null;
     for (const cb of signOutListeners) cb(sessionId);
+  } else if (e.data?.type === 'delete-in-flight?' && Array.isArray(e.data.ids)) {
+    const active = e.data.ids.filter(
+      (id: unknown): id is string => typeof id === 'string' && inFlightDeleteKeys.has(id),
+    );
+    if (active.length > 0) tabs.postMessage({ type: 'delete-in-flight', ids: active });
+  } else if (e.data?.type === 'delete-orphaned' && initializedOwnerId) {
+    scheduleRestoreKeptEdits();
   }
 });
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    if (inFlightDeleteKeys.size === 0) return;
+    inFlightDeleteKeys.clear();
+    tabs?.postMessage({ type: 'delete-orphaned' });
+  });
+}
 
 // shortcut: молчание дольше этого значит «терять нечего». Браузер замораживает вкладку после минут
 // в фоне: главы к этому времени записаны на устройство, карточки отправлены (кроме отказа сервера).
 const TAB_ANSWER_MS = 1000;
+const FOREIGN_DELETE_PROBE_MS = 150;
+
+function probeActiveForeignDeletes(ids: readonly string[]): Promise<Set<string>> {
+  if (!tabs || ids.length === 0) return Promise.resolve(new Set());
+  const pending = new Set(ids);
+  const active = new Set<string>();
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      tabs.removeEventListener('message', hear);
+      resolve(active);
+    };
+    const hear = (e: MessageEvent) => {
+      if (e.data?.type !== 'delete-in-flight' || !Array.isArray(e.data.ids)) return;
+      for (const id of e.data.ids) {
+        if (typeof id === 'string' && pending.has(id)) active.add(id);
+      }
+      if (active.size >= pending.size) finish();
+    };
+    const timer = setTimeout(finish, FOREIGN_DELETE_PROBE_MS);
+    tabs.addEventListener('message', hear);
+    tabs.postMessage({ type: 'delete-in-flight?', ids });
+  });
+}
 
 export function otherTabsHaveUnsaved(): Promise<boolean> {
   if (!tabs) return Promise.resolve(false);
@@ -1359,14 +1446,12 @@ export async function getOfflineMeta<T>(key: string): Promise<T | null> {
 
 export function setOfflineMeta(key: string, value: unknown): Promise<void> {
   return enqueueByKey(`meta:${key}`, async () => {
-    await ownerBarrier;
     await setMetaRaw(key, value);
   });
 }
 
 export function deleteOfflineMeta(key: string): Promise<void> {
   return enqueueByKey(`meta:${key}`, async () => {
-    await ownerBarrier;
     await deleteMetaRaw(key);
   });
 }
@@ -1408,6 +1493,7 @@ async function clearStoresRaw(): Promise<void> {
   memMeta.clear();
   knownOutboxKeys.clear();
   inFlightCreateKeys.clear();
+  inFlightDeleteKeys.clear();
   heldOutboxKeys.clear();
   memoryOnlyKeys.clear();
   setWriteFailed(false);
@@ -1444,9 +1530,28 @@ export type KeptEdit = Extract<OutboxItem, {
 }>;
 
 const KEPT_KEY = /^as-draft:(scene|character|timeline|location|connection):/;
+const KEPT_DELETE_KEY = /^as-draft:delete:(chapter|draft|note|character|timeline):/;
+
+const DELETE_KIND_BY_PREFIX: Record<string, OutboxDeleteItem['kind']> = {
+  chapter: 'chapter_delete',
+  draft: 'draft_delete',
+  note: 'note_delete',
+  character: 'character_delete',
+  timeline: 'timeline_delete',
+};
 
 const keptKey = (kind: KeptEdit['kind'], entityId: string) =>
   `as-draft:${kind === 'draft_update' ? 'scene' : kind.slice(0, -'_update'.length)}:${entityId}`;
+
+const keptDeleteKey = (kind: OutboxDeleteItem['kind'], entityId: string) =>
+  `as-draft:delete:${kind.slice(0, -'_delete'.length)}:${entityId}`;
+
+function forgetKeptDeleteByOutboxId(id: string): void {
+  const sep = id.indexOf(':');
+  if (sep <= 0) return;
+  const kind = DELETE_KIND_BY_PREFIX[id.slice(0, sep)];
+  if (kind) forgetKeptDelete(kind, id.slice(sep + 1));
+}
 
 export function keepEditForNextLaunch(item: KeptEdit): void {
   try {
@@ -1456,6 +1561,24 @@ export function keepEditForNextLaunch(item: KeptEdit): void {
 
 export function forgetKeptEdit(kind: KeptEdit['kind'], entityId: string): void {
   try { localStorage.removeItem(keptKey(kind, entityId)); } catch { /* noop */ }
+}
+
+type StoredKeptDelete = OutboxDeleteItem & { tabId?: string };
+
+/** Синхронная запись намерения удалить: переживает немедленное закрытие или перезагрузку (B-61). */
+export function keepDeleteForNextLaunch(item: OutboxDeleteItem): void {
+  try {
+    localStorage.setItem(keptDeleteKey(item.kind, item.entityId), JSON.stringify({ ...item, tabId }));
+  } catch { /* квота или приватный режим: остаются обычные пути отправки */ }
+}
+
+export function forgetKeptDelete(kind: OutboxDeleteItem['kind'], entityId: string): void {
+  try {
+    const key = keptDeleteKey(kind, entityId);
+    if (localStorage.getItem(key) === null) return;
+    localStorage.removeItem(key);
+    notifyOutboxChanged();
+  } catch { /* noop */ }
 }
 
 function listKeptEdits(): KeptEdit[] {
@@ -1471,11 +1594,88 @@ function listKeptEdits(): KeptEdit[] {
   return found;
 }
 
+function stripTabId(record: StoredKeptDelete): OutboxDeleteItem {
+  if (!('tabId' in record)) return record;
+  const { tabId: _tabId, ...item } = record;
+  return item as OutboxDeleteItem;
+}
+
+function readKeptDeleteRecord(kind: OutboxDeleteItem['kind'], entityId: string): StoredKeptDelete | null {
+  try {
+    const key = keptDeleteKey(kind, entityId);
+    const item = JSON.parse(localStorage.getItem(key) ?? 'null') as StoredKeptDelete | null;
+    return item && isDeleteKind(item.kind) && keptDeleteKey(item.kind, item.entityId) === key ? item : null;
+  } catch {
+    return null;
+  }
+}
+
+function listKeptDeleteRecords(): StoredKeptDelete[] {
+  const found: StoredKeptDelete[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !KEPT_DELETE_KEY.test(key)) continue;
+      try {
+        const item = JSON.parse(localStorage.getItem(key) ?? 'null') as StoredKeptDelete | null;
+        if (item && isDeleteKind(item.kind) && keptDeleteKey(item.kind, item.entityId) === key) found.push(item);
+      } catch { /* повреждённая запись */ }
+    }
+  } catch { /* нет доступа к localStorage */ }
+  return found;
+}
+
+function listKeptDeletes(): OutboxDeleteItem[] {
+  return listKeptDeleteRecords().map(stripTabId);
+}
+
+function listKeptDeletesForBook(
+  bookId: string,
+  kind?: OutboxDeleteItem['kind'],
+): OutboxDeleteItem[] {
+  return listKeptDeletes().filter((item) => item.bookId === bookId && (!kind || item.kind === kind));
+}
+
+function mergeOutboxWithKeptDeletes(
+  outbox: readonly OutboxItem[],
+  keptDeletes: readonly OutboxDeleteItem[],
+): OutboxItem[] {
+  if (keptDeletes.length === 0) return outbox as OutboxItem[];
+  const outboxDeleteIds = new Set(outbox.filter((i) => isDeleteKind(i.kind)).map((i) => i.id));
+  const extra = keptDeletes.filter((d) => !outboxDeleteIds.has(d.id));
+  if (extra.length === 0) return outbox as OutboxItem[];
+  const extraIds = new Set(extra.map((d) => d.id));
+  return [...outbox.filter((i) => !extraIds.has(i.id)), ...extra];
+}
+
+/** Записи outbox книги вместе с ещё не перенесёнными синхронными удалениями из localStorage. */
+export async function listOutboxWithKeptDeletes(
+  bookId: string,
+  deleteKind?: OutboxDeleteItem['kind'],
+): Promise<OutboxItem[]> {
+  const outbox = await listOutboxItems(bookId);
+  return mergeOutboxWithKeptDeletes(outbox, listKeptDeletesForBook(bookId, deleteKind));
+}
+
+function sameDeleteSeen(a: OutboxDeleteItem, b: OutboxDeleteItem): boolean {
+  const seenA = 'seen' in a ? a.seen : undefined;
+  const seenB = 'seen' in b ? b.seen : undefined;
+  if (seenA === seenB) return true;
+  if (!seenA || !seenB || seenA.length !== seenB.length) return false;
+  return seenA.every((v, i) => v === seenB[i]);
+}
+
 /** Только внутри цепочки ownerBarrier: обычная запись в outbox сама ждёт этот барьер. */
 async function restoreKeptEditsRaw(): Promise<void> {
   const kept = listKeptEdits();
-  if (kept.length === 0) return;
+  const keptDeletes = listKeptDeleteRecords();
+  if (kept.length === 0 && keptDeletes.length === 0) return;
+  const foreignIds = keptDeletes
+    .filter((d) => !inFlightDeleteKeys.has(d.id) && d.tabId && d.tabId !== tabId)
+    .map((d) => d.id);
+  const activeForeignIds = foreignIds.length > 0 ? await probeActiveForeignDeletes(foreignIds) : new Set<string>();
   const db = await openDb();
+  let changed = false;
   for (const item of kept) {
     const merge = (existing: OutboxItem | undefined): OutboxDecision => ({ put: mergeOutboxItem(existing, item) });
     let decision: OutboxDecision;
@@ -1486,8 +1686,61 @@ async function restoreKeptEditsRaw(): Promise<void> {
     }
     applyDecisionToMemory(item.id, decision);
     forgetKeptEdit(item.kind, item.entityId);
+    changed = true;
   }
-  notifyOutboxChanged();
+  for (const rawRecord of keptDeletes) {
+    if (inFlightDeleteKeys.has(rawRecord.id) || activeForeignIds.has(rawRecord.id)) continue;
+    // Перечитываем после асинхронного опроса вкладок: владелец мог уже завершить или обновить запись.
+    const latest = readKeptDeleteRecord(rawRecord.kind, rawRecord.entityId);
+    if (!latest) continue;
+    if (latest.tabId && latest.tabId !== rawRecord.tabId && latest.tabId !== tabId) continue;
+    const item = stripTabId(latest);
+    const decide = (existing: OutboxItem | undefined): OutboxDecision => {
+      if (existing && isDeleteKind(existing.kind) && existing.kind === item.kind && existing.entityId === item.entityId) {
+        const next = item.kind === 'chapter_delete'
+          ? keepUnsentChapter(existing, item)
+          : (item.kind === 'draft_delete' && existing.kind === 'draft_delete' && !item.seen && existing.seen
+            ? { ...item, seen: existing.seen }
+            : item);
+        if (sameDeleteSeen(existing, next)) return null;
+      }
+      return decideOfflineDelete(existing, item, false);
+    };
+    let decision: OutboxDecision;
+    let persistedToIdb = false;
+    if (!db) {
+      decision = decide(memOutbox.get(item.id));
+    } else {
+      try {
+        decision = await decideInIndexedDb(db, item.id, decide);
+        memoryOnlyKeys.delete(item.id);
+        setWriteFailed(false);
+        persistedToIdb = true;
+      } catch {
+        decision = decide(memOutbox.get(item.id));
+        if (decision && 'put' in decision) memoryOnlyKeys.add(item.id);
+        else if (decision && 'delete' in decision) memoryOnlyKeys.delete(item.id);
+        setWriteFailed(true);
+      }
+    }
+    applyDecisionToMemory(item.id, decision);
+    if (decision) changed = true;
+    if ((decision && 'delete' in decision) || (persistedToIdb && !memoryOnlyKeys.has(item.id))) {
+      forgetKeptDelete(item.kind, item.entityId);
+    }
+  }
+  if (changed) notifyOutboxChanged();
+}
+
+function scheduleRestoreKeptEdits(): Promise<void> {
+  const prevBarrier = ownerBarrier;
+  const pendingKeyOps = Array.from(keyChains.values());
+  const op = prevBarrier.catch(() => {}).then(async () => {
+    if (pendingKeyOps.length > 0) await Promise.allSettled(pendingKeyOps);
+    await restoreKeptEditsRaw();
+  });
+  ownerBarrier = op;
+  return op;
 }
 
 /** Книгу удалили: на устройстве не должно остаться ни её текста, ни неотправленных правок. */
@@ -1497,6 +1750,7 @@ export async function forgetBookOnDevice(bookId: string, chapterIds: readonly st
   const ids = [...chapterIds, ...cached.map((c) => c.id), ...items.map((i) => i.entityId)];
   for (const id of ids) clearDraft(id);
   for (const edit of listKeptEdits()) if (edit.bookId === bookId) forgetKeptEdit(edit.kind, edit.entityId);
+  for (const del of listKeptDeletes()) if (del.bookId === bookId) forgetKeptDelete(del.kind, del.entityId);
   for (const text of listLostTexts()) if (text.bookId === bookId) forgetLostText(text.key);
   await Promise.all([
     ...items.map((i) => removeOutboxItem(i.id)),
@@ -1509,9 +1763,16 @@ export async function forgetBookOnDevice(bookId: string, chapterIds: readonly st
 /**
  * Гарантирует, что на общем устройстве офлайн-кэш принадлежит текущему пользователю.
  * Все чтения/записи offlineStore ждут завершения проверки, чтобы не возникло гонки.
+ * Повторные вызовы для уже инициализированного `userId` (StrictMode, getSession, TOKEN_REFRESHED)
+ * возвращают текущий барьер без повторного запуска restoreKeptEditsRaw.
  */
 export function ensureOfflineStoreOwner(userId: string): Promise<void> {
-  const check = ownerBarrier.catch(() => {}).then(async () => {
+  if (initializedOwnerId === userId) return ownerBarrier;
+  initializedOwnerId = userId;
+  const prevBarrier = ownerBarrier;
+  const pendingKeyOps = Array.from(keyChains.values());
+  const check = prevBarrier.catch(() => {}).then(async () => {
+    if (pendingKeyOps.length > 0) await Promise.allSettled(pendingKeyOps);
     const prev = await getMetaRaw<string>('ownerUserId');
     if (prev && prev !== userId) {
       await clearStoresRaw();
@@ -1526,9 +1787,22 @@ export function ensureOfflineStoreOwner(userId: string): Promise<void> {
 }
 
 export function clearOfflineStore(): Promise<void> {
-  const op = ownerBarrier.catch(() => {}).then(() => clearStoresRaw());
+  initializedOwnerId = null;
+  const prevBarrier = ownerBarrier;
+  const pendingKeyOps = Array.from(keyChains.values());
+  const op = prevBarrier.catch(() => {}).then(async () => {
+    if (pendingKeyOps.length > 0) await Promise.allSettled(pendingKeyOps);
+    await clearStoresRaw();
+  });
   ownerBarrier = op;
   return op;
+}
+
+/** Только для тестов: имитирует перезагрузку вкладки без очистки сохранённых данных. */
+export function resetOfflineStoreLaunchForTest(): void {
+  initializedOwnerId = null;
+  inFlightDeleteKeys.clear();
+  tabId = newClientUuid();
 }
 
 /** Реактивный счётчик несинхронизированных правок в очереди (для баннера и статуса). */
@@ -1557,18 +1831,24 @@ export function useOfflinePendingCount(bookId?: string): number {
 
 /** Реактивный список записей outbox для книги (для оверлея кэша в useCharacters / useTimelineEvents). */
 export function useOutboxBookItems(bookId: string | undefined): OutboxItem[] {
-  const [items, setItems] = useState<OutboxItem[]>([]);
+  const [items, setItems] = useState<OutboxItem[]>(() => (bookId ? listKeptDeletesForBook(bookId) : []));
+  const lastBookRef = useRef(bookId);
 
   useEffect(() => {
     if (!bookId) {
+      lastBookRef.current = bookId;
       setItems([]);
       return;
+    }
+    if (lastBookRef.current !== bookId) {
+      lastBookRef.current = bookId;
+      setItems(listKeptDeletesForBook(bookId));
     }
     let alive = true;
     let reqId = 0;
     const refresh = () => {
       const id = ++reqId;
-      void listOutboxItems(bookId).then((next) => {
+      void listOutboxWithKeptDeletes(bookId).then((next) => {
         if (alive && id === reqId) setItems(next);
       });
     };
@@ -1630,7 +1910,6 @@ export function recordOfflineConflict(
   record: Omit<OfflineConflictRecord, 'id'>,
 ): Promise<void> {
   return enqueueByKey(`meta:${CONFLICTS_META_KEY}`, async () => {
-    await ownerBarrier;
     const prev = (await getMetaRaw<OfflineConflictRecord[]>(CONFLICTS_META_KEY)) ?? [];
     const existing = prev.find(
       (c) => c.bookId === record.bookId && c.chapterId === record.chapterId,
@@ -1657,7 +1936,6 @@ export async function listOfflineConflicts(bookId?: string): Promise<OfflineConf
 
 export function dismissOfflineConflict(conflictId: string): Promise<void> {
   return enqueueByKey(`meta:${CONFLICTS_META_KEY}`, async () => {
-    await ownerBarrier;
     const prev = (await getMetaRaw<OfflineConflictRecord[]>(CONFLICTS_META_KEY)) ?? [];
     const next = prev.filter((c) => c.id !== conflictId);
     if (next.length === prev.length) return;
@@ -1668,7 +1946,6 @@ export function dismissOfflineConflict(conflictId: string): Promise<void> {
 
 export function dismissOfflineConflictByChapter(chapterId: string): Promise<void> {
   return enqueueByKey(`meta:${CONFLICTS_META_KEY}`, async () => {
-    await ownerBarrier;
     const prev = (await getMetaRaw<OfflineConflictRecord[]>(CONFLICTS_META_KEY)) ?? [];
     const next = prev.filter((c) => c.chapterId !== chapterId);
     if (next.length === prev.length) return;
@@ -1679,7 +1956,6 @@ export function dismissOfflineConflictByChapter(chapterId: string): Promise<void
 
 export function clearBookOfflineConflicts(bookId: string): Promise<void> {
   return enqueueByKey(`meta:${CONFLICTS_META_KEY}`, async () => {
-    await ownerBarrier;
     const prev = (await getMetaRaw<OfflineConflictRecord[]>(CONFLICTS_META_KEY)) ?? [];
     const next = prev.filter((c) => c.bookId !== bookId);
     if (next.length === prev.length) return;

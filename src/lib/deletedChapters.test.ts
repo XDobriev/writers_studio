@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 const rpc = vi.hoisted(() => vi.fn());
@@ -12,7 +13,7 @@ import {
 } from './deletedChapters';
 import { offlineChapters } from './offlineEntities';
 import { replayOutboxItem } from './offlineSync';
-import { clearOfflineStore, getOutboxItem, isOutboxKeyHeld, upsertOutboxItem } from './offlineStore';
+import { clearOfflineStore, getOutboxItem, isOutboxKeyHeld, keepDeleteForNextLaunch, upsertOutboxItem } from './offlineStore';
 import { QUERY_KEYS } from './queries';
 
 const row = {
@@ -226,6 +227,26 @@ describe('restoreDeletedChapter', () => {
     const { client } = watchedClient(keys);
     await restoreDeletedChapter(client, 'b1', 't1', undefined, { requireAnchor: true, chapterId: 'c1' });
     expect(outboxDuringRpc).toBeNull();
+  });
+
+  it('B-61: убирает синхронную запись as-draft:delete:chapter:* даже без chapter_delete в outbox', async () => {
+    keepDeleteForNextLaunch({
+      id: offlineChapters.key('c1'),
+      kind: 'chapter_delete',
+      entityId: 'c1',
+      bookId: 'b1',
+      queuedAt: 1,
+    });
+    expect(localStorage.getItem('as-draft:delete:chapter:c1')).not.toBeNull();
+    let keptDuringRpc: string | null = 'not-checked';
+    rpc.mockImplementation(async () => {
+      keptDuringRpc = localStorage.getItem('as-draft:delete:chapter:c1');
+      return { data: 'c1', error: null };
+    });
+    const { client } = watchedClient(keys);
+    await restoreDeletedChapter(client, 'b1', 't1', undefined, { chapterId: 'c1' });
+    expect(keptDuringRpc).toBeNull();
+    expect(localStorage.getItem('as-draft:delete:chapter:c1')).toBeNull();
   });
 });
 

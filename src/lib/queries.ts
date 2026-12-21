@@ -33,7 +33,7 @@ import {
 } from './crossrefs';
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
-import { listOutboxItems, useOutboxBookItems } from './offlineStore';
+import { listOutboxWithKeptDeletes, useOutboxBookItems } from './offlineStore';
 import { offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
 import { DemoCastContext } from './demoCast';
 
@@ -178,24 +178,33 @@ export function useBookOwnerIsPaid(bookId: string | undefined) {
   ));
 }
 
-// Глава, ждущая создания, есть только в очереди: без наложения перечитанный список терял бы её,
-// и редактор уходил бы в первую главу. Очередь читается раньше сервера, чтобы глава, отправленная
-// между чтениями, не пропала из обоих. Текст в список глав не кладётся.
+// Глава, ждущая создания или удаления, есть в очереди: перечитанный список не должен терять
+// созданную и возвращать удалённую до завершения фоновой синхронизации (B-61).
+// Очередь читается раньше сервера, чтобы глава, отправленная между чтениями, не пропала из обоих.
 export async function fetchChapterList(bookId: string): Promise<ChapterMeta[]> {
-  const outbox = await listOutboxItems(bookId);
-  const creates = outbox.filter((item) => item.kind === 'chapter_create');
+  const outbox = await listOutboxWithKeptDeletes(bookId, 'chapter_delete');
+  const structural = outbox.filter((item) => item.kind === 'chapter_create' || item.kind === 'chapter_delete');
   const rows = await listChaptersMeta(bookId);
-  if (creates.length === 0) return rows;
-  return offlineChapters.overlay(bookId, rows as Chapter[], creates)
+  if (structural.length === 0) return rows;
+  return offlineChapters.overlay(bookId, rows as Chapter[], structural)
     .map(({ content: _text, ...meta }) => meta);
 }
 
 export function useChapters(bookId: string | undefined) {
-  return useQuery<ChapterMeta[]>(makeQuery(
+  const query = useQuery<ChapterMeta[]>(makeQuery(
     bookId ? QUERY_KEYS.chapters(bookId) : ['chapters', null],
     () => fetchChapterList(bookId!),
     60_000,
   ));
+  const outbox = useOutboxBookItems(bookId);
+  const data = useMemo(() => {
+    if (!query.data || !bookId) return query.data;
+    const deleted = new Set(
+      outbox.filter((i) => i.bookId === bookId && i.kind === 'chapter_delete').map((i) => i.entityId),
+    );
+    return deleted.size === 0 ? query.data : query.data.filter((c) => !deleted.has(c.id));
+  }, [query.data, bookId, outbox]);
+  return { ...query, data };
 }
 
 export function useChapterContent(chapterId: string | undefined, bookId?: string) {
@@ -245,21 +254,24 @@ export function useCharacters(bookId: string | undefined) {
 }
 
 async function fetchNotesWithOfflineOverlay(bookId: string): Promise<Note[]> {
-  const [serverNotes, outbox] = await Promise.all([
-    fetchNotes(bookId),
-    listOutboxItems(bookId),
-  ]);
-  return offlineNotes.overlay(bookId, serverNotes, outbox);
+  const outbox = await listOutboxWithKeptDeletes(bookId, 'note_delete');
+  return offlineNotes.overlay(bookId, await fetchNotes(bookId), outbox);
 }
 
 export function useNotes(bookId: string | undefined) {
   // Быстрый reload может восстановить кэш до последней записи persister.
-  // Накладываем pending-заметки из outbox, чтобы рефетч при возврате сети их не стирал.
-  return useQuery<Note[]>({ ...makeQuery(
+  // Накладываем pending-заметки из outbox и при fetch, и поверх кэша.
+  const query = useQuery<Note[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.notes(bookId) : ['notes', null],
     () => fetchNotesWithOfflineOverlay(bookId!),
     2 * 60_000,
   ), refetchOnMount: 'always' });
+  const outbox = useOutboxBookItems(bookId);
+  const data = useMemo(() => {
+    if (!query.data || !bookId) return query.data;
+    return offlineNotes.overlay(bookId, query.data, outbox);
+  }, [query.data, bookId, outbox]);
+  return { ...query, data };
 }
 
 export function useRelationships(bookId: string | undefined) {
@@ -306,11 +318,8 @@ export function useLocations(bookId: string | undefined) {
 }
 
 export async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Promise<TimelineEvent[]> {
-  const [serverEvents, outbox] = await Promise.all([
-    listTimelineEvents(bookId),
-    listOutboxItems(bookId),
-  ]);
-  return offlineTimeline.overlay(bookId, serverEvents, outbox);
+  const outbox = await listOutboxWithKeptDeletes(bookId, 'timeline_delete');
+  return offlineTimeline.overlay(bookId, await listTimelineEvents(bookId), outbox);
 }
 
 export function useTimelineEvents(bookId: string | undefined) {
@@ -457,7 +466,7 @@ export function useBookContentCounts(bookId: string | undefined) {
 // Неотправленная правка сцены новее серверной: редактор не должен засеяться старым текстом.
 // Очередь читается раньше сервера — иначе отправленная между чтениями правка пропала бы из обоих.
 export async function fetchDraftScenesWithOfflineOverlay(bookId: string): Promise<DraftScene[]> {
-  const outbox = await listOutboxItems(bookId);
+  const outbox = await listOutboxWithKeptDeletes(bookId, 'draft_delete');
   return offlineDrafts.overlay(bookId, await listDraftScenes(bookId), outbox);
 }
 
@@ -479,11 +488,17 @@ export function useCheckedOnOpen(
 /** Свободные сцены / черновики книги (F-13). */
 export function useDraftScenes(bookId: string | undefined) {
   // Список с текстами лежит в сохранённом кэше и отстаёт от набора: при открытии перечитываем.
-  return useQuery<DraftScene[]>({ ...makeQuery(
+  const query = useQuery<DraftScene[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.draftScenes(bookId) : ['draft-scenes', null],
     () => fetchDraftScenesWithOfflineOverlay(bookId!),
     60_000,
   ), refetchOnMount: 'always' });
+  const outbox = useOutboxBookItems(bookId);
+  const data = useMemo(() => {
+    if (!query.data || !bookId) return query.data;
+    return offlineDrafts.overlay(bookId, query.data, outbox);
+  }, [query.data, bookId, outbox]);
+  return { ...query, data };
 }
 
 export function useChapterPovMap(bookId: string | undefined) {
