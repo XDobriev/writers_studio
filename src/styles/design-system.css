@@ -197,6 +197,14 @@
   color-scheme: light;
 }
 
+/* ─── Курсор в тексте главы ────────────────────────────────────────────── */
+/* Системный «I» Windows тонкий и инвертирует фон: на буквах он белый, в тексте теряется,
+   а на части видеодрайверов белеет и на листе. На Windows ставим свой, непрозрачный. */
+:root { --cursor-text: text; }
+.os-windows { --cursor-text: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M8 4q3 0 4 2q1-2 4-2M12 6v12M8 20q3 0 4-2q1 2 4 2' stroke='%23fff' stroke-width='4'/><path d='M8 4q3 0 4 2q1-2 4-2M12 6v12M8 20q3 0 4-2q1 2 4 2' stroke='%23111' stroke-width='2'/></svg>") 12 12, text; }
+.ProseMirror, .sheet-title { cursor: var(--cursor-text); }
+.ProseMirror img { cursor: default; }
+
 /* Bubble menu имеет hard-coded тёмный фон — text должен быть светлым */
 [data-theme="light"] .bubble-btn { color: oklch(0.88 0.008 80); }
 [data-theme="light"] .bubble-sep { background: oklch(1 0 0 / 0.13); }
@@ -1065,7 +1073,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   display: inline;
   color: inherit;
   background: transparent;
-  cursor: text;
+  cursor: var(--cursor-text);
   text-decoration: none;
   transition: text-decoration-color 0.12s ease;
 }
@@ -1083,7 +1091,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   background: transparent !important;
   padding: 0 !important;
   box-shadow: none !important;
-  cursor: text !important;
+  cursor: var(--cursor-text) !important;
   text-decoration: none !important;
 }
 .focus-mode .char-mention-first:hover,
@@ -4367,7 +4375,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .editor-stack { display: flex; flex-direction: column; align-items: center; }
 .editor-stack > .spell-offer { width: min(100%, 520px); flex-shrink: 0; }
 /* Здесь клик по метке героя ничего не открывает — курсор обычный. */
-.editor-stack .char-mention-first { cursor: text; }
+.editor-stack .char-mention-first { cursor: var(--cursor-text); }
 
 /* Поиск по книге: все совпадения в открытой главе и выбранное (сильнее). */
 .tiptap .ProseMirror-search-match { background: var(--accent-soft); border-radius: 2px; }
