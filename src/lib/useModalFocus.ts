@@ -52,7 +52,10 @@ export function useModalFocus(
     returnToRef.current = prev instanceof HTMLElement && prev !== document.body ? prev : null;
     // Панель может смонтироваться кадром позже (анимация появления).
     const raf = requestAnimationFrame(() => {
-      (initialRef?.current ?? panelRef.current)?.focus();
+      const panel = panelRef.current;
+      // Если фокус уже внутри панели (пользователь или шаг диалога перевели его), не отбираем.
+      if (panel?.contains(document.activeElement)) return;
+      (initialRef?.current ?? panel)?.focus();
     });
     return () => {
       cancelAnimationFrame(raf);
