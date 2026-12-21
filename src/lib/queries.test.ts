@@ -229,12 +229,19 @@ describe('fetchChapterList — главы из очереди создания',
     expect(await fetchChapterList('b1')).toEqual([server]);
   });
 
-  it('из очереди берётся только создание: чужие правки список не меняют', async () => {
+  it('из очереди берётся только создание и удаление: чужие правки список не меняют', async () => {
     await queueCreate('new');
     await upsertOutboxItem({
       id: offlineChapters.key('c1'), kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
       patch: { title: 'черновик названия' }, baseUpdatedAt: 'x', queuedAt: 1,
     });
     expect((await fetchChapterList('b1'))[0]).toMatchObject({ id: 'c1', title: 'Глава 1' });
+  });
+
+  it('глава с ожидающим удалением в очереди скрывается, даже если сервер её ещё вернул (B-61)', async () => {
+    await upsertOutboxItem({
+      id: offlineChapters.key('c1'), kind: 'chapter_delete', entityId: 'c1', bookId: 'b1', queuedAt: 1,
+    });
+    expect(await fetchChapterList('b1')).toEqual([]);
   });
 });

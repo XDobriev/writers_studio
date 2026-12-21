@@ -7,6 +7,20 @@ export function isNavigatorOffline(): boolean {
 
 // Сообщения fetch в Chrome, Firefox, Safari и Node; supabase-js кладёт их в error.message.
 const FETCH_FAILED = /failed to fetch|networkerror|network request failed|load failed|fetch failed/i;
+// Формулировки прерванного fetch (браузер, PostgREST, DbError).
+const ABORT_MESSAGE = /aborterror|the user aborted a request|signal is aborted|ns_binding_aborted|err_aborted/i;
+
+// Неотменяемый сигнал выгрузки вкладки (работает и на мобильных, в отличие от beforeunload).
+let pageHiding = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { pageHiding = true; });
+  window.addEventListener('pageshow', () => { pageHiding = false; });
+}
+
+function hasServerCode(err: object): boolean {
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' && code !== '';
+}
 
 /**
  * Запрос не дошёл до сервера: браузер без сети ИЛИ сам fetch упал, хотя `navigator.onLine`
@@ -16,9 +30,24 @@ const FETCH_FAILED = /failed to fetch|networkerror|network request failed|load f
 export function isNetworkFailure(err: unknown): boolean {
   if (isNavigatorOffline()) return true;
   if (!err || typeof err !== 'object') return false;
-  const { message, code } = err as { message?: unknown; code?: unknown };
-  if (typeof code === 'string' && code !== '') return false;
+  if (hasServerCode(err)) return false;
+  const { message } = err as { message?: unknown };
   return typeof message === 'string' && FETCH_FAILED.test(message);
+}
+
+/**
+ * Запрос прерван браузером (закрытие/перезагрузка вкладки, навигация): нативный `AbortError`,
+ * обёртка PostgREST/`DbError` с пустым серверным `code` или транспортная ошибка во время `pagehide`.
+ * Ответ сервера с непустым `code` (RLS `42501` и т.п.) и прикладные ошибки (`Error`) сюда не попадают.
+ */
+export function isRequestAborted(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  if (hasServerCode(err)) return false;
+  const { name, message } = err as { name?: unknown; message?: unknown };
+  if (name === 'AbortError') return true;
+  if (typeof message === 'string' && ABORT_MESSAGE.test(message)) return true;
+  if (pageHiding && (!(err instanceof Error) || name !== 'Error')) return true;
+  return false;
 }
 
 export function useOnlineStatus(): boolean {
