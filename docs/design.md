@@ -437,6 +437,8 @@ Every scrollable container in the product uses one of three explicit scrollbar p
 - **Sheet** (`.sheet-wrap`): Custom webkit — 5px width, pill thumb (`border-radius: 999px`), `var(--surface-3)` fill at rest, `var(--border-strong)` on hover, transparent track. The manuscript scroll container is the most prominent in the product, so its scrollbar gets a deliberate hover state.
 - **Global fallback** (`html::-webkit-scrollbar` for the window itself, `.as ::-webkit-scrollbar` for containers): 10px width, `var(--border)` thumb, transparent track — for any `.as` child container not explicitly covered above.
 
+Firefox has no `::-webkit-scrollbar`: it gets `scrollbar-color` on `:root` inside `@supports not selector(::-webkit-scrollbar)`. Outside that guard the inherited property would switch the webkit styles off. Native sliders and checkboxes take the accent through `accent-color` on `:root`. Autofilled `.input` fields keep the field colours: the browser sets its own background with `!important`, so it is covered by an inset `box-shadow`.
+
 ### Named Rules
 
 **The Invisible Track Rule.** The scrollbar rail (track) is always `transparent`. Never give it a background fill. Only the thumb is visible.
