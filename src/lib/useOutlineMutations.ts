@@ -37,6 +37,7 @@ import {
   forgetKeptDelete,
   getCachedChapterContent,
   keepDeleteForNextLaunch,
+  markDeleteInFlight,
   newClientUuid,
   putCachedChapterContent,
   watchOfflineWipe,
@@ -44,8 +45,7 @@ import {
 import { chaptersMutations, draftsMutations } from './offlineAdapters';
 import { offlineChapters, offlineDrafts } from './offlineEntities';
 import { isOfflineNow } from './offlineMutations';
-import { isLeavingPage } from './chunkReload';
-import { isNetworkFailure } from './useOnlineStatus';
+import { isNetworkFailure, isRequestAborted } from './useOnlineStatus';
 import { useMutationEnv } from './useMutationEnv';
 
 export interface UseOutlineMutationsOptions {
@@ -155,55 +155,60 @@ export function useOutlineMutations({
       ...(seen.length > 0 ? { seen: [...seen] } : null),
       queuedAt: Date.now(),
     });
-    // Намерение удалить пишем синхронно до любого await: немедленная перезагрузка или
-    // закрытие вкладки до ответа сервера не вернут главу (B-61).
-    keepDelete();
-    removeChapterFromCache(queryClient, bookId, id);
-    if (seen.length === 0) {
-      const text = (await getCachedChapterContent(id))?.content;
-      if (text !== undefined) {
-        seen.push(text);
-        if (!wiped()) keepDelete();
-      }
-    }
-    if (useOfflinePath) {
-      await queueChapterDeleteOffline(queryClient, bookId, id, seen);
-      return true;
-    }
+    const releaseDelete = markDeleteInFlight(offlineChapters.key(id));
     try {
-      await deleteChapterKeeping(id, {
-        seen,
-        onKept: (copy) => showKeptCopy(copy, `В удалённой главе был текст, которого не было на этом экране. Он сохранён свободной сценой «${copy.title}».`),
-      });
-      if (wiped()) return true;
-      forgetKeptDelete('chapter_delete', id);
-      clearStoredLastChapterIfMatches(bookId, id);
-      invalidateAfterChapterDelete(queryClient, bookId);
-      return true;
-    } catch (e) {
-      if (wiped()) return true;
-      const aborted = (e as { name?: string } | null)?.name === 'AbortError' || isLeavingPage();
-      if (isOfflineNow(env) || isNetworkFailure(e) || aborted) {
+      // Намерение удалить пишем синхронно до любого await: немедленная перезагрузка или
+      // закрытие вкладки до ответа сервера не вернут главу (B-61).
+      keepDelete();
+      removeChapterFromCache(queryClient, bookId, id);
+      if (seen.length === 0) {
+        const text = (await getCachedChapterContent(id))?.content;
+        if (wiped()) return true;
+        if (text !== undefined) {
+          seen.push(text);
+          keepDelete();
+        }
+      }
+      if (useOfflinePath) {
         await queueChapterDeleteOffline(queryClient, bookId, id, seen);
         return true;
       }
-      forgetKeptDelete('chapter_delete', id);
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      if (removedChapter) {
-        queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) => {
-          if (!prev) return prev;
-          if (prev.some((c) => c.id === id)) return prev;
-          const next = [...prev];
-          const insertAt = Math.min(Math.max(removedIndex, 0), next.length);
-          next.splice(insertAt, 0, removedChapter);
-          return next;
+      try {
+        await deleteChapterKeeping(id, {
+          seen,
+          onKept: (copy) => showKeptCopy(copy, `В удалённой главе был текст, которого не было на этом экране. Он сохранён свободной сценой «${copy.title}».`),
         });
+        if (wiped()) return true;
+        forgetKeptDelete('chapter_delete', id);
+        clearStoredLastChapterIfMatches(bookId, id);
+        invalidateAfterChapterDelete(queryClient, bookId);
+        return true;
+      } catch (e) {
+        if (wiped()) return true;
+        if (isOfflineNow(env) || isNetworkFailure(e) || isRequestAborted(e)) {
+          await queueChapterDeleteOffline(queryClient, bookId, id, seen);
+          return true;
+        }
+        forgetKeptDelete('chapter_delete', id);
+        setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+        if (removedChapter) {
+          queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) => {
+            if (!prev) return prev;
+            if (prev.some((c) => c.id === id)) return prev;
+            const next = [...prev];
+            const insertAt = Math.min(Math.max(removedIndex, 0), next.length);
+            next.splice(insertAt, 0, removedChapter);
+            return next;
+          });
+        }
+        if (prevContent !== undefined) {
+          queryClient.setQueryData(QUERY_KEYS.chapterContent(id), prevContent);
+        }
+        invalidateChaptersCache(queryClient, bookId);
+        return false;
       }
-      if (prevContent !== undefined) {
-        queryClient.setQueryData(QUERY_KEYS.chapterContent(id), prevContent);
-      }
-      invalidateChaptersCache(queryClient, bookId);
-      return false;
+    } finally {
+      releaseDelete();
     }
   }, [env, bookId, chapterSeenTexts, showKeptCopy, onCancelChapterSave, queryClient, setError]);
 

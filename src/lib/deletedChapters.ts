@@ -4,7 +4,14 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import { offlineChapters } from './offlineEntities';
-import { getOutboxItem, holdOutboxKey, removeOutboxItem, replaceOutboxItem, type OutboxItem } from './offlineStore';
+import {
+  forgetKeptDelete,
+  getOutboxItem,
+  holdOutboxKey,
+  removeOutboxItem,
+  replaceOutboxItem,
+  type OutboxItem,
+} from './offlineStore';
 import { isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 
 /** Подтверждение удаления главы: в структуре, на доске и в боковой панели. */
@@ -103,6 +110,9 @@ function unsentAsUpdate({ id, entityId, bookId, queuedAt, unsent, unsentCreate }
  * пока та в корзине. Не вернувшаяся глава — текст уйдёт в свободную сцену.
  */
 async function cancelPendingChapterDelete(chapterId: string): Promise<() => void> {
+  // Убираем синхронную запись даже без chapter_delete в outbox: иначе восстановленная глава
+  // останется скрытой в UI или повторно удалится при следующем запуске (B-61).
+  forgetKeptDelete('chapter_delete', chapterId);
   const pending = await getOutboxItem(offlineChapters.key(chapterId));
   if (pending?.kind !== 'chapter_delete') return () => {};
   const update = unsentAsUpdate(pending);

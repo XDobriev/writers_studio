@@ -18,15 +18,15 @@
 
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
 import { mergeConfirmed, mergeConfirmedInList } from './cacheMerge';
-import { isNavigatorOffline, isNetworkFailure } from './useOnlineStatus';
+import { isNavigatorOffline, isNetworkFailure, isRequestAborted } from './useOnlineStatus';
 import type { OfflineEntity, OfflineEntityName } from './offlineEntities';
 import {
   forgetKeptDelete,
   keepDeleteForNextLaunch,
+  markDeleteInFlight,
   watchOfflineWipe,
   type OutboxDeleteItem,
 } from './offlineStore';
-import { isLeavingPage } from './chunkReload';
 import type { DeleteGuard } from './draftScenes';
 import type { SeenText } from './longText';
 
@@ -101,6 +101,7 @@ export function infinitePages<Row extends { id: string }>(): ListCache<Row> {
 
 /** Узкий вид `OfflineEntity` для мутаций; `null` в адаптере — сущность только онлайн (карта). */
 export interface OfflineQueue<Row extends { id: string }, Payload, Patch> {
+  key?(id: string): string;
   isQueued(id: string): Promise<boolean>;
   queueCreate(bookId: string, payload: Payload): Promise<void>;
   /** `prev` — строка до правки (для `baseUpdatedAt` глав); `seen` — см. `UpdateOptions.seen`. */
@@ -120,6 +121,7 @@ export function queueFor<E extends OfflineEntityName, Row extends { id: string }
   toFields?: (patch: Patch, prev: Row | undefined) => UpdateArg<E, Row>,
 ): OfflineQueue<Row, CreateArg<E, Row>, Patch> {
   return {
+    key: (id) => entity.key(id),
     isQueued: (id) => entity.isQueued(id),
     queueCreate: (bookId, payload) => entity.queueCreate(bookId, payload),
     queueUpdate: (bookId, id, patch, prev, seen) =>
@@ -283,7 +285,9 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       if (options?.optimistic !== false) cache.update(qc, key, id, patch as Partial<Row>);
 
       const seen = options?.seen;
-      if (queue && await shouldQueue(env, queue, [id])) {
+      const queued = queue ? await shouldQueue(env, queue, [id]) : false;
+      if (wiped()) return { offline: true };
+      if (queue && queued) {
         await queue.queueUpdate(bookId, id, patch, prev, seen);
         return { offline: true };
       }
@@ -300,6 +304,7 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
         failed(env);
         throw e;
       }
+      if (wiped()) return { row, offline: false };
       cache.confirm(qc, key, row, patch as Partial<Row>);
       return { row, offline: false };
     },
@@ -309,29 +314,35 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       const key = adapter.key(bookId);
       const snapshot = qc.getQueryData(key);
       const wiped = watchOfflineWipe();
-      queue?.keepDelete?.(bookId, id, options?.guard);
-      if (!options?.paginated) cache.remove(qc, key, id);
-
-      if (queue && await shouldQueue(env, queue, [id])) {
-        await queue.queueDelete(bookId, id, options?.guard);
-        return { offline: true };
-      }
+      const releaseDelete = queue?.key ? markDeleteInFlight(queue.key(id)) : undefined;
       try {
-        await need(remote.remove, 'remove')(id, options?.guard);
-      } catch (e) {
+        queue?.keepDelete?.(bookId, id, options?.guard);
+        if (!options?.paginated) cache.remove(qc, key, id);
+
+        const queued = queue ? await shouldQueue(env, queue, [id]) : false;
         if (wiped()) return { offline: true };
-        const aborted = (e as { name?: string } | null)?.name === 'AbortError' || isLeavingPage();
-        if (queue && (failedForNetwork(env, e) || aborted)) {
+        if (queue && queued) {
           await queue.queueDelete(bookId, id, options?.guard);
           return { offline: true };
         }
-        queue?.forgetKeptDelete?.(id);
-        if (!options?.paginated) qc.setQueryData(key, snapshot);
-        throw e;
+        try {
+          await need(remote.remove, 'remove')(id, options?.guard);
+        } catch (e) {
+          if (wiped()) return { offline: true };
+          if (queue && (failedForNetwork(env, e) || isRequestAborted(e))) {
+            await queue.queueDelete(bookId, id, options?.guard);
+            return { offline: true };
+          }
+          queue?.forgetKeptDelete?.(id);
+          if (!options?.paginated) qc.setQueryData(key, snapshot);
+          throw e;
+        }
+        if (!wiped()) queue?.forgetKeptDelete?.(id);
+        if (options?.paginated) void qc.invalidateQueries({ queryKey: key });
+        return { offline: false };
+      } finally {
+        releaseDelete?.();
       }
-      if (!wiped()) queue?.forgetKeptDelete?.(id);
-      if (options?.paginated) void qc.invalidateQueries({ queryKey: key });
-      return { offline: false };
     },
 
     async batch(env, changes, options) {
@@ -346,7 +357,9 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       const enqueue = async () => {
         for (const c of changes) await queue!.queueUpdate(bookId, c.id, c.patch, prevById.get(c.id));
       };
-      if (queue && await shouldQueue(env, queue, changes.map((c) => c.id))) {
+      const queued = queue ? await shouldQueue(env, queue, changes.map((c) => c.id)) : false;
+      if (wiped()) return { offline: true };
+      if (queue && queued) {
         await enqueue();
         return { offline: true };
       }

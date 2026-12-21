@@ -18,20 +18,26 @@ import {
   dismissOfflineConflict,
   dismissOfflineConflictByChapter,
   ensureOfflineStoreOwner,
+  forgetKeptDelete,
   getBookOfflineStats,
   getCachedChapterContent,
   getOutboxItem,
+  hasIndexedDb,
   keepDeleteForNextLaunch,
   keepEditForNextLaunch,
   listCachedChaptersForBook,
   listOfflineConflicts,
   listOutboxItems,
+  markDeleteInFlight,
   markOutboxCreateInFlight,
+  OFFLINE_OUTBOX_EVENT,
   putCachedChapterContent,
   putCachedChapterContentsBulk,
   queueOfflineDelete,
   recordOfflineConflict,
   removeOutboxItem,
+  replaceOutboxItem,
+  resetOfflineStoreLaunchForTest,
   unmarkOutboxCreateInFlight,
   upsertOutboxItem,
 } from './offlineStore';
@@ -169,6 +175,7 @@ describe('offlineStore', () => {
     await ensureOfflineStoreOwner('user-A');
     setSpellcheckEnabled(true);
 
+    resetOfflineStoreLaunchForTest();
     await ensureOfflineStoreOwner('user-A');
 
     expect(isSpellcheckEnabled()).toBe(true);
@@ -238,6 +245,7 @@ describe('offlineStore', () => {
       await upsertOutboxItem(edit('<p>Начало. Набрано </p>', 'v1'));
       keepEditForNextLaunch(edit('<p>Начало. Набрано всё.</p>', 'v2'));
 
+      resetOfflineStoreLaunchForTest();
       await ensureOfflineStoreOwner('user-A');
 
       const [item] = await listOutboxItems('book-1');
@@ -264,6 +272,7 @@ describe('offlineStore', () => {
       await queueOfflineDelete({ id: offlineDrafts.key('s1'), kind: 'draft_delete', entityId: 's1', bookId: 'book-1', queuedAt: 1 });
       keepEditForNextLaunch(edit('<p>Начало. Набрано всё.</p>', 'v1'));
 
+      resetOfflineStoreLaunchForTest();
       await ensureOfflineStoreOwner('user-A');
 
       expect((await listOutboxItems()).map((i) => i.kind)).toEqual(['draft_delete']);
@@ -279,6 +288,7 @@ describe('offlineStore', () => {
       const [sent] = await listOutboxItems('book-1');
 
       await completeOutboxItem(sent);
+      resetOfflineStoreLaunchForTest();
       await ensureOfflineStoreOwner('user-A');
 
       expect(await listOutboxItems()).toHaveLength(0);
@@ -295,7 +305,7 @@ describe('offlineStore', () => {
       queuedAt: 2,
     });
 
-    it('при следующем запуске переезжает в очередь и сохраняет неотправленную правку для корзины', async () => {
+    it('при следующем запуске переезжает в очередь, сохраняет неотправленную правку и в memory-only живёт в localStorage до completeOutboxItem без накрутки rev', async () => {
       await ensureOfflineStoreOwner('user-A');
       await upsertOutboxItem({
         id: offlineChapters.key('ch-1'), kind: 'chapter_update', entityId: 'ch-1', bookId: 'book-1',
@@ -303,6 +313,7 @@ describe('offlineStore', () => {
       });
       keepDeleteForNextLaunch(delChapter('ch-1', ['<p>Свежий текст</p>']));
 
+      resetOfflineStoreLaunchForTest();
       await ensureOfflineStoreOwner('user-A');
 
       const [item] = await listOutboxItems('book-1');
@@ -312,10 +323,27 @@ describe('offlineStore', () => {
         seen: ['<p>Свежий текст</p>'],
         unsent: { patch: { content: '<p>Свежий текст</p>', words: 2 }, baseUpdatedAt: 'v1' },
       });
+      // С IndexedDB синхронная запись стирается сразу; без IndexedDB (db === null) живёт до completeOutboxItem.
+      if (hasIndexedDb()) {
+        expect(localStorage.getItem('as-draft:delete:chapter:ch-1')).toBeNull();
+      } else {
+        expect(localStorage.getItem('as-draft:delete:chapter:ch-1')).not.toBeNull();
+      }
+      const firstRev = item.rev;
+
+      // Повторный запуск с эквивалентным *_delete не накручивает rev (в т.ч. в memory-only).
+      if (hasIndexedDb()) keepDeleteForNextLaunch(delChapter('ch-1', ['<p>Свежий текст</p>']));
+      resetOfflineStoreLaunchForTest();
+      await ensureOfflineStoreOwner('user-A');
+      const [again] = await listOutboxItems('book-1');
+      expect(again.rev).toBe(firstRev);
+
+      await completeOutboxItem(again);
+      expect(await listOutboxItems('book-1')).toEqual([]);
       expect(localStorage.getItem('as-draft:delete:chapter:ch-1')).toBeNull();
     });
 
-    it('аннулирует несозданную пустую главу из очереди', async () => {
+    it('аннулирует несозданную пустую главу из очереди и очищает localStorage даже при db === null', async () => {
       await ensureOfflineStoreOwner('user-A');
       await upsertOutboxItem({
         id: offlineChapters.key('ch-new'), kind: 'chapter_create', entityId: 'ch-new', bookId: 'book-1',
@@ -324,6 +352,7 @@ describe('offlineStore', () => {
       });
       keepDeleteForNextLaunch(delChapter('ch-new'));
 
+      resetOfflineStoreLaunchForTest();
       await ensureOfflineStoreOwner('user-A');
 
       expect(await listOutboxItems('book-1')).toEqual([]);
@@ -338,6 +367,98 @@ describe('offlineStore', () => {
 
       expect(await listOutboxItems()).toEqual([]);
       expect(localStorage.getItem('as-draft:delete:chapter:ch-1')).toBeNull();
+    });
+
+    it('повторный ensureOfflineStoreOwner для того же userId не переносит активное удаление в outbox', async () => {
+      await ensureOfflineStoreOwner('user-A');
+      keepDeleteForNextLaunch(delChapter('ch-live'));
+
+      // Имитируем StrictMode / getSession / TOKEN_REFRESHED в той же сессии.
+      await ensureOfflineStoreOwner('user-A');
+
+      expect(await listOutboxItems('book-1')).toEqual([]);
+      expect(localStorage.getItem('as-draft:delete:chapter:ch-live')).not.toBeNull();
+    });
+
+    it('markDeleteInFlight не даёт restoreKeptEditsRaw угнать активное удаление даже при первом запуске', async () => {
+      const release = markDeleteInFlight(offlineChapters.key('ch-fly'));
+      try {
+        keepDeleteForNextLaunch(delChapter('ch-fly'));
+        await ensureOfflineStoreOwner('user-A');
+        expect(await listOutboxItems('book-1')).toEqual([]);
+      } finally {
+        release();
+      }
+    });
+
+    it('соседняя живая вкладка защищает своё активное удаление через BroadcastChannel, а после закрытия его подхватывают', async () => {
+      await ensureOfflineStoreOwner('user-A');
+      keepDeleteForNextLaunch(delChapter('ch-tab', ['<p>v1</p>']));
+      resetOfflineStoreLaunchForTest();
+
+      // Живая Tab A отвечает, что удаление ch-tab ещё в полёте.
+      const tabA = new BroadcastChannel('as-account');
+      let respond = true;
+      tabA.addEventListener('message', (e: MessageEvent) => {
+        if (respond && e.data?.type === 'delete-in-flight?' && e.data.ids.includes('chapter:ch-tab')) {
+          tabA.postMessage({ type: 'delete-in-flight', ids: ['chapter:ch-tab'] });
+        }
+      });
+      try {
+        await ensureOfflineStoreOwner('user-A');
+        expect(await listOutboxItems('book-1')).toEqual([]);
+        expect(localStorage.getItem('as-draft:delete:chapter:ch-tab')).not.toBeNull();
+
+        // Tab A закрылась и перестала отвечать — новая вкладка подхватывает удаление.
+        respond = false;
+        resetOfflineStoreLaunchForTest();
+        await ensureOfflineStoreOwner('user-A');
+        expect(await listOutboxItems('book-1')).toEqual([
+          expect.objectContaining({ kind: 'chapter_delete', entityId: 'ch-tab', seen: ['<p>v1</p>'] }),
+        ]);
+      } finally {
+        tabA.close();
+      }
+    });
+
+    it('removeOutboxItem и не-delete replaceOutboxItem очищают синхронную запись удаления', async () => {
+      keepDeleteForNextLaunch(delChapter('ch-rem'));
+      await removeOutboxItem(offlineChapters.key('ch-rem'));
+      expect(localStorage.getItem('as-draft:delete:chapter:ch-rem')).toBeNull();
+
+      keepDeleteForNextLaunch(delChapter('ch-rep'));
+      await replaceOutboxItem({
+        id: offlineChapters.key('ch-rep'),
+        kind: 'chapter_update',
+        entityId: 'ch-rep',
+        bookId: 'book-1',
+        patch: { content: '<p>x</p>' },
+        baseUpdatedAt: 'v1',
+        queuedAt: 1,
+      });
+      expect(localStorage.getItem('as-draft:delete:chapter:ch-rep')).toBeNull();
+    });
+
+    it('keepUnsentChapter сохраняет existing.seen при повторной постановке chapter_delete без seen', async () => {
+      const key = offlineChapters.key('ch-seen');
+      await queueOfflineDelete(delChapter('ch-seen', ['<p>Видел автор</p>']));
+      await queueOfflineDelete(delChapter('ch-seen'));
+      expect(await getOutboxItem(key)).toMatchObject({ kind: 'chapter_delete', seen: ['<p>Видел автор</p>'] });
+    });
+
+    it('forgetKeptDelete уведомляет подписчиков outbox только при фактическом удалении ключа', () => {
+      const listener = vi.fn();
+      window.addEventListener(OFFLINE_OUTBOX_EVENT, listener);
+      try {
+        forgetKeptDelete('chapter_delete', 'missing');
+        expect(listener).not.toHaveBeenCalled();
+
+        keepDeleteForNextLaunch(delChapter('ch-evt'));
+        forgetKeptDelete('chapter_delete', 'ch-evt');
+        expect(listener).toHaveBeenCalledTimes(1);
+      } finally {
+        window.removeEventListener(OFFLINE_OUTBOX_EVENT, listener);
+      }
     });
   });
 

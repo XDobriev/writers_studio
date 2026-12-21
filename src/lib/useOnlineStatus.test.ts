@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isNetworkFailure } from './useOnlineStatus';
+import { isNetworkFailure, isRequestAborted } from './useOnlineStatus';
+import { DbError } from './repository';
 
 function setOnline(online: boolean): void {
   Object.defineProperty(globalThis, 'navigator', { value: { onLine: online }, configurable: true, writable: true });
@@ -36,5 +37,26 @@ describe('isNetworkFailure', () => {
   it('браузер без сети — любая ошибка считается сбоем сети', () => {
     setOnline(false);
     expect(isNetworkFailure(new Error('что угодно'))).toBe(true);
+  });
+});
+
+describe('isRequestAborted', () => {
+  it.each([
+    ['нативный AbortError', Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })],
+    ['PostgREST AbortError с пустым code', { message: 'AbortError: The user aborted a request.', details: '', hint: '', code: '' }],
+    ['PostgREST signal is aborted', { message: 'AbortError: signal is aborted without reason', code: '' }],
+    ['DbError обёртка AbortError', new DbError('AbortError: The user aborted a request.', '', 'chapters')],
+    ['DbError с undefined code', new DbError('AbortError: signal is aborted', undefined, 'notes')],
+  ])('распознаёт прерванный запрос: %s', (_name, err) => {
+    expect(isRequestAborted(err)).toBe(true);
+  });
+
+  it('не считает прерванным ответ сервера с непустым code и прикладные ошибки', () => {
+    expect(isRequestAborted({ message: 'AbortError in trigger', code: 'P0001' })).toBe(false);
+    expect(isRequestAborted(new DbError('new row violates row-level security policy', '42501', 'chapters'))).toBe(false);
+    expect(isRequestAborted(new Error('Главу меняют прямо сейчас. Повторите удаление чуть позже.'))).toBe(false);
+    expect(isRequestAborted(new Error('Нет прав'))).toBe(false);
+    expect(isRequestAborted(null)).toBe(false);
+    expect(isRequestAborted('AbortError')).toBe(false);
   });
 });
