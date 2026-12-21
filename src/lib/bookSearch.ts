@@ -1,12 +1,14 @@
 import { createDocument, getSchema } from '@tiptap/core';
-import type { Node as PmNode, Schema } from '@tiptap/pm/model';
+import { DOMSerializer, type Node as PmNode, type Schema } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
+import { Transform } from '@tiptap/pm/transform';
 import { SearchQuery } from 'prosemirror-search';
 import { editorSchemaExtensions } from './editorSchema';
+import { keepSpaces } from './keepSpaces';
 import { searchPattern } from './searchPattern';
 import { stripSoftHyphensFromHtml } from './softHyphens';
 
-/** Совпадение в документе главы или сцены. */
+/** Совпадение в документе главы, сцены или события хронологии. */
 export interface SearchHit {
   from: number;
   to: number;
@@ -14,6 +16,8 @@ export interface SearchHit {
   before: string;
   match: string;
   after: string;
+  /** Поле события хронологии (для глав и сцен не задано). */
+  field?: 'title' | 'description';
 }
 
 /** То, по чему совпадение опознают в другом документе: текст мог измениться. */
@@ -97,4 +101,83 @@ export function resolveHit(hits: readonly SearchHit[], target: HitTarget): numbe
     }
   });
   return best;
+}
+
+/**
+ * Заменяет выбранные совпадения в документе, сохраняя разметку и пробелы (`keepSpaces`).
+ * Позиции идут с конца, чтобы ранние сдвиги не ломали следующие.
+ */
+export function replaceHitsInDoc(doc: PmNode, hits: readonly SearchHit[], replacement: string): string {
+  const ordered = [...hits].filter((h) => h.to > h.from).sort((a, b) => b.from - a.from);
+  const tr = new Transform(doc);
+  for (const hit of ordered) {
+    if (replacement) {
+      const marks = doc.resolve(Math.min(hit.from + 1, hit.to)).marks();
+      tr.replaceWith(hit.from, hit.to, doc.type.schema.text(replacement, marks));
+    } else {
+      tr.delete(hit.from, hit.to);
+    }
+  }
+  const container = document.createElement('div');
+  container.appendChild(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(tr.doc.content));
+  return keepSpaces(stripSoftHyphensFromHtml(container.innerHTML));
+}
+
+/** Совпадения в обычном тексте (хронология) по тому же правилу, что в главах. */
+export function findPlainHits(text: string, query: string, field?: 'title' | 'description'): SearchHit[] {
+  const source = searchPattern(query);
+  if (!source || !text) return [];
+  const re = new RegExp(source, 'giu');
+  const found: SearchHit[] = [];
+  for (const m of text.matchAll(re)) {
+    const from = m.index ?? 0;
+    const match = m[0];
+    if (!match) continue;
+    const to = from + match.length;
+    const lineStart = text.lastIndexOf('\n', from - 1) + 1;
+    const nl = text.indexOf('\n', to);
+    const lineEnd = nl === -1 ? text.length : nl;
+    found.push({
+      from,
+      to,
+      before: contextBefore(text.slice(lineStart, from)),
+      match,
+      after: contextAfter(text.slice(to, lineEnd)),
+      ...(field ? { field } : null),
+    });
+  }
+  return found;
+}
+
+export function replacePlainHits(text: string, hits: readonly SearchHit[], replacement: string): string {
+  const ordered = [...hits].filter((h) => h.to > h.from).sort((a, b) => b.from - a.from);
+  let out = text;
+  for (const hit of ordered) {
+    out = out.slice(0, hit.from) + replacement + out.slice(hit.to);
+  }
+  return out;
+}
+
+/**
+ * Исходная пара «найти → заменить» после переименования героя:
+ * если сменилось только имя при общей фамилии («Иней Ворон» → «Рута Ворон»),
+ * берём различающуюся часть («Иней» → «Рута»), чтобы захватить и короткие упоминания.
+ */
+export function renameSearchPair(oldName: string, newName: string): { query: string; replace: string } {
+  const oldTrim = oldName.trim();
+  const newTrim = newName.trim();
+  const a = oldTrim.split(/\s+/).filter(Boolean);
+  const b = newTrim.split(/\s+/).filter(Boolean);
+  let start = 0;
+  while (start < a.length && start < b.length && a[start].toLowerCase() === b[start].toLowerCase()) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1].toLowerCase() === b[endB - 1].toLowerCase()) {
+    endA--;
+    endB--;
+  }
+  const q = a.slice(start, endA).join(' ');
+  const r = b.slice(start, endB).join(' ');
+  if ([...q].length >= 2 && r.length > 0) return { query: q, replace: r };
+  return { query: oldTrim, replace: newTrim };
 }

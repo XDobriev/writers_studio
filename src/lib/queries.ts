@@ -317,7 +317,7 @@ export function useLocations(bookId: string | undefined) {
   return { ...result, ...DEMO_QUERY_DONE, data: demo.locations };
 }
 
-async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Promise<TimelineEvent[]> {
+export async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Promise<TimelineEvent[]> {
   const outbox = await listOutboxWithKeptDeletes(bookId, 'timeline_delete');
   return offlineTimeline.overlay(bookId, await listTimelineEvents(bookId), outbox);
 }

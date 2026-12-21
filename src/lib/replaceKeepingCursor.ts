@@ -22,10 +22,11 @@ function samePlace(before: Node, after: Node, pos: number): number | null {
 }
 
 /**
- * Подставляет в редактор чужой текст, меняя только отличающийся кусок: курсор остаётся на своём
- * месте, Ctrl+Z отменяет лишь набранное здесь, а `onUpdate` не срабатывает — это не правка автора.
+ * Подставляет в редактор текст, меняя только отличающийся кусок: курсор остаётся на своём месте.
+ * По умолчанию — чужой текст (`asEdit = false`): Ctrl+Z не трогает, `onUpdate` не срабатывает.
+ * При `asEdit = true` (замена по книге) попадает в историю отмены и уходит в автосохранение.
  */
-export function replaceKeepingCursor(editor: Editor, html: string): void {
+export function replaceKeepingCursor(editor: Editor, html: string, asEdit = false): void {
   const next = loosenSpaces(new Transform(createDocument(html, editor.schema, editor.options.parseOptions))).doc;
   const { doc } = editor.state;
   const start = doc.content.findDiffStart(next.content);
@@ -41,5 +42,5 @@ export function replaceKeepingCursor(editor: Editor, html: string): void {
   const anchor = samePlace(doc, tr.doc, editor.state.selection.anchor);
   const head = samePlace(doc, tr.doc, editor.state.selection.head);
   if (anchor !== null && head !== null) tr.setSelection(TextSelection.create(tr.doc, anchor, head));
-  editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta('preventUpdate', true));
+  editor.view.dispatch(asEdit ? tr : tr.setMeta('addToHistory', false).setMeta('preventUpdate', true));
 }
