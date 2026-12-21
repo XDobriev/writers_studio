@@ -383,6 +383,7 @@ The paper surface is the most important component in the product.
 - **Typography:** Source Serif 4, 17px, line-height 1.78, `manuscript-ink` colour. First-line indent (1.4em) on all paragraphs except those following headings.
 - **Drop zone:** `oak-bg` wrapper with 36px top padding and 48px side padding creates the illusion of a page resting on a desk.
 - **Bubble menu:** Appears 8px above selected text. Floating dark pill, `--shadow-float`, entry animation `bubble-in` (`translateY(5px) → 0, scale(0.96) → 1`, `--dur-spring`, `--ease-enter`).
+- **Text pointer:** on Windows the sheet and its title use an opaque I-beam (dark with a white outline, `--cursor-text`): the system one inverts whatever is under it, gets lost among black letters and on some video drivers turns white on the page. Other platforms keep their own pointer. Text rules inside the editor use `var(--cursor-text)`, not `cursor: text`.
 
 ### Margin Note Cards
 

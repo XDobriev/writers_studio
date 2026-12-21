@@ -50,12 +50,13 @@ initAnalyticsIfConsented();
 
 import App from './App';
 import './styles/design-system.css';
-import { applyTheme, getStoredTheme } from './lib/theme';
+import { applyTheme, getStoredTheme, markWindows } from './lib/theme';
 import { applyEditorFont, getStoredEditorFont } from './lib/editorFont';
 
 // Применяем до рендера, чтобы не было мигания темы и шрифта
 applyTheme(getStoredTheme());
 applyEditorFont(getStoredEditorFont());
+markWindows();
 
 const rootEl = document.getElementById('root')!;
 // Анти-флэш: index.html помечает <html class="prerender-stale">, когда предотрисованный

@@ -20,3 +20,7 @@ export function applyTheme(theme: Theme) {
   }
 }
 
+/** На Windows стили заменяют инвертирующий системный «I» в тексте главы своим курсором. */
+export function markWindows(userAgent = navigator.userAgent) {
+  if (userAgent.includes('Windows')) document.documentElement.classList.add('os-windows');
+}
