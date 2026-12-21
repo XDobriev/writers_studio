@@ -110,16 +110,37 @@ describe('RichEditor: текст из другой вкладки', () => {
     await vi.waitFor(() => expect(editor).not.toBeNull());
     onChange.mockClear();
 
-    let handled = false;
+    let handled: string | false = false;
     await act(async () => {
-      handled = applyOpenEditorReplace('chapter', 'c1', '<p>Рута ждала у башни.</p><p>Второй абзац</p>');
+      handled = applyOpenEditorReplace('chapter', 'c1', '<p>Рута ждала у башни.</p><p>Второй абзац</p>', '<p>Иней ждала у башни.</p><p>Второй абзац</p>');
     });
-    expect(handled).toBe(true);
+    expect(handled).toBe('applied');
     expect(editor!.getText({ blockSeparator: '\n' }).replace(/\u00ad/g, '')).toBe('Рута ждала у башни.\nВторой абзац');
     expect(onChange).toHaveBeenCalledWith('<p>Рута ждала у башни.</p><p>Второй абзац</p>');
 
     // Ctrl+Z откатывает замену к исходному тексту главы.
     await act(async () => { editor!.commands.undo(); });
     expect(editor!.getText({ blockSeparator: '\n' }).replace(/\u00ad/g, '')).toBe('Иней ждала у башни.\nВторой абзац');
+  });
+
+  it.each([
+    ['отступ и двойные пробелы', '<p>\u00a0\u00a0Иней  ждала.</p>'],
+    ['мягкие переносы в сохранённом тексте', '<p>Иней жда\u00adла у баш\u00adни.</p>'],
+    ['список в конце', '<p>Иней</p><ul><li><p>пункт</p></li></ul>'],
+    ['заголовок, выделение и разрыв', '<h2>Иней</h2><p><strong>Иней</strong> и <em>Стен</em><br>вторая строка</p><hr><blockquote><p>цитата</p></blockquote>'],
+  ])('замена по книге узнаёт свой текст: %s', async (_name, html) => {
+    let editor: Editor | null = null;
+    root = createRoot(document.createElement('div'));
+    await act(async () => {
+      root!.render(
+        <SearchJumpContext.Provider value={{ jump: null, done: () => {} }}>
+          <RichEditor value={html} onChange={() => {}} contentKey="c1" contentReady onEditor={(e) => { if (e) editor = e; }} />
+        </SearchJumpContext.Provider>,
+      );
+    });
+    await vi.waitFor(() => expect(editor).not.toBeNull());
+    let handled: string | false = false;
+    await act(async () => { handled = applyOpenEditorReplace('chapter', 'c1', '<p>другое</p>', html); });
+    expect(handled).toBe('applied');
   });
 });

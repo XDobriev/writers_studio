@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { showSearchHit } from '../extensions/SearchHighlight';
 import { registerOpenEditorReplace } from './bookSearchStore';
-import { replaceKeepingCursor } from './replaceKeepingCursor';
+import { replaceKeepingCursor, sameText } from './replaceKeepingCursor';
 import { editorKeyOf, SearchJumpContext } from './searchJump';
 
 /** Выполняет переход из поиска, когда редактор этой главы получил свой текст. */
@@ -25,10 +25,12 @@ export function useSearchJump(editor: Editor | null, seeded: Editor | null, cont
   // Замена по книге обновляет открытую главу/сцену прямо в редакторе (с Ctrl+Z и автосейвом).
   useEffect(() => {
     if (!context || !editor || seeded !== editor) return;
-    return registerOpenEditorReplace((kind, id, html) => {
+    return registerOpenEditorReplace((kind, id, html, foundIn) => {
       if (editorKeyOf({ kind, id }) !== contentKey || editor.isDestroyed) return false;
+      // Пока окно поиска было открыто, сюда мог прийти текст из другой вкладки или от соавтора.
+      if (!sameText(editor, foundIn)) return 'stale';
       replaceKeepingCursor(editor, html, true);
-      return true;
+      return 'applied';
     });
   }, [context, editor, seeded, contentKey]);
 }

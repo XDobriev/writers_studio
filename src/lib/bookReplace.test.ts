@@ -203,7 +203,7 @@ describe('replaceBookMatches (F-16)', () => {
     const chHtml = '<p>Иней в комнате.</p>';
     const chDoc = htmlToDoc(chHtml);
     const chSource: SearchSource = { kind: 'chapter', id: 'c1', title: 'Глава 1', html: chHtml, updatedAt: T1 };
-    const applied = vi.fn(() => true);
+    const applied = vi.fn(() => 'applied' as const);
     const unregister = registerOpenEditorReplace(applied);
     try {
       const res = await replaceBookMatches({
@@ -213,10 +213,47 @@ describe('replaceBookMatches (F-16)', () => {
         replacement: 'Рута',
         targets: [{ source: chSource, doc: chDoc, hits: findHits(chDoc, 'Иней') }],
       });
-      expect(applied).toHaveBeenCalledWith('chapter', 'c1', '<p>Рута в комнате.</p>');
+      expect(applied).toHaveBeenCalledWith('chapter', 'c1', '<p>Рута в комнате.</p>', chHtml);
       expect(sendChapterPatch).not.toHaveBeenCalled();
       expect(res.chaptersUpdated).toBe(1);
       expect(res.replacedHits).toBe(1);
+    } finally {
+      unregister();
+    }
+  });
+
+  it('не заменяет главу, прежний текст которой не удалось сохранить в «Версиях»', async () => {
+    const chHtml = '<p>Иней в комнате.</p>';
+    const chDoc = htmlToDoc(chHtml);
+    const chSource: SearchSource = { kind: 'chapter', id: 'c1', title: 'Глава 1', html: chHtml, updatedAt: T1 };
+    createVersion.mockRejectedValue({ code: '42501', message: 'permission denied' });
+    const res = await replaceBookMatches({
+      bookId: 'b1',
+      userId: 'u1',
+      queryClient: client,
+      replacement: 'Рута',
+      targets: [{ source: chSource, doc: chDoc, hits: findHits(chDoc, 'Иней') }],
+    });
+    expect(sendChapterPatch).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ chaptersUpdated: 0, failedTitles: ['Глава 1'] });
+  });
+
+  it('открытую главу с изменившимся текстом не трогает ни в редакторе, ни на сервере', async () => {
+    const chHtml = '<p>Иней в комнате.</p>';
+    const chDoc = htmlToDoc(chHtml);
+    const chSource: SearchSource = { kind: 'chapter', id: 'c1', title: 'Глава 1', html: chHtml, updatedAt: T1 };
+    const unregister = registerOpenEditorReplace(() => 'stale');
+    try {
+      const res = await replaceBookMatches({
+        bookId: 'b1',
+        userId: 'u1',
+        queryClient: client,
+        replacement: 'Рута',
+        targets: [{ source: chSource, doc: chDoc, hits: findHits(chDoc, 'Иней') }],
+      });
+      expect(sendChapterPatch).not.toHaveBeenCalled();
+      expect(createVersion).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ chaptersUpdated: 0, replacedHits: 0, failedTitles: ['Глава 1'] });
     } finally {
       unregister();
     }

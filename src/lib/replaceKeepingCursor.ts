@@ -3,6 +3,26 @@ import { TextSelection } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
 import type { Node } from '@tiptap/pm/model';
 import { loosenSpaces } from './keepSpaces';
+import { stripSoftHyphensFromHtml } from './softHyphens';
+
+/** Документ, каким этот HTML открыл бы редактор. */
+function docFromHtml(editor: Editor, html: string): Node {
+  return loosenSpaces(new Transform(createDocument(html, editor.schema, editor.options.parseOptions))).doc;
+}
+
+/** Пустой абзац в конце редактор добавляет сам: разницей текста он не считается. */
+function withoutTail(doc: Node) {
+  const blocks: Node[] = [];
+  doc.forEach((block) => blocks.push(block));
+  while (blocks.length && blocks[blocks.length - 1].type.name === 'paragraph' && blocks[blocks.length - 1].content.size === 0) blocks.pop();
+  return blocks;
+}
+
+export function sameText(editor: Editor, html: string): boolean {
+  const mine = withoutTail(editor.state.doc);
+  const other = withoutTail(docFromHtml(editor, stripSoftHyphensFromHtml(html)));
+  return mine.length === other.length && mine.every((block, i) => block.eq(other[i]));
+}
 
 /** Та же позиция в абзаце, который не изменился; null — такого абзаца в новом тексте нет. */
 function samePlace(before: Node, after: Node, pos: number): number | null {
@@ -27,7 +47,7 @@ function samePlace(before: Node, after: Node, pos: number): number | null {
  * При `asEdit = true` (замена по книге) попадает в историю отмены и уходит в автосохранение.
  */
 export function replaceKeepingCursor(editor: Editor, html: string, asEdit = false): void {
-  const next = loosenSpaces(new Transform(createDocument(html, editor.schema, editor.options.parseOptions))).doc;
+  const next = docFromHtml(editor, html);
   const { doc } = editor.state;
   const start = doc.content.findDiffStart(next.content);
   if (start === null) return;
