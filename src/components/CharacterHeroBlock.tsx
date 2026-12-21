@@ -327,14 +327,14 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             />}
           </div>
           {!readOnly && <NameSuggestionList
-            key={character.id}
+            key={`suggestions-${character.id}`}
             // Из пропса, а не из локального состояния: то на кадр отстаёт при смене карточки.
             character={character}
             bookId={bookId}
             searchSignal={searchSignal}
             onAdd={addAliases}
           />}
-          {!readOnly && <OldNameNotice key={character.id} name={character.name} aliases={aliases} bookId={bookId} onAddAlias={(alias) => addAliases([alias])} />}
+          {!readOnly && <OldNameNotice key={`old-name-${character.id}`} name={character.name} aliases={aliases} bookId={bookId} onAddAlias={(alias) => addAliases([alias])} />}
         </div>
 
         {readOnly ? (

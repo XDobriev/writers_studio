@@ -2,7 +2,7 @@
 // Окно поиска по книге: результаты, непроверенное и переход.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { act, createElement } from 'react';
+import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -90,7 +90,7 @@ beforeEach(() => {
   loadTimeline.mockReset().mockResolvedValue({ sources: [], unchecked: false, reason: 'error' });
   replaceMatches.mockReset().mockResolvedValue({
     replacedHits: 2, chaptersUpdated: 1, draftsUpdated: 1, timelineUpdated: 0,
-    conflicts: 0, draftConflicts: 0, queuedOffline: 0, failedTitles: [],
+    conflicts: 0, draftConflicts: 0, rescued: 0, queuedOffline: 0, queuedOnline: 0, failedTitles: [],
   });
 });
 
@@ -246,17 +246,19 @@ describe('окно поиска по книге', () => {
 
   it('открывается по Ctrl+Shift+F из поля и из текста, в любой раскладке', async () => {
     await mount();
-    const text = document.body.appendChild(document.createElement('div'));
-    text.setAttribute('contenteditable', 'true');
+    const textEl = document.body.appendChild(document.createElement('div'));
+    textEl.setAttribute('contenteditable', 'true');
 
-    expect(press(text).defaultPrevented).toBe(true);
+    expect(press(textEl).defaultPrevented).toBe(true);
     await settled(() => expect(dialog()).not.toBeNull());
+    await settled(() => expect(text()).toContain('Ищет по тексту'));
   });
 
   it('в редакторе открывается по Ctrl+F, в любой раскладке', async () => {
     await mount(`/books/${book}/editor`);
     expect(press(document.body, { shiftKey: false }).defaultPrevented).toBe(true);
     await settled(() => expect(dialog()).not.toBeNull());
+    await settled(() => expect(text()).toContain('Ищет по тексту'));
     // Повторное нажатие тоже не отдаётся поиску браузера.
     expect(press(input(), { shiftKey: false }).defaultPrevented).toBe(true);
   });
@@ -381,7 +383,7 @@ describe('окно поиска по книге', () => {
     load.mockResolvedValue(corpus([chapter('c1', 'Глава 1', '<p>Иней ждала.</p>')]));
     replaceMatches.mockResolvedValue({
       replacedHits: 1, chaptersUpdated: 0, draftsUpdated: 1, timelineUpdated: 0,
-      conflicts: 0, draftConflicts: 1, queuedOffline: 0, failedTitles: [],
+      conflicts: 0, draftConflicts: 1, rescued: 0, queuedOffline: 0, queuedOnline: 0, failedTitles: [],
     });
     await mount(`/books/${book}/editor?chapter=c1`);
     await act(async () => { openBookReplace({ query: 'Иней', replace: 'Рута' }); });
@@ -391,17 +393,151 @@ describe('окно поиска по книге', () => {
     expect(text()).toContain('Ctrl+Z');
     expect(text()).not.toContain('«Версиях»');
 
-    // Escape отменяет подтверждение, но оставляет окно поиска открытым.
+    // Escape отменяет подтверждение, оставляет окно поиска открытым и возвращает фокус на триггер.
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });
     expect(dialog()).not.toBeNull();
-    expect(dialog()!.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(dialog()!.querySelector('[role="region"][aria-label="Подтверждение замены"]')).toBeNull();
+    expect(document.activeElement).toBe(button('Заменить (1)'));
 
     // Конфликт свободной сцены сообщает об отдельной сцене, а не о «Версиях».
     await act(async () => { button('Заменить (1)')!.click(); });
     await act(async () => { button('Да, заменить')!.click(); });
     await settled(() => expect(text()).toContain('отдельной сценой'));
     expect(text()).not.toContain('сохранён в «Версиях»');
+  });
+
+  it('F-16: <StrictMode> не сбрасывает режим замены и текст из openBookReplace', async () => {
+    load.mockResolvedValue(corpus([chapter('c1', 'Глава 1', '<p>Иней ждала.</p>')]));
+    await act(async () => {
+      root.render(createElement(StrictMode, null,
+        createElement(QueryClientProvider, { client },
+          createElement(MemoryRouter, { initialEntries: [`/books/${book}/characters`] },
+            createElement(Probe), createElement(BookSearchHost)))));
+    });
+    await act(async () => { openBookReplace({ query: 'Иней', replace: 'Рута' }); });
+    await settled(() => expect(rows()).toHaveLength(1));
+
+    expect(input().value).toBe('Иней');
+    const replaceInput = dialog()!.querySelector<HTMLInputElement>('input[aria-label="На что заменить"]');
+    expect(replaceInput).not.toBeNull();
+    expect(replaceInput!.value).toBe('Рута');
+  });
+
+  it('F-16: повторная загрузка сбрасывает устаревшую хронологию до прихода нового ответа', async () => {
+    const makeTimeline = (desc: string) => ({
+      sources: [{
+        kind: 'timeline' as const,
+        id: 'e1',
+        title: 'Событие',
+        html: '',
+        timelineEvent: {
+          id: 'e1', book_id: book, user_id: 'u1', era: '', title: 'Событие',
+          description: desc, type: 'character' as const, chapter_id: null, position: 0,
+          created_at: '', updated_at: '',
+        },
+      }],
+      unchecked: false,
+      reason: 'error' as const,
+    });
+    load.mockResolvedValue(corpus([chapter('c1', 'Глава 1', '<p>Пусто.</p>')]));
+    let resolveReload!: (v: ReturnType<typeof makeTimeline>) => void;
+    loadTimeline
+      .mockResolvedValueOnce(makeTimeline('Иней пришёл'))
+      .mockImplementationOnce(() => new Promise((r) => { resolveReload = r; }));
+
+    await mount();
+    await act(async () => { openBookReplace({ query: 'Иней', replace: 'Рута' }); });
+    await settled(() => expect(rows()).toHaveLength(1));
+    expect(text()).toContain('Событие');
+    expect(text()).toContain('пришёл');
+
+    await act(async () => { button('Заменить (1)')!.click(); });
+    await act(async () => { button('Да, заменить')!.click(); });
+    // После замены запустился reload: пока хронология не обновилась, старое совпадение скрыто.
+    await settled(() => expect(loadTimeline).toHaveBeenCalledTimes(2));
+    expect(rows()).toHaveLength(0);
+    expect(text()).toContain('Проверяю');
+
+    await act(async () => { resolveReload(makeTimeline('Рута пришла')); });
+    await settled(() => expect(text()).toContain('Ничего не найдено'));
+  });
+
+  it('F-16: порядок кнопок подтверждения, возврат фокуса (Отмена / подложка), aria-labelledby чекбоксов и блокировка до дебаунса', async () => {
+    load.mockResolvedValue(corpus([
+      chapter('c1', 'Глава 1', '<p>Иней в первой.</p>'),
+      chapter('c2', 'Глава 2', '<p>Иней во второй.</p>'),
+      { kind: 'draft', id: 'd1', title: 'Сцена', html: '<p>Иней в сцене.</p>' },
+    ]));
+    await mount(`/books/${book}/editor?chapter=c1`);
+    await act(async () => { openBookReplace({ query: 'Иней', replace: 'Рута' }); });
+    await settled(() => expect(rows()).toHaveLength(3));
+
+    // Чекбоксы связаны с соседними кнопками через уникальные aria-labelledby без текста в aria-label.
+    const checks = [...dialog()!.querySelectorAll<HTMLInputElement>('.book-search__check')];
+    const hitButtons = rows();
+    expect(checks.map((c) => c.getAttribute('aria-labelledby'))).toEqual(hitButtons.map((b) => b.id));
+    expect(new Set(checks.map((c) => c.getAttribute('aria-labelledby'))).size).toBe(3);
+
+    // Пока query !== debounced, кнопка «Заменить (N)» заблокирована.
+    await type('Ине');
+    const trigger = button('Заменить (3)')!;
+    expect(trigger.disabled).toBe(true);
+    await settled(() => expect(trigger.disabled).toBe(false));
+
+    // Сочетает обе подсказки («Версии» + Ctrl+Z), если выбраны и открытая, и другие главы;
+    // безопасное действие «Отмена» идёт первым; region вместо вложенного alertdialog.
+    await act(async () => { trigger.click(); });
+    const confirmRegion = dialog()!.querySelector<HTMLElement>('[role="region"][aria-label="Подтверждение замены"]')!;
+    expect(confirmRegion).not.toBeNull();
+    expect(dialog()!.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(confirmRegion.textContent).toContain('Прежний текст глав сохранится в «Версиях».');
+    expect(confirmRegion.textContent).toContain('Правку в открытой главе можно отменить через Ctrl+Z.');
+    const actionLabels = [...confirmRegion.querySelectorAll('button')].map((b) => b.textContent);
+    expect(actionLabels).toEqual(['Отмена', 'Да, заменить']);
+
+    // Отмена кнопкой возвращает фокус на триггер.
+    await act(async () => { button('Отмена')!.click(); });
+    expect(document.activeElement).toBe(trigger);
+
+    // Клик по подложке отменяет подтверждение и возвращает фокус на триггер.
+    await act(async () => { trigger.click(); });
+    const scrim = document.querySelector<HTMLElement>('.dialog-scrim')!;
+    await act(async () => {
+      scrim.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      scrim.click();
+    });
+    expect(dialog()!.querySelector('[role="region"][aria-label="Подтверждение замены"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('F-16: учитывает openDraftId, блокирует «Повторить» во время замены и честно сообщает о queuedOnline и rescued', async () => {
+    load.mockResolvedValue(corpus(
+      [{ kind: 'draft', id: 'd1', title: 'Сцена', html: '<p>Иней в сцене.</p>' }],
+      { uncheckedChapters: 1, reason: 'error' },
+    ));
+    let finishReplace!: (v: unknown) => void;
+    replaceMatches.mockImplementationOnce(() => new Promise((r) => { finishReplace = r; }));
+
+    await mount(`/books/${book}/editor?draft=d1`);
+    await act(async () => { openBookReplace({ query: 'Иней', replace: 'Рута' }); });
+    await settled(() => expect(rows()).toHaveLength(1));
+
+    await act(async () => { button('Заменить (1)')!.click(); });
+    expect(text()).toContain('Правку в открытой сцене можно отменить через Ctrl+Z.');
+
+    await act(async () => { button('Да, заменить')!.click(); });
+    expect(button('Повторить')!.disabled).toBe(true);
+
+    await act(async () => {
+      finishReplace({
+        replacedHits: 1, chaptersUpdated: 0, draftsUpdated: 1, timelineUpdated: 0,
+        conflicts: 0, draftConflicts: 0, rescued: 1, queuedOffline: 0, queuedOnline: 1, failedTitles: [],
+      });
+    });
+    await settled(() => expect(text()).toContain('поставлена в очередь и отправится автоматически'));
+    expect(text()).not.toContain('при возврате сети');
+    expect(text()).toContain('сохранён отдельной свободной сценой');
   });
 });

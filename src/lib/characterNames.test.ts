@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { characterLabel, hasAlias, oldNameChapters } from './characterNames';
+import { characterLabel, hasAlias, oldNameChapters, oldNameTimelineEvents } from './characterNames';
 
 const c = (id: string, name: string, role: 'protagonist' | 'secondary' | 'minor' = 'minor') => ({ id, name, role });
 
@@ -56,5 +56,26 @@ describe('oldNameChapters: где осталось прежнее имя', () =>
     expect(oldNameChapters(texts, 'Мира', 'мира', [])).toEqual([]);
     expect(oldNameChapters(texts, 'Мира', 'Зоя', ['Мира'])).toEqual([]);
     expect(oldNameChapters(texts, '', 'Зоя', [])).toEqual([]);
+  });
+});
+
+describe('oldNameTimelineEvents: где осталось прежнее имя в хронологии', () => {
+  it('находит прежнее имя в названии или описании и сортирует по позиции', () => {
+    const events = [
+      { id: 'e2', position: 2, title: 'Поход', description: 'Союз с Мирой' },
+      { id: 'e1', position: 0, title: 'Мира уходит', description: null },
+      { id: 'e3', position: 1, title: 'Мир', description: 'Тишина' },
+    ];
+    expect(oldNameTimelineEvents(events, 'Мира', 'Зоя', []).map((e) => e.id)).toEqual(['e1', 'e2']);
+  });
+
+  it('не склеивает название и описание через перенос строки в ложное совпадение', () => {
+    // «Капитан» — звание, «Ворон» остался в новом имени: отдельно слова не ищутся, только фраза целиком.
+    const events = [
+      { id: 'split', position: 0, title: 'Приказ Капитан', description: 'Ворон ушёл' },
+      { id: 'same-field', position: 1, title: 'Капитан Ворон', description: 'Возвращение' },
+    ];
+    expect(oldNameTimelineEvents(events, 'Капитан Ворон', 'Майор Ворон', []).map((e) => e.id))
+      .toEqual(['same-field']);
   });
 });

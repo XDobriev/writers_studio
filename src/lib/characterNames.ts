@@ -67,6 +67,6 @@ export function oldNameTimelineEvents<T extends { position: number; title: strin
   const match = oldNameMatcher(oldName, newName, aliases);
   if (!match) return [];
   return events
-    .filter((e) => match(`${e.title}\n${e.description ?? ''}`))
+    .filter((e) => match(e.title) || match(e.description ?? ''))
     .sort((a, b) => a.position - b.position);
 }

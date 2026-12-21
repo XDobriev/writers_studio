@@ -6,6 +6,7 @@ import { QueryClient } from '@tanstack/react-query';
 const listChaptersMeta = vi.fn();
 const listChaptersContentByIds = vi.fn();
 const listDraftScenes = vi.fn();
+const listTimelineEvents = vi.fn();
 vi.mock('./supabase', () => ({ supabase: {} }));
 vi.mock('./chapters', async (original) => ({
   ...(await original<typeof import('./chapters')>()),
@@ -16,8 +17,13 @@ vi.mock('./draftScenes', async (original) => ({
   ...(await original<typeof import('./draftScenes')>()),
   listDraftScenes: (...args: unknown[]) => listDraftScenes(...args),
 }));
+vi.mock('./timeline', async (original) => ({
+  ...(await original<typeof import('./timeline')>()),
+  listTimelineEvents: (...args: unknown[]) => listTimelineEvents(...args),
+}));
 
-import { loadBookCorpus } from './bookSearchSources';
+import { loadBookCorpus, loadTimelineSources } from './bookSearchSources';
+import { registerBookAutosaveBridge } from './bookSearchStore';
 import { putCachedChapterContent, upsertOutboxItem } from './offlineStore';
 import { writeDraft } from './chapterDrafts';
 import { QUERY_KEYS } from './queries';
@@ -55,6 +61,7 @@ beforeEach(() => {
   listChaptersMeta.mockReset().mockResolvedValue([]);
   listChaptersContentByIds.mockReset().mockResolvedValue([]);
   listDraftScenes.mockReset().mockResolvedValue([]);
+  listTimelineEvents.mockReset().mockResolvedValue([]);
 });
 afterEach(() => { vi.restoreAllMocks(); client.clear(); });
 
@@ -193,5 +200,146 @@ describe('loadBookCorpus: свободные сцены', () => {
     online = false;
     client.setQueryData(QUERY_KEYS.chapters(book), []);
     expect((await load()).draftsUnchecked).toBe(true);
+  });
+});
+
+describe('loadBookCorpus: точные updatedAt и knownServerContent по источнику', () => {
+  it('сохраняет базу для open, outbox, draft, stale copy и ответа сервера', async () => {
+    const T3 = '2026-12-03T10:00:00.000Z';
+    listChaptersMeta.mockResolvedValue([
+      chapter('open', 0, T2),
+      chapter('outbox-upd', 1, T2),
+      chapter('draft', 2, T1),
+      chapter('server', 3, T1),
+    ]);
+    client.setQueryData(QUERY_KEYS.chapterContent(id('open')), {
+      id: id('open'), content: '<p>экран</p>', updatedAt: T1,
+    });
+    await queue({
+      id: `chapter:${id('outbox-upd')}`,
+      kind: 'chapter_update',
+      entityId: id('outbox-upd'),
+      patch: { content: '<p>в очереди</p>' },
+      baseUpdatedAt: T1,
+      baseContent: '<p>база очереди</p>',
+    });
+    await queue({
+      id: `chapter:${id('outbox-new')}`,
+      kind: 'chapter_create',
+      entityId: id('outbox-new'),
+      payload: { id: id('outbox-new'), title: 'outbox-new', position: 4, content: '<p>новая</p>', words: 1, status: 'draft', synopsis: '' },
+    });
+    await cache('draft', '<p>копия на сервере</p>', T1);
+    writeDraft(id('draft'), '<p>черновик</p>', T1);
+    listChaptersContentByIds.mockResolvedValue([
+      { id: id('server'), content: '<p>с сервера</p>', updated_at: T3 },
+    ]);
+
+    const corpus = await load({ openChapterId: id('open') });
+    const byTitle = new Map(corpus.sources.map((s) => [s.title, s]));
+
+    expect(byTitle.get('open')).toMatchObject({ html: '<p>экран</p>', updatedAt: T1 });
+    expect(byTitle.get('outbox-upd')).toMatchObject({
+      html: '<p>в очереди</p>', updatedAt: T1, knownServerContent: '<p>база очереди</p>',
+    });
+    expect(byTitle.get('outbox-new')).toMatchObject({
+      html: '<p>новая</p>', updatedAt: null, knownServerContent: null,
+    });
+    expect(byTitle.get('draft')).toMatchObject({
+      html: '<p>черновик</p>', updatedAt: T1, knownServerContent: '<p>копия на сервере</p>',
+    });
+    expect(byTitle.get('server')).toMatchObject({ html: '<p>с сервера</p>', updatedAt: T3 });
+  });
+
+  it('офлайн: устаревшая копия и черновик без копии не притворяются свежим chapter.updated_at', async () => {
+    online = false;
+    client.setQueryData(QUERY_KEYS.chapters(book), [
+      chapter('stale', 0, T2),
+      chapter('draft-only', 1, T2),
+      chapter('stale-with-draft', 2, T2),
+      chapter('open-draft', 3, T2),
+    ]);
+    await cache('stale', '<p>вчерашнее</p>', T1);
+    writeDraft(id('draft-only'), '<p>только черновик</p>', null);
+    await cache('stale-with-draft', '<p>база</p>', T1);
+    writeDraft(id('stale-with-draft'), '<p>правка поверх устаревшей копии</p>', T1);
+    await cache('open-draft', '<p>копия открытой</p>', T1);
+    client.setQueryData(QUERY_KEYS.chapterContent(id('open-draft')), {
+      id: id('open-draft'), content: '<p>открытый черновик</p>', updatedAt: null, fromDraft: true,
+    });
+
+    const corpus = await load({ openChapterId: id('open-draft') });
+    const byTitle = new Map(corpus.sources.map((s) => [s.title, s]));
+
+    expect(byTitle.get('stale')).toMatchObject({ html: '<p>вчерашнее</p>', updatedAt: T1 });
+    expect(byTitle.get('draft-only')).toMatchObject({
+      html: '<p>только черновик</p>', updatedAt: null, knownServerContent: null,
+    });
+    expect(byTitle.get('stale-with-draft')).toMatchObject({
+      html: '<p>правка поверх устаревшей копии</p>', updatedAt: T1, knownServerContent: '<p>база</p>',
+    });
+    expect(byTitle.get('open-draft')).toMatchObject({
+      html: '<p>открытый черновик</p>', updatedAt: null, knownServerContent: '<p>копия открытой</p>',
+    });
+  });
+
+  it('перед чтением сбрасывает активную очередь автосохранения книги', async () => {
+    const order: string[] = [];
+    const unregister = registerBookAutosaveBridge(book, {
+      flush: async () => { order.push('flush'); },
+      syncSaved: () => {},
+      syncQueued: () => {},
+    });
+    listChaptersMeta.mockImplementation(async () => {
+      order.push('listChaptersMeta');
+      return [];
+    });
+    try {
+      await load();
+      expect(order).toEqual(['flush', 'listChaptersMeta']);
+    } finally {
+      unregister();
+    }
+  });
+});
+
+describe('loadTimelineSources', () => {
+  const ev = (name: string, position: number, description = '') => ({
+    id: id(name), book_id: book, user_id: 'u', era: '', title: name, description,
+    type: 'plot' as const, chapter_id: null, position, created_at: T1, updated_at: T1,
+  });
+
+  it('онлайн загружает события, кладёт в кэш и накладывает outbox', async () => {
+    listTimelineEvents.mockResolvedValue([ev('Событие 1', 0, 'старое')]);
+    await queue({
+      id: `timeline:${id('Событие 1')}`,
+      kind: 'timeline_update',
+      entityId: id('Событие 1'),
+      patch: { description: 'из очереди' },
+    });
+
+    const res = await loadTimelineSources(client, book);
+
+    expect(res.unchecked).toBe(false);
+    expect(res.sources).toHaveLength(1);
+    expect(res.sources[0].timelineEvent?.description).toBe('из очереди');
+    expect(client.getQueryData(QUERY_KEYS.timelineEvents(book))).toHaveLength(1);
+  });
+
+  it('офлайн использует кэш с outbox; без кэша помечает unchecked', async () => {
+    online = false;
+    const empty = await loadTimelineSources(client, book);
+    expect(empty).toEqual({ sources: [], unchecked: true, reason: 'offline' });
+
+    client.setQueryData(QUERY_KEYS.timelineEvents(book), [ev('Из кэша', 0)]);
+    const cached = await loadTimelineSources(client, book);
+    expect(cached.unchecked).toBe(false);
+    expect(cached.sources.map((s) => s.title)).toEqual(['Из кэша']);
+  });
+
+  it('при ошибке сервера без кэша помечает unchecked с reason=error', async () => {
+    listTimelineEvents.mockRejectedValue(new Error('network'));
+    const res = await loadTimelineSources(client, book);
+    expect(res).toEqual({ sources: [], unchecked: true, reason: 'error' });
   });
 });

@@ -5,9 +5,13 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { replaceHitsInDoc, replacePlainHits, type SearchHit } from './bookSearch';
 import type { SearchSource } from './bookSearchSources';
-import { applyOpenEditorReplace } from './bookSearchStore';
+import {
+  applyOpenEditorReplace,
+  flushBookAutosave,
+  notifyBookAutosaveQueued,
+  notifyBookAutosaveSaved,
+} from './bookSearchStore';
 import { clearDraft, writeDraft } from './chapterDrafts';
-import { announceChapterSaved } from './chapterSignal';
 import { countWords, type ChapterMeta } from './chapters';
 import { sendChapterPatch, sendDraftPatch } from './chapterSync';
 import { listMatchableCharacters, syncBacklinks } from './crossrefs';
@@ -19,6 +23,10 @@ import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from
 import { updateTimelineEvent, type TimelineEvent, type TimelineEventPatch } from './timeline';
 import { isNetworkFailure } from './useOnlineStatus';
 import { createVersion } from './versions';
+
+// Неизвестная отметка времени главы (как в useChapterAutosave): заставит sendChapterPatch
+// сверить текст на сервере вместо безусловной перезаписи.
+const UNKNOWN_BASE = '1970-01-01T00:00:00Z';
 
 interface ReplaceTarget {
   source: SearchSource;
@@ -43,11 +51,22 @@ export interface ReplaceBookResult {
   timelineUpdated: number;
   conflicts: number;
   draftConflicts: number;
+  rescued: number;
   queuedOffline: number;
+  queuedOnline: number;
   failedTitles: string[];
 }
 
 const titleOf = (source: SearchSource) => source.title.trim() || 'Без названия';
+
+function upsertDraftSceneCache(queryClient: QueryClient, bookId: string, scene: DraftScene) {
+  queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) => {
+    if (!prev) return prev;
+    return prev.some((d) => d.id === scene.id)
+      ? prev.map((d) => (d.id === scene.id ? scene : d))
+      : [...prev, scene];
+  });
+}
 
 async function queueChapterOffline(
   queryClient: QueryClient,
@@ -55,12 +74,13 @@ async function queueChapterOffline(
   source: SearchSource,
   nextHtml: string,
   words: number,
+  baseUpdatedAt: string,
+  baseContent: string | null,
 ) {
-  const baseUpdatedAt = source.updatedAt ?? null;
   queryClient.setQueryData(QUERY_KEYS.chapterContent(source.id), {
     id: source.id,
     content: nextHtml,
-    updatedAt: baseUpdatedAt ?? undefined,
+    updatedAt: source.updatedAt ?? null,
   });
   queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) =>
     prev?.map((c) => (c.id === source.id ? { ...c, words } : c)),
@@ -70,13 +90,19 @@ async function queueChapterOffline(
     id: source.id,
     bookId,
     content: nextHtml,
-    updatedAt: baseUpdatedAt ?? new Date().toISOString(),
+    updatedAt: source.updatedAt ?? null,
     cachedAt: Date.now(),
   });
   await offlineChapters.queueUpdate(bookId, source.id, {
     patch: { content: nextHtml, words },
     baseUpdatedAt,
-    baseContent: source.html,
+    baseContent,
+  });
+  await notifyBookAutosaveQueued(bookId, 'chapter', source.id, {
+    content: nextHtml,
+    words,
+    baseUpdatedAt,
+    baseContent,
   });
 }
 
@@ -86,15 +112,22 @@ async function queueDraftOffline(
   source: SearchSource,
   nextHtml: string,
   words: number,
+  baseUpdatedAt: string | null,
+  baseContent: string | null,
 ) {
-  const baseUpdatedAt = source.updatedAt ?? null;
   queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) =>
     prev?.map((d) => (d.id === source.id ? { ...d, content: nextHtml, words } : d)),
   );
   await offlineDrafts.queueUpdate(bookId, source.id, {
     patch: { content: nextHtml, words },
     baseUpdatedAt,
-    baseContent: source.html,
+    baseContent,
+  });
+  await notifyBookAutosaveQueued(bookId, 'draft', source.id, {
+    content: nextHtml,
+    words,
+    baseUpdatedAt,
+    baseContent,
   });
 }
 
@@ -120,6 +153,7 @@ export async function replaceBookMatches({
   replacement,
 }: ReplaceBookOptions): Promise<ReplaceBookResult> {
   const wiped = watchOfflineWipe();
+  await flushBookAutosave(bookId);
   const result: ReplaceBookResult = {
     replacedHits: 0,
     chaptersUpdated: 0,
@@ -127,7 +161,9 @@ export async function replaceBookMatches({
     timelineUpdated: 0,
     conflicts: 0,
     draftConflicts: 0,
+    rescued: 0,
     queuedOffline: 0,
+    queuedOnline: 0,
     failedTitles: [],
   };
   const savedChapters: { id: string; content: string }[] = [];
@@ -138,20 +174,27 @@ export async function replaceBookMatches({
 
     if (source.kind === 'chapter') {
       if (!doc) continue;
-      const nextHtml = replaceHitsInDoc(doc, hits, replacement);
+      const effectiveHits = hits.filter((h) => h.match !== replacement);
+      if (effectiveHits.length === 0) continue;
+      const nextHtml = replaceHitsInDoc(doc, effectiveHits, replacement);
       if (nextHtml === source.html) continue;
       if (applyOpenEditorReplace('chapter', source.id, nextHtml)) {
         result.chaptersUpdated += 1;
-        result.replacedHits += hits.length;
+        result.replacedHits += effectiveHits.length;
         continue;
       }
       const words = countWords(nextHtml);
-      const offline = isOfflineNow({ isOfflineSession }) || await offlineChapters.isQueued(source.id);
-      if (offline) {
-        await queueChapterOffline(queryClient, bookId, source, nextHtml, words);
+      const baseUpdatedAt = source.updatedAt ?? UNKNOWN_BASE;
+      const knownServerContent = source.knownServerContent !== undefined ? source.knownServerContent : source.html;
+      const sentContent = source.knownServerContent !== undefined ? source.html : undefined;
+      const offlineNow = isOfflineNow({ isOfflineSession });
+      const alreadyQueued = !offlineNow && await offlineChapters.isQueued(source.id);
+      if (offlineNow || alreadyQueued) {
+        await queueChapterOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
         result.chaptersUpdated += 1;
-        result.replacedHits += hits.length;
-        result.queuedOffline += 1;
+        result.replacedHits += effectiveHits.length;
+        if (offlineNow) result.queuedOffline += 1;
+        else result.queuedOnline += 1;
         continue;
       }
       try {
@@ -164,8 +207,9 @@ export async function replaceBookMatches({
           bookId,
           userId,
           patch: { content: nextHtml, words },
-          baseUpdatedAt: source.updatedAt ?? null,
-          knownServerContent: source.html,
+          baseUpdatedAt,
+          knownServerContent,
+          ...(sentContent !== undefined ? { sentContent } : null),
           chapterTitle: () => titleOf(source),
           isCancelled: wiped,
         });
@@ -190,21 +234,31 @@ export async function replaceBookMatches({
             cachedAt: Date.now(),
           });
           clearDraft(source.id);
-          announceChapterSaved(source.id);
+          notifyBookAutosaveSaved(bookId, 'chapter', source.id, {
+            content: nextHtml,
+            updatedAt: sent.meta.updated_at,
+            words: sent.meta.words,
+          });
           void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(source.id) });
           savedChapters.push({ id: source.id, content: nextHtml });
           result.chaptersUpdated += 1;
-          result.replacedHits += hits.length;
+          result.replacedHits += effectiveHits.length;
+        } else if (sent.status === 'gone' && sent.rescued) {
+          upsertDraftSceneCache(queryClient, bookId, sent.rescued);
+          clearDraft(source.id);
+          result.rescued += 1;
         } else {
           result.failedTitles.push(titleOf(source));
         }
       } catch (err) {
         if (wiped()) break;
-        if (isOfflineNow({ isOfflineSession }) || isNetworkFailure(err)) {
-          await queueChapterOffline(queryClient, bookId, source, nextHtml, words);
+        const nowOffline = isOfflineNow({ isOfflineSession });
+        if (nowOffline || isNetworkFailure(err)) {
+          await queueChapterOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
           result.chaptersUpdated += 1;
-          result.replacedHits += hits.length;
-          result.queuedOffline += 1;
+          result.replacedHits += effectiveHits.length;
+          if (nowOffline) result.queuedOffline += 1;
+          else result.queuedOnline += 1;
         } else {
           result.failedTitles.push(titleOf(source));
         }
@@ -214,20 +268,27 @@ export async function replaceBookMatches({
 
     if (source.kind === 'draft') {
       if (!doc) continue;
-      const nextHtml = replaceHitsInDoc(doc, hits, replacement);
+      const effectiveHits = hits.filter((h) => h.match !== replacement);
+      if (effectiveHits.length === 0) continue;
+      const nextHtml = replaceHitsInDoc(doc, effectiveHits, replacement);
       if (nextHtml === source.html) continue;
       if (applyOpenEditorReplace('draft', source.id, nextHtml)) {
         result.draftsUpdated += 1;
-        result.replacedHits += hits.length;
+        result.replacedHits += effectiveHits.length;
         continue;
       }
       const words = countWords(nextHtml);
-      const offline = isOfflineNow({ isOfflineSession }) || await offlineDrafts.isQueued(source.id);
-      if (offline) {
-        await queueDraftOffline(queryClient, bookId, source, nextHtml, words);
+      const baseUpdatedAt = source.updatedAt ?? null;
+      const knownServerContent = source.knownServerContent !== undefined ? source.knownServerContent : source.html;
+      const sentContent = source.knownServerContent !== undefined ? source.html : undefined;
+      const offlineNow = isOfflineNow({ isOfflineSession });
+      const alreadyQueued = !offlineNow && await offlineDrafts.isQueued(source.id);
+      if (offlineNow || alreadyQueued) {
+        await queueDraftOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
         result.draftsUpdated += 1;
-        result.replacedHits += hits.length;
-        result.queuedOffline += 1;
+        result.replacedHits += effectiveHits.length;
+        if (offlineNow) result.queuedOffline += 1;
+        else result.queuedOnline += 1;
         continue;
       }
       try {
@@ -236,29 +297,43 @@ export async function replaceBookMatches({
           bookId,
           userId,
           patch: { content: nextHtml, words },
-          baseUpdatedAt: source.updatedAt ?? null,
-          knownServerContent: source.html,
+          baseUpdatedAt,
+          knownServerContent,
+          ...(sentContent !== undefined ? { sentContent } : null),
           title: source.title,
           isCancelled: wiped,
         });
         if (wiped()) break;
         if (sent.status === 'saved') {
-          if (sent.copy) result.draftConflicts += 1;
+          if (sent.copy) {
+            result.draftConflicts += 1;
+            upsertDraftSceneCache(queryClient, bookId, sent.copy);
+          }
           queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) =>
             prev?.map((d) => (d.id === source.id ? sent.scene : d)),
           );
+          notifyBookAutosaveSaved(bookId, 'draft', source.id, {
+            content: nextHtml,
+            updatedAt: sent.scene.updated_at,
+            words: sent.scene.words,
+          });
           result.draftsUpdated += 1;
-          result.replacedHits += hits.length;
+          result.replacedHits += effectiveHits.length;
+        } else if (sent.status === 'gone' && sent.rescued) {
+          upsertDraftSceneCache(queryClient, bookId, sent.rescued);
+          result.rescued += 1;
         } else {
           result.failedTitles.push(titleOf(source));
         }
       } catch (err) {
         if (wiped()) break;
-        if (isOfflineNow({ isOfflineSession }) || isNetworkFailure(err)) {
-          await queueDraftOffline(queryClient, bookId, source, nextHtml, words);
+        const nowOffline = isOfflineNow({ isOfflineSession });
+        if (nowOffline || isNetworkFailure(err)) {
+          await queueDraftOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
           result.draftsUpdated += 1;
-          result.replacedHits += hits.length;
-          result.queuedOffline += 1;
+          result.replacedHits += effectiveHits.length;
+          if (nowOffline) result.queuedOffline += 1;
+          else result.queuedOnline += 1;
         } else {
           result.failedTitles.push(titleOf(source));
         }
@@ -268,13 +343,17 @@ export async function replaceBookMatches({
 
     if (source.kind === 'timeline' && source.timelineEvent) {
       const event = source.timelineEvent;
-      const titleHits = hits.filter((h) => h.field === 'title');
-      const descHits = hits.filter((h) => h.field === 'description');
+      const titleHits = hits.filter((h) => h.field === 'title' && h.match !== replacement);
+      const descHits = hits.filter((h) => h.field === 'description' && h.match !== replacement);
       const patch: TimelineEventPatch = {};
       let seen: { description?: string } | undefined;
+      let changedHits = 0;
       if (titleHits.length > 0) {
         const nextTitle = replacePlainHits(event.title, titleHits, replacement);
-        if (nextTitle !== event.title) patch.title = nextTitle;
+        if (nextTitle !== event.title) {
+          patch.title = nextTitle;
+          changedHits += titleHits.length;
+        }
       }
       if (descHits.length > 0) {
         const prevDesc = event.description ?? '';
@@ -282,16 +361,19 @@ export async function replaceBookMatches({
         if (nextDesc !== prevDesc) {
           patch.description = nextDesc;
           seen = { description: prevDesc };
+          changedHits += descHits.length;
         }
       }
       if (Object.keys(patch).length === 0) continue;
 
-      const offline = isOfflineNow({ isOfflineSession }) || await offlineTimeline.isQueued(event.id);
-      if (offline) {
+      const offlineNow = isOfflineNow({ isOfflineSession });
+      const alreadyQueued = !offlineNow && await offlineTimeline.isQueued(event.id);
+      if (offlineNow || alreadyQueued) {
         await queueTimelineOffline(queryClient, bookId, event, patch, seen);
         result.timelineUpdated += 1;
-        result.replacedHits += hits.length;
-        result.queuedOffline += 1;
+        result.replacedHits += changedHits;
+        if (offlineNow) result.queuedOffline += 1;
+        else result.queuedOnline += 1;
         continue;
       }
       try {
@@ -301,14 +383,16 @@ export async function replaceBookMatches({
           prev?.map((e) => (e.id === event.id ? updated : e)),
         );
         result.timelineUpdated += 1;
-        result.replacedHits += hits.length;
+        result.replacedHits += changedHits;
       } catch (err) {
         if (wiped()) break;
-        if (isOfflineNow({ isOfflineSession }) || isNetworkFailure(err)) {
+        const nowOffline = isOfflineNow({ isOfflineSession });
+        if (nowOffline || isNetworkFailure(err)) {
           await queueTimelineOffline(queryClient, bookId, event, patch, seen);
           result.timelineUpdated += 1;
-          result.replacedHits += hits.length;
-          result.queuedOffline += 1;
+          result.replacedHits += changedHits;
+          if (nowOffline) result.queuedOffline += 1;
+          else result.queuedOnline += 1;
         } else {
           result.failedTitles.push(titleOf(source));
         }

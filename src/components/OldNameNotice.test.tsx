@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OldNameNotice } from './OldNameNotice';
-import { closeBookSearch, consumeBookSearchInitial, useBookSearchOpen } from '../lib/bookSearchStore';
+import { closeBookSearch, getBookSearchInitial, useBookSearchOpen } from '../lib/bookSearchStore';
 
 const db = vi.hoisted(() => ({ loadChapterTextEntries: vi.fn() }));
 const timelineDb = vi.hoisted(() => ({ listTimelineEvents: vi.fn() }));
@@ -35,8 +35,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  closeBookSearch();
-  act(() => root.unmount());
+  act(() => {
+    closeBookSearch();
+    root.unmount();
+  });
   client.clear();
   el.remove();
 });
@@ -122,7 +124,7 @@ describe('OldNameNotice', () => {
 
     await act(async () => { replaceBtn.click(); });
     expect(opened).toBe(true);
-    expect(consumeBookSearchInitial()).toEqual({
+    expect(getBookSearchInitial()).toEqual({
       query: 'Иней',
       replace: 'Рута',
       mode: 'replace',

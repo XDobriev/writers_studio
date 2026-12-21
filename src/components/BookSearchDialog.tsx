@@ -10,7 +10,7 @@ import { useAuth } from '../lib/auth';
 import { replaceBookMatches, type ReplaceBookResult } from '../lib/bookReplace';
 import { findHits, findPlainHits, htmlToDoc, type SearchHit } from '../lib/bookSearch';
 import { loadBookCorpus, loadTimelineSources, type BookCorpus, type SearchSource } from '../lib/bookSearchSources';
-import { consumeBookSearchInitial, lastQueryOf, rememberQuery, useBookSearchRevision } from '../lib/bookSearchStore';
+import { getBookSearchInitial, lastQueryOf, rememberQuery, useBookSearchRevision } from '../lib/bookSearchStore';
 import { readDraft } from '../lib/chapterDrafts';
 import { plural } from '../lib/i18n';
 import { offlineChapters } from '../lib/offlineEntities';
@@ -60,15 +60,21 @@ function scopeSummary(chapters: number, drafts: number, timeline: number): strin
 }
 
 function formatReplaceResult(res: ReplaceBookResult): string {
-  if (res.replacedHits === 0 && res.failedTitles.length === 0) return 'Текст не изменился.';
+  if (res.replacedHits === 0 && res.failedTitles.length === 0 && res.rescued === 0) return 'Текст не изменился.';
   const parts: string[] = [];
   if (res.replacedHits > 0) {
     const where = scopeSummary(res.chaptersUpdated, res.draftsUpdated, res.timelineUpdated);
     parts.push(`Заменено ${res.replacedHits} ${plural(res.replacedHits, 'совпадение', 'совпадения', 'совпадений')}${where ? ` в ${where}` : ''}.`);
   }
   if (res.queuedOffline > 0) parts.push('Часть правок сохранена локально и отправится при возврате сети.');
+  else if (res.queuedOnline > 0) parts.push('Часть правок поставлена в очередь и отправится автоматически.');
   if (res.conflicts > 0) parts.push('В части глав был чужой текст — он сохранён в «Версиях».');
   if (res.draftConflicts > 0) parts.push('В части свободных сцен был чужой текст — он сохранён отдельной сценой.');
+  if (res.rescued > 0) {
+    parts.push(res.rescued === 1
+      ? 'Удалённый в другом окне текст с заменой сохранён отдельной свободной сценой.'
+      : `Удалённые в другом окне тексты с заменами сохранены отдельными свободными сценами (${res.rescued}).`);
+  }
   if (res.failedTitles.length > 0) parts.push(`Не удалось обновить: ${res.failedTitles.join(', ')}.`);
   return parts.join(' ');
 }
@@ -89,6 +95,7 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
   const navigate = useNavigate();
   const location = useLocation();
   const inputRef = useRef<HTMLInputElement>(null);
+  const replaceTriggerRef = useRef<HTMLButtonElement>(null);
   const confirmCancelRef = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState(() => lastQueryOf(bookId));
   const [debounced, setDebounced] = useState(query);
@@ -111,7 +118,7 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
   // Подхватываем начальные параметры при открытии (например, из переименования героя).
   useEffect(() => {
     if (!open) return;
-    const initial = consumeBookSearchInitial();
+    const initial = getBookSearchInitial();
     setConfirming(false);
     setReplaceMessage(null);
     setExcluded(new Set());
@@ -164,6 +171,7 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
       return;
     }
     let cancelled = false;
+    setTimeline(null);
     loadTimelineSources(queryClient, bookId).then(
       (next) => { if (!cancelled) setTimeline(next); },
       () => { if (!cancelled) setTimeline({ sources: [], unchecked: true, reason: 'error' }); },
@@ -240,7 +248,19 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
   const versionedChapters = selectedTargets.filter((t) => t.source.kind === 'chapter' && t.source.id !== openChapterId).length;
   const hasOpenChapter = openChapterId !== null
     && selectedTargets.some((t) => t.source.kind === 'chapter' && t.source.id === openChapterId);
+  const hasOpenDraft = openDraftId !== null
+    && selectedTargets.some((t) => t.source.kind === 'draft' && t.source.id === openDraftId);
   const canVersionOnline = !isOfflineSession && !isNavigatorOffline();
+  const undoHints: string[] = [];
+  if (canVersionOnline && versionedChapters > 0) {
+    undoHints.push('Прежний текст глав сохранится в «Версиях».');
+  }
+  if (hasOpenChapter) {
+    undoHints.push('Правку в открытой главе можно отменить через Ctrl+Z.');
+  } else if (hasOpenDraft) {
+    undoHints.push('Правку в открытой сцене можно отменить через Ctrl+Z.');
+  }
+  const querySettled = query === debounced;
 
   const why = corpus?.reason === 'offline' ? 'нет сети' : 'ошибка загрузки';
   const warnings: string[] = [];
@@ -268,8 +288,14 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
 
   const change = (value: string) => {
     setQuery(value);
+    setConfirming(false);
     setReplaceMessage(null);
     rememberQuery(bookId, value);
+  };
+
+  const cancelConfirm = () => {
+    setConfirming(false);
+    replaceTriggerRef.current?.focus();
   };
 
   const toggleHit = (key: string) => {
@@ -347,14 +373,14 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
   return (
     <Dialog
       open={open}
-      onClose={replacing ? () => {} : confirming ? () => setConfirming(false) : onClose}
+      onClose={replacing ? () => {} : confirming ? cancelConfirm : onClose}
       label={replaceOpen ? 'Поиск и замена по книге' : 'Поиск по книге'}
       width={560}
       flush
       initialFocusRef={inputRef}
       className="book-search ym-hide-content ym-disable-keys"
     >
-      <div className="book-search__head">
+      <div className="field-row book-search__head">
         <input
           ref={inputRef}
           className="input"
@@ -370,7 +396,7 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
         />
         <button
           type="button"
-          className={`btn btn--sm${replaceOpen ? ' book-search__toggle--on' : ''}`}
+          className={`btn${replaceOpen ? ' book-search__toggle--on' : ''}`}
           aria-pressed={replaceOpen}
           disabled={replacing}
           onClick={() => {
@@ -388,7 +414,7 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
       </div>
 
       {replaceOpen && (
-        <div className="book-search__replace">
+        <div className="field-row book-search__replace">
           <input
             className="input"
             type="text"
@@ -400,9 +426,10 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
             onChange={(e) => { setReplacement(e.target.value); setConfirming(false); setReplaceMessage(null); }}
           />
           <button
+            ref={replaceTriggerRef}
             type="button"
-            className="btn btn--primary btn--sm"
-            disabled={replacing || selectedCount === 0}
+            className="btn btn--primary"
+            disabled={replacing || !querySettled || selectedCount === 0}
             onClick={() => setConfirming(true)}
           >
             {replacing ? 'Заменяю…' : selectedCount > 0 ? `Заменить (${selectedCount})` : 'Заменить'}
@@ -411,23 +438,19 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
       )}
 
       {confirming && !replacing && selectedCount > 0 && (
-        <div className="book-search__confirm" role="alertdialog" aria-label="Подтверждение замены">
+        <div className="book-search__confirm" role="region" aria-label="Подтверждение замены">
           <p className="book-search__confirm-text">
             {replacement === ''
               ? `Удалить ${selectedCount} ${plural(selectedCount, 'совпадение', 'совпадения', 'совпадений')} в ${scopeSummary(selectedChapters, selectedDrafts, selectedTimeline)}?`
               : `Заменить ${selectedCount} ${plural(selectedCount, 'совпадение', 'совпадения', 'совпадений')} на «${replacement}» в ${scopeSummary(selectedChapters, selectedDrafts, selectedTimeline)}?`}
-            {canVersionOnline && versionedChapters > 0
-              ? ' Прежний текст глав сохранится в «Версиях».'
-              : hasOpenChapter
-                ? ' Правку в открытой главе можно отменить через Ctrl+Z.'
-                : ''}
+            {undoHints.length > 0 ? ` ${undoHints.join(' ')}` : ''}
           </p>
           <div className="book-search__confirm-actions">
+            <button ref={confirmCancelRef} type="button" className="btn btn--sm" onClick={cancelConfirm}>
+              Отмена
+            </button>
             <button type="button" className="btn btn--primary btn--sm" onClick={() => void runReplace()}>
               {replacement === '' ? 'Да, удалить' : 'Да, заменить'}
-            </button>
-            <button ref={confirmCancelRef} type="button" className="btn btn--sm" onClick={() => setConfirming(false)}>
-              Отмена
             </button>
           </div>
         </div>
@@ -445,7 +468,7 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
         {replaceMessage && <div className="book-search__result" role="status">{replaceMessage}</div>}
         {warnings.map((warning) => <div key={warning} className="book-search__warn">{warning}</div>)}
         {(failed || warnings.length > 0) && (
-          <button type="button" className="btn btn--sm" onClick={() => setAttempt((a) => a + 1)}>Повторить</button>
+          <button type="button" className="btn btn--sm" disabled={replacing} onClick={() => setAttempt((a) => a + 1)}>Повторить</button>
         )}
       </div>
 
@@ -470,20 +493,23 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
                 <ul className="book-search__list">
                   {shown.map((hit, index) => {
                     const key = hitKey(source, hit);
+                    const hitId = `book-search-hit-${source.kind}-${source.id}-${hit.field ?? 'doc'}-${hit.from}-${hit.to}`;
                     const checked = !excluded.has(key);
                     return (
                       <li key={key} className={replaceOpen ? 'book-search__row' : undefined}>
                         {replaceOpen && (
-                          <input
-                            type="checkbox"
-                            className="as-checkbox book-search__check"
-                            aria-label="Выбрать совпадение"
-                            checked={checked}
-                            disabled={replacing}
-                            onChange={() => toggleHit(key)}
-                          />
+                          <label className="book-search__check-wrap">
+                            <input
+                              type="checkbox"
+                              className="as-checkbox book-search__check"
+                              aria-labelledby={hitId}
+                              checked={checked}
+                              disabled={replacing}
+                              onChange={() => toggleHit(key)}
+                            />
+                          </label>
                         )}
-                        <button type="button" className="book-search__hit" onClick={() => void go(source, index, hit)}>
+                        <button id={hitId} type="button" className="book-search__hit" onClick={() => void go(source, index, hit)}>
                           {hit.before}
                           {replaceOpen && checked ? (
                             <>

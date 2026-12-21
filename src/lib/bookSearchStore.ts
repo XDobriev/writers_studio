@@ -9,7 +9,7 @@ export interface BookSearchInitial {
 
 let open = false;
 let revision = 0;
-let pendingInitial: BookSearchInitial | null = null;
+let initial: BookSearchInitial | null = null;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -27,25 +27,25 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export const openBookSearch = () => set(true);
-export function openBookReplace(initial: BookSearchInitial) {
-  pendingInitial = { mode: 'replace', ...initial };
+export function openBookSearch() {
+  if (open) return;
+  initial = null;
+  revision += 1;
+  set(true);
+}
+export function openBookReplace(next: BookSearchInitial) {
+  initial = { mode: 'replace', ...next };
   revision += 1;
   if (!open) set(true);
   else notify();
 }
 export function closeBookSearch() {
-  pendingInitial = null;
+  initial = null;
   set(false);
 }
 export const useBookSearchOpen = () => useSyncExternalStore(subscribe, () => open, () => false);
 export const useBookSearchRevision = () => useSyncExternalStore(subscribe, () => revision, () => 0);
-
-export function consumeBookSearchInitial(): BookSearchInitial | null {
-  const next = pendingInitial;
-  pendingInitial = null;
-  return next;
-}
+export const getBookSearchInitial = (): BookSearchInitial | null => initial;
 
 // Только в памяти: перезагрузку вкладки запрос не переживает и в хранилище не попадает.
 const queries = new Map<string, string>();
@@ -64,4 +64,52 @@ export function registerOpenEditorReplace(handler: OpenEditorReplaceHandler): ()
 
 export function applyOpenEditorReplace(kind: 'chapter' | 'draft', id: string, html: string): boolean {
   return openEditorReplace?.(kind, id, html) ?? false;
+}
+
+// Координация с активным useChapterAutosave на странице редактора:
+// сброс очередей до чтения/замены и синхронизация опорных версий/очереди после замены.
+export interface BookAutosaveBridge {
+  flush(): Promise<void>;
+  syncSaved(kind: 'chapter' | 'draft', id: string, saved: { content: string; updatedAt: string; words: number }): void;
+  syncQueued(
+    kind: 'chapter' | 'draft',
+    id: string,
+    queued: { content: string; words: number; baseUpdatedAt: string | null; baseContent: string | null },
+  ): Promise<void> | void;
+}
+
+const autosaveBridges = new Map<string, Set<BookAutosaveBridge>>();
+
+export function registerBookAutosaveBridge(bookId: string, bridge: BookAutosaveBridge): () => void {
+  let set = autosaveBridges.get(bookId);
+  if (!set) { set = new Set(); autosaveBridges.set(bookId, set); }
+  set.add(bridge);
+  return () => {
+    set.delete(bridge);
+    if (set.size === 0) autosaveBridges.delete(bookId);
+  };
+}
+
+export async function flushBookAutosave(bookId: string): Promise<void> {
+  const bridges = [...(autosaveBridges.get(bookId) ?? [])];
+  await Promise.allSettled(bridges.map((b) => b.flush()));
+}
+
+export function notifyBookAutosaveSaved(
+  bookId: string,
+  kind: 'chapter' | 'draft',
+  id: string,
+  saved: { content: string; updatedAt: string; words: number },
+): void {
+  for (const bridge of autosaveBridges.get(bookId) ?? []) bridge.syncSaved(kind, id, saved);
+}
+
+export async function notifyBookAutosaveQueued(
+  bookId: string,
+  kind: 'chapter' | 'draft',
+  id: string,
+  queued: { content: string; words: number; baseUpdatedAt: string | null; baseContent: string | null },
+): Promise<void> {
+  const bridges = [...(autosaveBridges.get(bookId) ?? [])];
+  await Promise.allSettled(bridges.map((b) => b.syncQueued(kind, id, queued)));
 }
