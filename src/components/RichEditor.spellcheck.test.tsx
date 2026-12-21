@@ -55,6 +55,22 @@ const underlined = () => host.querySelector('.lt-spell') !== null;
 const toggle = (on: boolean) => act(() => { setSpellcheckEnabled(on); });
 
 describe('проверка орфографии включена', () => {
+  it('после вставки перед опечаткой применяет только ответ для нового текста', async () => {
+    let answer!: (r: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    fetchMock.mockResolvedValueOnce(Response.json([{ pos: 4, len: 6, word: 'превет', s: ['привет'] }]));
+    const editor = await mount();
+    await wait(2000);
+
+    type(editor, 'Вам ');
+    await act(async () => { answer(Response.json([{ pos: 0, len: 6, word: 'превет', s: ['привет'] }])); });
+    expect(underlined()).toBe(false);
+
+    await wait(2000);
+    const marked = [...host.querySelectorAll('.lt-spell')].map(span => span.textContent).join('');
+    expect(marked).toBe('превет');
+  });
+
   it('отправляет текст в Яндекс без куки и подчёркивает ошибку', async () => {
     await mount();
     await wait(2000);
