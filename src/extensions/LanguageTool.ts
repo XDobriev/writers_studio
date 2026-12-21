@@ -131,9 +131,8 @@ export const LanguageTool = Extension.create<LanguageToolOptions>({
           };
 
           const run = () => {
-            if (timer) clearTimeout(timer);
+            stop();
             timer = setTimeout(async () => {
-              controller?.abort();
               // Читаем выбор прямо перед отправкой: его могли выключить в другой вкладке.
               if (!isSpellcheckEnabled()) return;
               controller = new AbortController();
@@ -141,10 +140,11 @@ export const LanguageTool = Extension.create<LanguageToolOptions>({
               const { plain } = buildTextMap(doc);
               if (!plain.trim()) return;
 
-              const errors = await fetchErrors(plain, controller.signal);
-              if (destroyed || !isSpellcheckEnabled()) return;
+              const { signal } = controller;
+              const errors = await fetchErrors(plain, signal);
+              if (destroyed || signal.aborted || !isSpellcheckEnabled()) return;
 
-              const decos = makeDecorations(editorView.state.doc, errors, getDict());
+              const decos = makeDecorations(doc, errors, getDict());
               editorView.dispatch(editorView.state.tr.setMeta(LT_KEY, decos));
             }, 1500);
           };
