@@ -37,7 +37,8 @@ vi.mock('./books', async (orig) => ({
 
 import { useChapterAutosave, type ChapterAutosave } from './useChapterAutosave';
 import { QUERY_KEYS } from './queries';
-import { clearOfflineStore } from './offlineStore';
+import { clearOfflineStore, getOutboxItem, upsertOutboxItem } from './offlineStore';
+import { offlineChapters } from './offlineEntities';
 
 const meta = (updated_at: string): ChapterMeta => ({
   id: 'c1', book_id: 'b1', user_id: 'u1', title: 'Глава', position: 0, synopsis: '',
@@ -169,5 +170,99 @@ describe('главу переписали не здесь', () => {
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
     getChapterStateIfChanged.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await expect(refresh(() => true)).resolves.not.toThrow();
+  });
+});
+
+// Две вкладки без сети делят одну запись очереди: вкладка, в которой ничего не набрано, берёт
+// набранное в другой, иначе первая же буква в ней легла бы поверх и стёрла тот текст.
+describe('в другой вкладке набрали без сети', () => {
+  const T0 = '2026-01-01T10:00:00Z';
+  const T1 = '2026-01-02T10:00:00Z';
+  const FIRST = '<p>Текст и начало</p>';
+  const LONGER = '<p>Текст и начало, и продолжение</p>';
+  const network = (online: boolean) => Object.defineProperty(navigator, 'onLine', { value: online, configurable: true, writable: true });
+
+  const otherTabTypes = (content: string, base = T1) => act(() => upsertOutboxItem({
+    id: offlineChapters.key('c1'), kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
+    patch: { content, words: 3 }, baseUpdatedAt: base, baseContent: OLD, queuedAt: Date.now(),
+  }));
+  const queuedText = async () => {
+    const item = await getOutboxItem(offlineChapters.key('c1'));
+    return item?.kind === 'chapter_update' ? item.patch.content : undefined;
+  };
+  const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  const reopen = () => {
+    act(() => root.unmount());
+    root = createRoot(document.createElement('div'));
+    act(() => { root.render(createElement(QueryClientProvider, { client: qc }, createElement(Harness))); });
+  };
+
+  beforeEach(() => {
+    act(() => { api.trackShownChapter('c1', { content: OLD, updatedAt: T1 }); });
+    network(false);
+  });
+
+  it('здесь ничего не набрано: редактор берёт текст из очереди, и правка отсюда его содержит', async () => {
+    await otherTabTypes(FIRST);
+    const show = vi.fn(() => true);
+    await refresh(show);
+
+    expect(show).toHaveBeenCalledExactlyOnceWith(FIRST);
+    expect(api.notice).toContain('в другой вкладке');
+    expect(getChapterStateIfChanged).not.toHaveBeenCalled();
+    type(LONGER);
+    await settle();
+    expect(await queuedText()).toBe(LONGER);
+    network(true);
+    expect(await sentBase()).toBe(T1);
+  });
+
+  it('здесь уже набрано: свой текст на экране не заменяется', async () => {
+    type('<p>Текст отсюда</p>');
+    await settle();
+    await otherTabTypes(FIRST);
+    const show = vi.fn(() => true);
+    await refresh(show);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('запись набрана поверх версии старше показанной: редактор не откатывается', async () => {
+    await otherTabTypes(FIRST, T0);
+    const show = vi.fn(() => true);
+    await refresh(show);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('сеть вернулась раньше, чем вкладку открыли: редактор получает текст из очереди до отправки', async () => {
+    const show = vi.fn(() => true);
+    await refresh(show);
+    await otherTabTypes(FIRST);
+    network(true);
+    await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(2_000); });
+
+    expect(show).toHaveBeenCalledExactlyOnceWith(FIRST);
+    expect(updateChapterMeta).toHaveBeenCalledWith('c1', expect.objectContaining({ content: FIRST }), T1);
+  });
+
+  it('закрытие вкладки, где ничего не набрано, не возвращает в очередь прежний текст', async () => {
+    await otherTabTypes(FIRST);
+    reopen();
+    await settle();
+    await otherTabTypes(LONGER);
+    await act(async () => {
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(await queuedText()).toBe(LONGER);
+  });
+
+  it('и при отправке такая вкладка шлёт самый свежий текст из очереди', async () => {
+    await otherTabTypes(FIRST);
+    reopen();
+    await settle();
+    await otherTabTypes(LONGER);
+    network(true);
+    await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(2_000); });
+    expect(updateChapterMeta.mock.calls.at(-1)?.[1]).toMatchObject({ content: LONGER });
   });
 });
