@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { findHits, findPlainHits, htmlToDoc } from './bookSearch';
 import type { SearchSource } from './bookSearchSources';
 import { registerBookAutosaveBridge, registerOpenEditorReplace } from './bookSearchStore';
-import { clearOfflineStore, getCachedChapterContent, listOutboxItems, upsertOutboxItem } from './offlineStore';
+import { clearOfflineStore, getCachedChapterContent, listOutboxItems, removeOutboxItem, upsertOutboxItem } from './offlineStore';
 import { QUERY_KEYS } from './queries';
 import type { ChapterMeta } from './chapters';
 import type { DraftScene } from './draftScenes';
@@ -278,6 +278,58 @@ describe('replaceBookMatches (F-16)', () => {
     expect(createVersion).toHaveBeenCalledWith('c1', 'u1', chHtml, 3, 'manual');
     expect(await listOutboxItems('b1')).toMatchObject([{ patch: { content } }]);
     expect(res).toMatchObject(result);
+  });
+
+  it('глава, ещё не созданная на сервере: замена ложится в очередь создания без снимка', async () => {
+    const chHtml = '<p>Иней в комнате.</p>';
+    const chDoc = htmlToDoc(chHtml);
+    const chSource: SearchSource = {
+      kind: 'chapter', id: 'c1', title: 'Глава 1', html: chHtml, updatedAt: null, knownServerContent: null,
+    };
+    await upsertOutboxItem({
+      id: 'chapter:c1', kind: 'chapter_create', entityId: 'c1', bookId: 'b1',
+      payload: { id: 'c1', title: 'Глава 1', content: chHtml, synopsis: '', words: 3, status: 'draft', position: 1 }, queuedAt: 1,
+    });
+    // Снимок к главе, которой нет на сервере, отклонили бы права доступа.
+    createVersion.mockRejectedValue({ code: '42501', message: 'new row violates row-level security policy' });
+    const res = await replaceBookMatches({
+      bookId: 'b1',
+      userId: 'u1',
+      queryClient: client,
+      replacement: 'Рута',
+      targets: [{ source: chSource, doc: chDoc, hits: findHits(chDoc, 'Иней') }],
+    });
+    expect(createVersion).not.toHaveBeenCalled();
+    expect(await listOutboxItems('b1')).toMatchObject([{ kind: 'chapter_create', payload: { content: '<p>Рута в комнате.</p>' } }]);
+    expect(res).toMatchObject({ chaptersUpdated: 1, queuedOnline: 1, failedTitles: [] });
+  });
+
+  it('правка из очереди ушла, пока писался снимок: замена идёт прямой отправкой и знает свой прежний текст', async () => {
+    const serverHtml = '<p>Старое.</p>';
+    const chHtml = '<p>Иней в комнате.</p>';
+    const chDoc = htmlToDoc(chHtml);
+    const chSource: SearchSource = {
+      kind: 'chapter', id: 'c1', title: 'Глава 1', html: chHtml, updatedAt: T1, knownServerContent: serverHtml,
+    };
+    await upsertOutboxItem({
+      id: 'chapter:c1', kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
+      patch: { content: chHtml, words: 3 }, baseUpdatedAt: T1, baseContent: serverHtml, queuedAt: 1,
+    });
+    createVersion.mockImplementation(() => removeOutboxItem('chapter:c1'));
+    sendChapterPatch.mockResolvedValue({ status: 'saved', meta: { id: 'c1', updated_at: T2, words: 3 }, conflict: false });
+    const res = await replaceBookMatches({
+      bookId: 'b1',
+      userId: 'u1',
+      queryClient: client,
+      replacement: 'Рута',
+      targets: [{ source: chSource, doc: chDoc, hits: findHits(chDoc, 'Иней') }],
+    });
+    // Поставленная в очередь со старой базой, замена приняла бы только что отправленный текст за чужой.
+    expect(await listOutboxItems('b1')).toEqual([]);
+    expect(sendChapterPatch).toHaveBeenCalledWith(expect.objectContaining({
+      baseUpdatedAt: T1, knownServerContent: serverHtml, sentContent: chHtml,
+    }));
+    expect(res).toMatchObject({ chaptersUpdated: 1, queuedOnline: 0 });
   });
 
   it('открытую главу с изменившимся текстом не трогает ни в редакторе, ни на сервере', async () => {

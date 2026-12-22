@@ -18,7 +18,7 @@ import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import type { DraftScene } from './draftScenes';
 import { offlineChapters, offlineDrafts, offlineTimeline } from './offlineEntities';
 import { isOfflineNow } from './offlineMutations';
-import { putCachedChapterContent, watchOfflineWipe } from './offlineStore';
+import { getOutboxItem, putCachedChapterContent, watchOfflineWipe } from './offlineStore';
 import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import { updateTimelineEvent, type TimelineEvent, type TimelineEventPatch } from './timeline';
 import { isNetworkFailure } from './useOnlineStatus';
@@ -191,10 +191,12 @@ export async function replaceBookMatches({
       const knownServerContent = source.knownServerContent !== undefined ? source.knownServerContent : source.html;
       const sentContent = source.knownServerContent !== undefined ? source.html : undefined;
       const offlineNow = isOfflineNow({ isOfflineSession });
-      const alreadyQueued = !offlineNow && await offlineChapters.isQueued(source.id);
+      // Главу, ждущую `chapter_create`, сервер ещё не видел: снимать на нём нечего.
+      const notCreated = !offlineNow
+        && (await getOutboxItem(offlineChapters.key(source.id)))?.kind === 'chapter_create';
       // При сети окно обещает, что прежний текст останется в «Версиях»: без снимка главу не меняем,
       // ни напрямую, ни через очередь. Снимок виден на любом тарифе.
-      if (!offlineNow && userId) {
+      if (!offlineNow && userId && !notCreated) {
         try {
           await createVersion(source.id, userId, source.html, countWords(source.html), 'manual');
         } catch {
@@ -204,6 +206,9 @@ export async function replaceBookMatches({
         }
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(source.id) });
       }
+      // Только после снимка: пока он писался, фоновая отправка могла доставить правку из очереди,
+      // и замена с прежней базой приняла бы наш же текст за чужой.
+      const alreadyQueued = !offlineNow && await offlineChapters.isQueued(source.id);
       if (offlineNow || alreadyQueued) {
         await queueChapterOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
         result.chaptersUpdated += 1;
