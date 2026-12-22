@@ -233,3 +233,62 @@ describe('окошко с вариантами исправления', () => {
     expect(popup.style.top).toBe(`${700 - 200 - 6}px`);
   });
 });
+
+describe('перепроверка слова без соседей (F-23)', () => {
+  const methods = () => fetchMock.mock.calls.map(([url]) => String(url).split('/').pop());
+  const flag = (word: string) => ({ code: 1, pos: 0, len: 7, word, s: ['другое'] });
+  /** Ответ по всему тексту — `found`, по словам без соседей — `alone` на каждое. */
+  const speller = (found: ReturnType<typeof flag>[], alone: unknown[][] | 'сбой') => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!String(url).endsWith('checkTexts')) return Response.json(found);
+      return alone === 'сбой' ? new Response('', { status: 500 }) : Response.json(alone);
+    });
+  };
+
+  it('не подчёркивает слово, которое само по себе верное', async () => {
+    speller([flag('порой')], [[]]);
+    await mount();
+    await wait(2000);
+    expect(underlined()).toBe(false);
+    const [url, options] = fetchMock.mock.calls[1];
+    expect(url).toContain('checkTexts');
+    expect(options.credentials).toBe('omit');
+    expect(new URLSearchParams(options.body).getAll('text')).toEqual(['порой']);
+  });
+
+  it('оставляет подтверждённую ошибку и не спрашивает о том же слове второй раз', async () => {
+    speller([flag('ноч')], [[flag('ноч')]]);
+    const editor = await mount();
+    await wait(2000);
+    expect(underlined()).toBe(true);
+    type(editor, 'Вам ');
+    await wait(2000);
+    expect(methods()).toEqual(['checkText', 'checkTexts', 'checkText']);
+    expect(underlined()).toBe(true);
+  });
+
+  it('оставляет подчёркивание, если перепроверить не вышло', async () => {
+    speller([flag('гдеждал')], 'сбой');
+    await mount();
+    await wait(2000);
+    expect(underlined()).toBe(true);
+  });
+
+  it('не перепроверяет выражение из двух слов: ошибка в нём видна только вместе', async () => {
+    speller([flag('пол ночи')], [[]]);
+    await mount();
+    await wait(2000);
+    expect(underlined()).toBe(true);
+    expect(methods()).toEqual(['checkText']);
+  });
+
+  it('после выключения проверки второй запрос не уходит', async () => {
+    fetchMock.mockImplementation(async () => {
+      setSpellcheckEnabled(false);
+      return Response.json([flag('зачадила')]);
+    });
+    await mount();
+    await wait(2000);
+    expect(methods()).toEqual(['checkText']);
+  });
+});

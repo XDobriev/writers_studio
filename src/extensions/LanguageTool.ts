@@ -11,31 +11,57 @@ export interface LanguageToolOptions {
 }
 
 interface YaError {
+  code: number;
   pos: number;
   len: number;
   word: string;
   s: string[];
 }
 
-async function fetchErrors(text: string, signal: AbortSignal): Promise<YaError[]> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return [];
+/** Ответ спеллера или null: нет сети, отказ сервиса или запрос отменён. */
+async function askSpeller<T>(method: 'checkText' | 'checkTexts', texts: string[], signal: AbortSignal): Promise<T | null> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  const body = new URLSearchParams({ lang: 'ru' });
+  for (const text of texts) body.append('text', text);
   try {
     const res = await fetch(
-      'https://speller.yandex.net/services/spellservice.json/checkText',
+      `https://speller.yandex.net/services/spellservice.json/${method}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ text, lang: 'ru' }),
+        body,
         // Политика обещает: вместе с текстом не уходят куки.
         credentials: 'omit',
         signal,
       }
     );
-    if (!res.ok) return [];
-    return (await res.json()) as YaError[];
+    if (!res.ok) return null;
+    return (await res.json()) as T;
   } catch {
-    return [];
+    return null;
   }
+}
+
+/** Подозрительно ли слово само по себе, без соседей. Помнится до перезагрузки вкладки. */
+const suspiciousAlone = new Map<string, boolean>();
+
+/**
+ * Проверяя текст целиком, спеллер помечает и верные слова («отличной порой»): подчёркиваем
+ * только то, что он подтверждает по одному слову. Выражения из двух слов («пол ночи»,
+ * «не смотря») не перепроверяются — ошибка в них видна только вместе.
+ */
+const isSingleUnknown = (e: YaError) => e.code === 1 && !/\s/.test(e.word);
+
+async function confirmAlone(errors: YaError[], signal: AbortSignal): Promise<YaError[]> {
+  const unknown = [...new Set(errors.filter(isSingleUnknown).map((e) => e.word))]
+    .filter((word) => !suspiciousAlone.has(word));
+  // Выбор читаем перед каждой отправкой: его могли выключить, пока шёл первый запрос.
+  if (unknown.length > 0 && isSpellcheckEnabled() && !signal.aborted) {
+    const answers = await askSpeller<YaError[][]>('checkTexts', unknown, signal);
+    if (answers) unknown.forEach((word, i) => suspiciousAlone.set(word, (answers[i]?.length ?? 0) > 0));
+  }
+  // Перепроверить не вышло — подчёркивание остаётся.
+  return errors.filter((e) => !isSingleUnknown(e) || suspiciousAlone.get(e.word) !== false);
 }
 
 function buildTextMap(doc: PmNode): { plain: string; map: number[] } {
@@ -141,7 +167,8 @@ export const LanguageTool = Extension.create<LanguageToolOptions>({
               if (!plain.trim()) return;
 
               const { signal } = controller;
-              const errors = await fetchErrors(plain, signal);
+              const found = await askSpeller<YaError[]>('checkText', [plain], signal);
+              const errors = await confirmAlone(found ?? [], signal);
               if (destroyed || signal.aborted || !isSpellcheckEnabled()) return;
 
               const decos = makeDecorations(doc, errors, getDict());
