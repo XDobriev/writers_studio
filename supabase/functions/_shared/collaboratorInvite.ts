@@ -52,14 +52,34 @@ const ROLE_TEXT: Record<InviteRole, string> = {
   viewer: 'читателя: вы сможете открыть книгу и прочитать её, не меняя',
 };
 
+// Адрес сайта или почты: со схемой, с www, с доменной зоной или из одних чисел.
+const LINK_RE = /:\/\/|www\.|[\p{L}\p{N}_-]\.(?:[a-z]{2,}|xn--[a-z0-9-]+|рф|рус|москва|онлайн|сайт|дети)(?![\p{L}\p{N}])|(?:\d{1,3}\.){3}\d{1,3}/iu;
+
+/**
+ * Имя и название пишет пользователь, а письмо уходит от имени сервиса на чужой адрес:
+ * ссылок и доменов в этих полях не остаётся. NFKC и удаление невидимых символов —
+ * чтобы адрес нельзя было записать похожими знаками.
+ */
+export function withoutLinks(value: string): string {
+  // Обрезка до разбора: поля показываются короче, а длинная строка не должна занимать функцию.
+  return value
+    .slice(0, 500)
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/。/g, '.')
+    .split(/\s+/)
+    .filter((word) => word && !LINK_RE.test(word))
+    .join(' ');
+}
+
 export function inviteEmail(opts: {
   inviterName: string;
   bookTitle: string;
   role: InviteRole;
   link: string;
 }): { subject: string; html: string; plaintext: string } {
-  const inviter = clip(opts.inviterName, 60) || 'Автор';
-  const title = clip(opts.bookTitle, 120) || 'Без названия';
+  const inviter = clip(withoutLinks(opts.inviterName), 60) || 'Автор';
+  const title = clip(withoutLinks(opts.bookTitle), 120) || 'Без названия';
   const roleLine = ROLE_TEXT[opts.role];
   const lines = [
     `${inviter} приглашает вас в книгу «${title}» в роли ${roleLine}.`,

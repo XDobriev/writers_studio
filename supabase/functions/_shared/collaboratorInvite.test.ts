@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inviteEmail, inviteLink, inviteRpcArgs, parseInviteRequest } from './collaboratorInvite.ts';
+import { inviteEmail, inviteLink, inviteRpcArgs, parseInviteRequest, withoutLinks } from './collaboratorInvite.ts';
 
 describe('inviteRpcArgs', () => {
   it('всегда содержит p_email, даже без адреса (иначе PostgREST не находит функцию)', () => {
@@ -71,8 +71,32 @@ describe('inviteEmail', () => {
     expect(m.html).not.toContain('<img src=x');
     expect(m.subject.length).toBeLessThan(260);
   });
+  it('в имени и названии не остаётся ссылок и доменов', () => {
+    const m = inviteEmail({
+      inviterName: 'Анна https://example.com/a', bookTitle: 'Тихий дом www.example.org', role: 'editor', link,
+    });
+    expect(m.subject).toBe('Анна приглашает вас в книгу «Тихий дом»');
+    expect(`${m.html}${m.plaintext}`).not.toMatch(/example\.(com|org)/);
+  });
   it('пустое имя и название заменяются нейтральными', () => {
     const m = inviteEmail({ inviterName: '  ', bookTitle: '', role: 'editor', link });
     expect(m.subject).toBe('Автор приглашает вас в книгу «Без названия»');
+  });
+});
+
+describe('withoutLinks', () => {
+  it.each([
+    'http://example.com', 'HTTPS://EXAMPLE.COM/путь?q=1', 'www.example', 'example.com', 'пример.рф',
+    'sub.example.co.uk/a', 'name@example.com', '192.168.0.1', 'xn--e1afmkfd.xn--p1ai', 'ｅｘａｍｐｌｅ．ｃｏｍ',
+    'exam\u200Bple.com', 'example。com',
+  ])('убирает «%s»', (value) => {
+    expect(withoutLinks(`до ${value} после`)).toBe('до после');
+  });
+
+  it.each([
+    'Тихий дом', 'Том 2.5: возвращение', 'И.О. Фамилия', 'Что было, то было... и т.д.', 'S.T.A.L.K.E.R.',
+    'Глава 1. Начало', 'Анна-Мария «Дом»', 'Версия 2.0',
+  ])('не трогает «%s»', (value) => {
+    expect(withoutLinks(value)).toBe(value);
   });
 });
