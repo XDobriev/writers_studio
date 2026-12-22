@@ -52,23 +52,36 @@ const ROLE_TEXT: Record<InviteRole, string> = {
   viewer: 'читателя: вы сможете открыть книгу и прочитать её, не меняя',
 };
 
-// Адрес сайта или почты: со схемой, с www, с доменной зоной или из одних чисел.
-const LINK_RE = /:\/\/|www\.|[\p{L}\p{N}_-]\.(?:[a-z]{2,}|xn--[a-z0-9-]+|рф|рус|москва|онлайн|сайт|дети)(?![\p{L}\p{N}])|(?:\d{1,3}\.){3}\d{1,3}/iu;
+// Что считать адресом: схема, www, почта, домен с путём, домен в известной зоне или IP.
+// Список зон короткий намеренно: «St.Petersburg», «Node.js» и «Мама.Дети» — обычные слова.
+const ZONES = 'com|net|org|ru|su|info|biz|xyz|top|online|site|shop|store|app|dev|io|co|me|cc|tv|ly|link|click|pro|club'
+  + '|live|space|website|tech|fun|icu|vip|life|world|to|ws|uk|de|fr|es|pl|ua|by|kz|uz|cn|in|nl|eu|us|tk|ml|ga|cf|gq|pw'
+  + '|рф|рус|онлайн|сайт|бел|укр';
+const LINK_RE = new RegExp([
+  String.raw`:\/\/`,
+  String.raw`(?<![\p{L}\p{N}])www\.[\p{L}\p{N}]`,
+  String.raw`[^\s@]@[\p{L}\p{N}_-]+\.[\p{L}\p{N}]`,
+  String.raw`[\p{L}\p{N}-]\.\p{L}{2,}(?::\d+)?\/`,
+  String.raw`[\p{L}\p{N}_-]\.(?:${ZONES}|xn--[a-z0-9-]+)(?![\p{L}\p{N}])`,
+  String.raw`(?:\d{1,3}\.){3}\d{1,3}`,
+].join('|'), 'iu');
+
+// Приведённая копия только для проверки: NFKC и удаление невидимых символов не дают записать
+// адрес похожими знаками, но меняют «№», «…», «½» и составные эмодзи.
+function looksLikeLink(word: string): boolean {
+  return LINK_RE.test(word.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/。/g, '.'));
+}
 
 /**
  * Имя и название пишет пользователь, а письмо уходит от имени сервиса на чужой адрес:
- * ссылок и доменов в этих полях не остаётся. NFKC и удаление невидимых символов —
- * чтобы адрес нельзя было записать похожими знаками.
+ * слова с адресами из этих полей убираются, остальные попадают в письмо как введены.
  */
 export function withoutLinks(value: string): string {
   // Обрезка до разбора: поля показываются короче, а длинная строка не должна занимать функцию.
   return value
     .slice(0, 500)
-    .normalize('NFKC')
-    .replace(/\p{Cf}/gu, '')
-    .replace(/。/g, '.')
     .split(/\s+/)
-    .filter((word) => word && !LINK_RE.test(word))
+    .filter((word) => word && !looksLikeLink(word))
     .join(' ');
 }
 
