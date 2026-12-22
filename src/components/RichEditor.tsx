@@ -28,6 +28,7 @@ import { replaceKeepingCursor } from '../lib/replaceKeepingCursor';
 import type { ExternalTextSource } from '../lib/chapterSignal';
 import { SearchHighlight } from '../extensions/SearchHighlight';
 import { SmartQuotes } from '../extensions/SmartQuotes';
+import { parseSceneText } from '../lib/pasteScenes';
 import { useSearchJump } from '../lib/useSearchJump';
 import { editorSchemaExtensions } from '../lib/editorSchema';
 import { stripSoftHyphensFromHtml, stripSoftHyphensFromText } from '../lib/softHyphens';
@@ -189,6 +190,7 @@ export function RichEditor({
       },
       transformPastedText: stripSoftHyphensFromText,
       transformPastedHTML: stripSoftHyphensFromHtml,
+      clipboardTextParser: parseSceneText,
       // ProseMirror помечает Escape обработанным, и страница не выходила из «Фокуса», пока курсор в тексте (B-55).
       handleDOMEvents: {
         keydown: (_view, event) => event.key === 'Escape' && !event.isComposing,
