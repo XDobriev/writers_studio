@@ -188,34 +188,44 @@ BEGIN
 END;
 $$;
 
--- Срок заканчивается сегодня: напоминание уже не уйдёт, поэтому списания тоже нет.
+-- Новый срок кончается сегодня или завтра и напоминание о нём не отправлялось: списания нет.
+-- Если напоминание об этой дате уже ушло или до неё ещё есть время, автопродление остаётся.
 DO $$
 DECLARE
-  who uuid := 'a1000000-0000-4000-8000-000000000011';
+  c record;
+  who uuid;
   payment_a uuid;
+  expiry timestamptz;
+  stopped boolean;
 BEGIN
-  INSERT INTO auth.users(id, email) VALUES (who, 'refund-ends-today@example.test');
-  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
-    VALUES (who, '99000091', 'checkout', 'pro', 399, true) RETURNING id INTO payment_a;
-  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
-    VALUES (who, '99000092', 'checkout', 'pro', 399, true);
-  PERFORM activate_payment('99000091', who, 'pro', 399, false);
-  UPDATE payments SET confirmed_at = now() - interval '1 day' WHERE id = payment_a;
-  PERFORM claim_customer_refund(who, payment_a);
-  PERFORM activate_payment('99000092', who, 'pro', 399, false);
-  -- Возврат не удлиняет срок, поэтому он остаётся сегодняшним.
-  UPDATE profiles
-     SET plan_expires_at = (date_trunc('day', now() AT TIME ZONE 'Europe/Moscow')
-                            + interval '1 day' - interval '1 second') AT TIME ZONE 'Europe/Moscow'
-   WHERE user_id = who;
-  PERFORM apply_refund(payment_a, 'refund-today');
+  FOR c IN SELECT * FROM (VALUES
+    (1, 0, false, true), (2, 1, false, true), (3, 0, true, false), (4, 1, true, false), (5, 2, false, false)
+  ) AS v(n, days, reminded, expected)
+  LOOP
+    who := ('a1000000-0000-4000-8000-0000000001' || lpad(c.n::text, 2, '0'))::uuid;
+    INSERT INTO auth.users(id, email) VALUES (who, 'refund-near-expiry-' || c.n || '@example.test');
+    INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+      VALUES (who, '990001' || c.n || '1', 'checkout', 'pro', 399, true) RETURNING id INTO payment_a;
+    INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+      VALUES (who, '990001' || c.n || '2', 'checkout', 'pro', 399, true);
+    PERFORM activate_payment('990001' || c.n || '1', who, 'pro', 399, false);
+    UPDATE payments SET confirmed_at = now() - interval '1 day' WHERE id = payment_a;
+    PERFORM claim_customer_refund(who, payment_a);
+    PERFORM activate_payment('990001' || c.n || '2', who, 'pro', 399, false);
+    -- Конец нужного дня по Москве. Возврат не удлиняет срок, поэтому дата не меняется.
+    expiry := (date_trunc('day', now() AT TIME ZONE 'Europe/Moscow')
+               + make_interval(days => c.days + 1) - interval '1 second') AT TIME ZONE 'Europe/Moscow';
+    UPDATE profiles
+       SET plan_expires_at = expiry, renewal_reminder_sent_for = CASE WHEN c.reminded THEN expiry END
+     WHERE user_id = who;
+    PERFORM apply_refund(payment_a, 'refund-near-' || c.n);
 
-  IF NOT EXISTS (
-    SELECT 1 FROM profiles WHERE user_id = who AND recurring_inv_id = '99000092' AND cancel_at_period_end
-  ) THEN
-    RAISE EXCEPTION 'a period ending today must not be charged without notice: %',
-      (SELECT row_to_json(p) FROM profiles p WHERE user_id = who);
-  END IF;
+    SELECT cancel_at_period_end INTO stopped FROM profiles
+     WHERE user_id = who AND plan_expires_at = expiry AND recurring_inv_id = '990001' || c.n || '2';
+    IF stopped IS DISTINCT FROM c.expected THEN
+      RAISE EXCEPTION 'expiry in % day(s), reminded %: renewal stopped = %', c.days, c.reminded, stopped;
+    END IF;
+  END LOOP;
 END;
 $$;
 
