@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import DOMPurify from 'dompurify';
+import { sanitizeChapterHtml } from '../lib/sanitizeChapter';
 import { useChapterContent, useChapters } from '../lib/queries';
 import { computeChapterRanks } from '../lib/chapterNumbering';
 
@@ -24,7 +24,7 @@ export function OtherChapterPanel({ bookId, chapterId }: { bookId: string; chapt
   const shownId = others.some((c) => c.id === wanted) ? wanted : near?.id;
 
   const { data, isPending, isError } = useChapterContent(shownId, bookId);
-  const html = useMemo(() => DOMPurify.sanitize(data?.content ?? ''), [data?.content]);
+  const html = useMemo(() => sanitizeChapterHtml(data?.content ?? ''), [data?.content]);
   const empty = !html.replace(/<[^>]*>/g, '').trim() && !html.includes('<img');
 
   if (!shownId) return <p style={note}>В книге пока нет других глав.</p>;

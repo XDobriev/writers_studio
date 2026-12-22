@@ -15,6 +15,10 @@ describe('боевой CSP', () => {
     expect(csp).not.toMatch(/report-(uri|to)/);
   });
 
+  it.each(policies)('%s: формы отправляются только на свой адрес', (_host, csp) => {
+    expect(directive(csp, 'form-action')).toBe("form-action 'self'");
+  });
+
   // t.me отдаёт аватар редиректом на CDN, а CSP проверяет и конечный адрес.
   it.each(policies)('%s: пускает аватары Telegram после редиректа', (_host, csp) => {
     const images = directive(csp, 'img-src').split(' ');
