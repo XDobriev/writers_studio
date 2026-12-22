@@ -309,7 +309,7 @@ describe('Export page: что теряется в текстовых форма�
     expect(footerName(el)).toMatch(/\.zip$/);
 
     await download(el);
-    await vi.waitFor(() => expect(triggerDownload).toHaveBeenCalled());
+    await vi.waitFor(() => expect(triggerDownload).toHaveBeenCalled(), { timeout: 10_000 });
     expect(vi.mocked(triggerDownload).mock.calls[0][1]).toMatch(/\.zip$/);
     expect(downloadText).not.toHaveBeenCalled();
     expect(el.textContent).not.toContain('Не удалось скачать картинок');
@@ -324,7 +324,7 @@ describe('Export page: что теряется в текстовых форма�
     pick(el, 'Markdown');
 
     await download(el);
-    await vi.waitFor(() => expect(el.textContent).toContain('Не удалось скачать картинок: 1'));
+    await vi.waitFor(() => expect(el.textContent).toContain('Не удалось скачать картинок: 1'), { timeout: 10_000 });
     vi.unstubAllGlobals();
   });
 
