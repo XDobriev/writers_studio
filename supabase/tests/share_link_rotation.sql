@@ -35,12 +35,13 @@ begin
     (book, 's-' || s || '@example.test', 'viewer', md5(s::text), o),
     (book, null, 'viewer', md5(v::text), o);
 
-  -- соавтор выходит сам: читатели владельца ссылку не теряют
+  -- соавтор выходит сам: прежняя ссылка у него не остаётся
   perform pg_temp.act(v);
   perform public.remove_book_collaborator(book, v);
   reset role;
   select share_token into t from public.books where id = book;
-  if t is distinct from old_token then raise exception 'ссылка сменилась после выхода соавтора'; end if;
+  if t is null or t = old_token then raise exception 'ссылка не заменена после выхода соавтора'; end if;
+  old_token := t;
 
   -- владелец «убирает» того, кто не соавтор: ничего не меняется
   perform pg_temp.act(o);
