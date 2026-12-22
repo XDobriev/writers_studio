@@ -27,6 +27,7 @@ import { DecorationSet } from '@tiptap/pm/view';
 import { replaceKeepingCursor } from '../lib/replaceKeepingCursor';
 import type { ExternalTextSource } from '../lib/chapterSignal';
 import { SearchHighlight } from '../extensions/SearchHighlight';
+import { SmartQuotes } from '../extensions/SmartQuotes';
 import { useSearchJump } from '../lib/useSearchJump';
 import { editorSchemaExtensions } from '../lib/editorSchema';
 import { stripSoftHyphensFromHtml, stripSoftHyphensFromText } from '../lib/softHyphens';
@@ -168,6 +169,7 @@ export function RichEditor({
     extensions: [
       ...editorSchemaExtensions(),
       EmDashRules,
+      SmartQuotes,
       Placeholder.configure({ placeholder: placeholder ?? 'Начните писать…' }),
       Focus.configure({ className: 'has-focus', mode: 'shallowest' }),
       charHighlightExt,
