@@ -31,7 +31,8 @@ import { MotionConfig } from 'framer-motion';
 
 import { startMonitoring } from './lib/monitoring';
 import { listenForPreloadError } from './lib/chunkReload';
-import { initAnalyticsIfConsented } from './lib/analytics';
+import { getConsent, initAnalyticsIfConsented } from './lib/analytics';
+import { captureSignupSource } from './lib/signupSource';
 import { captureTelegramCallback } from './lib/telegramCallback';
 import { registerServiceWorker } from './lib/swRegister';
 import { settlePrerender } from './lib/prerendered';
@@ -47,6 +48,7 @@ registerServiceWorker();
 listenForPreloadError();
 
 initAnalyticsIfConsented();
+if (getConsent() !== 'rejected') captureSignupSource(getConsent() === 'accepted');
 
 import App from './App';
 import './styles/design-system.css';

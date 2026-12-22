@@ -16,6 +16,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
 import { isNavigatorOffline } from './useOnlineStatus';
 import { invokeSocialAuth } from './socialAuth';
+import { getSignupSource } from './signupSource';
 import { PD_CONSENT_REVISION } from '../../supabase/functions/_shared/pdConsent';
 
 const SUPABASE_ERRORS: Record<string, string> = {
@@ -132,6 +133,18 @@ function readLocalSession(): {
   } catch {
     return { session: null, staleSession: null, hadToken: false, offlineFallback: false };
   }
+}
+
+async function finishSocialSignIn(token_hash: string): Promise<{ error: string | null }> {
+  const { error } = await supabase.auth.verifyOtp({ token_hash, type: 'magiclink' });
+  // Существующему аккаунту RPC ничего не меняет. Сбой учёта не должен мешать входу.
+  const source = error ? null : getSignupSource();
+  if (source) {
+    void supabase.rpc('record_signup_source', { p_source: source }).then(({ error: sourceErr }) => {
+      if (sourceErr) console.warn('[auth] signup source not saved:', sourceErr.message);
+    });
+  }
+  return { error: error?.message ?? null };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -313,8 +326,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signUp: AuthContextValue['signUp'] = async (email, password, marketingConsent) => {
-    // Триггер handle_new_user_profile переносит оба согласия в profiles. Кнопка без галочки неактивна.
-    const { error } = await supabase.auth.signUp({ email, password, options: { data: { marketing_consent: marketingConsent, pd_consent_revision: PD_CONSENT_REVISION } } });
+    // Триггер handle_new_user_profile переносит оба согласия и источник в profiles. Кнопка без галочки неактивна.
+    const source = getSignupSource();
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { marketing_consent: marketingConsent, pd_consent_revision: PD_CONSENT_REVISION, ...(source && { signup_source: source }) } },
+    });
     return { error: error?.message ?? null };
   };
 
@@ -325,15 +343,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithTelegram = useCallback<AuthContextValue['signInWithTelegram']>(async (data) => {
     const { tokenHash: token_hash, error } = await invokeSocialAuth('telegram-auth', data);
     if (error || !token_hash) return { error };
-    const { error: verifyErr } = await supabase.auth.verifyOtp({ token_hash, type: 'magiclink' });
-    return { error: verifyErr?.message ?? null };
+    return finishSocialSignIn(token_hash);
   }, []);
 
   const signInWithVk = useCallback<AuthContextValue['signInWithVk']>(async (accessToken, userId) => {
     const { tokenHash: token_hash, error } = await invokeSocialAuth('vk-auth', { access_token: accessToken, user_id: userId });
     if (error || !token_hash) return { error };
-    const { error: verifyErr } = await supabase.auth.verifyOtp({ token_hash, type: 'magiclink' });
-    return { error: verifyErr?.message ?? null };
+    return finishSocialSignIn(token_hash);
   }, []);
 
   const [signingOut, setSigningOut] = useState(false);
