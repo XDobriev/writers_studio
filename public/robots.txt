@@ -6,8 +6,4 @@ Disallow: /admin
 Disallow: /share/
 Disallow: /invite/
 
-# Block Common Crawl training bot (data harvesting, not search/citation)
-User-agent: CCBot
-Disallow: /
-
 Sitemap: https://avtorstudio.com/sitemap.xml
