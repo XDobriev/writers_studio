@@ -44,7 +44,15 @@ vi.mock('./books', async (orig) => ({
   recordWritingProgress: () => Promise.resolve(0),
 }));
 
+// Без IndexedDB (по умолчанию в jsdom) очередь живёт только в памяти вкладки.
+let storageState = 'ready';
+vi.mock('./offlineStore', async (orig) => ({
+  ...(await orig<typeof import('./offlineStore')>()),
+  getOfflineStorageState: () => storageState,
+}));
+
 import { useChapterAutosave, type ChapterAutosave } from './useChapterAutosave';
+import { flushBookAutosave } from './bookSearchStore';
 import { QUERY_KEYS } from './queries';
 import { clearOfflineStore, getOutboxItem, upsertOutboxItem } from './offlineStore';
 import { offlineChapters, offlineDrafts } from './offlineEntities';
@@ -68,6 +76,7 @@ function Harness() {
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  storageState = 'ready';
   localStorage.clear();
   await clearOfflineStore();
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
@@ -350,6 +359,87 @@ describe('в другой вкладке набрали без сети', () => 
     act(() => { api.scheduleDraft('d1', { content: FIRST }); });
     await act(async () => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })); });
     expect(localStorage.getItem('as-draft:scene:d1')).toContain('начало');
+  });
+
+  it('без IndexedDB отложенная копия сцены остаётся на следующий запуск и у вкладки без своих правок', async () => {
+    storageState = 'absent';
+    await sceneTyped(FIRST);
+    reopen();
+    await settle();
+    await act(async () => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })); });
+    expect(localStorage.getItem('as-draft:scene:d1')).toContain('начало');
+  });
+
+  it('поиск по книге из такой вкладки не возвращает в очередь прежний текст сцены', async () => {
+    await sceneTyped(FIRST);
+    reopen();
+    await settle();
+    await sceneTyped(LONGER);
+    await act(async () => { await flushBookAutosave('b1'); });
+    expect(await getOutboxItem(offlineDrafts.key('d1'))).toMatchObject({ patch: { content: LONGER } });
+  });
+
+  // Редактор сцены набранное в другой вкладке не подхватывает: отправив чужой текст, эта вкладка
+  // не должна считать, что видела его, иначе следующая буква перезапишет его без копии.
+  describe('редактор сцены отстаёт от отправленного', () => {
+    const show = (content: string) => act(() => { api.trackShownDraft('d1', { content, updatedAt: T1 }); });
+    const typeScene = async (content: string) => {
+      act(() => { api.scheduleDraft('d1', { content }); });
+      await settle();
+    };
+    const expectedBase = () => updateDraftSceneIfUnchanged.mock.calls.at(-1)?.[2];
+
+    it('следующая правка пишется от прежней версии, а не от отправленной', async () => {
+      await show(OLD);
+      await sceneTyped(LONGER);
+      await goOnline();
+      await typeScene(FIRST);
+      expect(updateDraftSceneIfUnchanged).toHaveBeenCalledTimes(2);
+      expect(expectedBase()).toBe(T1);
+    });
+
+    it('то же, если печатать начали, пока чужой текст ещё отправлялся', async () => {
+      let answer!: (written: unknown) => void;
+      updateDraftSceneIfUnchanged.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      await show(OLD);
+      await sceneTyped(LONGER);
+      await goOnline();
+      await act(async () => { api.scheduleDraft('d1', { content: FIRST }); });
+      // Закрой вкладку сейчас, отправленное не должно считаться «своим» на следующем запуске.
+      expect(await getOutboxItem(offlineDrafts.key('d1'))).not.toHaveProperty('sentContent', LONGER);
+      await act(async () => { answer({ id: 'd1', book_id: 'b1', title: 'Сцена', content: LONGER, updated_at: 'v3' }); });
+      await settle();
+      expect(updateDraftSceneIfUnchanged).toHaveBeenCalledTimes(2);
+      expect(expectedBase()).toBe(T1);
+    });
+
+    it('то же для сцены, созданной без сети', async () => {
+      await sceneCreated(LONGER);
+      await show(FIRST);
+      await goOnline();
+      await typeScene(OLD);
+      expect(expectedBase()).toBe('1970-01-01T00:00:00Z');
+    });
+
+    it('то же, если сцену создали без сети, а печатать начали во время отправки', async () => {
+      let answer!: (created: unknown) => void;
+      createDraftScene.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      await sceneCreated(LONGER);
+      await show(FIRST);
+      await goOnline();
+      act(() => { api.scheduleDraft('d1', { content: OLD }); });
+      await act(async () => { answer({ id: 'd1', book_id: 'b1', title: 'Сцена', content: LONGER, updated_at: 'v3' }); });
+      await settle();
+      expect(expectedBase()).toBe('1970-01-01T00:00:00Z');
+    });
+
+    it('редактор показывает отправленное: отсчёт идёт от новой версии', async () => {
+      await show(LONGER);
+      await sceneTyped(LONGER);
+      await goOnline();
+      await typeScene(FIRST);
+      expect(expectedBase()).toBe('v3');
+    });
   });
 
   it('после восстановления версии вкладка снова берёт набранное в другой', async () => {

@@ -18,6 +18,7 @@ import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import type { DraftScene, DraftScenePatch } from './draftScenes';
 import {
   forgetKeptEdit,
+  getOfflineStorageState,
   getOutboxItem,
   hasOutboxItemSync,
   isOfflineStoragePersistent,
@@ -163,6 +164,8 @@ export function useChapterAutosave({
   const shownRef = useRef<{ id: string; show: (content: string) => boolean } | null>(null);
   // То же, что typedRef, для свободных сцен.
   const typedDraftRef = useRef(new Set<string>());
+  // Что лежит в редакторе сцены: набранное в другой вкладке он не подхватывает.
+  const shownDraftRef = useRef(new Map<string, string>());
   // Удалённые здесь главы и сцены: их правки из очереди не поднимаются. Очередь читается асинхронно,
   // и правка, прочитанная до записи об удалении, ушла бы на сервер и стёрла эту запись.
   const removedRef = useRef(new Set<string>());
@@ -772,6 +775,9 @@ export function useChapterAutosave({
     const ctxBookId = ctxRef.current.bookId;
     const uId = ctxRef.current.userId;
     const wiped = watchOfflineWipe();
+    // До первого await: набранное, пока идёт запрос, к этому патчу не относится.
+    const typedHere = typedDraftRef.current.has(id);
+    const shown = shownDraftRef.current.get(id);
     const queued = await getOutboxItem(offlineDrafts.key(id));
     if (flight.cancelled) return false;
     const queuedCreate = queued?.kind === 'draft_create' ? queued.payload : null;
@@ -780,7 +786,11 @@ export function useChapterAutosave({
     const base = draftBaseRef.current.get(id);
     const sentContent = sentContentRef.current.get(id)
       ?? (queued?.kind === 'draft_update' ? queued.sentContent ?? null : null);
-    if (patch.content !== undefined) sentContentRef.current.set(id, patch.content);
+    // Уходит текст другой вкладки, а редактор здесь показывает прежний. «Своим» такой текст не
+    // считается и точку отсчёта не двигает: иначе следующая буква перезапишет его без копии.
+    const writtenContent = patch.content ?? queuedCreate?.content;
+    const behind = !typedHere && shown !== undefined && writtenContent !== undefined && shown !== writtenContent;
+    if (patch.content !== undefined && !behind) sentContentRef.current.set(id, patch.content);
     const target = rescuedRef.current.get(id) ?? id;
     const result = await sendDraftPatch({
       id: target,
@@ -815,9 +825,11 @@ export function useChapterAutosave({
       setNotice(`Эту сцену удалили или перенесли в главу. Ваш текст сохранён отдельной сценой «${updated.title}» — продолжайте в ней.`);
     }
     if (draftQueue.pending.get(id)?.content === undefined) typedDraftRef.current.delete(id);
-    const writtenContent = patch.content ?? queuedCreate?.content;
     if (writtenContent !== undefined) {
-      draftBaseRef.current.set(id, { updatedAt: updated.updated_at, content: writtenContent });
+      // У сцены, созданной без сети, отсчёта ещё нет: с заведомо старым запись сверится с сервером.
+      draftBaseRef.current.set(id, behind
+        ? base ?? { updatedAt: UNKNOWN_BASE, content: shown }
+        : { updatedAt: updated.updated_at, content: writtenContent });
       sentContentRef.current.delete(id);
     }
     const b = updated.book_id || ctxBookId;
@@ -848,7 +860,9 @@ export function useChapterAutosave({
     if (!newer) {
       void removeOutboxItem(offlineDrafts.key(id));
     } else {
-      void replaceOutboxItem({
+      // Следующая отправка читает запись сразу и не должна застать прежнюю draft_create:
+      // повторное создание записало бы текст без сверки с сервером.
+      await replaceOutboxItem({
         id: offlineDrafts.key(id),
         kind: 'draft_update',
         entityId: id,
@@ -870,6 +884,7 @@ export function useChapterAutosave({
   handlersRef.current = { sendChapter: sendOne, sendDraft: sendDraftOne, persistDraft };
 
   const trackShownDraft = useCallback((id: string, shown: ShownText) => {
+    shownDraftRef.current.set(id, shown.content);
     if (draftQueue.pending.has(id) || draftQueue.liveInFlight()?.id === id
       || hasOutboxItemSync(offlineDrafts.key(id))) return;
     draftBaseRef.current.set(id, { updatedAt: shown.updatedAt ?? null, content: shown.content });
@@ -912,6 +927,7 @@ export function useChapterAutosave({
     if (patch.content !== undefined) {
       forgetKeptEdit('draft_update', id);
       typedDraftRef.current.add(id);
+      shownDraftRef.current.set(id, patch.content);
     }
     draftQueue.put(id, patch);
     void upsertOutboxItem({
@@ -965,7 +981,9 @@ export function useChapterAutosave({
   const keepUnsentDrafts = useCallback(() => {
     for (const { id, patch } of draftQueue.outstanding()) {
       // Текст, взятый из очереди, на следующий запуск не откладываем: там может лежать более свежий.
-      if (patch.content === undefined || !typedDraftRef.current.has(id)) continue;
+      // Без IndexedDB очередь живёт в памяти вкладки, и другой копии у него нет.
+      if (patch.content === undefined
+        || (!typedDraftRef.current.has(id) && getOfflineStorageState() === 'ready')) continue;
       const base = draftBaseRef.current.get(id);
       keepEditForNextLaunch({
         id: offlineDrafts.key(id),
@@ -1345,7 +1363,9 @@ export function useChapterAutosave({
         // В офлайне или после сетевой ошибки дожидаемся записи оставшихся правок в outbox/IDB,
         // иначе чтение корпуса увидит устаревший кэш до коммита транзакции.
         const pendingChapterIds = [...chapterQueue.pending.keys()];
-        const pendingDraftEntries = [...draftQueue.pending.entries()];
+        // Взятое из очереди в ней уже лежит, и другая вкладка могла положить туда новее.
+        const pendingDraftEntries = [...draftQueue.pending.entries()]
+          .filter(([id]) => typedDraftRef.current.has(id));
         if (pendingChapterIds.length > 0 || pendingDraftEntries.length > 0) {
           const b = ctxRef.current.bookId ?? '';
           await Promise.allSettled([
