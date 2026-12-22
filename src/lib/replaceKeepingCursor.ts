@@ -2,7 +2,7 @@ import { createDocument, type Editor } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
 import type { Node } from '@tiptap/pm/model';
-import { loosenSpaces } from './keepSpaces';
+import { keepSpaces, loosenSpaces } from './keepSpaces';
 import { stripSoftHyphensFromHtml } from './softHyphens';
 
 /** Документ, каким этот HTML открыл бы редактор. */
@@ -19,7 +19,10 @@ function withoutTail(doc: Node) {
 }
 
 export function sameText(editor: Editor, html: string): boolean {
-  const mine = withoutTail(editor.state.doc);
+  // Обе стороны разбираются из HTML одинаково. В живом документе есть то, чего разбор не хранит
+  // (пробел на краю абзаца, цвет в виде #rrggbb): напрямую свой же текст выглядел бы чужим.
+  const saved = keepSpaces(stripSoftHyphensFromHtml(editor.getHTML()));
+  const mine = withoutTail(docFromHtml(editor, saved));
   const other = withoutTail(docFromHtml(editor, stripSoftHyphensFromHtml(html)));
   return mine.length === other.length && mine.every((block, i) => block.eq(other[i]));
 }

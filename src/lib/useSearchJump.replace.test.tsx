@@ -6,7 +6,9 @@ import { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyOpenEditorReplace } from './bookSearchStore';
 import { editorSchemaExtensions } from './editorSchema';
+import { keepSpaces } from './keepSpaces';
 import { SearchJumpContext } from './searchJump';
+import { stripSoftHyphensFromHtml } from './softHyphens';
 import { useSearchJump } from './useSearchJump';
 
 let cleanup: (() => void) | null = null;
@@ -43,6 +45,19 @@ describe('замена по книге в открытой главе', () => {
     expect(applyOpenEditorReplace('chapter', 'c1', next, found)).toBe('stale');
     expect(editor.getText()).toContain('Дописано в другой вкладке.');
     expect(editor.getText()).toContain('Иней');
+  });
+
+  it.each<[string, (editor: Editor) => void]>([
+    ['пробел в конце абзаца', (e) => e.view.dispatch(e.state.tr.insertText(' ', e.state.doc.content.size - 1))],
+    ['пробел в начале абзаца', (e) => e.view.dispatch(e.state.tr.insertText(' ', 1))],
+    ['цвет текста из тулбара', (e) => e.chain().setTextSelection({ from: 1, to: 5 }).setColor('#ef4444').run()],
+  ])('узнаёт свой только что набранный текст: %s', (_name, change) => {
+    const editor = openEditor(found);
+    act(() => { change(editor); });
+    // Ровно то, что редактор отдаёт наружу при правке и что потом читает поиск.
+    const saved = keepSpaces(stripSoftHyphensFromHtml(editor.getHTML()));
+    expect(applyOpenEditorReplace('chapter', 'c1', next, saved)).toBe('applied');
+    expect(editor.getText()).toBe('Рута ждала у башни.');
   });
 
   it('чужую главу не берёт', () => {
