@@ -89,9 +89,12 @@ function Guard({ children }: { children: ReactNode }) {
 }
 
 /** Адреса убранных страниц «Фокус» и «Сплит»: закладки и история ведут в редактор с той же главой. */
-function ToEditor() {
+export function ToEditor() {
   const { id } = useParams();
-  return <Navigate to={`/books/${id}/editor${useLocation().search}`} replace />;
+  const { search } = useLocation();
+  // «Сплит» называл главу `left`, редактор читает `chapter`.
+  const left = new URLSearchParams(search).get('left');
+  return <Navigate to={`/books/${id}/editor${left ? `?chapter=${encodeURIComponent(left)}` : search}`} replace />;
 }
 
 // Не рендерим маршруты пока auth не определён (нет session из localStorage И getSession ещё не вернул ответ).
