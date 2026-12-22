@@ -541,7 +541,6 @@ export function useMatchableCharacters(bookId: string | undefined, enabled = tru
   });
 }
 
-/** Тексты глав книги для подсказок имён: кэшируются в памяти со staleTime, не сохраняются в IndexedDB. */
 /** Главы с картинками: экрану экспорта надо заранее знать, что Markdown уйдёт архивом. */
 export function useImageChapterIds(bookId: string | undefined, enabled: boolean) {
   return useQuery<string[]>({
@@ -557,6 +556,7 @@ export function useImageChapterIds(bookId: string | undefined, enabled: boolean)
   });
 }
 
+/** Тексты глав книги для подсказок имён: кэшируются в памяти со staleTime, не сохраняются в IndexedDB. */
 export function useChapterTexts(bookId: string | undefined, enabled = true) {
   return useQuery<string[]>({
     ...makeQuery(
