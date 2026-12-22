@@ -323,6 +323,24 @@ describe('DOCX (mammoth)', () => {
     expect(chapters[0].html).toBe('<p>Первый абзац.</p><p>Второй абзац.</p>');
     expect(chapters[1].html).toBe('<img data-import-id="img1"><p>Подпись.</p>');
   }, 60_000);
+
+  // Номер главы в соседней ячейке — не повод терять заголовок: без него главы сливаются в одну.
+  it('строка с заголовком не склеивается', async () => {
+    const cell = (child: Paragraph) => new TableCell({ children: [child] });
+    const title = (number: string, text: string) => new Table({ rows: [new TableRow({ children: [
+      cell(new Paragraph(number)),
+      cell(new Paragraph({ text, heading: HeadingLevel.HEADING_1 })),
+    ] })] });
+    const doc = new Document({ sections: [{ children: [
+      title('I', 'Встреча'), new Paragraph('Первый абзац.'),
+      title('II', 'Разлука'), new Paragraph('Второй абзац.'),
+    ] }] });
+    const m = await parseManuscript(Uint8Array.from(await Packer.toBuffer(doc)).buffer, 'h.docx');
+    const chapters = splitManuscript(m.units, 'headings', m.title);
+
+    expect(chapters.map((c) => c.title)).toEqual(expect.arrayContaining(['Встреча', 'Разлука']));
+    expect(chapters.find((c) => c.title === 'Разлука')!.html).toBe('<p>Второй абзац.</p>');
+  }, 60_000);
 });
 
 describe('normalizeImportHtml', () => {
