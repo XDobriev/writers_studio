@@ -16,7 +16,7 @@ import type { CharacterPatch, CharacterRole } from './characters';
 import type { TimelineEventPatch, TimelineEventType } from './timeline';
 import type { LocationPatch } from './locations';
 import type { ConnectionPatch } from './connections';
-import { clearAllDrafts, clearDraft, forgetLostText, listLostTexts } from './chapterDrafts';
+import { clearAllDrafts, clearDraft, forgetDraftAside, forgetLostText, listDraftsAside, listLostTexts } from './chapterDrafts';
 import { forgetSpellcheckChoice } from './spellcheckSetting';
 import { htmlToText } from './htmlUtils';
 import { longTextOf, mergeSeen, type SeenText } from './longText';
@@ -1748,7 +1748,10 @@ export async function forgetBookOnDevice(bookId: string, chapterIds: readonly st
   const [items, cached] = await Promise.all([listOutboxItems(bookId), listCachedChaptersForBook(bookId)]);
   // Черновики лежат по id главы, а не книги.
   const ids = [...chapterIds, ...cached.map((c) => c.id), ...items.map((i) => i.entityId)];
-  for (const id of ids) clearDraft(id);
+  for (const id of ids) {
+    clearDraft(id);
+    for (const aside of listDraftsAside(id)) forgetDraftAside(aside.key);
+  }
   for (const edit of listKeptEdits()) if (edit.bookId === bookId) forgetKeptEdit(edit.kind, edit.entityId);
   for (const del of listKeptDeletes()) if (del.bookId === bookId) forgetKeptDelete(del.kind, del.entityId);
   for (const text of listLostTexts()) if (text.bookId === bookId) forgetLostText(text.key);
