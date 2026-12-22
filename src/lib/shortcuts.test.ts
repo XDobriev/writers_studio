@@ -49,10 +49,10 @@ describe('EDITOR_SHORTCUTS', () => {
     expect(keys).not.toContain('Ctrl + Shift + ]');
   });
 
-  it('называет поиск по книге и режим «Страница»', () => {
+  it('называет поиск по книге и режим «Фокус»', () => {
     const byLabel = Object.fromEntries(EDITOR_SHORTCUTS.map((s) => [s.label, s.keys]));
     expect(byLabel['Поиск по книге']).toBe('Ctrl + F');
-    expect(byLabel['Режим «Страница»']).toBe('Alt + P');
+    expect(byLabel['Режим «Фокус»']).toBe('Alt + P');
   });
 
   it('содержит шорткаты форматирования TipTap', () => {

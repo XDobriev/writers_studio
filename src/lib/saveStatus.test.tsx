@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { isSaveShortcut, saveStatusLabel, useSaveShortcut } from './saveStatus';
+import { describe, it, expect, vi } from 'vitest';
+import { isSaveShortcut, saveStatusLabel } from './saveStatus';
 
 const key = (init: KeyboardEventInit) => new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
 
@@ -28,66 +25,27 @@ describe('isSaveShortcut', () => {
   });
 });
 
-describe('useSaveShortcut', () => {
-  let root: Root | null = null;
-  afterEach(() => { if (root) act(() => root!.unmount()); root = null; });
-
-  it('вызывает свежий обработчик и гасит действие браузера; после размонтирования молчит', () => {
-    const first = vi.fn();
-    const second = vi.fn();
-    const C = ({ fn }: { fn: () => void }) => { useSaveShortcut(fn); return null; };
-    root = createRoot(document.createElement('div'));
-    act(() => root!.render(createElement(C, { fn: first })));
-    act(() => root!.render(createElement(C, { fn: second })));
-    const e = key({ ctrlKey: true, code: 'KeyS', key: 's' });
-    document.dispatchEvent(e);
-    expect(e.defaultPrevented).toBe(true);
-    expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledTimes(1);
-    const other = key({ ctrlKey: true, code: 'KeyA', key: 'a' });
-    document.dispatchEvent(other);
-    expect(other.defaultPrevented).toBe(false);
-    act(() => root!.unmount()); root = null;
-    document.dispatchEvent(key({ ctrlKey: true, code: 'KeyS', key: 's' }));
-    expect(second).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('saveStatusLabel', () => {
   const at = new Date(2026, 0, 1, 9, 5);
-  it('studio: тексты статусной плашки', () => {
-    expect(saveStatusLabel('studio', 'saving').text).toBe('Сохранение…');
-    expect(saveStatusLabel('studio', 'error').text).toBe('Изменения не отправлены');
-    expect(saveStatusLabel('studio', 'offline', null, true).text).toBe('Офлайн · на устройстве');
-    expect(saveStatusLabel('studio', 'offline', at, true).text).toBe('Сохранено локально · 09:05');
-    expect(saveStatusLabel('studio', 'saved', at).text).toBe('Сохранено · 09:05');
-    expect(saveStatusLabel('studio', 'idle', at).text).toBe('Сохранено · 09:05');
-    expect(saveStatusLabel('studio', 'idle').text).toBe('Готов к работе');
+  it('тексты статусной плашки', () => {
+    expect(saveStatusLabel('saving')).toBe('Сохранение…');
+    expect(saveStatusLabel('error')).toBe('Изменения не отправлены');
+    expect(saveStatusLabel('offline', null, true)).toBe('Офлайн · на устройстве');
+    expect(saveStatusLabel('offline', at, true)).toBe('Сохранено локально · 09:05');
+    expect(saveStatusLabel('saved', at)).toBe('Сохранено · 09:05');
+    expect(saveStatusLabel('idle', at)).toBe('Сохранено · 09:05');
+    expect(saveStatusLabel('idle')).toBe('Готов к работе');
   });
   it('офлайн без локального хранилища: не обещает ни диск, ни устройство (L-32)', () => {
-    for (const variant of ['studio', 'focus', 'split'] as const) {
-      const { text } = saveStatusLabel(variant, 'offline', at, false);
-      expect(text).toContain('только в этой вкладке');
-      expect(text).not.toMatch(/устройств|диск|локально/i);
-    }
+    const text = saveStatusLabel('offline', at, false);
+    expect(text).toContain('только в этой вкладке');
+    expect(text).not.toMatch(/устройств|диск|локально/i);
   });
   it('без сети, пока править было нечего или всё уже отправлено, пишет «Офлайн»', () => {
     for (const state of ['idle', 'saved'] as const) {
-      expect(saveStatusLabel('studio', state, at, true, false).text).toBe('Офлайн');
-      expect(saveStatusLabel('split', state, null, true, false).text).toBe('● офлайн');
-      expect(saveStatusLabel('focus', state, null, true, false)).toEqual({ text: '● офлайн', color: 'var(--warn)' });
+      expect(saveStatusLabel(state, at, true, false)).toBe('Офлайн');
     }
-    expect(saveStatusLabel('studio', 'offline', at, true, false).text).toBe('Сохранено локально · 09:05');
-    expect(saveStatusLabel('studio', 'error', null, true, false).text).toBe('Изменения не отправлены');
-  });
-  it('focus: текст и цвет', () => {
-    expect(saveStatusLabel('focus', 'idle').text).toBe('');
-    expect(saveStatusLabel('focus', 'saved')).toEqual({ text: '● сохранено', color: 'var(--ok)' });
-    expect(saveStatusLabel('focus', 'error').text).toBe('● ошибка');
-  });
-  it('split: строка статуса', () => {
-    expect(saveStatusLabel('split', 'idle').text).toBe('автосохранение');
-    expect(saveStatusLabel('split', 'saved').text).toBe('● обе панели сохранены');
-    expect(saveStatusLabel('split', 'error').text).toBe('не сохранено — повтор автоматически');
+    expect(saveStatusLabel('offline', at, true, false)).toBe('Сохранено локально · 09:05');
+    expect(saveStatusLabel('error', null, true, false)).toBe('Изменения не отправлены');
   });
 });

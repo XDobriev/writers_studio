@@ -86,7 +86,7 @@ interface RichEditorProps {
   loadingTone?: 'surface' | 'paper';
   /** Персонажи книги для умной подсветки */
   characters?: Character[];
-  /** Включена ли подсветка персонажей (выключается в фокус-режиме) */
+  /** Включена ли подсветка персонажей (выключается в режиме «Фокус» и при подсветке абзаца) */
   highlightCharacters?: boolean;
   /** Клик по индикатору или Alt+клик по упоминанию персонажа */
   onMentionClick?: (characterId: string) => void;
@@ -254,7 +254,7 @@ export function RichEditor({
   // Пользователь успевает нажать клавишу → editor.isEmpty=false, и старый гвард
   // по isEmpty терял сохранённый текст, а следующий автосейв затирал главу одним
   // символом. Теперь ждём contentReady и засеиваем value независимо от isEmpty.
-  // После посева редактор — источник правды: отстающий echo value (в Focus/Split
+  // После посева редактор — источник правды: отстающий echo value (в редакторе
   // value обновляется только после записи) уже не применяется и не сбивает ввод.
   useEffect(() => {
     if (!editor || editor.isDestroyed || !contentReady || seededRef.current) return;

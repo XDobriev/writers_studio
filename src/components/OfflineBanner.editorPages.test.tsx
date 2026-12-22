@@ -52,16 +52,16 @@ afterEach(() => {
 });
 
 describe('OfflineBanner на страницах рукописи', () => {
-  it.each(['/books/b1/editor', '/books/b1/focus', '/books/b1/split'])('%s: о синхронизации не пишет', async (path) => {
-    await mount(path);
+  it('редактор: о синхронизации не пишет', async () => {
+    await mount('/books/b1/editor');
     await queueChapter();
     await settle();
     expect(host.textContent).not.toContain('Синхронизация');
   });
 
-  it.each(['/books/b1/editor', '/books/b1/focus', '/books/b1/split'])('%s: об офлайне не пишет', async (path) => {
+  it('редактор: об офлайне не пишет', async () => {
     setOnline(false);
-    await mount(path);
+    await mount('/books/b1/editor');
     await queueChapter();
     await settle();
     expect(host.textContent).not.toContain('Офлайн');

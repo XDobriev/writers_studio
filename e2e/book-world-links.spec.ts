@@ -160,29 +160,12 @@ test('связи и места: редактор → панель → карто
     expect(problems, `${name}: герои не закрыты, подписи целиком`).toEqual([]);
   }
 
-  // ── 7. Split: героев и места подсвечивают обе панели, карточки открываются ──
+  // ── 7. В режиме «Фокус» подсветки имён и мест нет ──────────────────────────
   await page.setViewportSize({ width: 1440, height: 900 });
-  const secondId = await createChapterWithText(page, sb, bookHref, `${title} вторая`, `${talen.name} вернулся в ${town}.`);
-  await page.goto(`${bookHref}/split?left=${chapterId}&right=${secondId}`);
-  const inSplit = page.locator('.loc-mention-first', { hasText: town });
+  await page.goto(`${bookHref}/editor?chapter=${chapterId}`);
   await expect(page.locator('.loc-mention-first', { hasText: city })).toHaveCount(1, { timeout: 20_000 });
-  await expect(inSplit).toHaveCount(1, { timeout: 15_000 });
-  const hero = page.locator('.char-mention-first', { hasText: talen.name }).last();
-  await expect(hero).toBeVisible();
-  await expectOfferAboveSheet(page);
-  await inSplit.hover();
-  await expect(page.locator('.loc-card')).toContainText(town, { timeout: 5_000 });
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/5-split.png` });
-  // Открытая карточка лежит поверх текста: уводим мышь, как сделал бы автор.
-  await page.mouse.move(5, 5);
-  await expect(page.locator('.loc-card')).toBeHidden({ timeout: 5_000 });
-  await hero.hover();
-  await expect(page.locator('body > .ym-hide-content:not(.loc-card)', { hasText: talen.name })).toBeVisible({ timeout: 5_000 });
-
-  await page.goto(`${bookHref}/focus?chapter=${chapterId}`);
-  await expect(page.locator('.sheet, .tiptap').first()).toBeVisible({ timeout: 20_000 });
-  await expectOfferAboveSheet(page);
-  await expect(page.locator('.loc-mention-first, .char-mention-first')).toHaveCount(0); // в фокусе подсветки нет
+  await page.getByRole('button', { name: 'Фокус — чистый лист, без боковых панелей' }).click();
+  await expect(page.locator('.loc-mention-first, .char-mention-first')).toHaveCount(0);
 
   // ── 8. Телефон: карточка места по касанию, в пределах экрана ────────────────
   const phone = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

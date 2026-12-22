@@ -37,7 +37,7 @@ const PILL = {
 } as const;
 
 // Здесь пишут: плашка статуса легла бы на текст, а сохранение и офлайн эти страницы показывают сами.
-const WRITING_PAGES = new Set(['editor', 'focus', 'split']);
+const WRITING_PAGES = new Set(['editor']);
 
 type LimitDialog = 'delete' | 'upgrade';
 

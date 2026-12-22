@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState, lazy, Suspense, type ReactNode } from 'react';
 import { releasePrerender } from './lib/prerendered';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useParams, Navigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
@@ -51,8 +51,6 @@ const Corkboard  = lazy(() => import('./pages/Corkboard'));
 const MapScreen  = lazy(() => import('./pages/Map'));
 const Timeline   = lazy(() => import('./pages/Timeline'));
 const Characters = lazy(() => import('./pages/Characters'));
-const Focus      = lazy(() => import('./pages/Focus'));
-const Split      = lazy(() => import('./pages/Split'));
 const Export     = lazy(() => import('./pages/Export'));
 const Notes      = lazy(() => import('./pages/Notes'));
 const Admin           = lazy(() => import('./pages/Admin'));
@@ -88,6 +86,12 @@ function AnalyticsPrivate({ children }: { children: ReactNode }) {
 function Guard({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   return <AuthGuard><ErrorBoundary key={pathname}><AnalyticsPrivate>{children}</AnalyticsPrivate></ErrorBoundary></AuthGuard>;
+}
+
+/** Адреса убранных страниц «Фокус» и «Сплит»: закладки и история ведут в редактор с той же главой. */
+function ToEditor() {
+  const { id } = useParams();
+  return <Navigate to={`/books/${id}/editor${useLocation().search}`} replace />;
 }
 
 // Не рендерим маршруты пока auth не определён (нет session из localStorage И getSession ещё не вернул ответ).
@@ -127,8 +131,8 @@ function AnimatedRoutes() {
         <Route path="/books/:id/map" element={<PageMotion><Guard><MapScreen /></Guard></PageMotion>} />
         <Route path="/books/:id/timeline" element={<PageMotion><Guard><Timeline /></Guard></PageMotion>} />
         <Route path="/books/:id/characters" element={<PageMotion><Guard><Characters /></Guard></PageMotion>} />
-        <Route path="/books/:id/focus" element={<PageMotion><Guard><Focus /></Guard></PageMotion>} />
-        <Route path="/books/:id/split" element={<PageMotion><Guard><Split /></Guard></PageMotion>} />
+        <Route path="/books/:id/focus" element={<ToEditor />} />
+        <Route path="/books/:id/split" element={<ToEditor />} />
         <Route path="/books/:id/notes" element={<PageMotion><Guard><Notes /></Guard></PageMotion>} />
         <Route path="/books/:id/export" element={<PageMotion><Guard><Export /></Guard></PageMotion>} />
 

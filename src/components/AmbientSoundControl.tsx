@@ -3,14 +3,9 @@ import { SOUNDS, selectSound, setAmbientVolume, stopAmbientSound, useAmbientSoun
 import { useDropdownPosition } from '../lib/useDropdownPosition';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 
-interface AmbientSoundControlProps {
-  variant?: 'status' | 'focus';
-}
-
 // Кнопка «Фоновые звуки» с попапом: выбор звука, громкость, стоп. Состояние плеера — в
-// lib/ambientSound (переживает смену страницы); здесь только UI. `status` — иконка в StatusBar,
-// `focus` — кнопка в шапке /focus.
-export function AmbientSoundControl({ variant = 'status' }: AmbientSoundControlProps) {
+// lib/ambientSound (переживает смену страницы); здесь только UI — иконка в StatusBar.
+export function AmbientSoundControl() {
   const { activeSound, isPlaying, volume } = useAmbientSound();
   const [popupOpen, setPopupOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -42,7 +37,7 @@ export function AmbientSoundControl({ variant = 'status' }: AmbientSoundControlP
         title="Фоновые звуки"
         aria-label="Фоновые звуки"
         aria-expanded={popupOpen}
-        className={variant === 'focus' ? 'ambient-btn--focus' : 'status-icon-btn'}
+        className="status-icon-btn"
         style={{ color: isActive ? 'var(--accent)' : 'var(--ink-3)' }}
       >
         <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', flexShrink: 0 }}>

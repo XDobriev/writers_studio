@@ -129,7 +129,7 @@ export function countChars(html: string): number {
   return text.length;
 }
 
-// Полный список с контентом — только для экспорта/focus/split
+// Полный список с контентом — только для экспорта
 export async function listChapters(bookId: string): Promise<Chapter[]> {
   const { data, error } = await supabase
     .from('chapters')

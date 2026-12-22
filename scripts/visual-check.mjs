@@ -39,8 +39,6 @@ const PAGES = [
   { name: 'books', path: '/books' },
   { name: 'dashboard', path: '/books/:id' },
   { name: 'editor', path: '/books/:id/editor' },
-  { name: 'focus', path: '/books/:id/focus' },
-  { name: 'split', path: '/books/:id/split' },
   { name: 'outline', path: '/books/:id/outline' },
   { name: 'corkboard', path: '/books/:id/corkboard' },
   { name: 'characters', path: '/books/:id/characters' },

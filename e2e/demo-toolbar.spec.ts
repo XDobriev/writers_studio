@@ -20,7 +20,7 @@ test('desktop formatting is centered above the manuscript in each editing mode',
   const lastTool = page.getByRole('button', { name: 'Ссылка', exact: true });
   const studioMode = page.getByRole('button', { name: /^Студия —/ });
 
-  for (const mode of [/^Студия —/, /^Рукопись —/, /^Сплит —/]) {
+  for (const mode of [/^Студия —/, /^Рукопись —/, /^Заметки —/]) {
     await page.getByRole('button', { name: mode }).click();
     await expect.poll(async () => {
       const [paper, first, last] = await Promise.all([

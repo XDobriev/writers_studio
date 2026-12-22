@@ -112,9 +112,11 @@ vi.mock('../lib/queries', async (original) => ({
   useCharacters: () => (notArrived.characters ? { data: undefined, isFetching: false, fetchStatus: notArrived.offline ? 'paused' : 'idle' } : { data: mockCharacters }),
   useRelationships: () => ({ data: mockRelationships }),
   useLocations: () => ({ data: [{ id: 'loc-rivendell', name: 'Ривенделл', type: 'city' }, { id: 'loc-none', name: 'Мордор', type: 'city' }] }),
-  useChapters: () => ({ data: [{ id: 'chap-1', title: 'Глава 1', position: 0, created_at: '2026-01-01' }] }),
+  useChapters: () => ({ data: chapterList.data }),
+  useChapterContent: () => ({ data: { content: '<p>Чужой текст</p>' } }),
 }));
 
+const chapterList = vi.hoisted(() => ({ data: [] as { id: string; title: string; position: number; created_at: string }[] }));
 const notArrived = vi.hoisted(() => ({ notes: false, characters: false, offline: false }));
 const historyState = vi.hoisted(() => ({ data: [] as unknown[] | undefined }));
 vi.mock('../lib/useRelationshipHistory', () => ({
@@ -151,6 +153,7 @@ function mount(props?: Partial<Parameters<typeof RightPanel>[0]>): HTMLElement {
 }
 
 beforeEach(() => {
+  chapterList.data = [{ id: 'chap-1', title: 'Глава 1', position: 0, created_at: '2026-01-01' }];
   historyState.data = [];
   notArrived.notes = false;
   notArrived.characters = false;
@@ -505,5 +508,26 @@ describe('RightPanel: без сети и без кэша', () => {
     act(() => add.click());
     expect(document.body.textContent).toContain('Нет сети');
     expect(document.body.textContent).not.toContain('В книге пока нет персонажей');
+  });
+});
+
+describe('RightPanel: вкладка «Другая глава»', () => {
+  // В jsdom нет scrollIntoView, а кадр от прошлых тестов может дорисоваться уже здесь.
+  beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
+
+  const tab = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent === 'Другая глава');
+
+  it('не появляется, пока в книге одна глава', () => {
+    expect(tab(mount())).toBeUndefined();
+  });
+
+  it('показывает текст другой главы, не открывая её', async () => {
+    chapterList.data = [...chapterList.data, { id: 'chap-2', title: 'Глава 2', position: 1, created_at: '2026-01-02' }];
+    const el = mount();
+    await act(async () => { tab(el)!.click(); await import('./OtherChapterPanel'); });
+    await act(async () => {});
+    expect(el.querySelector('#rp-panel-chapter')?.textContent).toContain('Чужой текст');
+    expect(el.querySelector('#rp-panel-notes')).toBeNull();
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });
