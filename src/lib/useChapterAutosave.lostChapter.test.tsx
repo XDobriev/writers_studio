@@ -101,6 +101,27 @@ describe('главу удалили в другом окне', () => {
   });
 });
 
+describe('главу удалили, пока автор продолжал набирать', () => {
+  it('набранное за время запроса остаётся в черновике и в очереди', async () => {
+    let finishRescue!: (rescued: unknown) => void;
+    rescueDeletedScene.mockReturnValueOnce(new Promise((resolve) => { finishRescue = resolve; }));
+    // Дописанное уходит в спасённую сцену, но ответа ещё нет.
+    let finishSceneWrite!: (written: unknown) => void;
+    updateDraftSceneIfUnchanged.mockReturnValueOnce(new Promise((resolve) => { finishSceneWrite = resolve; }));
+    act(() => api.scheduleContent('c1', '<p>важное</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+
+    act(() => api.scheduleContent('c1', '<p>важное и ещё</p>'));
+    await act(async () => { finishRescue(scene('<p>важное</p>', 'v1')); });
+    await wait();
+
+    expect(readDraft('c1')?.content).toBe('<p>важное и ещё</p>');
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toMatchObject({ patch: { content: '<p>важное и ещё</p>' } });
+    // Отправки по одной сцене идут по очереди: незавершённая задержала бы следующие тесты.
+    await act(async () => { finishSceneWrite(scene('<p>важное и ещё</p>', 'v2')); });
+  });
+});
+
 describe('книга больше недоступна', () => {
   beforeEach(() => { bookVisible = false; });
 

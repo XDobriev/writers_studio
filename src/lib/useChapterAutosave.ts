@@ -161,6 +161,8 @@ export function useChapterAutosave({
   // Что сейчас стоит в редакторе и как заменить это извне.
   const shownTextRef = useRef(new Map<string, string>());
   const shownRef = useRef<{ id: string; show: (content: string) => boolean } | null>(null);
+  // То же, что typedRef, для свободных сцен.
+  const typedDraftRef = useRef(new Set<string>());
   // Удалённые здесь главы и сцены: их правки из очереди не поднимаются. Очередь читается асинхронно,
   // и правка, прочитанная до записи об удалении, ушла бы на сервер и стёрла эту запись.
   const removedRef = useRef(new Set<string>());
@@ -412,8 +414,8 @@ export function useChapterAutosave({
       if (flight.cancelled) return false;
       // Писать в главу некуда: текст уже в свободной сцене или отложен на устройстве (chapterSync).
       queuedCreateRef.current.delete(id);
-      typedRef.current.delete(id);
       if (!chapterQueue.pending.has(id)) {
+        typedRef.current.delete(id);
         const timer = draftTimersRef.current.get(id);
         if (timer) { clearTimeout(timer); draftTimersRef.current.delete(id); }
         clearDraft(id);
@@ -579,26 +581,35 @@ export function useChapterAutosave({
       || chapterQueue.liveInFlight()?.id === id;
     if (busy()) return;
     const item = await getOutboxItem(offlineChapters.key(id));
-    if (!mountedRef.current || busy() || item?.kind !== 'chapter_update') return;
-    const { content } = item.patch;
-    const queuedOn = item.baseUpdatedAt;
-    const base = baseOf(id);
-    if (content === undefined || content === shownTextRef.current.get(id) || !queuedOn || !base) return;
-    // Запись поверх более старой версии, чем показана здесь, не новее показанного.
-    if (queuedOn !== base && !(Date.parse(queuedOn) > Date.parse(base))) return;
+    if (!mountedRef.current || busy()) return;
+    // Ещё не созданной главы на сервере нет: в очереди всегда самый свежий её текст.
+    const update = item?.kind === 'chapter_update' ? item : null;
+    const content = item?.kind === 'chapter_create' ? item.payload.content : update?.patch.content;
+    if (content === undefined || content === shownTextRef.current.get(id)) return;
+    if (update) {
+      const queuedOn = update.baseUpdatedAt;
+      const base = baseOf(id);
+      // Запись поверх более старой версии, чем показана здесь, не новее показанного.
+      if (!queuedOn || !base || (queuedOn !== base && !(Date.parse(queuedOn) > Date.parse(base)))) return;
+    }
     if (!show(content)) return;
     shownTextRef.current.set(id, content);
-    baseRef.current.set(id, queuedOn);
-    if (item.baseContent != null) knownContentRef.current.set(id, item.baseContent);
-    else knownContentRef.current.delete(id);
-    if (item.sentContent != null) sentContentRef.current.set(id, item.sentContent);
-    else sentContentRef.current.delete(id);
+    if (update?.baseUpdatedAt) {
+      baseRef.current.set(id, update.baseUpdatedAt);
+      if (update.baseContent != null) knownContentRef.current.set(id, update.baseContent);
+      else knownContentRef.current.delete(id);
+      if (update.sentContent != null) sentContentRef.current.set(id, update.sentContent);
+      else sentContentRef.current.delete(id);
+    }
     const words = countWords(content);
     const waiting = chapterQueue.pending.get(id);
     if (waiting?.content !== undefined) chapterQueue.pending.set(id, { ...waiting, content, words });
     const doc = chapterProgressRef.current.get(id);
     if (doc) doc.words = words;
-    queryClient.setQueryData<ContentCache>(QUERY_KEYS.chapterContent(id), { id, content, updatedAt: queuedOn });
+    queryClient.setQueryData<ContentCache>(
+      QUERY_KEYS.chapterContent(id),
+      { id, content, updatedAt: update?.baseUpdatedAt },
+    );
     const b = ctxRef.current.bookId;
     if (b) {
       queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(b), (prev) =>
@@ -746,10 +757,12 @@ export function useChapterAutosave({
     // Текст изменён мимо очереди: прежнее знание о серверном тексте устарело.
     knownContentRef.current.delete(id);
     sentContentRef.current.delete(id);
+    // Набранное до этой записи выброшено: вкладка снова может брать набранное в другой.
+    if (chapterQueue.pending.get(id)?.content === undefined) typedRef.current.delete(id);
     const b = ctxRef.current.bookId;
     if (b && words !== undefined) chapterProgressRef.current.set(id, progressDocument(b, 'chapter', id, words));
     else chapterProgressRef.current.delete(id);
-  }, []);
+  }, [chapterQueue]);
 
   const hasUnsaved = chapterQueue.hasUnsaved;
 
@@ -801,6 +814,7 @@ export function useChapterAutosave({
       rescuedRef.current.set(id, updated.id);
       setNotice(`Эту сцену удалили или перенесли в главу. Ваш текст сохранён отдельной сценой «${updated.title}» — продолжайте в ней.`);
     }
+    if (draftQueue.pending.get(id)?.content === undefined) typedDraftRef.current.delete(id);
     const writtenContent = patch.content ?? queuedCreate?.content;
     if (writtenContent !== undefined) {
       draftBaseRef.current.set(id, { updatedAt: updated.updated_at, content: writtenContent });
@@ -895,7 +909,10 @@ export function useChapterAutosave({
       );
     }
     // Синхронная копия с прошлого ухода со страницы старее того, что набирают сейчас.
-    if (patch.content !== undefined) forgetKeptEdit('draft_update', id);
+    if (patch.content !== undefined) {
+      forgetKeptEdit('draft_update', id);
+      typedDraftRef.current.add(id);
+    }
     draftQueue.put(id, patch);
     void upsertOutboxItem({
       id: offlineDrafts.key(id),
@@ -925,6 +942,7 @@ export function useChapterAutosave({
       draftBaseRef.current.delete(id);
       sentContentRef.current.delete(id);
       rescuedRef.current.delete(id);
+      typedDraftRef.current.delete(id);
       draftQueue.settle();
       return;
     }
@@ -937,6 +955,7 @@ export function useChapterAutosave({
     draftProgressRef.current.clear();
     draftBaseRef.current.clear();
     rescuedRef.current.clear();
+    typedDraftRef.current.clear();
     draftQueue.settle();
   }, [draftQueue]);
 
@@ -945,7 +964,8 @@ export function useChapterAutosave({
   // Уход со страницы: outbox мог не успеть за набором, пишем неотправленные сцены синхронно.
   const keepUnsentDrafts = useCallback(() => {
     for (const { id, patch } of draftQueue.outstanding()) {
-      if (patch.content === undefined) continue;
+      // Текст, взятый из очереди, на следующий запуск не откладываем: там может лежать более свежий.
+      if (patch.content === undefined || !typedDraftRef.current.has(id)) continue;
       const base = draftBaseRef.current.get(id);
       keepEditForNextLaunch({
         id: offlineDrafts.key(id),
@@ -1001,6 +1021,11 @@ export function useChapterAutosave({
             synopsis: item.payload.synopsis,
           };
           const merged = { ...basePatch, ...(existing ?? {}) };
+          // Как и у chapter_update ниже: не набранный здесь текст берётся из записи.
+          if (!typedRef.current.has(item.entityId)) {
+            merged.content = item.payload.content;
+            merged.words = item.payload.words;
+          }
           pendingChapters.set(item.entityId, merged);
 
           queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(b), (prev) => {
@@ -1078,6 +1103,11 @@ export function useChapterAutosave({
             position: item.payload.position,
           };
           const merged = { ...basePatch, ...(existing ?? {}) };
+          // Как у глав: не набранный здесь текст берётся из записи.
+          if (!typedDraftRef.current.has(item.entityId)) {
+            merged.content = item.payload.content;
+            merged.words = item.payload.words;
+          }
           pendingDrafts.set(item.entityId, merged);
 
           queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) => {
@@ -1109,6 +1139,10 @@ export function useChapterAutosave({
             });
           }
           const merged = { ...item.patch, ...(existing ?? {}) };
+          if (!typedDraftRef.current.has(item.entityId) && item.patch.content !== undefined) {
+            merged.content = item.patch.content;
+            merged.words = item.patch.words;
+          }
           pendingDrafts.set(item.entityId, merged);
           queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) =>
             prev ? prev.map((d) => (d.id === item.entityId ? { ...d, ...merged } : d)) : prev,
@@ -1407,6 +1441,7 @@ export function useChapterAutosave({
               : queued.baseContent;
             draftBaseRef.current.set(id, { updatedAt: baseUpdatedAt, content: baseContent });
           }
+          typedDraftRef.current.add(id);
           draftQueue.put(id, { ...outboxPatch, content: queued.content, words: queued.words });
           const doc = draftProgressRef.current.get(id);
           if (doc) doc.words = queued.words;

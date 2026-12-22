@@ -20,8 +20,17 @@ vi.mock('./supabase', () => ({
 type ServerState = { content: string; updated_at: string };
 const updateChapterMeta = vi.fn<(id: string, patch: ChapterPatch, expected?: string | null) => Promise<ChapterMeta | null>>();
 const getChapterStateIfChanged = vi.fn<(id: string, since: string) => Promise<ServerState | null>>();
+const createChapter = vi.fn<(bookId: string, userId: string, patch: { content?: string }) => Promise<ChapterMeta & { content: string }>>();
+const createDraftScene = vi.fn<(bookId: string, userId: string, patch: { content?: string }) => Promise<unknown>>();
+const updateDraftSceneIfUnchanged = vi.fn<(id: string, patch: { content?: string }, expected: string) => Promise<unknown>>();
+vi.mock('./draftScenes', async (orig) => ({
+  ...(await orig<typeof import('./draftScenes')>()),
+  createDraftScene: (b: string, u: string, patch: { content?: string }) => createDraftScene(b, u, patch),
+  updateDraftSceneIfUnchanged: (id: string, patch: { content?: string }, expected: string) => updateDraftSceneIfUnchanged(id, patch, expected),
+}));
 vi.mock('./chapters', async (orig) => ({
   ...(await orig<typeof import('./chapters')>()),
+  createChapter: (b: string, u: string, patch: { content?: string }) => createChapter(b, u, patch),
   updateChapterMeta: (id: string, patch: ChapterPatch, expected?: string | null) => updateChapterMeta(id, patch, expected),
   getChapterStateIfChanged: (id: string, since: string) => getChapterStateIfChanged(id, since),
 }));
@@ -38,7 +47,7 @@ vi.mock('./books', async (orig) => ({
 import { useChapterAutosave, type ChapterAutosave } from './useChapterAutosave';
 import { QUERY_KEYS } from './queries';
 import { clearOfflineStore, getOutboxItem, upsertOutboxItem } from './offlineStore';
-import { offlineChapters } from './offlineEntities';
+import { offlineChapters, offlineDrafts } from './offlineEntities';
 
 const meta = (updated_at: string): ChapterMeta => ({
   id: 'c1', book_id: 'b1', user_id: 'u1', title: 'Глава', position: 0, synopsis: '',
@@ -63,6 +72,10 @@ beforeEach(async () => {
   await clearOfflineStore();
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
   updateChapterMeta.mockReset().mockResolvedValue(meta('v3'));
+  createChapter.mockReset().mockResolvedValue({ ...meta('v3'), content: '' });
+  const written = { id: 'd1', book_id: 'b1', title: 'Сцена', content: '', words: 0, position: 0, updated_at: 'v3' };
+  createDraftScene.mockReset().mockResolvedValue(written);
+  updateDraftSceneIfUnchanged.mockReset().mockResolvedValue(written);
   getChapterStateIfChanged.mockReset().mockResolvedValue({ content: THEIRS, updated_at: 'v2' });
   qc = new QueryClient();
   qc.setQueryData(QUERY_KEYS.chapters('b1'), [meta('v1')]);
@@ -264,5 +277,88 @@ describe('в другой вкладке набрали без сети', () => 
     network(true);
     await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(2_000); });
     expect(updateChapterMeta.mock.calls.at(-1)?.[1]).toMatchObject({ content: LONGER });
+  });
+
+  const goOnline = async () => {
+    network(true);
+    await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(2_000); });
+  };
+  const createdOffline = (content: string) => act(() => upsertOutboxItem({
+    id: offlineChapters.key('c1'), kind: 'chapter_create', entityId: 'c1', bookId: 'b1',
+    payload: { id: 'c1', title: 'Глава', position: 0, content, words: 3, status: 'draft', synopsis: '' },
+    queuedAt: Date.now(),
+  }));
+
+  it('глава создана без сети: вкладка без своих правок создаёт её с самым свежим текстом', async () => {
+    await createdOffline(FIRST);
+    reopen();
+    await settle();
+    await otherTabTypes(LONGER);
+    await goOnline();
+    expect(createChapter).toHaveBeenCalledExactlyOnceWith('b1', 'u1', expect.objectContaining({ content: LONGER }));
+  });
+
+  it('глава создана без сети: редактор такой вкладки берёт набранное в другой', async () => {
+    await createdOffline(FIRST);
+    reopen();
+    act(() => { api.trackShownChapter('c1', { content: FIRST }); });
+    await settle();
+    await otherTabTypes(LONGER);
+    const show = vi.fn(() => true);
+    await refresh(show);
+    expect(show).toHaveBeenCalledExactlyOnceWith(LONGER);
+    expect((await getOutboxItem(offlineChapters.key('c1')))?.kind).toBe('chapter_create');
+  });
+
+  const sceneCreated = (content: string) => act(() => upsertOutboxItem({
+    id: offlineDrafts.key('d1'), kind: 'draft_create', entityId: 'd1', bookId: 'b1',
+    payload: { id: 'd1', title: 'Сцена', content, words: 3, position: 0 }, queuedAt: Date.now(),
+  }));
+  const sceneTyped = (content: string) => act(() => upsertOutboxItem({
+    id: offlineDrafts.key('d1'), kind: 'draft_update', entityId: 'd1', bookId: 'b1',
+    patch: { content, words: 3 }, baseUpdatedAt: T1, baseContent: OLD, queuedAt: Date.now(),
+  }));
+
+  it('свободная сцена создана без сети: вкладка без своих правок создаёт её с самым свежим текстом', async () => {
+    await sceneCreated(FIRST);
+    reopen();
+    await settle();
+    await sceneTyped(LONGER);
+    await goOnline();
+    expect(createDraftScene).toHaveBeenCalledExactlyOnceWith('b1', 'u1', expect.objectContaining({ content: LONGER }));
+  });
+
+  it('правка сцены: вкладка без своих правок шлёт самый свежий текст из очереди', async () => {
+    await sceneTyped(FIRST);
+    reopen();
+    await settle();
+    await sceneTyped(LONGER);
+    await goOnline();
+    expect(updateDraftSceneIfUnchanged).toHaveBeenCalledExactlyOnceWith('d1', expect.objectContaining({ content: LONGER }), T1);
+  });
+
+  it('закрытие такой вкладки не оставляет на следующий запуск прежний текст сцены', async () => {
+    await sceneTyped(FIRST);
+    reopen();
+    await settle();
+    await sceneTyped(LONGER);
+    await act(async () => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })); });
+    expect(localStorage.getItem('as-draft:scene:d1')).toBeNull();
+  });
+
+  it('сцену, набранную здесь, закрытие вкладки по-прежнему сохраняет на следующий запуск', async () => {
+    act(() => { api.scheduleDraft('d1', { content: FIRST }); });
+    await act(async () => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })); });
+    expect(localStorage.getItem('as-draft:scene:d1')).toContain('начало');
+  });
+
+  it('после восстановления версии вкладка снова берёт набранное в другой', async () => {
+    type('<p>Текст отсюда</p>');
+    await act(async () => { await api.discard('c1'); });
+    act(() => api.rebase('c1', T1));
+    await otherTabTypes(FIRST);
+    const show = vi.fn(() => true);
+    await refresh(show);
+    expect(show).toHaveBeenCalledExactlyOnceWith(FIRST);
   });
 });
