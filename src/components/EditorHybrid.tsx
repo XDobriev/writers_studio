@@ -40,6 +40,7 @@ import { addWordToDictionary, type Profile } from '../lib/profiles';
 import { plural } from '../lib/i18n';
 
 import type { Character } from '../lib/characters';
+import type { RestoreHold } from '../lib/useChapterAutosave';
 
 type Mode = 'studio' | 'left' | 'right' | 'page';
 
@@ -452,7 +453,7 @@ interface EditorHybridProps {
   /** Вызывается по Ctrl+S — принудительный flush debounce */
   onSave?: () => void;
   /** Отменить pending-автосейв перед восстановлением версии (защита от затирания) */
-  onBeforeRestore?: () => void | Promise<void>;
+  onBeforeRestore?: () => Promise<RestoreHold | void>;
   onRebase?: (chapterId: string, updatedAt: string, words?: number) => void;
   versionToast?: boolean;
   /** Демо-режим на /demo: скрывает share (данные не сохраняются). */

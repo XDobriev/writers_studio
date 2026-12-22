@@ -9,6 +9,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from './ErrorBanner';
 import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
+import type { RestoreHold } from '../lib/useChapterAutosave';
 
 interface VersionsPanelProps {
   chapterId: string;
@@ -19,7 +20,7 @@ interface VersionsPanelProps {
   /** Платный ли тариф книги (её владельца). */
   isPro: boolean;
   onRestoreContent?: (content: string) => void;
-  onBeforeRestore?: () => void | Promise<void>;
+  onBeforeRestore?: () => Promise<RestoreHold | void>;
   onRebase?: (chapterId: string, updatedAt: string, words?: number) => void;
 }
 
@@ -42,6 +43,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   const [selected, setSelected] = useState<ChapterVersionMeta | null>(null);
   // После отката: путь к тексту, который стоял до него (снимок «перед откатом», B-56).
   const [justRestored, setJustRestored] = useState(false);
+  const [keptForeign, setKeptForeign] = useState(false);
   // Смена главы при открытой версии — закрыть её, иначе «Восстановить» ушло бы в чужую главу.
   const [selectedFor, setSelectedFor] = useState(chapterId);
   if (selectedFor !== chapterId) {
@@ -130,6 +132,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
       {justRestored && (
         <div role="status" style={{ padding: '8px 10px', marginBottom: 6, borderRadius: 'var(--r-2)', background: 'var(--bg-deep)', font: '400 var(--fs-sm)/1.45 var(--font-ui)', color: 'var(--ink-2)' }}>
           Текст восстановлен. Прежний вариант сохранён в этом списке: «{BEFORE_RESTORE_CHIP}».
+          {keptForeign && ' Главу меняли и в другом месте: тот вариант сохранён копией «Из другого окна».'}
           <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
             <button
               type="button"
@@ -276,7 +279,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         onBeforeRestore={onBeforeRestore}
         onRebase={onRebase}
         onClose={() => setSelected(null)}
-        onRestored={(restoredContent) => { onRestoreContent?.(restoredContent); setSelected(null); setJustRestored(true); }}
+        onRestored={(restoredContent, kept) => { onRestoreContent?.(restoredContent); setSelected(null); setJustRestored(true); setKeptForeign(kept); }}
       />
 
       <ConfirmDialog

@@ -376,14 +376,14 @@ export async function createChaptersBulk(
   return out.sort((a, b) => a.position - b.position);
 }
 
-export async function updateChapter(id: string, patch: ChapterPatch): Promise<Chapter> {
-  const { data, error } = await supabase
-    .from('chapters')
-    .update(patch)
-    .eq('id', id)
-    .select('*')
-    .single();
+// С expectedUpdatedAt пишет только поверх этой версии: иначе ошибка, а не тихая перезапись того,
+// что записали тем временем.
+export async function updateChapter(id: string, patch: ChapterPatch, expectedUpdatedAt?: string | null): Promise<Chapter> {
+  let q = supabase.from('chapters').update(patch).eq('id', id);
+  if (expectedUpdatedAt) q = q.eq('updated_at', expectedUpdatedAt);
+  const { data, error } = await q.select('*').maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error('Главу изменили или удалили, пока шла запись. Повторите ещё раз.');
   if (patch.content !== undefined) announceChapterSaved(id);
   return data as Chapter;
 }
