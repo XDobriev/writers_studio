@@ -16,6 +16,8 @@ import {
   buildLocationsAppendix,
   buildHtmlDoc,
   buildMarkdownDoc,
+  buildMarkdownZip,
+  hasChapterImages,
   buildTextDoc,
   sniffImageMime,
 } from './export';
@@ -356,5 +358,39 @@ describe('sniffImageMime', () => {
     expect(sniffImageMime(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]).buffer)).toBe('image/jpeg');
     expect(sniffImageMime(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]).buffer)).toBe('image/webp');
     expect(sniffImageMime(new Uint8Array([1, 2, 3]).buffer)).toBeNull();
+  });
+});
+
+describe('Markdown с картинками — архив (F-22)', () => {
+  const src = (name: string) => `https://example.com/img/${name}`;
+  const withImages = [
+    chapter('c1', 'Один', `<p>До</p><img src="${src('a.png')}" alt="Карта [старая]"><blockquote><img src="${src('b.jpg')}"></blockquote>`, 0),
+    chapter('c2', 'Два', `<ul><li><p>пункт</p><img src="${src('a.png')}"></li></ul><img src="${src('lost.png')}" alt="Пропавшая">`, 1),
+  ];
+  const image = (ext: string, byte: number) => ({ data: new Uint8Array([byte]).buffer, mime: `image/${ext}`, ext, width: 1, height: 1 });
+  const opts: BuildOpts = {
+    includeChapterTitles: true, includeTitlePage: true, language: 'ru-RU', includeNotes: false, notes: [], paragraphStyle: 'indent',
+    chapterImages: new Map([[src('a.png'), image('png', 1)], [src('b.jpg'), image('jpg', 2)]]),
+  };
+
+  it('картинки лежат рядом, ссылки в .md относительные, повтор не дублирует файл', async () => {
+    const { blob, missing } = await buildMarkdownZip(book, withImages, opts, 'книга.md');
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+
+    expect(Object.values(zip.files).filter((f) => !f.dir).map((f) => f.name).sort())
+      .toEqual(['images/image-1.png', 'images/image-2.jpg', 'книга.md']);
+    expect(await zip.file('images/image-2.jpg')!.async('uint8array')).toEqual(new Uint8Array([2]));
+    const md = await zip.file('книга.md')!.async('string');
+    expect(md).toContain('![Карта \\[старая\\]](images/image-1.png)');
+    expect(md).toContain('> ![](images/image-2.jpg)');
+    expect(md.match(/\(images\/image-1\.png\)/g)).toHaveLength(2);
+    // Не скачалась — остаётся ссылка, по которой картинку ещё можно открыть.
+    expect(md).toContain(`![Пропавшая](${src('lost.png')})`);
+    expect(missing).toBe(1);
+  });
+
+  it('картинки есть только там, где они ведут по http(s)', () => {
+    expect(hasChapterImages(withImages)).toBe(true);
+    expect(hasChapterImages([chapter('c', 'Без', '<p>img src="https://x"</p><img src="data:image/png;base64,AA">', 0)])).toBe(false);
   });
 });

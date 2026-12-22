@@ -6,11 +6,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Export from './Export';
-import { downloadText } from '../lib/export';
+import { downloadText, triggerDownload } from '../lib/export';
+import { listChapters } from '../lib/chapters';
+import type { Chapter } from '../lib/chapters';
 import type { Book } from '../lib/supabase';
 import type { Profile } from '../lib/profiles';
 
 let mockProfile: Profile | null = null;
+let mockImageChapterIds: string[] = [];
 
 const dummyBook: Book = {
   id: 'book-123',
@@ -33,6 +36,7 @@ const dummyChapters = [
 ];
 
 vi.mock('../lib/auth', () => ({
+  translateAuthError: (message: string) => message,
   useAuth: () => ({
     user: { id: 'user-1', user_metadata: { full_name: 'Лев Толстой' } },
   }),
@@ -49,6 +53,7 @@ vi.mock('../lib/queries', () => ({
   useStamps: () => ({ data: [] }),
   useBookContentCounts: () => ({ data: { characters: 0, locations: 0, notes: 0 } }),
   useSeries: () => ({ data: [] }),
+  useImageChapterIds: () => ({ data: mockImageChapterIds }),
   useChapterContent: () => ({ data: undefined, isLoading: false }),
   QUERY_KEYS: {
     profile: (id: string) => ['profile', id],
@@ -117,6 +122,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount());
   document.body.innerHTML = '';
+  mockImageChapterIds = [];
   vi.clearAllMocks();
 });
 
@@ -272,10 +278,54 @@ describe('Export page: что теряется в текстовых форма�
     expect(el.textContent).toContain('Картинки не попадают');
   });
 
-  it('Markdown: картинки остаются ссылками на файлы Студии', () => {
+  const download = async (el: HTMLElement) => {
+    await act(async () => { (el.querySelector('.export-footer-actions .btn--primary') as HTMLButtonElement).click(); });
+  };
+  const footerName = (el: HTMLElement) => el.querySelector('.export-footer-info')!.firstElementChild!.textContent!;
+  // У тестовой книги есть обложка по настоящему адресу: без подмены fetch тест ходил бы в сеть.
+  beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 }))); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('Markdown без картинок — один файл .md', async () => {
+    vi.mocked(listChapters).mockResolvedValue([{ ...dummyChapters[0], content: '<p>Текст</p>' }] as unknown as Chapter[]);
     const el = mount();
     pick(el, 'Markdown');
-    expect(el.textContent).toContain('Картинки останутся ссылками');
+    expect(el.textContent).toContain('скачается ZIP-архив');
+    expect(footerName(el)).toMatch(/\.md$/);
+
+    await download(el);
+    await vi.waitFor(() => expect(downloadText).toHaveBeenCalled());
+    expect(vi.mocked(downloadText).mock.calls[0][2]).toMatch(/\.md$/);
+    expect(triggerDownload).not.toHaveBeenCalled();
+  });
+
+  it('Markdown с картинками — ZIP, и в подвале имя архива', async () => {
+    mockImageChapterIds = ['ch-1'];
+    const content = '<img src="https://example.com/a.png">';
+    vi.mocked(listChapters).mockResolvedValue([{ ...dummyChapters[0], content }] as unknown as Chapter[]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))));
+    const el = mount();
+    pick(el, 'Markdown');
+    expect(footerName(el)).toMatch(/\.zip$/);
+
+    await download(el);
+    await vi.waitFor(() => expect(triggerDownload).toHaveBeenCalled(), { timeout: 10_000 });
+    expect(vi.mocked(triggerDownload).mock.calls[0][1]).toMatch(/\.zip$/);
+    expect(downloadText).not.toHaveBeenCalled();
+    expect(el.textContent).not.toContain('Не удалось скачать картинок');
+    vi.unstubAllGlobals();
+  });
+
+  it('Markdown: не скачавшаяся картинка не теряется молча', async () => {
+    mockImageChapterIds = ['ch-1'];
+    vi.mocked(listChapters).mockResolvedValue([{ ...dummyChapters[0], content: '<img src="https://example.com/a.png">' }] as unknown as Chapter[]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+    const el = mount();
+    pick(el, 'Markdown');
+
+    await download(el);
+    await vi.waitFor(() => expect(el.textContent).toContain('Не удалось скачать картинок: 1'), { timeout: 10_000 });
+    vi.unstubAllGlobals();
   });
 
   it('HTML — самостоятельный файл: про ссылки не предупреждаем, обложка внутри', async () => {
