@@ -45,12 +45,12 @@ it('Escape возвращает из режима «Фокус» в «Студи
   await escape(true); // меню или окно поверх уже забрало клавишу
   expect(container.textContent).toContain('переключатель режимов');
 
-  expect(container.textContent).toContain('Страница — чистый лист');
+  expect(container.textContent).toContain('Фокус — чистый лист');
 
   await escape();
   expect(container.textContent).toContain('панель инструментов');
   // Подсказка режима не остаётся висеть над «Студией».
-  expect(container.textContent).not.toContain('Страница — чистый лист');
+  expect(container.textContent).not.toContain('Фокус — чистый лист');
   act(() => root.unmount());
   container.remove();
 });

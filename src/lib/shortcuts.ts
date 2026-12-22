@@ -14,7 +14,7 @@ export const EDITOR_SHORTCUTS: ShortcutDef[] = [
   { keys: 'Alt + ←',           macKeys: '⌥ ←',     label: 'Предыдущая глава',       group: 'general' },
   { keys: 'Alt + →',           macKeys: '⌥ →',     label: 'Следующая глава',        group: 'general' },
   { keys: 'Ctrl + F',          macKeys: '⌘ F',     label: 'Поиск по книге',         group: 'general' },
-  { keys: 'Alt + P',           macKeys: '⌥ P',     label: 'Режим «Страница»',       group: 'general' },
+  { keys: 'Alt + P',           macKeys: '⌥ P',     label: 'Режим «Фокус»',       group: 'general' },
   { keys: 'Alt + L',           macKeys: '⌥ L',     label: 'К списку глав',          group: 'general' },
   { keys: 'Alt + N',           macKeys: '⌥ N',     label: 'Новая заметка на полях',  group: 'general' },
   { keys: 'Ctrl + B',          macKeys: '⌘ B',     label: 'Полужирный',            group: 'formatting' },

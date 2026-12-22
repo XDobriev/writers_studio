@@ -7,7 +7,6 @@ import { isBookSearchShortcut } from '../lib/shortcuts';
 
 const BookSearchDialog = lazy(() => import('./BookSearchDialog'));
 
-// «Фокус» и «Сплит» поиска не имеют.
 const SECTIONS = new Set([undefined, 'editor', 'outline', 'corkboard', 'map', 'timeline', 'characters', 'notes', 'export']);
 
 export default function BookSearchHost() {

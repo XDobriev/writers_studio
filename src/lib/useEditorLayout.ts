@@ -27,9 +27,7 @@ export function useEditorLayout(mode: Mode): EditorLayout {
   const rightAsDrawer = !isMobile && mode === 'studio' && !isWide;
   const isPage = mode === 'page';
 
-  const cols = isPage
-    ? (isMobile ? '1fr' : '56px 1fr')
-    : showLeft && showRight
+  const cols = showLeft && showRight
     ? '260px 1fr 320px'
     : showLeft
     ? '260px 1fr'

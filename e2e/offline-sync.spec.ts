@@ -56,24 +56,6 @@ test('офлайн: удаление главы из сайдбара доход
   await expect.poll(exists, { timeout: 30_000 }).toBe(false);
 });
 
-test('Focus и Split: правка главы сохраняется на сервер', async ({ page }) => {
-  const sb = await serverClient();
-  const bookHref = await loginAndGetBookHref(page);
-  // Split показывает две главы рядом: вторую создаём сами, а не берём из фикстуры.
-  await openNewChapter(page, bookHref, `E2E-Modes-pair-${Date.now()}`);
-  const chapterId = await openNewChapter(page, bookHref, `E2E-Modes-${Date.now()}`);
-
-  await page.goto(`${bookHref}/focus?chapter=${chapterId}`);
-  const inFocus = `focus-${Date.now()}`;
-  await typeInEditor(page, inFocus);
-  await expect.poll(() => chapterContent(sb, chapterId), { timeout: 30_000 }).toContain(inFocus);
-
-  await page.goto(`${bookHref}/split?left=${chapterId}`);
-  const inSplit = `split-${Date.now()}`;
-  await typeInEditor(page, inSplit);
-  await expect.poll(() => chapterContent(sb, chapterId), { timeout: 30_000 }).toContain(inSplit);
-});
-
 test('офлайн: конфликт с другим окном — наш текст записан, их текст сохранён версией', async ({ page, context, browser }) => {
   const sb = await serverClient();
   const bookHref = await loginAndGetBookHref(page);

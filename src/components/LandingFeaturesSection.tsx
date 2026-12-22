@@ -214,13 +214,13 @@ function MockStatusBar() {
   );
 }
 
-type EditorMode = 'Студия' | 'Рукопись' | 'Сплит' | 'Фокус';
-type RightTab = 'Заметки' | 'Версии';
+type EditorMode = 'Студия' | 'Рукопись' | 'Заметки' | 'Фокус';
+type RightTab = 'Заметки' | 'Версии' | 'Другая глава';
 
 const MODE_COLUMNS: Record<EditorMode, string> = {
-  'Студия':   '178px 1fr 156px',
+  'Студия':   '178px 1fr 188px',
   'Рукопись': '178px 1fr 0px',
-  'Сплит':    '0px 1fr 156px',
+  'Заметки':    '0px 1fr 188px',
   'Фокус':    '0px 1fr 0px',
 };
 
@@ -282,12 +282,12 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
 
       {/* Tabs */}
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border-soft)', flexShrink: 0 }}>
-        {(['Заметки', 'Версии'] as RightTab[]).map(t => (
+        {(['Заметки', 'Версии', 'Другая глава'] as RightTab[]).map(t => (
           <button
             key={t}
             onClick={() => onTabChange(t)}
             tabIndex={-1}
-            style={{ flex: 1, height: 34, font: '500 var(--fs-label) var(--font-ui)', color: activeTab === t ? 'var(--ink)' : 'var(--ink-4)', background: 'transparent', border: 'none', borderBottom: activeTab === t ? '2px solid var(--accent)' : '2px solid transparent', cursor: 'pointer', transition: 'color 150ms' }}
+            style={{ flex: '1 0 auto', height: 34, padding: '0 2px', whiteSpace: 'nowrap', font: '500 var(--fs-label) var(--font-ui)', color: activeTab === t ? 'var(--ink)' : 'var(--ink-4)', background: 'transparent', border: 'none', borderBottom: activeTab === t ? '2px solid var(--accent)' : '2px solid transparent', cursor: 'pointer', transition: 'color 150ms' }}
           >
             {t}
           </button>
@@ -328,6 +328,15 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
             </div>
           </div>
         </>
+      ) : activeTab === 'Другая глава' ? (
+        <div style={{ padding: '10px 9px', flex: 1, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, font: '400 8.5px var(--font-mono)', color: 'var(--ink-4)', marginBottom: 8 }}>
+            <span>02 · Архив</span><span>только чтение</span>
+          </div>
+          <div style={{ font: '400 var(--fs-label)/1.7 var(--font-serif)', color: 'var(--ink-2)' }}>
+            Архив закрывался в шесть. Полковник Лих стоял у дверей и пересчитывал ключи, не поднимая глаз.
+          </div>
+        </div>
       ) : (
         /* Versions tab */
         <div style={{ padding: '10px 9px', flex: 1, overflow: 'hidden' }}>
@@ -355,7 +364,7 @@ function MockStudioFull() {
   const isNarrow = useMediaQuery('(max-width: 639px)');
 
   const showSidebar = !isNarrow && (mode === 'Студия' || mode === 'Рукопись');
-  const showRight   = !isNarrow && (mode === 'Студия' || mode === 'Сплит');
+  const showRight   = !isNarrow && (mode === 'Студия' || mode === 'Заметки');
 
   return (
     <BrowserMock mockHeight={500}>
@@ -363,7 +372,7 @@ function MockStudioFull() {
 
         {/* Mode tabs */}
         <div style={{ height: 36, background: 'var(--bg-deep)', borderBottom: '1px solid var(--border-soft)', display: 'flex', alignItems: 'center', padding: '0 10px', gap: 2, flexShrink: 0, overflowX: 'auto' }}>
-          {(['Студия', 'Рукопись', 'Сплит', 'Фокус'] as EditorMode[]).map(m => (
+          {(['Студия', 'Рукопись', 'Заметки', 'Фокус'] as EditorMode[]).map(m => (
             <button
               key={m}
               onClick={() => setMode(m)}
@@ -635,7 +644,7 @@ export function LandingFeatures() {
         <SectionLabel title="Студия, а не текстовое поле." subtitle="Каждая часть книги живёт рядом с рукописью — не в отдельном приложении, не на отдельной вкладке. Открыли главу — видите её мир." />
         <FeatureRowFull
           headline="Четыре режима. Один редактор."
-          body="Студия открывает все панели — для глубокой редактуры. Фокус убирает лишнее — для чистого черновика. Рукопись и Сплит — для работы между крайностями. Редактор помнит, на каком режиме вы остановились."
+          body="Студия открывает все панели — для глубокой редактуры. Фокус убирает лишнее — для чистого черновика. Рукопись и Заметки — для работы между крайностями. А другую главу можно открыть для чтения прямо рядом с текстом."
           mock={<MockStudioFull />}
         />
         <FeatureRow

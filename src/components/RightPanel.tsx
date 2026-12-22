@@ -20,6 +20,7 @@ import { ROLE_LABELS, displayQuote, type Character } from '../lib/characters';
 import { characterLabel } from '../lib/characterNames';
 
 const VersionsPanel = lazy(() => import('./VersionsPanel').then(m => ({ default: m.VersionsPanel })));
+const OtherChapterPanel = lazy(() => import('./OtherChapterPanel').then(m => ({ default: m.OtherChapterPanel })));
 import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from './ErrorBanner';
@@ -222,7 +223,10 @@ export function RightPanel({
     if (chapterId) return allNotes.filter((n) => n.chapter_id === chapterId);
     return allNotes.filter((n) => !n.chapter_id);
   }, [allNotes, chapterId, isDraftScene]);
-  const [activeTab, setActiveTab] = useState<'notes' | 'versions'>('notes');
+  const [activeTab, setActiveTab] = useState<'notes' | 'versions' | 'chapter'>('notes');
+  // Вкладке есть что показать, только когда в книге есть хотя бы вторая глава (в демо список не грузится).
+  const hasOtherChapter = bookChapters.length > 1;
+  const shownTab = activeTab === 'chapter' && !hasOtherChapter ? 'notes' : activeTab;
   const [showForm, setShowForm] = useState(false);
   const [formKind, setFormKind] = useState<NoteKind>('idea');
   const [formText, setFormText] = useState('');
@@ -299,9 +303,9 @@ export function RightPanel({
           type="button"
           id="rp-tab-notes"
           role="tab"
-          aria-selected={activeTab === 'notes'}
+          aria-selected={shownTab === 'notes'}
           aria-controls="rp-panel-notes"
-          className={'rp-tab' + (activeTab === 'notes' ? ' rp-tab--on' : '')}
+          className={'rp-tab' + (shownTab === 'notes' ? ' rp-tab--on' : '')}
           onClick={() => setActiveTab('notes')}
         >
           Заметки
@@ -310,15 +314,28 @@ export function RightPanel({
           type="button"
           id="rp-tab-versions"
           role="tab"
-          aria-selected={activeTab === 'versions'}
+          aria-selected={shownTab === 'versions'}
           aria-controls="rp-panel-versions"
-          className={'rp-tab' + (activeTab === 'versions' ? ' rp-tab--on' : '')}
+          className={'rp-tab' + (shownTab === 'versions' ? ' rp-tab--on' : '')}
           onClick={() => setActiveTab('versions')}
         >
           Версии
         </button>
+        {hasOtherChapter && (
+          <button
+            type="button"
+            id="rp-tab-chapter"
+            role="tab"
+            aria-selected={shownTab === 'chapter'}
+            aria-controls="rp-panel-chapter"
+            className={'rp-tab' + (shownTab === 'chapter' ? ' rp-tab--on' : '')}
+            onClick={() => setActiveTab('chapter')}
+          >
+            Другая глава
+          </button>
+        )}
         <span style={{ flex: 1 }} />
-        {activeTab === 'notes' && (
+        {shownTab === 'notes' && (
           <button className="tb-btn" onMouseDown={keepTextFocus} onClick={() => (showForm ? setShowForm(false) : openForm())} title="Добавить заметку" aria-label="Добавить заметку">
             <Icon name="plus" size={14} />
           </button>
@@ -328,7 +345,7 @@ export function RightPanel({
         {noteError && (
           <ErrorBanner message={noteError} onDismiss={clearNoteError} size="sm" style={{ margin: '8px 10px 0' }} />
         )}
-        {activeTab === 'versions' && (
+        {shownTab === 'versions' && (
           <div id="rp-panel-versions" role="tabpanel" aria-labelledby="rp-tab-versions" tabIndex={0}>
             {chapterId && bookId && userId && (
               <Suspense fallback={<div style={{ padding: 24, color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }}>Загрузка…</div>}>
@@ -352,7 +369,14 @@ export function RightPanel({
             )}
           </div>
         )}
-        {activeTab === 'notes' && (
+        {shownTab === 'chapter' && bookId && (
+          <div id="rp-panel-chapter" className="rp-notes-panel" role="tabpanel" aria-labelledby="rp-tab-chapter" tabIndex={0}>
+            <Suspense fallback={<div style={{ padding: 24, color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }}>Загрузка…</div>}>
+              <OtherChapterPanel bookId={bookId} chapterId={chapterId} />
+            </Suspense>
+          </div>
+        )}
+        {shownTab === 'notes' && (
           <div id="rp-panel-notes" className="rp-notes-panel" role="tabpanel" aria-labelledby="rp-tab-notes" tabIndex={0}>
           {chapterId && (
             <>

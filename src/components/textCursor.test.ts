@@ -23,7 +23,6 @@ describe('курсор в тексте главы', () => {
     '.ProseMirror',
     '.sheet-title',
     '.char-mention-subsequent',
-    '.editor-stack .char-mention-first',
     '.focus-mode .char-mention-first',
   ])('%s берёт общий текстовый курсор', (selector) => {
     expect(cursorOf(selector)).toMatch(/^var\(--cursor-text\)/);

@@ -171,7 +171,7 @@ Two worlds, no mixing: dark oak for the studio, warm cream for the manuscript.
 
 Six tonal steps form the depth system of the dark shell. They share hue 50 (warm amber-brown), with chroma suppressed to 0.010–0.014.
 
-- **Oak Abyss** (`--bg-void`, `oklch(0.13 0.012 50)`): Below the floor. Behind full-screen focus mode and outside the app frame only.
+- **Oak Abyss** (`--bg-void`, `oklch(0.13 0.012 50)`): Below the floor. Behind full-screen views and outside the app frame only.
 - **Oak Void** (`--bg-deep`, `oklch(0.165 0.012 50)`): The deepest working surface. Sidebar background, status bar, section footers. The room in shadow.
 - **Oak Dark** (`--bg`, `oklch(0.205 0.014 50)`): Main application background. The floor of the studio.
 - **Oak Surface** (`--surface`, `oklch(0.245 0.014 50)`): Elevated panels, input backgrounds, sidebar hover states.
@@ -397,7 +397,7 @@ Sidebar annotations that reference highlighted passages.
 
 ### Dropdowns
 
-Value pickers are plain `<select>` elements. The closed field keeps its own class (`.input`, `.map-popup-select`, `.split-select`); the open list is styled once, globally, in `design-system.css` through `appearance: base-select`: `--bg-deep` surface, `--shadow-pop`, thin scrollbar, checked option on `--surface-3` with an accent checkmark. Don't style a single `select`'s list locally and don't replace `<select>` with a hand-made listbox. Browsers without `base-select` show the system list. Keys pressed inside the open list never reach the page (`src/lib/selectPickerKeys.ts`).
+Value pickers are plain `<select>` elements. The closed field keeps its own class (`.input`, `.map-popup-select`, `.rp-chapter-select`); the open list is styled once, globally, in `design-system.css` through `appearance: base-select`: `--bg-deep` surface, `--shadow-pop`, thin scrollbar, checked option on `--surface-3` with an accent checkmark. Don't style a single `select`'s list locally and don't replace `<select>` with a hand-made listbox. Browsers without `base-select` show the system list. Keys pressed inside the open list never reach the page (`src/lib/selectPickerKeys.ts`).
 
 ## 6. Do's and Don'ts
 

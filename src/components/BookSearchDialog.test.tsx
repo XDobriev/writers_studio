@@ -263,8 +263,8 @@ describe('окно поиска по книге', () => {
     expect(press(input(), { shiftKey: false }).defaultPrevented).toBe(true);
   });
 
-  it('по клавишам не открывается в «Фокусе», поверх другого окна и с другими модификаторами', async () => {
-    await mount(`/books/${book}/focus`);
+  it('по клавишам не открывается вне разделов книги, поверх другого окна и с другими модификаторами', async () => {
+    await mount(`/books/${book}/unknown`);
     expect(press(document.body).defaultPrevented).toBe(false);
 
     await act(async () => { root.unmount(); });
@@ -282,8 +282,8 @@ describe('окно поиска по книге', () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it('в режиме «Фокус» не открывается', async () => {
-    await mount(`/books/${book}/focus`);
+  it('вне разделов книги не открывается', async () => {
+    await mount(`/books/${book}/unknown`);
     await act(async () => { openBookSearch(); });
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(dialog()).toBeNull();

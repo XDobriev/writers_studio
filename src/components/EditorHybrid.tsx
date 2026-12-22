@@ -9,7 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEditorLayout } from '../lib/useEditorLayout';
 import { Icon } from './Icon';
 import { ChapterNumberHint } from './ChapterNumberHint';
-import { Sidebar, RailNav } from './Chrome';
+import { Sidebar } from './Chrome';
 import { StatusBar } from './StatusBar';
 import { RightPanel } from './RightPanel';
 import { SAMPLE_PROSE, withDemoDictionary } from '../data/sample';
@@ -647,7 +647,7 @@ export function EditorHybrid({
   const online = useOnlineStatus();
   const { visible: showPageHint, dismiss: dismissPageHint } = usePageHint(isPage);
 
-  // Escape выходит из верхнего режима «Фокус», как из отдельной страницы фокуса (B-55).
+  // Escape выходит из режима «Фокус» (B-55).
   // Открытые поверх меню и окна забирают клавишу раньше (defaultPrevented).
   useEffect(() => {
     if (!isPage) return;
@@ -665,8 +665,6 @@ export function EditorHybrid({
     <PlaceMentionsContext.Provider value={places}>
     <div className="as" style={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--bg)', position: 'relative' }}>
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: cols, overflow: 'hidden' }}>
-      {isPage && !isMobile && <RailNav active="editor" bookId={book?.id} style={{ position: 'relative', height: '100%' }} />}
-
       {showLeft && (
         <div style={{ animation: 'fade-in 0.15s cubic-bezier(0.22, 1, 0.36, 1) both', display: 'contents' }}>
           <Sidebar
@@ -717,8 +715,8 @@ export function EditorHybrid({
               type="button"
               className="tb-btn"
               onClick={() => setMode('page')}
-              title="Страница — чистый лист"
-              aria-label="Страница — чистый лист"
+              title="Фокус — чистый лист"
+              aria-label="Фокус — чистый лист"
               style={{ flexShrink: 0 }}
             >
               <Icon name="focus" size={16} />
@@ -748,8 +746,8 @@ export function EditorHybrid({
                 type="button"
                 className="tb-btn tb-btn--on"
                 onClick={() => setMode('studio')}
-                title="Выйти из режима страницы"
-                aria-label="Выйти из режима страницы"
+                title="Выйти из режима «Фокус»"
+                aria-label="Выйти из режима «Фокус»"
                 style={{ flexShrink: 0 }}
               >
                 <Icon name="focus" size={16} />
@@ -790,7 +788,7 @@ export function EditorHybrid({
             }}
           >
             <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', flex: 1 }}>
-              Страница — чистый лист без панелей. Для структуры и заметок переключитесь в другой режим.
+              Фокус — чистый лист без боковых панелей. Для структуры и заметок переключитесь в другой режим, выход — Esc.
             </span>
             <button
               onClick={dismissPageHint}
@@ -826,7 +824,7 @@ export function EditorHybrid({
                 userDictionary={userDictionary}
                 onAddWord={handleAddWord}
                 characters={characters}
-                highlightCharacters={!focusMode}
+                highlightCharacters={!focusMode && !isPage}
                 onMentionClick={handleFocusCharacter}
                 draftActions={draftActions}
               />
@@ -848,7 +846,7 @@ export function EditorHybrid({
                 nextChapter={nextChapter}
                 onNextChapter={nextChapter ? () => chapterActions?.onSelectChapter?.(nextChapter.id) : undefined}
                 characters={characters}
-                highlightCharacters={!focusMode}
+                highlightCharacters={!focusMode && !isPage}
                 onMentionClick={handleFocusCharacter}
               />
             ) : chapterPending || chapters?.length !== 0 ? (
@@ -901,7 +899,7 @@ export function EditorHybrid({
           <StatusBar
             words={activeDraft ? activeDraft.words : (shownWords ?? activeChapter?.words ?? 0)}
             chars={(activeDraft ? activeDraftReady : activeContentReady) ? countChars(activeDraft ? activeDraft.content : activeContent) : undefined}
-            statusLabel={saveStatusLabel('studio', saveState, savedAt, undefined, online).text}
+            statusLabel={saveStatusLabel(saveState, savedAt, undefined, online)}
             saveState={isQuietOffline(saveState, online) ? 'offline' : saveState}
             todayWords={writingStats.pending ? null : writingStats.todayWords}
             goalWords={book?.daily_goal ?? 1000}

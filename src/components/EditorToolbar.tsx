@@ -46,7 +46,7 @@ export function ModeSegment({ mode, setMode, rightAsDrawer = false }: {
   const opts: Array<[EditorMode, Parameters<typeof Icon>[0]['name'], string]> = [
     ['studio', 'layout', rightAsDrawer ? STUDIO_TIP_DRAWER : STUDIO_TIP],
     ['left', 'panel', 'Рукопись — оглавление глав, без правой панели'],
-    ['right', 'note', 'Сплит — редактор и заметки рядом'],
+    ['right', 'note', 'Заметки — текст и заметки рядом'],
     ['page', 'focus', 'Фокус — чистый лист, без боковых панелей'],
   ];
   return (

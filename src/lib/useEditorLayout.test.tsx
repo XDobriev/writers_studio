@@ -44,7 +44,7 @@ describe('правая панель в режиме «Студия»', () => {
     expect(layout(1000, mode).rightAsDrawer).toBe(false);
   });
 
-  it('«Сплит» на планшете показывает панель в ряду', () => {
+  it('«Заметки» на планшете показывает панель в ряду', () => {
     expect(layout(1000, 'right')).toMatchObject({ showRight: true, rightAsDrawer: false });
   });
 });
