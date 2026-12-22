@@ -100,6 +100,7 @@ export default function Export() {
   const [includeNotes, setIncludeNotes] = useState(false);
   const [includeCharacters, setIncludeCharacters] = useState(false);
   const [includeLocations, setIncludeLocations] = useState(false);
+  const [includeLocationRole, setIncludeLocationRole] = useState(false);
   const [language, setLanguage] = useState('ru-RU');
   const [langOpen, setLangOpen] = useState(false);
   const [langPos, setLangPos] = useState({ top: 0, left: 0, width: 0 });
@@ -154,6 +155,7 @@ export default function Export() {
   const hasMapContent = !!(book?.map_bg_url || mapLocations.some((l) => l.x != null));
   const characterCount = counts?.characters ?? characters.length;
   const locationCount = mapLocations.length;
+  const showRoleToggle = includeLocations && mapLocations.some((l) => l.role.trim());
   const chapterNotesCount = notes.filter((n) => n.chapter_id).length;
   const bookNotesCount = notes.length - chapterNotesCount;
 
@@ -196,7 +198,7 @@ export default function Export() {
         if (a) appendices.push(a);
       }
       if (includeLocations) {
-        const a = buildLocationsAppendix(mapLocations);
+        const a = buildLocationsAppendix(mapLocations, { includeRole: includeLocationRole });
         if (a) appendices.push(a);
       }
 
@@ -277,7 +279,7 @@ export default function Export() {
     setBusy(false);
   }, [book, bookId, authorName, selectedChapters, format, isProLocked, includeChapterTitles, includeTitlePage,
       includeNotes, notes, language, paragraphStyle, baseName, filename, includeMap, hasMapContent, mapLocations, mapConnections,
-      mapStamps, includeCharacters, includeLocations, characterCount, series,
+      mapStamps, includeCharacters, includeLocations, includeLocationRole, characterCount, series,
       pdfPageSize, setError, clearError, user, profile?.first_export_at, queryClient, bookMutations]);
 
   if (!bookId) return <Navigate to="/books" replace />;
@@ -515,8 +517,17 @@ export default function Export() {
                 isOn={includeLocations && locationCount > 0}
                 onChange={(v) => locationCount > 0 && setIncludeLocations(v)}
                 isDisabled={locationCount === 0}
-                isLast={format === 'pdf'}
+                isLast={format === 'pdf' && !showRoleToggle}
               />
+              {showRoleToggle && (
+                <ToggleRow
+                  label="Роль локации в сюжете"
+                  hint="— ваши пометки могут раскрыть сюжет"
+                  isOn={includeLocationRole}
+                  onChange={setIncludeLocationRole}
+                  isLast={format === 'pdf'}
+                />
+              )}
               {format !== 'pdf' && (
                 <ToggleRow
                   label="Карта мира отдельной страницей"
@@ -628,6 +639,7 @@ export default function Export() {
               includeChapterTitles={includeChapterTitles}
               includeCharacters={includeCharacters}
               includeLocations={includeLocations}
+              includeLocationRole={includeLocationRole}
               includeMap={includeMap}
               characters={characters}
               locations={mapLocations}

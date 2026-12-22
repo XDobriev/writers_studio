@@ -229,6 +229,19 @@ describe('BookExportPreview', () => {
     expect(el.textContent).toContain('Древняя каменная крепость на вершине утёса.');
   });
 
+  it('роль локации в сюжете показывает только когда автор включил её', () => {
+    const openLocations = (props: Partial<BookExportPreviewProps>) => {
+      const el = mount(props);
+      const tab = Array.from(el.querySelectorAll('.book-preview-tab')).find((t) => t.textContent?.trim() === 'Локации') as HTMLButtonElement;
+      act(() => { tab.click(); });
+      return el.querySelector('[data-testid="preview-page-locations"]')!.textContent;
+    };
+
+    expect(openLocations({})).not.toContain('Столица северных земель');
+    act(() => root?.unmount());
+    expect(openLocations({ includeLocationRole: true })).toContain('Столица северных земель');
+  });
+
   it('отображает карту книги', () => {
     const el = mount();
 

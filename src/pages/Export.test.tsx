@@ -11,8 +11,10 @@ import { listChapters } from '../lib/chapters';
 import type { Chapter } from '../lib/chapters';
 import type { Book } from '../lib/supabase';
 import type { Profile } from '../lib/profiles';
+import type { Location } from '../lib/locations';
 
 let mockProfile: Profile | null = null;
+let mockLocations: Location[] = [];
 let mockImageChapterIds: string[] = [];
 
 const dummyBook: Book = {
@@ -48,7 +50,7 @@ vi.mock('../lib/queries', () => ({
   useChapters: () => ({ data: dummyChapters }),
   useCharacters: () => ({ data: [] }),
   useNotes: () => ({ data: mockNotes }),
-  useLocations: () => ({ data: [] }),
+  useLocations: () => ({ data: mockLocations }),
   useConnections: () => ({ data: [] }),
   useStamps: () => ({ data: [] }),
   useBookContentCounts: () => ({ data: { characters: 0, locations: 0, notes: 0 } }),
@@ -122,6 +124,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount());
   document.body.innerHTML = '';
+  mockLocations = [];
   mockImageChapterIds = [];
   vi.clearAllMocks();
 });
@@ -354,6 +357,38 @@ describe('Export page: что теряется в текстовых форма�
     await act(async () => { (el.querySelector('.export-footer-actions .btn--primary') as HTMLButtonElement).click(); });
     await vi.waitFor(() => expect(downloadText).toHaveBeenCalled());
     expect(vi.mocked(downloadText).mock.calls[0][0]).toContain('class="cover-img" src="data:image/jpeg;base64,');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('Export page: роль локации в сюжете (D-22)', () => {
+  const toggle = (el: HTMLElement, label: string) =>
+    [...el.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))?.querySelector('input');
+  const click = (input: HTMLInputElement) => { act(() => { input.click(); }); };
+  const downloadHtml = async (el: HTMLElement) => {
+    const html = [...el.querySelectorAll('.export-fmt-btn')].find((b) => b.textContent === 'HTML') as HTMLButtonElement;
+    act(() => { html.click(); });
+    vi.mocked(downloadText).mockClear();
+    await act(async () => { (el.querySelector('.export-footer-actions .btn--primary') as HTMLButtonElement).click(); });
+    await vi.waitFor(() => expect(downloadText).toHaveBeenCalled());
+    return vi.mocked(downloadText).mock.calls[0][0];
+  };
+
+  it('переключатель появляется вместе с «Локациями», выключен и решает, что уйдёт в файл', async () => {
+    mockLocations = [{ id: 'l1', name: 'Маяк', type: 'other', role: 'здесь найдена карта', description: '', position: 0, x: null, y: null }] as unknown as Location[];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+    const el = mount();
+    expect(toggle(el, 'Роль локации в сюжете')).toBeUndefined();
+
+    click(toggle(el, 'Локации в конце книги')!);
+    const role = toggle(el, 'Роль локации в сюжете')!;
+    expect(role.checked).toBe(false);
+    const without = await downloadHtml(el);
+    expect(without).toContain('Маяк');
+    expect(without).not.toContain('здесь найдена карта');
+
+    click(role);
+    expect(await downloadHtml(el)).toContain('здесь найдена карта');
     vi.unstubAllGlobals();
   });
 });
