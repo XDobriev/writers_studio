@@ -282,6 +282,9 @@ describe('Export page: что теряется в текстовых форма�
     await act(async () => { (el.querySelector('.export-footer-actions .btn--primary') as HTMLButtonElement).click(); });
   };
   const footerName = (el: HTMLElement) => el.querySelector('.export-footer-info')!.firstElementChild!.textContent!;
+  // У тестовой книги есть обложка по настоящему адресу: без подмены fetch тест ходил бы в сеть.
+  beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 }))); });
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('Markdown без картинок — один файл .md', async () => {
     vi.mocked(listChapters).mockResolvedValue([{ ...dummyChapters[0], content: '<p>Текст</p>' }] as unknown as Chapter[]);
