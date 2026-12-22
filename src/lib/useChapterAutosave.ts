@@ -708,7 +708,6 @@ export function useChapterAutosave({
     sentContentRef.current.delete(id);
     chapterProgressRef.current.delete(id);
     queuedCreateRef.current.delete(id);
-    typedRef.current.delete(id);
   }, [baseOf, chapterQueue]);
 
   // При удалении главы: отменить отложенное и летящее сохранение и локальный черновик,
