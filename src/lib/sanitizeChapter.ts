@@ -14,16 +14,19 @@ const ATTRS = [
 // Выравнивание, цвет и заливка — всё, что редактор пишет в style.
 const STYLES = ['text-align', 'color', 'background-color'];
 
-/** HTML главы для показа только на чтение. */
-export function sanitizeChapterHtml(html: string): string {
+/**
+ * HTML главы для показа только на чтение и для выгрузки в HTML и PDF.
+ * `checkboxes: false` — в книге отметки списка задач не нужны, остаётся только текст пунктов.
+ */
+export function sanitizeChapterHtml(html: string, { checkboxes = true } = {}): string {
   const fragment = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: TAGS,
     ALLOWED_ATTR: ATTRS,
     ALLOW_DATA_ATTR: false,
     RETURN_DOM_FRAGMENT: true,
   });
-  // По типам фрагмента может не быть: тогда не показываем ничего, а не исходную разметку.
-  if (!fragment) return '';
+  // Пустая глава вместо ошибки означала бы потерю текста в выгрузке.
+  if (!fragment) throw new Error('Не удалось разобрать текст главы');
 
   for (const el of fragment.querySelectorAll<HTMLElement>('[style]')) {
     const kept = STYLES
@@ -34,8 +37,11 @@ export function sanitizeChapterHtml(html: string): string {
   }
   // Из полей ввода остаются только отметки списка задач, и те без возможности нажать.
   for (const input of fragment.querySelectorAll('input')) {
-    if (input.getAttribute('type') === 'checkbox') input.setAttribute('disabled', '');
+    if (checkboxes && input.getAttribute('type') === 'checkbox') input.setAttribute('disabled', '');
     else input.remove();
+  }
+  if (!checkboxes) {
+    for (const label of fragment.querySelectorAll('label')) label.replaceWith(...label.childNodes);
   }
 
   const box = fragment.ownerDocument.createElement('div');

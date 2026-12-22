@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import DOMPurify from 'dompurify';
+import { sanitizeChapterHtml } from '../lib/sanitizeChapter';
 import { type Book } from '../lib/supabase';
 import { type ChapterMeta } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
@@ -341,7 +341,7 @@ export function BookExportPreview({
                   ) : chapterData?.content && chapterData.content.trim() ? (
                     <div
                       dangerouslySetInnerHTML={{
-                        __html: DOMPurify.sanitize(chapterData.content, { FORBID_TAGS: ['input', 'label'] }),
+                        __html: sanitizeChapterHtml(chapterData.content, { checkboxes: false }),
                       }}
                     />
                   ) : (

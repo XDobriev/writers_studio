@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import { sanitizeChapterHtml } from './sanitizeChapter';
 import { type Book } from './supabase';
 import { type Chapter } from './chapters';
 import { type Note } from './notes';
@@ -102,7 +102,7 @@ function buildPrintHtml(book: Book, chapters: Chapter[], opts: PdfBuildOpts): st
     const titleHtml = opts.includeChapterTitles
       ? `<h2 class="chapter-title">${escapeHtml(exportChapterTitle(ch.title))}</h2>`
       : (!isFirst ? '<div style="break-before:page"></div>' : '');
-    const sanitized = DOMPurify.sanitize(ch.content || '', { FORBID_TAGS: ['input', 'label'] });
+    const sanitized = sanitizeChapterHtml(ch.content || '', { checkboxes: false });
     const content = opts.pageSize === 'a5'
       ? addNoIndentToFirst(sanitized)
       : sanitized;
