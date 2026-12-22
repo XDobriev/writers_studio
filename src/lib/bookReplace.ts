@@ -178,11 +178,14 @@ export async function replaceBookMatches({
       if (effectiveHits.length === 0) continue;
       const nextHtml = replaceHitsInDoc(doc, effectiveHits, replacement);
       if (nextHtml === source.html) continue;
-      if (applyOpenEditorReplace('chapter', source.id, nextHtml)) {
+      const open = applyOpenEditorReplace('chapter', source.id, nextHtml, source.html);
+      if (open === 'applied') {
         result.chaptersUpdated += 1;
         result.replacedHits += effectiveHits.length;
-        continue;
+      } else if (open === 'stale') {
+        result.failedTitles.push(titleOf(source));
       }
+      if (open) continue;
       const words = countWords(nextHtml);
       const baseUpdatedAt = source.updatedAt ?? UNKNOWN_BASE;
       const knownServerContent = source.knownServerContent !== undefined ? source.knownServerContent : source.html;
@@ -200,7 +203,8 @@ export async function replaceBookMatches({
       try {
         // Автоснимок до замены: виден на любом тарифе, позволяет откатить главу из «Версий».
         if (userId) {
-          await createVersion(source.id, userId, source.html, countWords(source.html), 'manual').catch(() => {});
+          // Без снимка главу не меняем: окно обещало, что прежний текст останется в «Версиях».
+          await createVersion(source.id, userId, source.html, countWords(source.html), 'manual');
         }
         const sent = await sendChapterPatch({
           id: source.id,
@@ -272,11 +276,14 @@ export async function replaceBookMatches({
       if (effectiveHits.length === 0) continue;
       const nextHtml = replaceHitsInDoc(doc, effectiveHits, replacement);
       if (nextHtml === source.html) continue;
-      if (applyOpenEditorReplace('draft', source.id, nextHtml)) {
+      const open = applyOpenEditorReplace('draft', source.id, nextHtml, source.html);
+      if (open === 'applied') {
         result.draftsUpdated += 1;
         result.replacedHits += effectiveHits.length;
-        continue;
+      } else if (open === 'stale') {
+        result.failedTitles.push(titleOf(source));
       }
+      if (open) continue;
       const words = countWords(nextHtml);
       const baseUpdatedAt = source.updatedAt ?? null;
       const knownServerContent = source.knownServerContent !== undefined ? source.knownServerContent : source.html;

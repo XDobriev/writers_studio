@@ -54,7 +54,11 @@ export const rememberQuery = (bookId: string, query: string) => { queries.set(bo
 
 // Открытый редактор забирает замену своей главы или сцены сам — через ту же очередь автосохранения
 // и историю отмены, без гонки с фоновой записью.
-type OpenEditorReplaceHandler = (kind: 'chapter' | 'draft', id: string, html: string) => boolean;
+// 'stale' — редактор держит эту главу, но её текст уже не тот, по которому искали: не трогаем нигде.
+export type OpenEditorReplaceOutcome = 'applied' | 'stale' | false;
+type OpenEditorReplaceHandler = (
+  kind: 'chapter' | 'draft', id: string, html: string, foundIn: string,
+) => OpenEditorReplaceOutcome;
 let openEditorReplace: OpenEditorReplaceHandler | null = null;
 
 export function registerOpenEditorReplace(handler: OpenEditorReplaceHandler): () => void {
@@ -62,8 +66,10 @@ export function registerOpenEditorReplace(handler: OpenEditorReplaceHandler): ()
   return () => { if (openEditorReplace === handler) openEditorReplace = null; };
 }
 
-export function applyOpenEditorReplace(kind: 'chapter' | 'draft', id: string, html: string): boolean {
-  return openEditorReplace?.(kind, id, html) ?? false;
+export function applyOpenEditorReplace(
+  kind: 'chapter' | 'draft', id: string, html: string, foundIn: string,
+): OpenEditorReplaceOutcome {
+  return openEditorReplace?.(kind, id, html, foundIn) ?? false;
 }
 
 // Координация с активным useChapterAutosave на странице редактора:
