@@ -9,13 +9,17 @@ begin
   execute 'set local role authenticated';
 end $$;
 
--- Пытается пригласить n раз, возвращает число успешных до отказа rate_limit.
+-- Пытается пригласить n раз на разные адреса (отзывая принятое в счёт), возвращает число
+-- успешных до отказа rate_limit.
 create or replace function pg_temp.invite(p_book uuid, p_email text, p_n int) returns int
 language plpgsql as $$
-declare v_sent int := 0;
+declare v_sent int := 0; r record;
 begin
   for i in 1..p_n loop
-    perform public.create_book_invitation(p_book, p_email, 'viewer');
+    perform public.create_book_invitation(p_book, i || '-' || p_email, 'viewer');
+    for r in select id from public.list_book_collaborators(p_book) where kind = 'invitation' loop
+      perform public.revoke_book_invitation(r.id);
+    end loop;
     v_sent := v_sent + 1;
   end loop;
   return v_sent;
@@ -36,17 +40,17 @@ begin
     (a, 'a-' || a || '@example.test'), (b, 'b-' || b || '@example.test'), (c, 'c-' || c || '@example.test');
   insert into public.profiles (user_id) values (a), (b), (c) on conflict (user_id) do nothing;
 
-  -- повторное приглашение на тот же адрес
+  -- двадцать первое приглашение за сутки
   perform pg_temp.act(a);
   insert into public.books (user_id, title) values (a, 'Книга') returning id into book;
   n := pg_temp.invite(book, 'same@example.test', 25);
-  if n <> 20 then raise exception 'repeat to one address: % sends instead of 20', n; end if;
+  if n <> 20 then raise exception '% sends instead of 20', n; end if;
 
   -- отзыв приглашения не возвращает попытку
   perform pg_temp.act(b);
   insert into public.books (user_id, title) values (b, 'Книга') returning id into book;
   for i in 1..20 loop
-    perform public.create_book_invitation(book, 'revoked@example.test', 'viewer');
+    perform public.create_book_invitation(book, i || '-revoked@example.test', 'viewer');
     for r in select id from public.list_book_collaborators(book) where kind = 'invitation' loop
       perform public.revoke_book_invitation(r.id);
     end loop;

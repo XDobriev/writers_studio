@@ -32,6 +32,7 @@ export class CollaboratorError extends Error {
 
 const INVITE_ERRORS: Record<string, string> = {
   rate_limit: 'Слишком много приглашений за сутки. Попробуйте завтра.',
+  recipient_limit: 'На этот адрес за сутки уже ушло два приглашения. Возьмите ссылку без письма и передайте её сами.',
   collaborator_limit: 'В книге уже максимум соавторов и приглашений. Уберите лишних и повторите.',
   forbidden: 'Приглашать в книгу может только её владелец.',
   'invalid request': 'Проверьте адрес почты.',

@@ -6,7 +6,8 @@
 //                          письмо уходит, только если указан email.
 //
 // Приглашение создаёт RPC create_book_invitation от имени вызывающего (RLS и проверка
-// «только владелец», лимиты 3 соавторов на книгу и 20 приглашений в сутки — внутри RPC).
+// «только владелец», лимиты 3 соавторов на книгу, 20 приглашений в сутки с аккаунта и 2 в сутки
+// на один адрес — внутри RPC).
 // Токен в БД не хранится (только sha256), письмо — единственное место, где он уходит наружу.
 // Сбой отправки письма приглашение не отменяет: владелец получает ссылку и emailed: false.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
@@ -47,6 +48,7 @@ Deno.serve(async (req) => {
   if (rpcError || typeof inviteToken !== 'string') {
     const msg = rpcError?.message ?? '';
     if (msg.includes('rate_limit')) return json(429, { error: 'rate_limit' }, cors);
+    if (msg.includes('recipient_limit')) return json(429, { error: 'recipient_limit' }, cors);
     if (msg.includes('collaborator_limit')) return json(409, { error: 'collaborator_limit' }, cors);
     if (rpcError?.code === '42501') return json(403, { error: 'forbidden' }, cors);
     console.error('[invite-collaborator] rpc failed:', rpcError?.code, rpcError?.message);
