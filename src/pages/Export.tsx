@@ -237,7 +237,7 @@ export default function Export() {
         if (hasChapterImages(chaptersWithContent)) {
           const { blob, missing } = await buildMarkdownZip(bookWithAuthor, chaptersWithContent, opts, `${baseName}.md`);
           triggerDownload(blob, `${baseName}.zip`);
-          if (missing) setError(`Не удалось скачать картинок: ${missing}. В файле вместо них остались ссылки — попробуйте выгрузить ещё раз.`);
+          if (missing) setError(`Не удалось скачать картинок: ${missing}. В файле вместо них остались ссылки. Картинки с других сайтов не скачиваются; загруженные вами можно попробовать выгрузить ещё раз.`);
         } else {
           downloadText(buildMarkdownDoc(bookWithAuthor, chaptersWithContent, opts), 'text/markdown', `${baseName}.md`);
         }

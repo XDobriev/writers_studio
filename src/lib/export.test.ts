@@ -17,6 +17,7 @@ import {
   buildHtmlDoc,
   buildMarkdownDoc,
   buildMarkdownZip,
+  fetchCoverData,
   hasChapterImages,
   buildTextDoc,
   sniffImageMime,
@@ -402,5 +403,25 @@ describe('Markdown с картинками — архив (F-22)', () => {
   it('картинки есть только там, где они ведут по http(s)', () => {
     expect(hasChapterImages(withImages)).toBe(true);
     expect(hasChapterImages([chapter('c', 'Без', '<p>img src="https://x"</p><img src="data:image/png;base64,AA">', 0)])).toBe(false);
+  });
+});
+
+// Один неотвечающий адрес не должен держать всю выгрузку на «Генерация…».
+describe('fetchCoverData: картинка, которая не отвечает', () => {
+  it('запрос идёт с ограничением по времени и по нему считается нескачанной', async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('', 'TimeoutError')));
+    }));
+    try {
+      const result = fetchCoverData('https://example.test/slow.png');
+      limit.abort();
+      await expect(result).resolves.toBeUndefined();
+      expect(timeout).toHaveBeenCalledWith(30_000);
+    } finally {
+      timeout.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
