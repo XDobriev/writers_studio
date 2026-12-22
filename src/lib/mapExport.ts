@@ -102,7 +102,7 @@ export async function generateMapPngBuffer(
   let bgDataUrl: string | null = null;
   if (book.map_bg_url) {
     try {
-      const resp = await fetch(book.map_bg_url);
+      const resp = await fetch(book.map_bg_url, { signal: AbortSignal.timeout?.(30_000) });
       // 404/HTML-ответ молча превратился бы в битый фон — рисуем шаблон.
       if (resp.ok) {
         const blob = await resp.blob();
