@@ -5,6 +5,9 @@
 -- в дальнейшем считался от состояния без возвращённого платежа. Незавершённый возврат,
 -- относившийся к прежней дате, переносится на новую.
 --
+-- Интервалы pro_interval_before тоже пересчитываются. Если новый срок уже не оставляет времени
+-- на напоминание, автопродление останавливается; запланированный переход на год сохраняется.
+--
 -- Если восстановить цепочку нельзя (период возвращаемого платежа снят раньше или не записан),
 -- профиль не меняется, а возврат уходит на ручную сверку — как прежде.
 --
@@ -29,6 +32,8 @@ DECLARE
   v_state      timestamptz;  -- срок без возвращаемого платежа
   v_prev_after timestamptz;  -- срок, каким он был после предыдущего платежа цепочки
   v_before     timestamptz;
+  v_interval   text;         -- интервал оплаты, действовавший перед очередным платежом
+  v_mandate    text;         -- мандат, который остаётся после возврата
 BEGIN
   IF EXISTS (SELECT 1 FROM public.payments WHERE id = p_payment_id AND duplicate_reason IS NOT NULL) THEN
     RAISE EXCEPTION 'duplicate_payment_not_applicable' USING ERRCODE = '22023';
@@ -90,6 +95,7 @@ BEGIN
     -- пропускает NULL: прежнего срока могло не быть.
     v_state := GREATEST(v_pay.pro_expires_before, v_pay.confirmed_at);
     v_prev_after := v_pay.pro_expires_after;
+    v_interval := v_pay.pro_interval_before;
     FOR v_next IN
       SELECT * FROM public.payments newer
        WHERE newer.user_id = v_pay.user_id
@@ -105,8 +111,15 @@ BEGIN
       UPDATE public.payments
          SET pro_expires_before = v_before,
              pro_expires_after = v_state,
+             pro_interval_before = v_interval,
              for_expiry = CASE WHEN for_expiry IS NOT NULL THEN v_before END
        WHERE id = v_next.id;
+      -- Как в activate_payment: месячное списание по мандату интервал не меняет.
+      v_interval := CASE
+        WHEN v_next.plan = 'pro_annual' THEN 'annual'
+        WHEN v_next.source = 'checkout' THEN 'monthly'
+        ELSE v_interval
+      END;
     END LOOP;
     -- Возврат никогда не удлиняет подписку.
     v_new := LEAST(v_state + GREATEST(v_prof.plan_expires_at - v_prev_after, interval '0'),
@@ -120,8 +133,16 @@ BEGIN
            refund_claimed_mandate = NULLIF(refund_claimed_mandate, v_pay.inv_id)
      WHERE user_id = v_pay.user_id AND refunded_at IS NOT NULL AND refund_finalized_at IS NULL
        AND refund_claimed_expiry = v_prof.plan_expires_at;
+    -- billing-scheduler списывает в день окончания срока и позже, а напоминает только заранее:
+    -- если новый срок кончается сегодня или уже прошёл, автопродление останавливается.
+    -- Запланированный переход на год переезжает на новую дату, иначе его снял бы триггер.
+    v_mandate := NULLIF(v_prof.recurring_inv_id, v_pay.inv_id);
     UPDATE public.profiles
-       SET plan_expires_at = v_new, recurring_inv_id = NULLIF(recurring_inv_id, v_pay.inv_id)
+       SET plan_expires_at = v_new,
+           recurring_inv_id = v_mandate,
+           cancel_at_period_end = cancel_at_period_end OR (v_mandate IS NOT NULL
+             AND (v_new AT TIME ZONE 'Europe/Moscow')::date <= (now() AT TIME ZONE 'Europe/Moscow')::date),
+           annual_renewal_at = CASE WHEN annual_renewal_at = v_prof.plan_expires_at THEN v_new ELSE annual_renewal_at END
      WHERE user_id = v_pay.user_id;
 
     INSERT INTO public.admin_audit_log (admin_id, admin_email, action, target_user_id, payload)

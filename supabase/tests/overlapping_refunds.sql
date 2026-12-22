@@ -153,6 +153,139 @@ BEGIN
 END;
 $$;
 
+-- Пересчитанный срок уже прошёл: мандат нового платежа остаётся, но без обычного уведомления
+-- списания не будет — автопродление останавливается в конце периода.
+DO $$
+DECLARE
+  who uuid := 'a1000000-0000-4000-8000-000000000008';
+  payment_a uuid;
+BEGIN
+  INSERT INTO auth.users(id, email) VALUES (who, 'refund-past-expiry@example.test');
+  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+    VALUES (who, '99000061', 'checkout', 'pro', 399, true) RETURNING id INTO payment_a;
+  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+    VALUES (who, '99000062', 'checkout', 'pro', 399, true);
+  PERFORM activate_payment('99000061', who, 'pro', 399, false);
+  UPDATE payments SET confirmed_at = now() - interval '1 day' WHERE id = payment_a;
+  PERFORM claim_customer_refund(who, payment_a);
+  PERFORM activate_payment('99000062', who, 'pro', 399, false);
+  -- Возврат обрабатывался 45 дней.
+  UPDATE payments SET confirmed_at = confirmed_at - interval '45 days',
+      pro_expires_before = pro_expires_before - interval '45 days',
+      pro_expires_after = pro_expires_after - interval '45 days',
+      refund_claimed_expiry = refund_claimed_expiry - interval '45 days'
+    WHERE user_id = who;
+  UPDATE profiles SET plan_expires_at = plan_expires_at - interval '45 days' WHERE user_id = who;
+  PERFORM apply_refund(payment_a, 'refund-past');
+
+  IF NOT EXISTS (
+    SELECT 1 FROM profiles WHERE user_id = who AND plan = 'pro' AND plan_expires_at < now()
+      AND recurring_inv_id = '99000062' AND cancel_at_period_end
+  ) THEN
+    RAISE EXCEPTION 'an expired period must not be charged without notice: %',
+      (SELECT row_to_json(p) FROM profiles p WHERE user_id = who);
+  END IF;
+END;
+$$;
+
+-- Срок заканчивается сегодня: напоминание уже не уйдёт, поэтому списания тоже нет.
+DO $$
+DECLARE
+  who uuid := 'a1000000-0000-4000-8000-000000000011';
+  payment_a uuid;
+BEGIN
+  INSERT INTO auth.users(id, email) VALUES (who, 'refund-ends-today@example.test');
+  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+    VALUES (who, '99000091', 'checkout', 'pro', 399, true) RETURNING id INTO payment_a;
+  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+    VALUES (who, '99000092', 'checkout', 'pro', 399, true);
+  PERFORM activate_payment('99000091', who, 'pro', 399, false);
+  UPDATE payments SET confirmed_at = now() - interval '1 day' WHERE id = payment_a;
+  PERFORM claim_customer_refund(who, payment_a);
+  PERFORM activate_payment('99000092', who, 'pro', 399, false);
+  -- Возврат не удлиняет срок, поэтому он остаётся сегодняшним.
+  UPDATE profiles
+     SET plan_expires_at = (date_trunc('day', now() AT TIME ZONE 'Europe/Moscow')
+                            + interval '1 day' - interval '1 second') AT TIME ZONE 'Europe/Moscow'
+   WHERE user_id = who;
+  PERFORM apply_refund(payment_a, 'refund-today');
+
+  IF NOT EXISTS (
+    SELECT 1 FROM profiles WHERE user_id = who AND recurring_inv_id = '99000092' AND cancel_at_period_end
+  ) THEN
+    RAISE EXCEPTION 'a period ending today must not be charged without notice: %',
+      (SELECT row_to_json(p) FROM profiles p WHERE user_id = who);
+  END IF;
+END;
+$$;
+
+-- Запланированный переход на годовую оплату переезжает вместе с датой продления.
+DO $$
+DECLARE
+  who uuid := 'a1000000-0000-4000-8000-000000000009';
+  payment_a uuid;
+BEGIN
+  INSERT INTO auth.users(id, email) VALUES (who, 'refund-keeps-switch@example.test');
+  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+    VALUES (who, '99000071', 'checkout', 'pro', 399, true) RETURNING id INTO payment_a;
+  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+    VALUES (who, '99000072', 'checkout', 'pro', 399, true);
+  PERFORM activate_payment('99000071', who, 'pro', 399, false);
+  UPDATE payments SET confirmed_at = now() - interval '1 day' WHERE id = payment_a;
+  PERFORM claim_customer_refund(who, payment_a);
+  PERFORM activate_payment('99000072', who, 'pro', 399, false);
+  PERFORM schedule_annual_pro_renewal(who, (SELECT plan_expires_at FROM profiles WHERE user_id = who),
+    3490, false, 'test', 'consent', '127.0.0.1', 'test');
+  IF (SELECT annual_renewal_at FROM profiles WHERE user_id = who) IS NULL THEN
+    RAISE EXCEPTION 'could not schedule the annual renewal';
+  END IF;
+  PERFORM apply_refund(payment_a, 'refund-switch');
+
+  IF NOT EXISTS (
+    SELECT 1 FROM profiles WHERE user_id = who AND plan_expires_at = now() + interval '1 month'
+      AND annual_renewal_at = plan_expires_at AND annual_renewal_amount = 3490
+  ) THEN
+    RAISE EXCEPTION 'the scheduled annual renewal was dropped: %',
+      (SELECT row_to_json(p) FROM profiles p WHERE user_id = who);
+  END IF;
+END;
+$$;
+
+-- Возврат нового платежа после возврата раннего восстанавливает интервал, бывший до них обоих.
+DO $$
+DECLARE
+  who uuid := 'a1000000-0000-4000-8000-000000000010';
+  payment_z uuid;
+  payment_a uuid;
+  payment_b uuid;
+BEGIN
+  INSERT INTO auth.users(id, email) VALUES (who, 'refund-interval@example.test');
+  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+    VALUES (who, '99000081', 'checkout', 'pro', 399, true) RETURNING id INTO payment_z;
+  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+    VALUES (who, '99000082', 'checkout', 'pro_annual', 3490, true) RETURNING id INTO payment_a;
+  INSERT INTO payments(user_id, inv_id, source, plan, amount, recurring)
+    VALUES (who, '99000083', 'checkout', 'pro', 399, true) RETURNING id INTO payment_b;
+  PERFORM activate_payment('99000081', who, 'pro', 399, false);
+  UPDATE payments SET confirmed_at = now() - interval '2 days' WHERE id = payment_z;
+  PERFORM activate_payment('99000082', who, 'pro_annual', 3490, false);
+  UPDATE payments SET confirmed_at = now() - interval '1 day' WHERE id = payment_a;
+  PERFORM claim_customer_refund(who, payment_a);
+  PERFORM activate_payment('99000083', who, 'pro', 399, false);
+  PERFORM apply_refund(payment_a, 'refund-year-first');
+  PERFORM claim_customer_refund(who, payment_b);
+  PERFORM apply_refund(payment_b, 'refund-month-second');
+
+  IF NOT EXISTS (
+    SELECT 1 FROM profiles WHERE user_id = who AND plan = 'pro' AND plan_interval = 'monthly'
+      AND plan_expires_at = now() + interval '1 month'
+  ) THEN
+    RAISE EXCEPTION 'the interval of a refunded payment remained: %',
+      (SELECT row_to_json(p) FROM profiles p WHERE user_id = who);
+  END IF;
+END;
+$$;
+
 -- Период раннего платежа уже снят до новой оплаты: вычитать нечего, возврат уходит на сверку.
 DO $$
 DECLARE
