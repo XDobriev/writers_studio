@@ -231,13 +231,17 @@ export function buildCharactersAppendix(characters: Character[]): Appendix | nul
   return entries.length ? { id: 'characters', title: 'Действующие лица', entries } : null;
 }
 
-export function buildLocationsAppendix(locations: Location[]): Appendix | null {
+/**
+ * «Роль локации в сюжете» автор пишет для себя («здесь найдена карта») — это спойлер,
+ * в книгу она идёт только по отдельному переключателю (D-22).
+ */
+export function buildLocationsAppendix(locations: Location[], { includeRole = false } = {}): Appendix | null {
   const entries = [...locations]
     .filter((l) => l.name.trim())
     .sort((a, b) => a.position - b.position)
     .map((l): AppendixEntry => ({
       title: l.name.trim(),
-      meta: [l.type !== 'other' ? TYPE_LABELS[l.type] : '', l.role.trim()].filter(Boolean),
+      meta: [l.type !== 'other' ? TYPE_LABELS[l.type] : '', includeRole ? l.role.trim() : ''].filter(Boolean),
       paragraphs: textParagraphs(l.description),
     }));
   return entries.length ? { id: 'locations', title: 'Локации', entries } : null;

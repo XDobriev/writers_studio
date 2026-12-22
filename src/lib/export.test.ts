@@ -358,3 +358,13 @@ describe('sniffImageMime', () => {
     expect(sniffImageMime(new Uint8Array([1, 2, 3]).buffer)).toBeNull();
   });
 });
+
+describe('Приложение «Локации»: роль в сюжете (D-22)', () => {
+  it('по умолчанию в книгу не попадает', () => {
+    expect(buildLocationsAppendix(locations)!.entries[0].meta).toEqual(['Город']);
+  });
+
+  it('попадает, когда автор включил её', () => {
+    expect(buildLocationsAppendix(locations, { includeRole: true })!.entries[0].meta).toEqual(['Город', 'столица']);
+  });
+});

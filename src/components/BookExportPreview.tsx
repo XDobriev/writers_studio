@@ -25,6 +25,7 @@ export interface BookExportPreviewProps {
   includeChapterTitles: boolean;
   includeCharacters: boolean;
   includeLocations: boolean;
+  includeLocationRole?: boolean;
   includeMap: boolean;
   characters?: Character[];
   locations?: Location[];
@@ -49,6 +50,7 @@ export function BookExportPreview({
   includeChapterTitles,
   includeCharacters,
   includeLocations,
+  includeLocationRole = false,
   includeMap,
   characters = [],
   locations = [],
@@ -412,6 +414,9 @@ export function BookExportPreview({
                             </span>
                           )}
                         </div>
+                        {includeLocationRole && loc.role.trim() && (
+                          <div className="book-preview-loc-desc"><em>{loc.role.trim()}</em></div>
+                        )}
                         {loc.description && (
                           <div className="book-preview-loc-desc">
                             {loc.description.length > 160
