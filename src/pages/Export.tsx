@@ -10,6 +10,7 @@ import {
   useChapters,
   useCharacters,
   useConnections,
+  useImageChapterIds,
   useLocations,
   useNotes,
   useProfile,
@@ -50,6 +51,8 @@ import {
   buildFb2Doc,
   buildHtmlDoc,
   buildMarkdownDoc,
+  buildMarkdownZip,
+  hasChapterImages,
   buildTextDoc,
   buildCharactersAppendix,
   buildLocationsAppendix,
@@ -88,7 +91,9 @@ export default function Export() {
   // Значение, которым поле предзаполнено: в книгу пишем, только если автор его поменял.
   const authorInitial = useRef<string | null>(null);
 
-  const [format, setFormat] = useState<Format>('epub');
+  // Пока автор не выбрал сам: на Free — доступный формат, а не замок первым делом (D-24).
+  const [pickedFormat, setFormat] = useState<Format | null>(null);
+  const format: Format = pickedFormat ?? (limits.canExportRich ? 'epub' : 'html');
   const [doneOnly, setDoneOnly] = useState(false);
   const [includeChapterTitles, setIncludeChapterTitles] = useState(true);
   const [includeTitlePage, setIncludeTitlePage] = useState(true);
@@ -136,10 +141,10 @@ export default function Export() {
 
   const totalWords = useMemo(() => selectedChapters.reduce((s, c) => s + c.words, 0), [selectedChapters]);
 
-  const filename = useMemo(() => {
-    if (!book) return '';
-    return `${slugify(book.title)}-${todayLocalISODate()}.${FORMAT_EXT[format]}`;
-  }, [book, format]);
+  const { data: imageChapterIds } = useImageChapterIds(bookId, format === 'md');
+  const zipped = format === 'md' && selectedChapters.some((c) => imageChapterIds?.includes(c.id));
+  const baseName = useMemo(() => (book ? `${slugify(book.title)}-${todayLocalISODate()}` : ''), [book]);
+  const filename = baseName && `${baseName}.${zipped ? 'zip' : FORMAT_EXT[format]}`;
 
   const series = useMemo(() => {
     if (!book?.series_id) return undefined;
@@ -209,7 +214,7 @@ export default function Export() {
         } catch { /* skip map on error */ }
       }
       // Картинки глав нужны всем форматам с иллюстрациями; PDF печатает по URL, TXT текстовый.
-      const chapterImages = format === 'pdf' || format === 'txt' || format === 'md'
+      const chapterImages = format === 'pdf' || format === 'txt'
         ? undefined
         : await loadChapterImages(chaptersWithContent, format === 'docx' || format === 'epub' || format === 'fb2');
       const opts: BuildOpts = {
@@ -228,7 +233,14 @@ export default function Export() {
       } else if (format === 'html') {
         downloadText(buildHtmlDoc(bookWithAuthor, chaptersWithContent, opts), 'text/html', filename);
       } else if (format === 'md') {
-        downloadText(buildMarkdownDoc(bookWithAuthor, chaptersWithContent, opts), 'text/markdown', filename);
+        // Архив или один файл решает сам текст, а не то, что экран знал до скачивания.
+        if (hasChapterImages(chaptersWithContent)) {
+          const { blob, missing } = await buildMarkdownZip(bookWithAuthor, chaptersWithContent, opts, `${baseName}.md`);
+          triggerDownload(blob, `${baseName}.zip`);
+          if (missing) setError(`Не удалось скачать картинок: ${missing}. В файле вместо них остались ссылки — попробуйте выгрузить ещё раз.`);
+        } else {
+          downloadText(buildMarkdownDoc(bookWithAuthor, chaptersWithContent, opts), 'text/markdown', `${baseName}.md`);
+        }
       } else if (format === 'pdf' && pdfWindow) {
         const { openPrintPdf } = await import('../lib/exportPdf');
         openPrintPdf(pdfWindow, bookWithAuthor, chaptersWithContent, {
@@ -266,7 +278,7 @@ export default function Export() {
     }
     setBusy(false);
   }, [book, bookId, authorName, selectedChapters, format, isProLocked, includeChapterTitles, includeTitlePage,
-      includeNotes, notes, language, paragraphStyle, filename, includeMap, hasMapContent, mapLocations, mapConnections,
+      includeNotes, notes, language, paragraphStyle, baseName, filename, includeMap, hasMapContent, mapLocations, mapConnections,
       mapStamps, includeCharacters, includeLocations, includeLocationRole, characterCount, series,
       pdfPageSize, setError, clearError, user, profile?.first_export_at, queryClient, bookMutations]);
 
@@ -413,9 +425,9 @@ export default function Export() {
                 {FORMAT_TEXT.find(f => f.value === format)?.desc ?? 'текстовые форматы'}
               </span>
             </div>
-            {FORMAT_TEXT.find(f => f.value === format)?.loses && (
+            {FORMAT_TEXT.find(f => f.value === format)?.note && (
               <p role="note" style={{ margin: '-10px 0 20px', font: '400 var(--fs-meta)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>
-                {FORMAT_TEXT.find(f => f.value === format)!.loses}
+                {FORMAT_TEXT.find(f => f.value === format)!.note}
               </p>
             )}
 

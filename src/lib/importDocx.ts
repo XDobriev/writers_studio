@@ -65,32 +65,53 @@ function applyAlignment(html: string): string {
 const NOTE_REFS = 'a[id^="footnote-ref-"], a[id^="endnote-ref-"]';
 const NOTE_BACKLINKS = 'a[href^="#footnote-ref-"], a[href^="#endnote-ref-"]';
 
-/** Блок сноски по строке на абзац: пункты списка и ячейки таблицы иначе слипаются без пробелов. */
-function noteLines(block: Element): (Node | string)[][] {
+/** Содержимое блока по строке на абзац: пункты списка иначе слипаются без пробелов. */
+function blockLines(block: Element): (Node | string)[][] {
   if (block.tagName === 'UL' || block.tagName === 'OL') {
     return Array.from(block.children).flatMap((li, i) => {
       const nested = Array.from(li.children).filter((c) => c.matches('ul, ol'));
       for (const list of nested) list.remove();
       const marker = block.tagName === 'OL' ? `${i + 1}. ` : '• ';
       const own = li.textContent?.trim() ? [[marker, ...Array.from(li.childNodes)]] : [];
-      return [...own, ...nested.flatMap(noteLines)];
+      return [...own, ...nested.flatMap(blockLines)];
     });
   }
-  if (block.tagName === 'TABLE') {
-    return Array.from(block.querySelectorAll('tr'), (tr) => Array.from(tr.children).flatMap((cell, i) => [
-      ...(i ? [' | '] : []),
-      ...Array.from(cell.querySelectorAll('p')).flatMap((p, j) => [...(j ? [' '] : []), ...Array.from(p.childNodes)]),
-    ]));
-  }
   return [Array.from(block.childNodes)];
+}
+
+/**
+ * Таблиц в редакторе нет: каждая строка становится абзацем с ячейками через « | », иначе не видно,
+ * что с чем стояло в строке. Если текст есть только в одной ячейке (рамка вокруг главы, картинка
+ * с подписью), разделять нечего — содержимое остаётся своими абзацами и заголовками.
+ */
+function flattenTables(doc: Document) {
+  // Вложенные — первыми: к разбору внешней ячейки в ней уже только абзацы.
+  for (const table of Array.from(doc.body.querySelectorAll('table')).reverse()) {
+    const out: Element[] = [];
+    for (const tr of Array.from(table.querySelectorAll('tr'))) {
+      const cells = Array.from(tr.children);
+      const hasText = (cell: Element) => !!cell.textContent?.trim();
+      if (cells.filter(hasText).length < 2) {
+        out.push(...cells.filter((c) => hasText(c) || c.querySelector('img')).flatMap((c) => Array.from(c.children)));
+        continue;
+      }
+      const row = doc.createElement('p');
+      cells.forEach((cell, i) => {
+        if (i) row.append(' | ');
+        const lines = Array.from(cell.children).flatMap(blockLines).filter((line) => line.length);
+        lines.forEach((line, j) => row.append(...(j ? [' '] : []), ...line));
+      });
+      out.push(row);
+    }
+    table.replaceWith(...out);
+  }
 }
 
 /**
  * Mammoth складывает все сноски списком в конец документа, и после разбивки они оказывались
  * в последней главе. Переносим каждую сразу за абзац со ссылкой на неё.
  */
-function placeFootnotes(html: string): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+function placeFootnotes(doc: Document) {
   for (const block of Array.from(doc.body.children)) {
     let after: Element = block;
     for (const ref of Array.from(block.querySelectorAll(NOTE_REFS))) {
@@ -102,7 +123,7 @@ function placeFootnotes(html: string): string {
         // Картинка встаёт отдельным блоком у ссылки: абзац из одной картинки иначе пропадал.
         const images = Array.from(part.querySelectorAll('img'));
         for (const img of images) img.remove();
-        for (const line of noteLines(part)) {
+        for (const line of blockLines(part)) {
           const p = doc.createElement('p');
           p.append(...line);
           if (!p.textContent?.trim()) continue;
@@ -127,11 +148,18 @@ function placeFootnotes(html: string): string {
       if (list && !list.children.length) list.remove();
     }
   }
+}
+
+function restructure(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  // Таблицы — до сносок: сноска из ячейки встаёт за своей строкой, а не за всей таблицей.
+  flattenTables(doc);
+  placeFootnotes(doc);
   return doc.body.innerHTML;
 }
 
 const NOTICE_CHECKS: [RegExp, string][] = [
-  [/<w:tbl[ >]/, 'Таблицы превратятся в обычные абзацы: строки и столбцы не сохранятся.'],
+  [/<w:tbl[ >]/, 'Таблицы станут обычным текстом: каждая строка таблицы — одна строка, ячейки через « | ».'],
   [/<w:(?:ins|del|moveFrom|moveTo) [^>]*w:author=/, 'Правки из режима рецензирования будут приняты: вставленное останется, удалённое пропадёт.'],
   [/<w:(?:footnote|endnote)Reference /, 'Сноски переедут в конец своих глав, под подзаголовок «Примечания».'],
   [/<w:commentReference /, 'Комментарии из Word не переносятся.'],
@@ -198,5 +226,5 @@ export async function parseDocx(buf: ArrayBuffer): Promise<DocxResult> {
   const titleTag = `<h1 class="${TITLE_CLASS}">`;
   const hasTitlePage = result.value.includes(titleTag);
   const html = result.value.replaceAll(titleTag, '<h1>');
-  return { ...props, hasTitlePage, html: placeFootnotes(applyAlignment(html)), images, notices };
+  return { ...props, hasTitlePage, html: restructure(applyAlignment(html)), images, notices };
 }

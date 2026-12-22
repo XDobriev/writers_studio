@@ -59,6 +59,10 @@ const TRIAL_OFFERS: Record<string, { title: string; body: string }> = {
     title: '2-я книга — попробуйте Pro бесплатно',
     body: 'Бесплатный план включает одну книгу. Включите 7 дней Pro в один клик — без привязки карты. По окончании пробного периода все созданные книги останутся в аккаунте.',
   },
+  export: {
+    title: 'EPUB, FB2, DOCX и PDF — попробуйте Pro бесплатно',
+    body: 'Бесплатно книгу можно скачать в HTML, Markdown и TXT. Включите 7 дней Pro в один клик — без привязки карты. Скачанные за это время файлы останутся у вас.',
+  },
 };
 
 export function UpgradePrompt({
@@ -86,12 +90,10 @@ export function UpgradePrompt({
 
   const ownerText = ownerPlan ? SHARED_BOOK_TEXT[feature] : undefined;
   const sharedText = ownerText && ownerPlan !== 'free' ? { ...ownerText, body: UNKNOWN_OWNER_PLAN_BODY } : ownerText;
-  const showTrialOffer = !sharedText && (feature === 'characters' || feature === 'timeline' || feature === 'books') && canStartTrial(profile);
+  const showTrialOffer = !sharedText && feature in TRIAL_OFFERS && canStartTrial(profile);
 
   const defaultMeta = FEATURE_TEXT[feature] ?? { title: 'Лимит Free-плана', body: 'Перейдите на Pro.' };
-  const { title, body } = sharedText ?? (showTrialOffer
-    ? (TRIAL_OFFERS[feature] ?? defaultMeta)
-    : defaultMeta);
+  const { title, body } = sharedText ?? (showTrialOffer ? TRIAL_OFFERS[feature] : defaultMeta);
 
   const handleStartTrial = async () => {
     setTrialLoading(true);

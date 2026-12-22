@@ -6,6 +6,7 @@ import { CancelSubscriptionDialog } from './CancelSubscriptionDialog';
 import { plural } from '../lib/i18n';
 import { formatRub, proPrice } from '../lib/pricing';
 import { RecurringConsent } from './RecurringConsent';
+import { planLimits } from '../lib/profiles';
 
 const PLAN_META: Record<Plan, { name: string; desc: string }> = {
   free:     { name: 'Бесплатный план', desc: '1 книга · базовый редактор · без экспорта' },
@@ -43,6 +44,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
     ? new Date(trialEndsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
 
+  const free = planLimits(false);
   const annualPrice = proPrice('annual', grandfathered);
   const annualDate = annualRenewalAt ?? planExpiresAt;
   const annualDateLabel = annualDate ? new Date(annualDate).toLocaleDateString('ru-RU', {
@@ -137,6 +139,23 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                     </span>
                   )}
                 </div>
+
+                {isTrial && trialExpiresFormatted && (
+                  <div style={{ font: '400 var(--fs-sm)/1.55 var(--font-ui)', color: 'var(--ink-3)' }}>
+                    <div style={{ font: '600 var(--fs-sm) var(--font-ui)', color: 'var(--ink)', marginBottom: 4 }}>
+                      Что будет после пробной недели
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, listStyle: 'disc', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <li>Всё написанное останется: книги можно читать, править и скачивать в TXT, HTML и Markdown.</li>
+                      <li>
+                        Сверх бесплатного лимита ({free.maxBooks} {plural(free.maxBooks, 'книга', 'книги', 'книг')},{' '}
+                        {free.maxCharacters} {plural(free.maxCharacters, 'герой', 'героя', 'героев')} и{' '}
+                        {free.maxTimelineEvents} {plural(free.maxTimelineEvents, 'событие', 'события', 'событий')}) новое не создаётся.
+                      </li>
+                      <li>У главы хранятся 10 последних автокопий, более старые удаляются. DOCX, EPUB, FB2 и PDF — только на Pro.</li>
+                    </ul>
+                  </div>
+                )}
 
                 {plan === 'free' && !canUndoAnnual && (
                   <button

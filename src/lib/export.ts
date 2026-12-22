@@ -29,10 +29,10 @@ export const FORMAT_MAIN: { value: Format; label: string; ext: string; desc: str
   { value: 'pdf', label: 'PDF', ext: 'pdf', desc: 'Печать · редактор' },
 ];
 
-export const FORMAT_TEXT: { value: Format; label: string; ext: string; desc?: string; loses?: string }[] = [
+export const FORMAT_TEXT: { value: Format; label: string; ext: string; desc?: string; note?: string }[] = [
   { value: 'html', label: 'HTML', ext: 'html', desc: 'для публикации на сайте' },
-  { value: 'md', label: 'Markdown', ext: 'md', loses: 'Картинки останутся ссылками на файлы в Студии: без интернета и после удаления книги они не откроются.' },
-  { value: 'txt', label: 'TXT', ext: 'txt', loses: 'Только текст. Картинки не попадают в файл, оформление пропадает. Зачёркнутый текст станет обычным, и читатель его увидит.' },
+  { value: 'md', label: 'Markdown', ext: 'md', note: 'Если в главах есть картинки, скачается ZIP-архив: файл .md и папка images. Распакуйте его целиком — и картинки откроются без интернета.' },
+  { value: 'txt', label: 'TXT', ext: 'txt', note: 'Только текст. Картинки не попадают в файл, оформление пропадает. Зачёркнутый текст станет обычным, и читатель его увидит.' },
 ];
 
 export const FORMAT_EXT: Record<Format, string> = {
@@ -354,6 +354,10 @@ export interface ChapterImage extends CoverData {
   height: number;
 }
 
+export function hasChapterImages(chapters: Pick<Chapter, 'content'>[]): boolean {
+  return chapterImageUrls(chapters).length > 0;
+}
+
 function chapterImageUrls(chapters: Pick<Chapter, 'content'>[]): string[] {
   const urls = new Set<string>();
   for (const ch of chapters) {
@@ -510,7 +514,7 @@ function runsToMarkdown(runs: Run[]): string {
   return out;
 }
 
-function blocksToMarkdown(blocks: Block[], headingShift: number): string {
+function blocksToMarkdown(blocks: Block[], headingShift: number, imageLink: (src: string) => string): string {
   const out: string[] = [];
   for (const b of blocks) {
     if (b.kind === 'p') {
@@ -520,12 +524,12 @@ function blocksToMarkdown(blocks: Block[], headingShift: number): string {
       const t = runsToMarkdown(b.runs).trim();
       if (t) out.push(`${'#'.repeat(Math.min(6, b.level + headingShift))} ${t}`);
     } else if (b.kind === 'quote') {
-      const inner = blocksToMarkdown(b.blocks, headingShift);
+      const inner = blocksToMarkdown(b.blocks, headingShift, imageLink);
       if (inner) out.push(inner.split('\n').map((l) => (l ? `> ${l}` : '>')).join('\n'));
     } else if (b.kind === 'list') {
       const items = b.items.map((item, i) => {
         const marker = b.ordered ? `${b.start + i}. ` : '- ';
-        const inner = blocksToMarkdown(item, headingShift);
+        const inner = blocksToMarkdown(item, headingShift, imageLink);
         const pad = ' '.repeat(marker.length);
         return marker + inner.split('\n').map((l, j) => (j === 0 || !l ? l : pad + l)).join('\n');
       });
@@ -533,7 +537,7 @@ function blocksToMarkdown(blocks: Block[], headingShift: number): string {
     } else if (b.kind === 'code') {
       out.push('```\n' + b.lines.join('\n') + '\n```');
     } else if (b.kind === 'image') {
-      out.push(`![${mdEscape(b.alt)}](${b.src})`);
+      out.push(`![${mdEscape(b.alt)}](${imageLink(b.src)})`);
     } else {
       out.push('* * *');
     }
@@ -563,14 +567,14 @@ export function buildTextDoc(book: Book, chapters: Chapter[], opts: BuildOpts): 
   return plainSpaces([header, ...parts].filter(Boolean).join('\n\n\n').trim()) + '\n';
 }
 
-export function buildMarkdownDoc(book: Book, chapters: Chapter[], opts: BuildOpts): string {
+export function buildMarkdownDoc(book: Book, chapters: Chapter[], opts: BuildOpts, imageLink = (src: string) => src): string {
   const header = `# ${mdEscape(book.title)}\n\n` +
     (book.author ? `*Автор: ${mdEscape(book.author)}*  \n` : '') +
     (book.genre ? `*Жанр: ${mdEscape(book.genre)}*\n` : '');
   // Заголовки внутри главы не выше заголовка главы (##).
   const shift = opts.includeChapterTitles ? 2 : 1;
   const parts = chapters.map((ch) => {
-    const md = blocksToMarkdown(parseHtmlBlocks(ch.content || ''), shift);
+    const md = blocksToMarkdown(parseHtmlBlocks(ch.content || ''), shift, imageLink);
     const notes = opts.includeNotes ? notesMarkdown(chapterNotes(opts.notes, ch.id)) : '';
     const body = [md, notes].filter(Boolean).join('\n\n');
     if (!opts.includeChapterTitles) return body;
@@ -582,6 +586,32 @@ export function buildMarkdownDoc(book: Book, chapters: Chapter[], opts: BuildOpt
     if (bn) parts.push(bn);
   }
   return plainSpaces([header.trim(), ...parts].filter(Boolean).join('\n\n').trim()) + `\n\n<!-- ${OWN_EXPORT_MARK} -->\n`;
+}
+
+/**
+ * Markdown с картинками — архивом: файлы лежат в `images/`, ссылки в `.md` ведут на них,
+ * поэтому всё открывается без сети и после удаления книги. Картинка, которую не удалось
+ * скачать (`missing`), остаётся в тексте ссылкой на сервис.
+ */
+export async function buildMarkdownZip(book: Book, chapters: Chapter[], opts: BuildOpts, mdName: string): Promise<{ blob: Blob; missing: number }> {
+  const files = new Map<string, { path: string; data: ArrayBuffer }>();
+  const missing = new Set<string>();
+  const md = buildMarkdownDoc(book, chapters, opts, (src) => {
+    const image = opts.chapterImages?.get(src);
+    if (!image) {
+      missing.add(src);
+      return src;
+    }
+    const file = files.get(src) ?? { path: `images/image-${files.size + 1}.${image.ext}`, data: image.data };
+    files.set(src, file);
+    return file.path;
+  });
+  const { default: JSZip } = await import('jszip');
+  const zip = new JSZip();
+  zip.file(mdName, md);
+  // JPEG, PNG и WebP уже сжаты — повторное сжатие только тратит время.
+  for (const { path, data } of files.values()) zip.file(path, data, { compression: 'STORE' });
+  return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), missing: missing.size };
 }
 
 // ─── Size estimate ────────────────────────────────────────────────────────────

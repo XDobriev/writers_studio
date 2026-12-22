@@ -271,6 +271,58 @@ describe('DOCX (mammoth)', () => {
     expect(html).toContain('<h3>Примечания</h3><p><sup>[1]</sup> Смотрите:</p><p>• первое</p><p>• второе</p><p>Год | Событие</p><p>1812 | Пожар</p>');
     expect(html).toContain('<img ');
   }, 60_000);
+
+  // F-21: связь ячеек в строке не должна пропадать.
+  it('строка таблицы — одна строка текста с разделителями', async () => {
+    const cell = (...texts: string[]) => new TableCell({ children: texts.map((t) => new Paragraph(t)) });
+    const row = (...cells: TableCell[]) => new TableRow({ children: cells });
+    const doc = new Document({
+      footnotes: { 1: { children: [new Paragraph('Пояснение.')] } },
+      sections: [{ children: [
+        new Paragraph('До таблицы.'),
+        new Table({ rows: [
+          row(cell('Имя'), cell('Возраст'), cell('Город')),
+          row(cell('Анна'), cell(''), cell('Тверь')),
+          row(cell('Пётр', 'младший'), new TableCell({ children: [new Paragraph({ children: [new TextRun('30'), new FootnoteReferenceRun(1)] })] }), cell('Псков')),
+          row(cell(''), cell(''), cell('')),
+        ] }),
+        new Paragraph('После таблицы.'),
+      ] }],
+    });
+    const m = await parseManuscript(Uint8Array.from(await Packer.toBuffer(doc)).buffer, 't.docx');
+    const [{ html }] = splitManuscript(m.units, 'single', m.title);
+
+    expect(html).toBe(
+      '<p>До таблицы.</p><p>Имя | Возраст | Город</p><p>Анна |  | Тверь</p><p>Пётр младший | 30<sup>[1]</sup> | Псков</p>'
+        + '<p>После таблицы.</p><h3>Примечания</h3><p><sup>[1]</sup> Пояснение.</p>',
+    );
+  }, 60_000);
+
+  // Всю главу нередко оборачивают в таблицу-рамку: склеивать там нечего, абзацы и заголовки остаются.
+  it('строка с текстом только в одной ячейке остаётся абзацами', async () => {
+    const cell = (children: Paragraph[]) => new TableCell({ children });
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const doc = new Document({ sections: [{ children: [
+      new Table({ rows: [new TableRow({ children: [cell([
+        new Paragraph({ text: 'Глава первая', heading: HeadingLevel.HEADING_1 }),
+        new Paragraph('Первый абзац.'),
+        new Paragraph('Второй абзац.'),
+      ])] })] }),
+      new Table({ rows: [new TableRow({ children: [
+        cell([new Paragraph('')]),
+        cell([new Paragraph({ text: 'Глава вторая', heading: HeadingLevel.HEADING_1 })]),
+      ] }), new TableRow({ children: [
+        cell([new Paragraph({ children: [new ImageRun({ type: 'png', data: png, transformation: { width: 10, height: 10 } })] })]),
+        cell([new Paragraph('Подпись.')]),
+      ] })] }),
+    ] }] });
+    const m = await parseManuscript(Uint8Array.from(await Packer.toBuffer(doc)).buffer, 'f.docx');
+    const chapters = splitManuscript(m.units, 'headings', m.title);
+
+    expect(chapters.map((c) => c.title)).toEqual(['Глава первая', 'Глава вторая']);
+    expect(chapters[0].html).toBe('<p>Первый абзац.</p><p>Второй абзац.</p>');
+    expect(chapters[1].html).toBe('<img data-import-id="img1"><p>Подпись.</p>');
+  }, 60_000);
 });
 
 describe('normalizeImportHtml', () => {
