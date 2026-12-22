@@ -88,3 +88,24 @@ describe('первый экран лендинга', () => {
     }
   });
 });
+
+// На телефоне кнопка в шапке скрыта стилями, пока такая же есть под заголовком (D-19).
+describe('шапка лендинга после первого экрана', () => {
+  const scrollTo = (y: number) => act(() => {
+    Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+  });
+  const past = () => host.querySelector('.lnd-header')!.classList.contains('lnd-header--past');
+
+  afterEach(() => scrollTo(0));
+
+  it('отмечает прокрутку первого экрана и снимает отметку при возврате', () => {
+    expect(past()).toBe(false);
+    scrollTo(window.innerHeight);
+    expect(past()).toBe(false);
+    scrollTo(window.innerHeight + 1);
+    expect(past()).toBe(true);
+    scrollTo(0);
+    expect(past()).toBe(false);
+  });
+});
