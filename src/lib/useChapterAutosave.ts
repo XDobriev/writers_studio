@@ -425,7 +425,11 @@ export function useChapterAutosave({
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(id) });
       setNotice('Эту главу меняли в другом окне или на другом устройстве. Их версия сохранена в «Версиях», в главе — ваш текст.');
     }
-    if (flight.cancelled || result.status !== 'saved') return false;
+    if (flight.cancelled) return false;
+    // Ошибка возвращает патч в очередь (как у сцены): иначе правка пропала бы из неё, не попав
+    // ни на сервер, ни на устройство — запись на устройство отстаёт от отправки на 100 мс.
+    if (result.status === 'unsaved') throw new Error('Глава изменилась во время сохранения');
+    if (result.status !== 'saved') return false;
     queuedCreateRef.current.delete(id);
     const { meta } = result;
     // Правка без текста пишется без условия: чужой текст мог лечь раньше неё, поэтому

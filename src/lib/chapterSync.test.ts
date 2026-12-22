@@ -54,11 +54,11 @@ describe('sendChapterPatch', () => {
 
   it('при конфликте сохраняет чужой текст версией, пишет журнал и затем наш текст', async () => {
     updateChapterMeta.mockResolvedValueOnce(null).mockResolvedValueOnce(meta('t2'));
-    getChapterState.mockResolvedValue({ content: '<p>Чужой текст</p>' });
+    getChapterState.mockResolvedValue({ content: '<p>Чужой текст</p>', updated_at: 't1' });
 
     await expect(send()).resolves.toEqual({ status: 'saved', meta: meta('t2'), conflict: true });
     expect(createVersion).toHaveBeenCalledWith('c1', 'u1', '<p>Чужой текст</p>', 2, 'manual', expect.stringMatching(/^Из другого окна/));
-    expect(updateChapterMeta).toHaveBeenLastCalledWith('c1', { content: '<p>Мой текст</p>', words: 2 });
+    expect(updateChapterMeta).toHaveBeenLastCalledWith('c1', { content: '<p>Мой текст</p>', words: 2 }, 't1');
     const conflicts = await listOfflineConflicts('b1');
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0].chapterTitle).toBe('Глава 1');
@@ -83,7 +83,7 @@ describe('sendChapterPatch', () => {
     let server = '<p>Чужой текст</p>';
     updateChapterMeta.mockImplementation(async (_id: string, patch: { content: string }, base?: string) => {
       await Promise.resolve();
-      if (base) return null;
+      if (base && base !== 't2') return null;
       server = patch.content;
       return meta('t2');
     });
@@ -171,7 +171,23 @@ describe('sendChapterPatch', () => {
       await expect(send({ knownServerContent: '<p>Было</p>' }))
         .resolves.toEqual({ status: 'saved', meta: meta('t3'), conflict: true });
       expect(createVersion).toHaveBeenCalledTimes(1);
-      expect(updateChapterMeta).toHaveBeenLastCalledWith('c1', { content: '<p>Мой текст</p>', words: 2 });
+      expect(updateChapterMeta).toHaveBeenLastCalledWith('c1', { content: '<p>Мой текст</p>', words: 2 }, 't2');
+    });
+
+    it('после копии чужого текста записал кто-то ещё: его текст не затирается, отправка повторится', async () => {
+      let server = { content: '<p>Чужой первый</p>', updated_at: 't2' };
+      getChapterState.mockImplementation(async () => ({ ...server }));
+      createVersion.mockImplementation(async () => {
+        server = { content: '<p>Чужой второй</p>', updated_at: 't3' };
+      });
+      updateChapterMeta.mockImplementation(async (_id: string, patch: { content: string }, base?: string) => {
+        if (base && base !== server.updated_at) return null;
+        server = { content: patch.content, updated_at: 't4' };
+        return meta('t4');
+      });
+
+      await expect(send()).resolves.toEqual({ status: 'unsaved' });
+      expect(server.content).toBe('<p>Чужой второй</p>');
     });
 
     it('чужой текст успел записаться между чтением и записью: повтор позже, ничего не затёрто', async () => {

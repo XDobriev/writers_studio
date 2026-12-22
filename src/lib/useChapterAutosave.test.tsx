@@ -166,8 +166,8 @@ describe('перезапуск без сети: от набранного ост
 
     await reconnect();
 
-    // Первая запись — с условием на версию черновика; после копии чужого — без условия.
-    expect(updateChapterMeta.mock.calls.map((c) => c[2])).toEqual(['v0', undefined]);
+    // Первая запись — с условием на версию черновика; после копии чужого — на проверенную версию.
+    expect(updateChapterMeta.mock.calls.map((c) => c[2])).toEqual(['v0', 'v1']);
     expect(createVersion).toHaveBeenCalledExactlyOnceWith(
       'c1', 'u1', '<p>с телефона</p>', 2, 'manual', expect.any(String),
     );
@@ -373,8 +373,30 @@ describe('useChapterAutosave', () => {
     expect(updateChapterMeta.mock.calls[0][2]).toBe('v1');
     expect(createVersion).toHaveBeenCalledTimes(1);
     expect(createVersion.mock.calls[0][2]).toBe('<p>с телефона</p>');
-    expect(updateChapterMeta.mock.calls[1][2]).toBeUndefined();
+    expect(updateChapterMeta.mock.calls[1][2]).toBe('v5');
     expect(api.notice).toMatch(/другом окне/);
+  });
+
+  it('сервер не принял запись: правка не выбрасывается, лежит на устройстве и уходит повтором', async () => {
+    // Наш же текст, сдвинулся только updated_at, но и перезапись на новую версию не прошла.
+    updateChapterMeta
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(meta('c1', 'v9'));
+    getChapterState.mockResolvedValue({ content: '<p>Было</p>', updated_at: 'v5' });
+    qc.setQueryData(QUERY_KEYS.chapterContent('c1'), { id: 'c1', content: '<p>Было</p>', updatedAt: 'v1' });
+    act(() => api.scheduleContent('c1', '<p>Было и набрано</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    expect(updateChapterMeta).toHaveBeenCalledTimes(2);
+    expect(api.hasUnsaved()).toBe(true);
+    expect(api.saveState).toBe('error');
+    expect(readDraft('c1')?.content).toBe('<p>Было и набрано</p>');
+    expect((await getOutboxItem(offlineChapters.key('c1')))?.kind).toBe('chapter_update');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(updateChapterMeta.mock.calls[2][1]).toMatchObject({ content: '<p>Было и набрано</p>' });
+    expect(api.hasUnsaved()).toBe(false);
+    expect(api.saveState).toBe('saved');
   });
 
   it('пока сервер не подтвердил — текст лежит в локальном черновике', async () => {
