@@ -130,9 +130,6 @@ describe('Export page (G-9: интерактивный предпросмотр 
   it('на тарифе Free позволяет свободно переключаться между Pro-форматами без мгновенного пейволла', () => {
     const el = mount();
 
-    // По умолчанию выбран EPUB
-    expect(el.textContent).toContain('Скачать (Pro)');
-
     // Ищем карточку FB2 и кликаем по ней
     const fb2Btn = Array.from(el.querySelectorAll('.export-fmt-grid .export-fmt-card')).find(
       (btn) => btn.textContent?.includes('FB2'),
@@ -168,8 +165,25 @@ describe('Export page (G-9: интерактивный предпросмотр 
     });
   });
 
-  it('на тарифе Free кнопка скачивания Pro-формата имеет текст «Скачать (Pro)» и открывает UpgradePrompt при нажатии', () => {
+  const pressed = (el: HTMLElement) =>
+    [...el.querySelectorAll('[aria-pressed="true"].export-fmt-card, [aria-pressed="true"].export-fmt-btn')]
+      .map((b) => b.textContent);
+  const pickEpub = (el: HTMLElement) => {
+    const epub = [...el.querySelectorAll('.export-fmt-grid .export-fmt-card')].find((b) => b.textContent?.includes('EPUB'));
+    act(() => { (epub as HTMLButtonElement).click(); });
+  };
+
+  it('на тарифе Free экран открывается на доступном формате — HTML (D-24)', () => {
     const el = mount();
+
+    expect(pressed(el)[0]).toBe('HTML');
+    expect(el.querySelector('.export-footer-actions .btn--primary')!.textContent).toBe('Скачать HTML');
+    expect(el.querySelector('.export-footer-info')!.textContent).toContain('.html');
+  });
+
+  it('на тарифе Free кнопка скачивания Pro-формата имеет текст «Скачать (Pro)» и открывает предложение пробы', () => {
+    const el = mount();
+    pickEpub(el);
 
     const downloadBtn = el.querySelector('.export-footer-actions .btn--primary') as HTMLButtonElement;
     expect(downloadBtn).not.toBeNull();
@@ -181,7 +195,7 @@ describe('Export page (G-9: интерактивный предпросмотр 
     });
 
     // Теперь пейволл открылся
-    expect(document.querySelector('[role="dialog"][aria-label="Экспорт недоступен"]')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Включить 7 дней Pro бесплатно');
   });
 
   it('при выборе бесплатного формата (HTML) кнопка скачивания доступна бесплатно', () => {
@@ -212,6 +226,8 @@ describe('Export page (G-9: интерактивный предпросмотр 
     } as unknown as Profile;
 
     const el = mount();
+
+    expect(pressed(el)[0]).toContain('EPUB');
 
     // Карточки форматов не имеют бейджа Pro
     const formatCards = el.querySelectorAll('.export-fmt-grid .export-fmt-card');

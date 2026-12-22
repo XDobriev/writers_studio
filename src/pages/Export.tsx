@@ -91,7 +91,9 @@ export default function Export() {
   // Значение, которым поле предзаполнено: в книгу пишем, только если автор его поменял.
   const authorInitial = useRef<string | null>(null);
 
-  const [format, setFormat] = useState<Format>('epub');
+  // Пока автор не выбрал сам: на Free — доступный формат, а не замок первым делом (D-24).
+  const [pickedFormat, setFormat] = useState<Format | null>(null);
+  const format: Format = pickedFormat ?? (limits.canExportRich ? 'epub' : 'html');
   const [doneOnly, setDoneOnly] = useState(false);
   const [includeChapterTitles, setIncludeChapterTitles] = useState(true);
   const [includeTitlePage, setIncludeTitlePage] = useState(true);

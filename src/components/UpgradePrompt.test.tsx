@@ -314,7 +314,16 @@ describe('UpgradePrompt', () => {
     expect(el.textContent).not.toContain('Включить 7 дней Pro бесплатно');
   });
 
-  it('показывает стандартный диалог «Перейти на Pro →» для feature="export"', () => {
+  it('у замка на экспорте предлагает 7 дней Pro (D-15)', () => {
+    const el = mount({ open: true, feature: 'export' });
+
+    expect(el.textContent).toContain('EPUB, FB2, DOCX и PDF — попробуйте Pro бесплатно');
+    expect(el.textContent).toContain('HTML, Markdown и TXT');
+    expect(el.textContent).toContain('Включить 7 дней Pro бесплатно');
+  });
+
+  it('показывает стандартный диалог «Перейти на Pro →» для feature="export", если проба уже была', () => {
+    mockProfile.trial_used = true;
     const el = mount({ open: true, feature: 'export' });
 
     expect(el.textContent).toContain('Экспорт недоступен');
