@@ -47,6 +47,42 @@ begin
   if pg_temp.try(book_b, 'other@example.test') <> 'ok' then raise exception 'other address refused'; end if;
   if pg_temp.try(book_b, null) <> 'ok' then raise exception 'link invite refused'; end if;
 
+  -- тот же ящик, записанный иначе
+  perform pg_temp.act(a);
+  -- «обёртка» адреса — не адрес
+  if pg_temp.try(book_a, 'x1<victim@example.test>') <> 'invalid email' then raise exception 'angle brackets accepted'; end if;
+  if pg_temp.try(book_a, '<victim@example.test>') <> 'invalid email' then raise exception 'bare angle brackets accepted'; end if;
+  if pg_temp.try(book_a, '"x"victim@example.test') <> 'invalid email' then raise exception 'quotes accepted'; end if;
+  if pg_temp.try(book_a, 'victim@example.test.') <> 'invalid email' then raise exception 'trailing dot accepted'; end if;
+  -- Gmail: точки и googlemail.com; Яндекс: любой его домен, точка и дефис равны
+  execute 'reset role';
+  delete from private.invitation_sends;
+  delete from public.book_invitations;
+  perform pg_temp.act(a);
+  if pg_temp.try(book_a, 'ivan.petrov@gmail.com') <> 'ok' then raise exception 'gmail 1'; end if;
+  if pg_temp.try(book_a, 'ivanpetrov@googlemail.com') <> 'ok' then raise exception 'gmail 2'; end if;
+  perform pg_temp.act(b);
+  if pg_temp.try(book_b, 'i.v.a.n.petrov@gmail.com') <> 'recipient_limit' then raise exception 'gmail dots bypass the limit'; end if;
+  execute 'reset role';
+  delete from private.invitation_sends;
+  delete from public.book_invitations;
+  perform pg_temp.act(a);
+  if pg_temp.try(book_a, 'ivan.petrov@yandex.ru') <> 'ok' then raise exception 'yandex 1'; end if;
+  if pg_temp.try(book_a, 'ivan-petrov@ya.ru') <> 'ok' then raise exception 'yandex 2'; end if;
+  perform pg_temp.act(b);
+  if pg_temp.try(book_b, 'ivan.petrov@yandex.com') <> 'recipient_limit' then raise exception 'yandex aliases bypass the limit'; end if;
+  -- у прочих почт точки значимы
+  if pg_temp.try(book_b, 'ivan.petrov@example.test') <> 'ok' or pg_temp.try(book_b, 'ivanpetrov@example.test') <> 'ok' then
+    raise exception 'dots are collapsed for every domain';
+  end if;
+  execute 'reset role';
+  delete from private.invitation_sends;
+  delete from public.book_invitations;
+  perform pg_temp.act(a);
+  if pg_temp.try(book_a, 'victim@example.test') <> 'ok' or pg_temp.try(book_a, 'victim@example.test') <> 'ok' then
+    raise exception 'setup';
+  end if;
+
   -- через сутки адрес освобождается, а старые записи удалены
   execute 'reset role';
   update private.invitation_sends set created_at = now() - interval '25 hours';
@@ -57,6 +93,14 @@ begin
   if exists (select 1 from private.invitation_sends where email_hash like '%@%') then
     raise exception 'address stored in the send log';
   end if;
+end $$;
+
+-- ежедневная очистка убирает хеши, даже если приглашений больше никто не шлёт
+do $$
+begin
+  update private.invitation_sends set created_at = now() - interval '25 hours';
+  perform private.cleanup_book_invitations();
+  if exists (select 1 from private.invitation_sends) then raise exception 'daily cleanup keeps old hashes'; end if;
 end $$;
 
 rollback;

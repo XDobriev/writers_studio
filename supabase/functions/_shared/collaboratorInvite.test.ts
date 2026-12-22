@@ -105,3 +105,12 @@ describe('withoutLinks', () => {
     expect(withoutLinks(value)).toBe(value);
   });
 });
+
+describe('parseInviteRequest: не адрес', () => {
+  it('отклоняет скобки, кавычки, разделители и точку в конце: функция отвечает «Проверьте адрес почты»', () => {
+    const base = { book_id: '11111111-1111-4111-8111-111111111111', role: 'editor' };
+    for (const email of ['x1<victim@mail.ru>', '<victim@mail.ru>', '"x"victim@mail.ru', 'a@mail.ru,b@mail.ru', 'victim@mail.ru.']) {
+      expect(parseInviteRequest(JSON.stringify({ ...base, email })).ok, email).toBe(false);
+    }
+  });
+});
