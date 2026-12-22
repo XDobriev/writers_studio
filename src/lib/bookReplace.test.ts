@@ -238,6 +238,48 @@ describe('replaceBookMatches (F-16)', () => {
     expect(res).toMatchObject({ chaptersUpdated: 0, failedTitles: ['Глава 1'] });
   });
 
+  it('оборванная сеть при записи снимка: глава не меняется и в очередь не встаёт', async () => {
+    const chHtml = '<p>Иней в комнате.</p>';
+    const chDoc = htmlToDoc(chHtml);
+    const chSource: SearchSource = { kind: 'chapter', id: 'c1', title: 'Глава 1', html: chHtml, updatedAt: T1 };
+    // Так supabase-js отдаёт оборванный fetch; navigator.onLine при этом true.
+    createVersion.mockRejectedValue({ code: '', message: 'TypeError: Failed to fetch' });
+    const res = await replaceBookMatches({
+      bookId: 'b1',
+      userId: 'u1',
+      queryClient: client,
+      replacement: 'Рута',
+      targets: [{ source: chSource, doc: chDoc, hits: findHits(chDoc, 'Иней') }],
+    });
+    expect(sendChapterPatch).not.toHaveBeenCalled();
+    expect(await listOutboxItems('b1')).toEqual([]);
+    expect(res).toMatchObject({ chaptersUpdated: 0, replacedHits: 0, queuedOnline: 0, failedTitles: ['Глава 1'] });
+  });
+
+  it.each([
+    { snapshot: 'записан', saved: true, content: '<p>Рута в комнате.</p>', result: { chaptersUpdated: 1, queuedOnline: 1, failedTitles: [] } },
+    { snapshot: 'не записан', saved: false, content: '<p>Иней в комнате.</p>', result: { chaptersUpdated: 0, queuedOnline: 0, failedTitles: ['Глава 1'] } },
+  ])('глава из очереди при сети: заменяется только после снимка (снимок $snapshot)', async ({ saved, content, result }) => {
+    const chHtml = '<p>Иней в комнате.</p>';
+    const chDoc = htmlToDoc(chHtml);
+    const chSource: SearchSource = { kind: 'chapter', id: 'c1', title: 'Глава 1', html: chHtml, updatedAt: T1 };
+    await upsertOutboxItem({
+      id: 'chapter:c1', kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
+      patch: { content: chHtml, words: 3 }, baseUpdatedAt: T1, baseContent: null, queuedAt: 1,
+    });
+    if (!saved) createVersion.mockRejectedValue({ code: '', message: 'TypeError: Failed to fetch' });
+    const res = await replaceBookMatches({
+      bookId: 'b1',
+      userId: 'u1',
+      queryClient: client,
+      replacement: 'Рута',
+      targets: [{ source: chSource, doc: chDoc, hits: findHits(chDoc, 'Иней') }],
+    });
+    expect(createVersion).toHaveBeenCalledWith('c1', 'u1', chHtml, 3, 'manual');
+    expect(await listOutboxItems('b1')).toMatchObject([{ patch: { content } }]);
+    expect(res).toMatchObject(result);
+  });
+
   it('открытую главу с изменившимся текстом не трогает ни в редакторе, ни на сервере', async () => {
     const chHtml = '<p>Иней в комнате.</p>';
     const chDoc = htmlToDoc(chHtml);

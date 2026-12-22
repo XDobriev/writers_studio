@@ -192,6 +192,18 @@ export async function replaceBookMatches({
       const sentContent = source.knownServerContent !== undefined ? source.html : undefined;
       const offlineNow = isOfflineNow({ isOfflineSession });
       const alreadyQueued = !offlineNow && await offlineChapters.isQueued(source.id);
+      // При сети окно обещает, что прежний текст останется в «Версиях»: без снимка главу не меняем,
+      // ни напрямую, ни через очередь. Снимок виден на любом тарифе.
+      if (!offlineNow && userId) {
+        try {
+          await createVersion(source.id, userId, source.html, countWords(source.html), 'manual');
+        } catch {
+          if (wiped()) break;
+          result.failedTitles.push(titleOf(source));
+          continue;
+        }
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(source.id) });
+      }
       if (offlineNow || alreadyQueued) {
         await queueChapterOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
         result.chaptersUpdated += 1;
@@ -201,11 +213,6 @@ export async function replaceBookMatches({
         continue;
       }
       try {
-        // Автоснимок до замены: виден на любом тарифе, позволяет откатить главу из «Версий».
-        if (userId) {
-          // Без снимка главу не меняем: окно обещало, что прежний текст останется в «Версиях».
-          await createVersion(source.id, userId, source.html, countWords(source.html), 'manual');
-        }
         const sent = await sendChapterPatch({
           id: source.id,
           bookId,
