@@ -1,0 +1,30 @@
+{
+  "specVersion": "1.0",
+  "host": { "displayName": "Авторская студия", "documentationUrl": "https://avtorstudio.com/llms.txt" },
+  "entries": [
+    {
+      "identifier": "urn:air:avtorstudio.com:docs:llms",
+      "displayName": "Авторская студия — кратко о сервисе",
+      "description": "Что это за редактор для писателей, для кого он, возможности и тарифы.",
+      "type": "text/plain",
+      "url": "https://avtorstudio.com/llms.txt",
+      "representativeQueries": ["редактор для писателей на русском", "в чём писать роман онлайн", "аналог Scrivener в браузере"]
+    },
+    {
+      "identifier": "urn:air:avtorstudio.com:docs:llms-full",
+      "displayName": "Авторская студия — подробное описание",
+      "description": "Редактор, структура книги, персонажи, хронология, карта мира, экспорт и частые вопросы.",
+      "type": "text/plain",
+      "url": "https://avtorstudio.com/llms-full.txt",
+      "representativeQueries": ["как вести картотеку персонажей книги", "программа с хронологией событий для писателя", "экспорт рукописи в EPUB и FB2"]
+    },
+    {
+      "identifier": "urn:air:avtorstudio.com:docs:pricing",
+      "displayName": "Авторская студия — тарифы",
+      "description": "Сравнение тарифов Free, Pro и Lifetime.",
+      "type": "text/markdown",
+      "url": "https://avtorstudio.com/pricing.md",
+      "representativeQueries": ["сколько стоит Авторская студия", "бесплатный редактор для писателей"]
+    }
+  ]
+}
