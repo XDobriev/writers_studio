@@ -52,8 +52,8 @@ const ROLE_TEXT: Record<InviteRole, string> = {
   viewer: 'читателя: вы сможете открыть книгу и прочитать её, не меняя',
 };
 
-// Что считать адресом: схема, www, почта, домен с путём, домен в известной зоне или IP.
-// Список зон короткий намеренно: «St.Petersburg», «Node.js» и «Мама.Дети» — обычные слова.
+// Что считать адресом: схема, www, почта, домен с путём, домен в известной зоне, домен с
+// зоной строчными буквами или IP. «St.Petersburg», «J.K.Rowling» и «Node.js» — обычные слова.
 const ZONES = 'com|net|org|ru|su|info|biz|xyz|top|online|site|shop|store|app|dev|io|co|me|cc|tv|ly|link|click|pro|club'
   + '|live|space|website|tech|fun|icu|vip|life|world|to|ws|uk|de|fr|es|pl|ua|by|kz|uz|cn|in|nl|eu|us|tk|ml|ga|cf|gq|pw'
   + '|рф|рус|онлайн|сайт|бел|укр';
@@ -65,11 +65,15 @@ const LINK_RE = new RegExp([
   String.raw`[\p{L}\p{N}_-]\.(?:${ZONES}|xn--[a-z0-9-]+)(?![\p{L}\p{N}])`,
   String.raw`(?:\d{1,3}\.){3}\d{1,3}`,
 ].join('|'), 'iu');
+// Зона не из списка: от двух знаков перед точкой и строчными после неё. Без флага i.
+const LOWERCASE_ZONE_RE = /[\p{L}\p{N}_-]{2}\.(?!js(?![a-z]))[a-z]{2,}(?![\p{L}\p{N}])/u;
+const CYRILLIC_ZONE_RE = /[\p{L}\p{N}_-]\.(?:москва|дети)(?![\p{L}\p{N}])/iu;
 
 // Приведённая копия только для проверки: NFKC и удаление невидимых символов не дают записать
 // адрес похожими знаками, но меняют «№», «…», «½» и составные эмодзи.
 function looksLikeLink(word: string): boolean {
-  return LINK_RE.test(word.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/。/g, '.'));
+  const plain = word.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/。/g, '.');
+  return [LINK_RE, LOWERCASE_ZONE_RE, CYRILLIC_ZONE_RE].some((re) => re.test(plain));
 }
 
 /**

@@ -90,6 +90,7 @@ describe('withoutLinks', () => {
     'sub.example.co.uk/a', 'name@example.com', '192.168.0.1', 'xn--e1afmkfd.xn--p1ai', 'ｅｘａｍｐｌｅ．ｃｏｍ',
     'exam\u200Bple.com', 'example。com', 'example.com:8080', 'сайт.онлайн', 'bit.ly/abc', 'example.zz/path',
     't.me/name', 'name@example.zz', '«www.example.zz»', 'ftp://host',
+    'goo.gl', 'evil.ai', 'sber.id', 'сайт.москва',
   ])('убирает «%s»', (value) => {
     expect(withoutLinks(`до ${value} после`)).toBe('до после');
   });
@@ -97,7 +98,7 @@ describe('withoutLinks', () => {
   it.each([
     'Тихий дом', 'Том 2.5: возвращение', 'И.О. Фамилия', 'Что было, то было... и т.д.', 'S.T.A.L.K.E.R.',
     'Глава 1. Начало', 'Анна-Мария «Дом»', 'Версия 2.0',
-    'J.K.Rowling', 'Dr.House', 'St.Petersburg', 'Мама.Дети', 'Node.js для всех', 'Awww... почта @ дом',
+    'J.K.Rowling', 'Dr.House', 'St.Petersburg', 'Node.js', 'Node.js для всех', 'Awww... почта @ дом',
     // Текст письма — тот же, что ввёл пользователь: приведение знаков нужно только для проверки.
     'Палата №6', 'Война… и мир', 'Знак™ на ½ м²', 'Семья 👨\u200D👩\u200D👧',
   ])('не трогает «%s»', (value) => {
