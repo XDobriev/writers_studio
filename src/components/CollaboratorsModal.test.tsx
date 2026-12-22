@@ -11,6 +11,12 @@ const inviteCollaborator = vi.fn();
 const removeCollaborator = vi.fn();
 const revokeInvitation = vi.fn();
 const listCollaborators = vi.fn();
+const getBook = vi.fn();
+
+vi.mock('../lib/books', async (orig) => ({
+  ...(await orig<typeof import('../lib/books')>()),
+  getBook: (...a: unknown[]) => getBook(...a),
+}));
 
 vi.mock('../lib/collaborators', async (orig) => ({
   ...(await orig<typeof import('../lib/collaborators')>()),
@@ -26,8 +32,9 @@ const PENDING: CollaboratorEntry = { kind: 'invitation', id: 'i1', userId: null,
 let root: Root;
 let host: HTMLDivElement;
 
-async function mount(entries: CollaboratorEntry[] = []) {
+async function mount(entries: CollaboratorEntry[] = [], shareToken: string | null = null) {
   listCollaborators.mockResolvedValue(entries);
+  getBook.mockResolvedValue({ id: 'book-1', share_token: shareToken });
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -134,5 +141,33 @@ describe('CollaboratorsModal', () => {
     const confirm = [...document.body.querySelectorAll('.confirm-dialog button')].find((b) => /^Отозвать/.test(b.textContent ?? ''))!;
     await act(async () => { confirm.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(revokeInvitation).toHaveBeenCalledWith('i1');
+  });
+});
+
+describe('CollaboratorsModal: ссылка для чтения при удалении соавтора', () => {
+  const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  const click = async (el: HTMLElement) => { await act(async () => { el.click(); }); await tick(); };
+  // Кнопка «Убрать» есть и в строке участника, и в подтверждении: берём последнюю.
+  const confirm = () => [...document.body.querySelectorAll('button')].filter((b) => b.textContent === 'Убрать').at(-1)!;
+
+  it('предупреждает о замене ссылки и после удаления перечитывает книгу', async () => {
+    removeCollaborator.mockResolvedValue(undefined);
+    await mount([MEMBER], 'token-1');
+    await click(buttonByText(/^Убрать$/)!);
+    expect(document.body.textContent).toContain('Ссылка для чтения заменится: прежняя перестанет открываться.');
+    const reads = getBook.mock.calls.length;
+    await click(confirm());
+    expect(removeCollaborator).toHaveBeenCalledWith('book-1', 'u1');
+    expect(getBook.mock.calls.length).toBeGreaterThan(reads);
+    expect(document.body.textContent).toContain('Ссылка для чтения заменена. Новую скопируйте в боковой панели книги.');
+  });
+
+  it('без ссылки для чтения о ней не говорит', async () => {
+    removeCollaborator.mockResolvedValue(undefined);
+    await mount([MEMBER]);
+    await click(buttonByText(/^Убрать$/)!);
+    expect(document.body.textContent).not.toContain('Ссылка для чтения');
+    await click(confirm());
+    expect(document.body.textContent).not.toContain('Ссылка для чтения');
   });
 });

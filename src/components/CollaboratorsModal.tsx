@@ -4,7 +4,7 @@ import { Dialog } from './Dialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ErrorBanner } from './ErrorBanner';
 import { Icon } from './Icon';
-import { QUERY_KEYS, useBookCollaborators } from '../lib/queries';
+import { QUERY_KEYS, useBook, useBookCollaborators } from '../lib/queries';
 import {
   ROLE_LABELS, inviteCollaborator, removeCollaborator, revokeInvitation,
   type CollaboratorEntry,
@@ -28,6 +28,8 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
   const queryClient = useQueryClient();
   const emailRef = useRef<HTMLInputElement>(null);
   const { data: entries, error: listError } = useBookCollaborators(bookId, open);
+  // Ссылку для чтения сервер заменяет сам, когда владелец убирает соавтора.
+  const hasShareLink = Boolean(useBook(open ? bookId : undefined).data?.share_token);
 
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -83,8 +85,15 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
   const confirmRemove = async () => {
     if (!removing) return;
     try {
-      if (removing.kind === 'member' && removing.userId) await removeCollaborator(bookId, removing.userId);
-      else if (removing.id) await revokeInvitation(removing.id);
+      if (removing.kind === 'member' && removing.userId) {
+        await removeCollaborator(bookId, removing.userId);
+        if (hasShareLink) {
+          setLink(null);
+          setNotice('Ссылка для чтения заменена. Новую скопируйте в боковой панели книги.');
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.booksAll() });
+        }
+      } else if (removing.id) await revokeInvitation(removing.id);
       await refresh();
       setRemoving(null);
     } catch (e) {
@@ -204,7 +213,7 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
       <ConfirmDialog
         open={!!removing}
         message={removing?.kind === 'member'
-          ? `Убрать ${removing.email ?? 'соавтора'} из книги? Написанное им останется в книге, доступ он потеряет.`
+          ? `Убрать ${removing.email ?? 'соавтора'} из книги? Написанное им останется в книге, доступ он потеряет.${hasShareLink ? ' Ссылка для чтения заменится: прежняя перестанет открываться.' : ''}`
           : 'Отозвать приглашение? Ссылка перестанет работать.'}
         confirmLabel={removing?.kind === 'member' ? 'Убрать' : 'Отозвать'}
         onConfirm={confirmRemove}

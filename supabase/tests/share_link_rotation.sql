@@ -1,0 +1,62 @@
+-- Проверка 20261222190000_rotate_share_link_on_member_removal.sql. Запускать в изолированном окружении.
+begin;
+
+create or replace function pg_temp.act(p_uid uuid) returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+end $$;
+
+do $$
+declare
+  o uuid := gen_random_uuid();   -- владелец
+  e uuid := gen_random_uuid();   -- редактор
+  v uuid := gen_random_uuid();   -- читатель
+  s uuid := gen_random_uuid();   -- посторонний
+  book uuid; bare uuid; old_token uuid; t uuid;
+begin
+  insert into auth.users (id, email) values
+    (o, 'o-' || o || '@example.test'), (e, 'e-' || e || '@example.test'),
+    (v, 'v-' || v || '@example.test'), (s, 's-' || s || '@example.test');
+  insert into public.profiles (user_id, plan) values (o, 'lifetime'), (e, 'free'), (v, 'free'), (s, 'free')
+    on conflict (user_id) do update set plan = excluded.plan;
+
+  insert into public.books (user_id, title, share_token) values (o, 'Книга', gen_random_uuid())
+    returning id, share_token into book, old_token;
+  insert into public.books (user_id, title) values (o, 'Без ссылки') returning id into bare;
+  insert into public.book_collaborators (book_id, user_id, role)
+    values (book, e, 'editor'), (book, v, 'viewer'), (bare, e, 'editor');
+
+  -- соавтор выходит сам: читатели владельца ссылку не теряют
+  perform pg_temp.act(v);
+  perform public.remove_book_collaborator(book, v);
+  reset role;
+  select share_token into t from public.books where id = book;
+  if t is distinct from old_token then raise exception 'ссылка сменилась после выхода соавтора'; end if;
+
+  -- владелец «убирает» того, кто не соавтор: ничего не меняется
+  perform pg_temp.act(o);
+  perform public.remove_book_collaborator(book, s);
+  reset role;
+  select share_token into t from public.books where id = book;
+  if t is distinct from old_token then raise exception 'ссылка сменилась без удаления соавтора'; end if;
+
+  -- владелец убирает редактора: прежняя ссылка не открывается, новая есть
+  perform pg_temp.act(o);
+  perform public.remove_book_collaborator(book, e);
+  reset role;
+  select share_token into t from public.books where id = book;
+  if t is null or t = old_token then raise exception 'ссылка не заменена после удаления соавтора'; end if;
+
+  -- у книги без ссылки она не появляется
+  perform pg_temp.act(o);
+  perform public.remove_book_collaborator(bare, e);
+  reset role;
+  if (select share_token from public.books where id = bare) is not null then
+    raise exception 'появилась ссылка, которую владелец не создавал';
+  end if;
+end $$;
+
+rollback;
