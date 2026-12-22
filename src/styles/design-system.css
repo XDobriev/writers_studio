@@ -3229,8 +3229,14 @@ select.input {
 }
 .lnd-nav-signup { display: inline-flex; align-items: center; }
 @media (max-width: 479px) {
-  /* Та же кнопка есть под заголовком, а название продукта должно быть видно. */
-  .lnd-nav-signup { display: none; }
+  /* Пока виден первый экран, та же кнопка есть под заголовком, а название продукта должно быть видно.
+     Ниже по странице кнопка возвращается в шапку с короткой подписью (D-19). */
+  .lnd-nav-signup, .lnd-nav-signup-rest { display: none; }
+  .lnd-header--past .lnd-nav-signup { display: inline-flex; }
+}
+/* Уже 390 px обе ссылки с названием не помещаются: после первого экрана «Начать» стоит вместо «Войти». */
+@media (max-width: 389px) {
+  .lnd-header--past .lnd-nav-login { display: none; }
 }
 
 /* Окно редактора с живой карточкой героя (LandingHeroEditor). Координаты — в процентах кадра. */

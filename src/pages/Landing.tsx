@@ -84,15 +84,19 @@ export default function Landing() {
 
 function LandingNav() {
   const [scrolled, setScrolled] = useState(false);
+  const [pastFirstScreen, setPastFirstScreen] = useState(false);
   useEffect(() => {
-    const fn = () => setScrolled(window.scrollY > 40);
+    const fn = () => {
+      setScrolled(window.scrollY > 40);
+      setPastFirstScreen(window.scrollY > window.innerHeight);
+    };
     // Пререндер могли прокрутить до того, как страница смонтирована.
     fn();
     window.addEventListener('scroll', fn, { passive: true });
     return () => window.removeEventListener('scroll', fn);
   }, []);
   return (
-    <header className="lnd-header" style={{
+    <header className={pastFirstScreen ? 'lnd-header lnd-header--past' : 'lnd-header'} style={{
       position: 'fixed', top: 0, left: 0, right: 0, zIndex: 30,
       padding: 'clamp(14px,2vw,18px) clamp(20px,4vw,56px)',
       display: 'flex', alignItems: 'center', gap: 16,
@@ -113,7 +117,9 @@ function LandingNav() {
       </nav>
       <span className="lnd-nav-sep" style={{ width: 1, height: 18, background: 'var(--border-soft)', flexShrink: 0 }} />
       <Link to="/login" className="lnd-nav-login" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none', padding: '12px 6px', margin: '-12px -6px', whiteSpace: 'nowrap' }}>Войти</Link>
-      <Link to="/login?tab=signup" onClick={() => trackGoal('cta_signup_nav')} className="btn btn--primary lnd-nav-signup" style={{ height: 44, padding: '0 16px', fontSize: 'var(--fs-ui)', textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}>Начать писать бесплатно</Link>
+      <Link to="/login?tab=signup" onClick={() => trackGoal('cta_signup_nav')} className="btn btn--primary lnd-nav-signup" style={{ height: 44, padding: '0 16px', fontSize: 'var(--fs-ui)', textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}>
+        <span>Начать<span className="lnd-nav-signup-rest"> писать бесплатно</span></span>
+      </Link>
     </header>
   );
 }
