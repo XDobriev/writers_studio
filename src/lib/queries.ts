@@ -10,7 +10,7 @@ import {
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
 import type { Book } from './supabase';
-import { listChaptersMeta, getChapterContentOfflineAware, type Chapter, type ChapterMeta, type ChapterText } from './chapters';
+import { listChapters, listChaptersMeta, getChapterContentOfflineAware, type Chapter, type ChapterMeta, type ChapterText } from './chapters';
 import { hasAnyCharacter, listCharactersPage, searchCharactersServer, type Character } from './characters';
 import type { CharacterRole } from './characters';
 import { listRelationships, type CharacterRelationship } from './relationships';
@@ -49,6 +49,7 @@ export const QUERY_KEYS = {
   chapters: (bookId: string) => ['chapters', bookId] as const,
   chapterContent: (id: string) => ['chapter-content', id] as const,
   chapterTexts: (bookId: string) => ['chapter-texts', bookId] as const,
+  imageChapterIds: (bookId: string) => ['image-chapter-ids', bookId] as const,
   deletedChapters: (bookId: string) => ['deleted-chapters', bookId] as const,
   characters: (bookId: string) => ['characters', bookId] as const,
   matchableCharacters: (bookId: string) => ['characters-match', bookId] as const,
@@ -87,6 +88,7 @@ const BOOK_SCOPED_ROOTS: ReadonlySet<unknown> = new Set([
   QUERY_KEYS.coauthorCopies('', ''),
   QUERY_KEYS.chapters(''),
   QUERY_KEYS.chapterTexts(''),
+  QUERY_KEYS.imageChapterIds(''),
   QUERY_KEYS.deletedChapters(''),
   QUERY_KEYS.characters(''),
   QUERY_KEYS.matchableCharacters(''),
@@ -540,6 +542,21 @@ export function useMatchableCharacters(bookId: string | undefined, enabled = tru
 }
 
 /** Тексты глав книги для подсказок имён: кэшируются в памяти со staleTime, не сохраняются в IndexedDB. */
+/** Главы с картинками: экрану экспорта надо заранее знать, что Markdown уйдёт архивом. */
+export function useImageChapterIds(bookId: string | undefined, enabled: boolean) {
+  return useQuery<string[]>({
+    ...makeQuery(
+      bookId ? QUERY_KEYS.imageChapterIds(bookId) : ['image-chapter-ids', null],
+      async () => {
+        const { hasChapterImages } = await import('./export');
+        return (await listChapters(bookId!)).filter((c) => hasChapterImages([c])).map((c) => c.id);
+      },
+      0,
+    ),
+    enabled: !!bookId && enabled,
+  });
+}
+
 export function useChapterTexts(bookId: string | undefined, enabled = true) {
   return useQuery<string[]>({
     ...makeQuery(

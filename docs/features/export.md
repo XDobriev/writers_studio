@@ -54,7 +54,8 @@
 - **EPUB / FB2** — встраивается (включая WebP): отдельная страница «Обложка» + метаданные (EPUB), base64 в `<binary>` + `<coverpage>` (FB2).
 - **DOCX** — встраивается. Обложки хранятся в Storage как **WebP** (`optimizeImage` + `COVER_OPTS`), а `docx`/`ImageRun` WebP не поддерживает → `buildDocxBlob` перекодирует WebP в PNG через canvas (`bitmapToPngBytes`). png/jpg передаются как есть.
 - **HTML** — встраивается как data URI: файл открывается без сети. Не скачалась — остаётся ссылка.
-- При выбранном Markdown или TXT страница экспорта называет потери формата (`FORMAT_TEXT[].loses` в `export.ts`).
+- При выбранном TXT страница экспорта называет потери формата, при Markdown — что картинки придут архивом (`FORMAT_TEXT[].note` в `export.ts`).
+- **Markdown с картинками** скачивается ZIP-архивом: `<имя>.md` и папка `images/` с относительными ссылками (`buildMarkdownZip`), без картинок — одним `.md`. Не скачавшаяся картинка остаётся в тексте ссылкой на сервис, и экран называет их число. Имя в подвале экрана берётся из `useImageChapterIds`, а что скачать — решает сам выгружаемый текст. Обложка и карта в Markdown не входят. Импорт принимает `.md` из распакованного архива, картинки из Markdown он не переносит.
 - **TXT / Markdown** — обложка не выводится.
 
 ## Конвертер HTML → DOCX
@@ -93,7 +94,7 @@ OEBPS/ch001.xhtml   ← каждая глава отдельным файлом
 - **FB2:** порядок `title-info` по XSD, полный `document-info` (author/date/id/version), жанры книги → коды FB2 (только из перечня схемы FictionBook 2.0, запасной `russian_contemporary`), `<sequence>` для серии, стихи построчно, `sup/sub`.
 - **DOCX:** без пустой страницы после оглавления (`pageBreakBefore`), метаданные документа, заголовки в тексте ниже заголовка главы, ссылки (`http`, `https`, `mailto`) — настоящие ссылки Word; списки — нумерацией Word (каждый нумерованный со своего номера; при обратном импорте начальный номер теряется — mammoth его не читает), цвет текста — цветом шрифта, выделение — заливкой.
 - **PDF:** окно печати закрывается при ошибке, `lang` из выбранного языка. Имя файла — локальная дата.
-- **Картинки глав в экспорте:** `loadChapterImages` (Export.tsx) скачивает их до сборки; DOCX/EPUB/FB2 — перекодирование не-JPEG/PNG в JPEG, файл в `OEBPS/images/ch-N` / `<binary id="chimg-N">` / `word/media`; HTML — data URI; Markdown — `![](url)`; PDF — по URL; TXT — без картинок. Блок `image` в `exportModel`.
+- **Картинки глав в экспорте:** `loadChapterImages` (Export.tsx) скачивает их до сборки; DOCX/EPUB/FB2 — перекодирование не-JPEG/PNG в JPEG, файл в `OEBPS/images/ch-N` / `<binary id="chimg-N">` / `word/media`; HTML — data URI; Markdown — файлы в ZIP (`images/image-N`); PDF — по URL; TXT — без картинок. Блок `image` в `exportModel`.
 - Тесты: `src/lib/export.test.ts` (каждая глава EPUB парсится как XHTML, порядок FB2, нет двух PageBreak подряд, pre/code не теряет текст).
 
 ## Импорт рукописи
