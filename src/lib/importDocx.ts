@@ -82,8 +82,9 @@ function blockLines(block: Element): (Node | string)[][] {
 /**
  * Таблиц в редакторе нет: каждая строка становится абзацем с ячейками через « | », иначе не видно,
  * что с чем стояло в строке. Если текст есть только в одной ячейке (рамка вокруг главы, картинка
- * с подписью) или в строке стоит заголовок (по нему делят на главы), склеивать нельзя — содержимое
- * остаётся своими абзацами и заголовками.
+ * с подписью) или в одной ячейке стоит заголовок (по нему делят на главы), склеивать нельзя — содержимое
+ * остаётся своими абзацами и заголовками, ячейка с заголовком первой: номер главы рядом с ним не должен
+ * уехать в предыдущую главу. Заголовки в нескольких ячейках — это шапка таблицы данных.
  */
 function flattenTables(doc: Document) {
   // Вложенные — первыми: к разбору внешней ячейки в ней уже только абзацы.
@@ -92,8 +93,11 @@ function flattenTables(doc: Document) {
     for (const tr of Array.from(table.querySelectorAll('tr'))) {
       const cells = Array.from(tr.children);
       const hasText = (cell: Element) => !!cell.textContent?.trim();
-      if (cells.filter(hasText).length < 2 || tr.querySelector('h1, h2, h3, h4, h5, h6')) {
-        out.push(...cells.filter((c) => hasText(c) || c.querySelector('img')).flatMap((c) => Array.from(c.children)));
+      const titled = cells.filter((c) => Array.from(c.querySelectorAll('h1, h2, h3, h4, h5, h6')).some(hasText));
+      if (cells.filter(hasText).length < 2 || titled.length === 1) {
+        const kept = cells.filter((c) => hasText(c) || c.querySelector('img'));
+        const ordered = titled.length === 1 ? [...titled, ...kept.filter((c) => c !== titled[0])] : kept;
+        out.push(...ordered.flatMap((c) => Array.from(c.children)));
         continue;
       }
       const row = doc.createElement('p');

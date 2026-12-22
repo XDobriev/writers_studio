@@ -325,7 +325,7 @@ describe('DOCX (mammoth)', () => {
   }, 60_000);
 
   // Номер главы в соседней ячейке — не повод терять заголовок: без него главы сливаются в одну.
-  it('строка с заголовком не склеивается', async () => {
+  it('строка с заголовком не склеивается, а номер главы остаётся в своей главе', async () => {
     const cell = (child: Paragraph) => new TableCell({ children: [child] });
     const title = (number: string, text: string) => new Table({ rows: [new TableRow({ children: [
       cell(new Paragraph(number)),
@@ -338,8 +338,26 @@ describe('DOCX (mammoth)', () => {
     const m = await parseManuscript(Uint8Array.from(await Packer.toBuffer(doc)).buffer, 'h.docx');
     const chapters = splitManuscript(m.units, 'headings', m.title);
 
-    expect(chapters.map((c) => c.title)).toEqual(expect.arrayContaining(['Встреча', 'Разлука']));
-    expect(chapters.find((c) => c.title === 'Разлука')!.html).toBe('<p>Второй абзац.</p>');
+    expect(chapters.map((c) => [c.title, c.html])).toEqual([
+      ['Встреча', '<p>I</p><p>Первый абзац.</p>'],
+      ['Разлука', '<p>II</p><p>Второй абзац.</p>'],
+    ]);
+  }, 60_000);
+
+  // Шапка таблицы данных, набранная стилем заголовка, — не граница главы.
+  it('строка с заголовками в нескольких ячейках остаётся строкой таблицы', async () => {
+    const head = (text: string) => new TableCell({ children: [new Paragraph({ text, heading: HeadingLevel.HEADING_2 })] });
+    const cell = (text: string) => new TableCell({ children: [new Paragraph(text)] });
+    const doc = new Document({ sections: [{ children: [
+      new Table({ rows: [
+        new TableRow({ children: [head('Имя'), head('Возраст')] }),
+        new TableRow({ children: [cell('Анна'), cell('30')] }),
+      ] }),
+    ] }] });
+    const m = await parseManuscript(Uint8Array.from(await Packer.toBuffer(doc)).buffer, 'd.docx');
+    const [{ html }] = splitManuscript(m.units, 'single', m.title);
+
+    expect(html).toBe('<p>Имя | Возраст</p><p>Анна | 30</p>');
   }, 60_000);
 });
 
