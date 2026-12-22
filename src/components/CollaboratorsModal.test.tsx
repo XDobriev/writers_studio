@@ -5,6 +5,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CollaboratorsModal } from './CollaboratorsModal';
+import { QUERY_KEYS } from '../lib/queries';
 import { CollaboratorError, type CollaboratorEntry } from '../lib/collaborators';
 
 const inviteCollaborator = vi.fn();
@@ -32,14 +33,18 @@ const PENDING: CollaboratorEntry = { kind: 'invitation', id: 'i1', userId: null,
 let root: Root;
 let host: HTMLDivElement;
 
-async function mount(entries: CollaboratorEntry[] = [], shareToken: string | null = null) {
+async function mount(
+  entries: CollaboratorEntry[] = [],
+  shareToken: string | null = null,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   listCollaborators.mockResolvedValue(entries);
   getBook.mockResolvedValue({ id: 'book-1', share_token: shareToken });
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
-    root.render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+    root.render(createElement(QueryClientProvider, { client },
       createElement(CollaboratorsModal, { open: true, onClose: vi.fn(), bookId: 'book-1' })));
   });
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -160,6 +165,25 @@ describe('CollaboratorsModal: ссылка для чтения при удале
     expect(removeCollaborator).toHaveBeenCalledWith('book-1', 'u1');
     expect(getBook.mock.calls.length).toBeGreaterThan(reads);
     expect(document.body.textContent).toContain('Ссылка для чтения заменена. Новую скопируйте в боковой панели книги.');
+  });
+
+  it('не стирает показанную ссылку-приглашение: второй раз её не получить', async () => {
+    removeCollaborator.mockResolvedValue(undefined);
+    inviteCollaborator.mockResolvedValue({ link: 'https://avtorstudio.com/invite/abc', emailed: false });
+    await mount([MEMBER], 'token-1');
+    await click(buttonByText(/Получить ссылку без письма/)!);
+    await click(buttonByText(/^Убрать$/)!);
+    await click(confirm());
+    expect(q<HTMLInputElement>('input[aria-label="Ссылка-приглашение"]')?.value).toBe('https://avtorstudio.com/invite/abc');
+    expect(document.body.textContent).toContain('Ссылка для чтения заменена.');
+  });
+
+  it('перечитывает книгу при открытии: ссылку могли создать на другом устройстве', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(QUERY_KEYS.book('book-1'), { id: 'book-1', share_token: null });
+    await mount([MEMBER], 'token-1', client);
+    await click(buttonByText(/^Убрать$/)!);
+    expect(document.body.textContent).toContain('Ссылка для чтения заменится');
   });
 
   it('без ссылки для чтения о ней не говорит', async () => {

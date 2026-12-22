@@ -29,6 +29,12 @@ begin
   insert into public.book_collaborators (book_id, user_id, role)
     values (book, e, 'editor'), (book, v, 'viewer'), (bare, e, 'editor');
 
+  -- у убранного редактора и постороннего есть ещё по непринятому приглашению
+  insert into public.book_invitations (book_id, email, role, token_hash, invited_by) values
+    (book, 'e-' || e || '@example.test', 'editor', md5(e::text), o),
+    (book, 's-' || s || '@example.test', 'viewer', md5(s::text), o),
+    (book, null, 'viewer', md5(v::text), o);
+
   -- соавтор выходит сам: читатели владельца ссылку не теряют
   perform pg_temp.act(v);
   perform public.remove_book_collaborator(book, v);
@@ -49,6 +55,14 @@ begin
   reset role;
   select share_token into t from public.books where id = book;
   if t is null or t = old_token then raise exception 'ссылка не заменена после удаления соавтора'; end if;
+
+  -- по оставшемуся приглашению убранный не вернётся; чужие приглашения не тронуты
+  if exists (select 1 from public.book_invitations where book_id = book and email = 'e-' || e || '@example.test') then
+    raise exception 'убранный соавтор может принять второе приглашение';
+  end if;
+  if (select count(*) from public.book_invitations where book_id = book) <> 2 then
+    raise exception 'удалены чужие приглашения';
+  end if;
 
   -- у книги без ссылки она не появляется
   perform pg_temp.act(o);
