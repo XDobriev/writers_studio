@@ -21,9 +21,10 @@
 
 import { chromium } from '@playwright/test';
 import { preview } from 'vite';
-import { writeFileSync, mkdirSync, existsSync, readdirSync, lstatSync, unlinkSync, rmdirSync } from 'fs';
+import { writeFileSync, readFileSync, mkdirSync, existsSync, readdirSync, lstatSync, unlinkSync, rmdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { inlineEntryStylesheet } from './inline-css.mjs';
 
 const STRICT = process.env.PRERENDER_STRICT === '1';
 
@@ -110,6 +111,7 @@ await context.addInitScript(() => {
 await context.route(/^https:\/\/mc\.yandex\.(ru|com)\//, (route) => route.abort());
 const page = await context.newPage();
 let failed = 0;
+const rendered = [];
 
 async function revealAllScrollSections(p) {
   await p.evaluate(async () => {
@@ -158,6 +160,7 @@ for (const { path, out } of ROUTES) {
     const outPath = join(DIST, out);
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, html, 'utf8');
+    rendered.push(outPath);
     console.log(`  ✓ ${path} → dist/${out}`);
   } catch (err) {
     failed++;
@@ -167,6 +170,16 @@ for (const { path, out } of ROUTES) {
 
 await browser.close();
 await server.close();
+// После всех маршрутов: preview отдаёт index.html и под остальные адреса.
+for (const file of rendered) {
+  try {
+    const html = readFileSync(file, 'utf8');
+    writeFileSync(file, inlineEntryStylesheet(html, (href) => readFileSync(join(DIST, href), 'utf8')), 'utf8');
+  } catch (err) {
+    failed++;
+    console.error(`  ✗ ${file}: ${err.message}`);
+  }
+}
 if (failed > 0 && STRICT) {
   console.error(`Pre-render failed for ${failed} route(s) (PRERENDER_STRICT=1).`);
   process.exit(1);
