@@ -56,6 +56,39 @@ export function hasDrafts(): boolean {
   }
 }
 
+// ── Черновик, разошедшийся с сервером ────────────────────────────
+// Пока он не лёг в «Версии», лежит под своим ключом: на основном месте его переписал бы
+// следующий набор. Префикс `as-draft:` — чтобы выход из аккаунта спрашивал о нём и стирал.
+const ASIDE_PREFIX = `${PREFIX}conflict:`;
+
+/** false — переложить не вышло (квота, приватный режим): черновик остался на месте. */
+export function setDraftAside(chapterId: string, draft: ChapterDraft): boolean {
+  try {
+    localStorage.setItem(`${ASIDE_PREFIX}${chapterId}:${draft.savedAt}`, JSON.stringify(draft));
+    if (readDraft(chapterId)?.content === draft.content) localStorage.removeItem(PREFIX + chapterId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function listDraftsAside(chapterId: string): { key: string; draft: ChapterDraft }[] {
+  const found: { key: string; draft: ChapterDraft }[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(`${ASIDE_PREFIX}${chapterId}:`)) continue;
+      const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+      if (isDraft(parsed)) found.push({ key, draft: parsed });
+    }
+  } catch { /* повреждённая запись или нет доступа */ }
+  return found.sort((a, b) => a.draft.savedAt - b.draft.savedAt);
+}
+
+export function forgetDraftAside(key: string): void {
+  try { localStorage.removeItem(key); } catch { /* noop */ }
+}
+
 // ── Текст, которому некуда вернуться (L-17) ──────────────────────
 // Книга стала недоступна (отозвали доступ или удалили), а здесь остался неотправленный текст.
 // Лежит на устройстве, пока автор не уберёт его сам. Префикс `as-draft:` — чтобы выход из

@@ -40,7 +40,8 @@ vi.mock('./draftScenes', async (orig) => ({
 }));
 
 import { sendChapterPatch, sendDraftPatch } from './chapterSync';
-import { hasDrafts, listLostTexts, readDraft, writeDraft } from './chapterDrafts';
+import { hasDrafts, listDraftsAside, listLostTexts, readDraft, setDraftAside, writeDraft } from './chapterDrafts';
+import { forgetDeletedChapter } from './chapters';
 import { clearOfflineStore, forgetBookOnDevice, listOutboxItems, upsertOutboxItem, type OutboxItem } from './offlineStore';
 import { replayOutboxItem } from './offlineSync';
 
@@ -185,6 +186,22 @@ describe('книга больше недоступна', () => {
     await send();
     await forgetBookOnDevice('b1', []);
     expect(listLostTexts()).toEqual([]);
+  });
+});
+
+describe('черновик, отложенный из-за расхождения с сервером', () => {
+  const draft = { content: '<p>Разошедшийся</p>', base: 't0', savedAt: 1 };
+
+  it('удаление книги с этого устройства убирает и его', async () => {
+    setDraftAside('c1', draft);
+    await forgetBookOnDevice('b1', ['c1']);
+    expect(hasDrafts()).toBe(false);
+  });
+
+  it('глава ушла в корзину — он остаётся', () => {
+    setDraftAside('c1', draft);
+    forgetDeletedChapter('c1');
+    expect(listDraftsAside('c1')).toHaveLength(1);
   });
 });
 

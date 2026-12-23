@@ -51,7 +51,7 @@ vi.mock('./books', async (orig) => ({
 }));
 
 import { useChapterAutosave, useRecoveredChapterContent, type ChapterAutosave } from './useChapterAutosave';
-import { decideDraft, readDraft, writeDraft } from './chapterDrafts';
+import { clearDraft, decideDraft, hasDrafts, readDraft, writeDraft } from './chapterDrafts';
 import { getChapterContentOfflineAware, type ChapterText } from './chapters';
 import { QUERY_KEYS } from './queries';
 import {
@@ -234,6 +234,45 @@ describe('useRecoveredChapterContent', () => {
       'c1', 'u1', '<p>старый черновик</p>', 2, 'manual', expect.stringContaining('Несохранённый черновик'),
     );
     expect(readDraft('c1')).toBeNull();
+  });
+
+  const openRecovery = () => act(async () => {
+    root.render(createElement(QueryClientProvider, { client: qc }, createElement(Harness), createElement(RecoveryHarness)));
+  });
+  const closeRecovery = () => act(async () => {
+    root.render(createElement(QueryClientProvider, { client: qc }, createElement(Harness)));
+  });
+
+  it('конфликтующий черновик переживает неудачное архивирование и новый набор и уходит в «Версии» при следующем открытии', async () => {
+    createVersion.mockImplementationOnce(() => Promise.reject(new Error('нет связи')));
+    writeDraft('c1', '<p>старый черновик</p>', 'v1');
+    await openRecovery();
+    expect(api.notice).toMatch(/остаётся на этом устройстве/);
+    // Автор печатает дальше, и это сохраняется: место черновика переписано и очищено.
+    writeDraft('c1', '<p>новый набор</p>', 'v2');
+    clearDraft('c1');
+    expect(hasDrafts()).toBe(true);
+
+    await closeRecovery();
+    createVersion.mockClear();
+    await openRecovery();
+
+    expect(createVersion).toHaveBeenCalledExactlyOnceWith(
+      'c1', 'u1', '<p>старый черновик</p>', 2, 'manual', expect.stringContaining('Несохранённый черновик'),
+    );
+    expect(hasDrafts()).toBe(false);
+  });
+
+  it('пока отложенный черновик пишется в «Версии», повторное открытие главы его не задваивает', async () => {
+    let release!: () => void;
+    createVersion.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
+    writeDraft('c1', '<p>старый черновик</p>', 'v1');
+    await openRecovery();
+    await closeRecovery();
+    await openRecovery();
+    expect(createVersion).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); });
+    expect(hasDrafts()).toBe(false);
   });
 });
 

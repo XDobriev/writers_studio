@@ -12,7 +12,18 @@ import {
   type SaveState,
 } from './chapters';
 import { invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
-import { clearDraft, decideDraft, listLostTexts, readDraft, writeDraft, type DraftDecision } from './chapterDrafts';
+import {
+  clearDraft,
+  decideDraft,
+  forgetDraftAside,
+  listDraftsAside,
+  listLostTexts,
+  readDraft,
+  setDraftAside,
+  writeDraft,
+  type ChapterDraft,
+  type DraftDecision,
+} from './chapterDrafts';
 import { createVersion } from './versions';
 import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import type { DraftScene, DraftScenePatch } from './draftScenes';
@@ -92,6 +103,8 @@ type ShownText = { content: string; updatedAt?: string | null; fromDraft?: boole
 type ContentCache = { id: string; content: string; updatedAt?: string | null; fromDraft?: boolean };
 
 const timeLabel = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+// Отложенные черновики, которые сейчас пишутся в «Версии»: повторное открытие главы их не задваивает.
+const archivingDrafts = new Set<string>();
 
 type ChapterFlight = SaveFlight<ChapterPatch> & { createBookId?: string };
 type DraftFlight = SaveFlight<DraftScenePatch> & { createBookId?: string };
@@ -1484,22 +1497,38 @@ export function useRecoveredChapterContent(
       const html = decision.draft.content;
       schedule(chapterId, { content: html, words: countWords(html) });
       setNotice(`Восстановлен текст, который не успел сохраниться (${timeLabel(new Date(decision.draft.savedAt))}).`);
-    } else if (decision.kind === 'conflict' && userId) {
-      const html = decision.draft.content;
-      void createVersion(chapterId, userId, html, countWords(html), 'manual',
-        `Несохранённый черновик · ${timeLabel(new Date(decision.draft.savedAt))}`)
+    }
+    // Откладываем сразу, до первой набранной буквы: она переписала бы черновик.
+    const conflicted = decision.kind === 'conflict' ? decision.draft : null;
+    const aside = conflicted ? setDraftAside(chapterId, conflicted) : false;
+    if (!userId) return;
+    const archive = (key: string, draft: ChapterDraft, forget: () => void) => {
+      if (archivingDrafts.has(key)) return;
+      archivingDrafts.add(key);
+      void createVersion(chapterId, userId, draft.content, countWords(draft.content), 'manual',
+        `Несохранённый черновик · ${timeLabel(new Date(draft.savedAt))}`)
         .then(() => {
-          const currentDraft = readDraft(chapterId);
-          if (currentDraft
-            && currentDraft.content === decision.draft.content
-            && currentDraft.base === decision.draft.base
-            && currentDraft.savedAt === decision.draft.savedAt) {
-            clearDraft(chapterId);
-          }
+          forget();
           void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(chapterId) });
           setNotice('Найден несохранённый текст, но глава с тех пор менялась. Он сохранён в «Версиях» главы.');
         })
-        .catch(() => { /* черновик остаётся — повторим при следующем открытии */ });
+        .catch(() => {
+          setNotice('Найден несохранённый текст, но сохранить его в «Версии» пока не вышло. Он остаётся на этом устройстве: попробуем ещё раз, когда вы снова откроете главу.');
+        })
+        .finally(() => { archivingDrafts.delete(key); });
+    };
+    for (const { key, draft } of listDraftsAside(chapterId)) archive(key, draft, () => forgetDraftAside(key));
+    if (conflicted && !aside) {
+      // Переложить не вышло: пишем с основного места и чистим его, только если там всё то же.
+      archive(chapterId, conflicted, () => {
+        const current = readDraft(chapterId);
+        if (current
+          && current.content === conflicted.content
+          && current.base === conflicted.base
+          && current.savedAt === conflicted.savedAt) {
+          clearDraft(chapterId);
+        }
+      });
     }
   }, [chapterId, decision, schedule, setNotice, userId, queryClient]);
 
