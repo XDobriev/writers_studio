@@ -90,9 +90,10 @@ begin
     raise exception 'L-14: бесплатный редактор обрезал историю Lifetime-владельца: осталось % из 26', r.autos;
   end if;
 
-  -- Все сочетания. 25 копий: 1…14 дней, по минуте до и после границы в 30 дней, 31…39 дней.
-  -- Платный владелец: уходят только старше 30 дней (остаются 15 и новая).
-  -- Бесплатный: остаются 10 последних (новая и 1…9 дней).
+  -- Все сочетания. 25 копий владельца: 1…14 дней, по минуте до и после границы в 30 дней,
+  -- 31…39 дней. Пишет владелец: в платной уходят старше 30 дней (остаются 15 и новая), в
+  -- бесплатной остаются 10 последних (новая и 1…9 дней). Пишет редактор: копии владельца
+  -- не трогаются (L-43).
   select array_agg(make_interval(days => i)) into ages from generate_series(1, 14) i;
   ages := ages
     || (interval '30 days' - interval '1 minute')
@@ -103,8 +104,8 @@ begin
     foreach editor_kind in array kinds loop
       foreach writer in array array['owner', 'editor'] loop
         paid := owner_kind in ('pro', 'lifetime', 'trial');
-        want_autos := case when paid then 16 else 10 end;
-        want_oldest := case when paid then 29 else 9 end;
+        want_autos := case when writer = 'editor' then 26 when paid then 16 else 10 end;
+        want_oldest := case when writer = 'editor' then 39 when paid then 29 else 9 end;
         select * into r from pg_temp.scenario(owner_kind, editor_kind, writer, ages);
         if r.autos <> want_autos or r.oldest_days <> want_oldest
            or r.named <> 1 or r.neighbour <> 25 then
