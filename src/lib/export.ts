@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import { sanitizeChapterHtml } from './sanitizeChapter';
 import { isImageUrl } from '../components/CoverPicker';
 import { type Book } from './supabase';
 import { type Chapter } from './chapters';
@@ -428,7 +428,7 @@ export function buildHtmlDoc(book: Book, chapters: Chapter[], opts: BuildOpts): 
   const body = chapters.map((ch) => {
     const title = opts.includeChapterTitles ? `<h2 class="chapter-title">${escapeHtml(exportChapterTitle(ch.title))}</h2>` : '';
     const notesHtml = opts.includeNotes ? notesBlockHtml(chapterNotes(opts.notes, ch.id)) : '';
-    const sanitized = DOMPurify.sanitize(ch.content || '', { FORBID_TAGS: ['input', 'label'] });
+    const sanitized = sanitizeChapterHtml(ch.content || '', { checkboxes: false });
     const content = inlineChapterImages(opts.paragraphStyle !== 'spacing' ? addNoIndentToFirst(sanitized) : sanitized, opts.chapterImages);
     return title + content + notesHtml;
   }).join('\n');

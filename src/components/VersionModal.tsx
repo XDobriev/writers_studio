@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import DOMPurify from 'dompurify';
+import { sanitizeChapterHtml } from '../lib/sanitizeChapter';
 import { useQueryClient } from '@tanstack/react-query';
 import { getVersionContent, createVersion, type ChapterVersionMeta } from '../lib/versions';
 import { updateChapter, getChapterState, countWords, type ChapterMeta } from '../lib/chapters';
@@ -144,7 +144,7 @@ export function VersionModal({
   );
 
   const safeContent = useMemo(
-    () => (content !== null ? DOMPurify.sanitize(content) : ''),
+    () => (content !== null ? sanitizeChapterHtml(content) : ''),
     [content],
   );
 

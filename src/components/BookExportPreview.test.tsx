@@ -14,6 +14,12 @@ vi.mock('../lib/queries', () => ({
     if (chapterId === 'ch-1') {
       return { data: { id: 'ch-1', content: '<p>Текст первой главы книги.</p>' }, isLoading: false };
     }
+    if (chapterId === 'ch-markup') {
+      const content = '<form action="https://example.com/"><input type="password"></form><style>p{display:none}</style>'
+        + '<p style="text-align: center; position: fixed">По центру</p>'
+        + '<ul data-type="taskList"><li data-checked="true"><label><input type="checkbox" checked><span></span></label><div><p>задача</p></div></li></ul>';
+      return { data: { id: 'ch-markup', content }, isLoading: false };
+    }
     return { data: undefined, isLoading: false };
   },
 }));
@@ -240,6 +246,15 @@ describe('BookExportPreview', () => {
     expect(openLocations({})).not.toContain('Столица северных земель');
     act(() => root?.unmount());
     expect(openLocations({ includeLocationRole: true })).toContain('Столица северных земель');
+  });
+
+  it('показывает в тексте главы только разметку редактора, как и выгрузка', () => {
+    const el = mount({ includeTitlePage: false, selectedChapters: [{ ...dummyChapters[0], id: 'ch-markup' }] });
+
+    const prose = el.querySelector('.book-preview-prose')!;
+    expect(prose.querySelector('form, input, label, style')).toBeNull();
+    expect(prose.querySelector('p')?.getAttribute('style')).toBe('text-align: center;');
+    expect(prose.textContent).toContain('задача');
   });
 
   it('отображает карту книги', () => {

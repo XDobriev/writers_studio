@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import DOMPurify from 'dompurify';
+import { sanitizeChapterHtml } from '../lib/sanitizeChapter';
 import { supabase } from '../lib/supabase';
 import type { Book } from '../lib/supabase';
 import { LogoMark } from '../components/LogoMark';
@@ -162,7 +162,7 @@ export default function ShareBook() {
               <div
                 className="tiptap"
                 style={{ font: '400 var(--fs-title)/1.75 var(--font-serif)', color: 'var(--ink)', maxWidth: 640 }}
-                dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(active.content) }}
+                dangerouslySetInnerHTML={{ __html: sanitizeChapterHtml(active.content) }}
               />
               <div style={{ display: 'flex', gap: 8, marginTop: 40, paddingTop: 24, borderTop: '1px solid var(--border-soft)' }}>
                 {chapters.findIndex(c => c.id === activeId) > 0 && (
