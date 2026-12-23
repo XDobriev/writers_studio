@@ -1,5 +1,4 @@
 import JSZip from 'jszip';
-import DOMPurify from 'dompurify';
 import type { Book } from './supabase';
 import type { Chapter } from './chapters';
 import {
@@ -17,6 +16,7 @@ import {
   appendixHtml,
   BOOK_NOTES_TITLE,
 } from './export';
+import { sanitizeChapterFragment } from './sanitizeChapter';
 import { OWN_EXPORT_MARK, serializeXhtml } from './exportModel';
 import { todayLocalISODate } from './dates';
 
@@ -26,18 +26,25 @@ interface EpubChapterImage {
 }
 
 /**
+ * Адрес, который годится в книге, или null. Относительную ссылку и якорь читалка ищет внутри
+ * файла, не находит, и epubcheck отклоняет книгу.
+ */
+function externalHref(href: string): string | null {
+  try {
+    const url = new URL(href);
+    return ['http:', 'https:', 'mailto:', 'tel:'].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * HTML главы -> XHTML: читалки (Apple Books, Kobo, epubcheck) разбирают главу XML-парсером,
- * и `&nbsp;`, `<br>`, `<hr>` без закрытия делают её невалидной. Чекбоксы списка задач
- * в книге не нужны. Заголовки в тексте опускаем ниже заголовка главы (h2).
+ * и `&nbsp;`, `<br>`, `<hr>` без закрытия делают её невалидной. Остаётся только разметка
+ * редактора, без чекбоксов списка задач. Заголовки в тексте опускаем ниже заголовка главы (h2).
  */
 function chapterHtmlToXhtml(html: string, demoteHeadings: boolean, findImage: (src: string) => EpubChapterImage | null): string {
-  const frag = DOMPurify.sanitize(html, {
-    USE_PROFILES: { html: true },
-    FORBID_TAGS: ['input', 'label', 'button', 'form'],
-    RETURN_DOM_FRAGMENT: true,
-  });
-  // null — вход не разобрался. Пустая глава в книге вместо ошибки означала бы потерю текста.
-  if (!frag) throw new Error('Не удалось разобрать текст главы');
+  const frag = sanitizeChapterFragment(html, { checkboxes: false });
   if (demoteHeadings) {
     for (const h of Array.from(frag.querySelectorAll('h1, h2'))) {
       const h3 = h.ownerDocument.createElement('h3');
@@ -45,6 +52,11 @@ function chapterHtmlToXhtml(html: string, demoteHeadings: boolean, findImage: (s
       while (h.firstChild) h3.appendChild(h.firstChild);
       h.replaceWith(h3);
     }
+  }
+  for (const link of Array.from(frag.querySelectorAll('a'))) {
+    const href = externalHref(link.getAttribute('href') ?? '');
+    if (href) link.setAttribute('href', href);
+    else link.replaceWith(...Array.from(link.childNodes));
   }
   for (const img of Array.from(frag.querySelectorAll('img'))) {
     const image = findImage(img.getAttribute('src') ?? '');
