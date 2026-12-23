@@ -2135,6 +2135,8 @@ select.input {
   color: var(--ink); overflow-wrap: break-word;
 }
 .rp-chapter-text p { margin: 0 0 0.7em; }
+/* Пустой абзац — смена сцены: без высоты он схлопнулся бы с отступами соседей. */
+.rp-chapter-text p:empty { min-height: 1.65em; }
 .rp-chapter-text h1, .rp-chapter-text h2, .rp-chapter-text h3 { font-size: 1.1em; margin: 1em 0 0.5em; }
 .rp-chapter-text img { max-width: 100%; height: auto; }
 .rp-chapter-text blockquote { margin: 0 0 0.7em; padding-left: 12px; border-left: 2px solid var(--border); }

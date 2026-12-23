@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -49,6 +50,18 @@ describe('другая глава в правой панели', () => {
     expect(select().value).toBe('c1');
     expect([...select().options].map((o) => o.value)).toEqual(['c1', 'c3']);
     expect(container.textContent).toContain('Текст c1');
+  });
+
+  it('пустая строка между сценами не схлопывается', () => {
+    content.state = () => ({ data: { content: '<p>Раз.</p><p></p><p>Два.</p>' }, isPending: false, isError: false });
+    render('book-blank', 'c2');
+    const blank = container.querySelectorAll('.rp-chapter-text p')[1];
+    // Высоту jsdom не считает: проверяем, что на пустой абзац действует правило с высотой.
+    const css = readFileSync('src/styles/design-system.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const tall = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selectors, body]) => selectors.includes('.rp-chapter-text') && /min-height/.test(body))
+      .some(([, selectors]) => blank.matches(selectors.trim()));
+    expect(tall).toBe(true);
   });
 
   it('у первой главы открывает следующую', () => {
