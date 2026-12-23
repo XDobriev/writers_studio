@@ -20,6 +20,7 @@ import { clearAllDrafts, clearDraft, forgetDraftAside, forgetLostText, listDraft
 import { forgetSpellcheckChoice } from './spellcheckSetting';
 import { htmlToText } from './htmlUtils';
 import { longTextOf, mergeSeen, type SeenText } from './longText';
+import { containsWhole } from './textContainment';
 
 const DB_NAME = 'avtorstudio-offline';
 const DB_VERSION = 1;
@@ -302,7 +303,45 @@ export type OutboxItem = (
       patch: ConnectionPatch;
       queuedAt: number;
     }
-) & { rev?: number };
+  // Текст, вытесненный из очереди другой вкладкой (L-36): уходит в «Версии» главы или
+  // сценой-копией. `entityId` — глава или сцена, откуда он.
+  | {
+      id: string;
+      kind: 'chapter_copy';
+      entityId: string;
+      bookId: string;
+      payload: { content: string; title?: string };
+      queuedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'draft_copy';
+      entityId: string;
+      bookId: string;
+      payload: { content: string; title?: string; position?: number };
+      queuedAt: number;
+    }
+) & {
+  rev?: number;
+  /** Цепочка правок, набравшая текст записи (TextAuthor). */
+  writer?: string;
+};
+
+/**
+ * Кто пишет текст главы или сцены в общую очередь. `writer` — цепочка правок одного редактора,
+ * новая после каждой подстановки текста извне; `seen` — подставленный текст. Чужой неотправленный
+ * текст, которого редактор не видел, при замене или снятии записи перекладывается в копию.
+ */
+export interface TextAuthor {
+  writer: string;
+  seen?: string;
+  /** Что цепочка записала в прошлый раз: не меняв, чужую запись этим текстом не перезаписывают. */
+  wrote?: string;
+  /** Название — для сцены-копии. */
+  title?: string;
+  /** Чужой текст переложен в копию. */
+  onCopy?: () => void;
+}
 
 export type OutboxDeleteItem = Extract<
   OutboxItem,
@@ -830,6 +869,67 @@ function mergeOutboxItem(existing: OutboxItem | undefined, next: OutboxItem): Ou
   return withNextRev(existing, merged);
 }
 
+/** Только пустые абзацы: набирать было нечего. */
+const isBlankHtml = (html: string) => !html.replace(/<\/?(p|br|div)[^>]*>/gi, '').trim();
+
+/** Текст главы или сцены, лежащий в записи очереди. */
+function queuedText(item: OutboxItem | undefined): string | undefined {
+  switch (item?.kind) {
+    case 'chapter_create':
+    case 'draft_create':
+    case 'chapter_copy':
+    case 'draft_copy':
+      return item.payload.content;
+    case 'chapter_update':
+    case 'draft_update':
+      return item.patch.content;
+    default:
+      return undefined;
+  }
+}
+
+/** `chapter:<id>` → `chapter_copy:<id>:<writer>`: по копии на цепочку правок. */
+const copyKey = (key: string, writer: string) => `${key.replace(':', '_copy:')}:${writer}`;
+
+/** В записи текст другой цепочки правок, которого этот редактор не видел. */
+export function holdsUnseenText(item: OutboxItem, by: TextAuthor): boolean {
+  const text = queuedText(item);
+  return item.writer !== by.writer && text !== undefined && !(by.seen !== undefined && containsWhole(by.seen, text));
+}
+
+/**
+ * Копия текста, который пропал бы из очереди: его набрала другая вкладка, `by` его не видела, и
+ * в том, что остаётся (`text`), его целиком нет. null — терять нечего.
+ */
+function displacedCopy(existing: OutboxItem | undefined, text: string | undefined, by: TextAuthor): OutboxItem | null {
+  if (!existing || !holdsUnseenText(existing, by)) return null;
+  if (existing.kind !== 'chapter_create' && existing.kind !== 'chapter_update'
+    && existing.kind !== 'draft_create' && existing.kind !== 'draft_update') return null;
+  const content = queuedText(existing);
+  if (content === undefined || isBlankHtml(content)) return null;
+  // Ровно то, от чего начинали: набранного в нём нет.
+  if ((existing.kind === 'chapter_update' || existing.kind === 'draft_update') && content === existing.baseContent) return null;
+  if (text !== undefined && containsWhole(text, content)) return null;
+  const fields: { title?: string; position?: number } = 'payload' in existing ? existing.payload : existing.patch;
+  const common = {
+    id: copyKey(existing.id, existing.writer ?? newClientUuid()),
+    entityId: existing.entityId,
+    bookId: existing.bookId,
+    queuedAt: Date.now(),
+    // Свой у каждой перезаписи: completeOutboxItem по совпавшему rev снял бы и ещё не отправленную.
+    rev: 1 + Math.floor(Math.random() * 1e9),
+  };
+  const title = by.title ?? fields.title;
+  return existing.kind === 'chapter_create' || existing.kind === 'chapter_update'
+    ? { ...common, kind: 'chapter_copy', payload: { content, title } }
+    : { ...common, kind: 'draft_copy', payload: { content, title, position: fields.position } };
+}
+
+/** Своя прежняя копия не нужна, когда записываемый текст содержит её целиком. */
+function ownCopyToDrop(key: string, text: string | undefined, by: TextAuthor) {
+  return text !== undefined ? { id: copyKey(key, by.writer), within: text } : undefined;
+}
+
 /** Преобразует *_create в *_update, если за время полёта create на сервер пользователь допечатал новые поля.
  * `baseUpdatedAt: null` здесь намеренно (B-48, отклонено): строку только что создали мы, `updated_at` ответа
  * сюда не доходит, а чужой правке между созданием и догоняющей правкой взяться неоткуда. */
@@ -847,6 +947,7 @@ function convertCreateToUpdate(item: OutboxItem): OutboxItem {
         baseUpdatedAt: null,
         queuedAt: item.queuedAt,
         rev: nextRev,
+        writer: item.writer,
       };
     }
     case 'draft_create': {
@@ -860,6 +961,7 @@ function convertCreateToUpdate(item: OutboxItem): OutboxItem {
         baseUpdatedAt: null,
         queuedAt: item.queuedAt,
         rev: nextRev,
+        writer: item.writer,
       };
     }
     case 'note_create':
@@ -913,11 +1015,36 @@ function convertCreateToUpdate(item: OutboxItem): OutboxItem {
 // IndexedDB (в одной readwrite-транзакции) или памяти (если IndexedDB недоступна
 // или транзакция упала). Зеркало в памяти и индекс известных ключей обновляются здесь же.
 
-/** `put` — сохранить запись; `delete` — убрать; null — ничего не менять. */
-type OutboxDecision = { put: OutboxItem } | { delete: true } | null;
+/**
+ * `put` — сохранить запись; `delete` — убрать; null — ничего не менять. Вместе с этим в той же
+ * транзакции: `copy` — сохранить вытесненный текст, `drop` — убрать копию, вошедшую в `within`.
+ */
+type OutboxDecision =
+  | (({ put: OutboxItem } | { delete: true }) & { copy?: OutboxItem | null; drop?: { id: string; within: string } })
+  | null;
+
+function isCovered(item: OutboxItem | undefined, within: string): boolean {
+  const text = queuedText(item);
+  return text !== undefined && containsWhole(within, text);
+}
+
+/** Вытесненное и вошедшее в новый текст — зеркалу в памяти и индексу ключей. */
+function applyCopiesToMemory(decision: OutboxDecision): void {
+  if (!decision) return;
+  const { copy, drop } = decision;
+  if (drop && isCovered(memOutbox.get(drop.id), drop.within)) {
+    memOutbox.delete(drop.id);
+    knownOutboxKeys.delete(drop.id);
+  }
+  if (copy) {
+    memOutbox.set(copy.id, copy);
+    knownOutboxKeys.add(copy.id);
+  }
+}
 
 function applyDecisionToMemory(id: string, decision: OutboxDecision): void {
   if (!decision) return;
+  applyCopiesToMemory(decision);
   if ('delete' in decision) {
     memOutbox.delete(id);
     knownOutboxKeys.delete(id);
@@ -949,6 +1076,14 @@ function decideInIndexedDb(
       if (!decision) return;
       if ('delete' in decision) store.delete(id);
       else store.put(decision.put);
+      const { copy, drop } = decision;
+      if (copy) store.put(copy);
+      if (drop) {
+        const dropReq = store.get(drop.id);
+        dropReq.onsuccess = () => {
+          if (isCovered(dropReq.result as OutboxItem | undefined, drop.within)) store.delete(drop.id);
+        };
+      }
     };
     getReq.onerror = () => reject(getReq.error);
     tx.oncomplete = () => resolve(decision);
@@ -981,6 +1116,7 @@ function mutateOutboxKey(
         decision = decide(memOutbox.get(id));
         if (decision && 'put' in decision) memoryOnlyKeys.add(id);
         else memoryOnlyKeys.delete(id);
+        if (decision?.copy) memoryOnlyKeys.add(decision.copy.id);
         setWriteFailed(true);
       }
     }
@@ -989,9 +1125,48 @@ function mutateOutboxKey(
   });
 }
 
-export function upsertOutboxItem(item: OutboxItem): Promise<void> {
+/** Та же запись без своего прежнего текста и отсчёта под него: название и статус доходят. */
+function withoutText(item: OutboxItem): OutboxItem {
+  if (item.kind !== 'chapter_update' && item.kind !== 'draft_update') return item;
+  const { content: _c, words: _w, ...patch } = item.patch;
+  return { ...item, patch, sentContent: undefined };
+}
+
+/** Склейка записи с тем, что уже в очереди; с `by` чужой невиденный текст уходит в копию. */
+function decideUpsert(existing: OutboxItem | undefined, item: OutboxItem, by?: TextAuthor): NonNullable<OutboxDecision> {
+  const merged = mergeOutboxItem(existing, item);
+  // Удалённое не воскрешается, а запись без текста текст и его автора не меняет.
+  const text = queuedText(item);
+  if (merged === existing) return { put: merged };
+  if (text === undefined) return { put: { ...merged, writer: existing?.writer } };
+  if (!by) return { put: { ...merged, writer: undefined } };
+  // Набирать здесь после прошлой записи не набирали, а в очереди уже другой вкладки: оставить её.
+  if (existing && existing.writer !== by.writer && by.wrote === text) {
+    return { put: { ...mergeOutboxItem(existing, withoutText(item)), writer: existing.writer } };
+  }
+  const put: OutboxItem = { ...merged, writer: by.writer };
+  const copy = displacedCopy(existing, text, by);
+  // Отсчёт и «своя отправка» принадлежали вытесненному тексту: у нового они свои.
+  if (copy && (put.kind === 'chapter_update' || put.kind === 'draft_update')
+    && (item.kind === 'chapter_update' || item.kind === 'draft_update')) {
+    put.sentContent = item.sentContent;
+    if (item.baseUpdatedAt) {
+      put.baseUpdatedAt = item.baseUpdatedAt;
+      put.baseContent = item.baseContent;
+    }
+  }
+  return { put, copy, drop: ownCopyToDrop(item.id, text, by) };
+}
+
+/** `by` — для набранного текста главы и сцены: чужой невиденный не пропадает (L-36). */
+export function upsertOutboxItem(item: OutboxItem, by?: TextAuthor): Promise<void> {
   claimOutboxKey(item.id);
-  return mutateOutboxKey(item.id, (existing) => ({ put: mergeOutboxItem(existing, item) }));
+  let copied = false;
+  return mutateOutboxKey(item.id, (existing) => {
+    const decision = decideUpsert(existing, item, by);
+    copied = Boolean(decision.copy);
+    return decision;
+  }).then(() => { if (copied) by?.onCopy?.(); });
 }
 
 /** `rev` не растёт: это пометка той же отправки, а не новая запись, и `completeOutboxItem` её уберёт. */
@@ -1131,11 +1306,36 @@ function rebaseSentText(item: OutboxItem, sent: OutboxItem): OutboxItem {
   return typeof text === 'string' ? { ...item, sentContent: text } : item;
 }
 
-export function replaceOutboxItem(item: OutboxItem): Promise<void> {
+/**
+ * Создание главы или сцены могут отправить две вкладки разом, и вторая перезапишет текст первой
+ * без сверки: чужой невиденный текст из записи `*_create` до отправки уходит в копию.
+ */
+export function copyForeignCreate(id: string, by: TextAuthor, sent: string): Promise<void> {
+  let copied = false;
+  return mutateOutboxKey(id, (existing) => {
+    if (existing?.kind !== 'chapter_create' && existing?.kind !== 'draft_create') return null;
+    const copy = displacedCopy(existing, sent, by);
+    copied = Boolean(copy);
+    return copy ? { put: existing, copy } : null;
+  }, 'on-change').then(() => { if (copied) by.onCopy?.(); });
+}
+
+export function replaceOutboxItem(item: OutboxItem, by?: TextAuthor): Promise<void> {
   claimOutboxKey(item.id);
   if (!isDeleteKind(item.kind)) forgetKeptDeleteByOutboxId(item.id);
+  let copied = false;
   // Всегда уведомляем подписчиков (например, смена chapter_create → chapter_update разблокирует note_create).
-  return mutateOutboxKey(item.id, (existing) => ({ put: withNextRev(existing, item) }));
+  return mutateOutboxKey(item.id, (existing) => {
+    if (!by) return { put: withNextRev(existing, item) };
+    const text = queuedText(item);
+    const copy = displacedCopy(existing, text, by);
+    copied = Boolean(copy);
+    return {
+      put: withNextRev(existing, { ...item, writer: text === undefined ? existing?.writer : by.writer }),
+      copy,
+      drop: ownCopyToDrop(item.id, text, by),
+    };
+  }).then(() => { if (copied) by?.onCopy?.(); });
 }
 
 /** Атомарно трансформирует существующую запись в outbox (если она не удалена и предикат вернул новое значение). */
@@ -1191,7 +1391,13 @@ export async function detachOutboxTimelineFromChapter(bookId: string, chapterId:
   }
 }
 
-export function removeOutboxItem(id: string): Promise<void> {
+/**
+ * Снимает запись. С `by` — после отправки: `sent` уже на сервере, а чужой текст, который редактор
+ * не видел и который в `sent` не вошёл, перед снятием перекладывается в копию. `created` —
+ * отправкой было создание: другая вкладка могла отправить своё поверх без сверки, поэтому
+ * копия своего текста остаётся.
+ */
+export function removeOutboxItem(id: string, by?: TextAuthor, sent?: string, created = false): Promise<void> {
   const hadKey = knownOutboxKeys.delete(id);
   const removal = Symbol();
   pendingRemovals.set(id, removal);
@@ -1199,20 +1405,36 @@ export function removeOutboxItem(id: string): Promise<void> {
   if (id.startsWith('draft:')) forgetKeptEdit('draft_update', id.slice('draft:'.length));
   forgetKeptDeleteByOutboxId(id);
 
+  const release = (existing: OutboxItem | undefined): NonNullable<OutboxDecision> => (by
+    ? { delete: true, copy: displacedCopy(existing, sent, by), drop: created ? undefined : ownCopyToDrop(id, sent, by) }
+    : { delete: true });
+
   return enqueueByKey(id, async () => {
     try {
+      const mirrored = memOutbox.get(id);
       const hadMem = memOutbox.delete(id);
       const db = await openDb();
+      let decision: OutboxDecision;
       if (!db) {
-        if (hadKey || hadMem) notifyOutboxChanged();
-        return;
+        decision = release(mirrored);
+        applyCopiesToMemory(decision);
+        if (hadKey || hadMem || decision.copy || decision.drop) notifyOutboxChanged();
+      } else {
+        try {
+          decision = await decideInIndexedDb(db, id, release);
+          applyCopiesToMemory(decision);
+        } catch {
+          // Запись осталась в базе; копия — хотя бы в памяти вкладки.
+          decision = release(mirrored);
+          applyCopiesToMemory(decision);
+          if (decision.copy) {
+            memoryOnlyKeys.add(decision.copy.id);
+            setWriteFailed(true);
+          }
+        }
+        notifyOutboxChanged();
       }
-      try {
-        const tx = db.transaction(STORE_OUTBOX, 'readwrite');
-        tx.objectStore(STORE_OUTBOX).delete(id);
-        await txDone(tx);
-      } catch { /* noop */ }
-      notifyOutboxChanged();
+      if (decision?.copy) by?.onCopy?.();
     } finally {
       if (pendingRemovals.get(id) === removal) pendingRemovals.delete(id);
     }
@@ -1527,7 +1749,10 @@ async function clearStoresRaw(): Promise<void> {
 // в outbox. Префикс `as-draft:` — чтобы выход из аккаунта стирал и эти копии.
 export type KeptEdit = Extract<OutboxItem, {
   kind: 'draft_update' | 'character_update' | 'timeline_update' | 'location_update' | 'connection_update';
-}>;
+}> & {
+  /** Свободная сцена: текст, подставленный в редактор извне (TextAuthor.seen). */
+  authorSeen?: string;
+};
 
 const KEPT_KEY = /^as-draft:(scene|character|timeline|location|connection):/;
 const KEPT_DELETE_KEY = /^as-draft:delete:(chapter|draft|note|character|timeline):/;
@@ -1676,8 +1901,13 @@ async function restoreKeptEditsRaw(): Promise<void> {
   const activeForeignIds = foreignIds.length > 0 ? await probeActiveForeignDeletes(foreignIds) : new Set<string>();
   const db = await openDb();
   let changed = false;
-  for (const item of kept) {
-    const merge = (existing: OutboxItem | undefined): OutboxDecision => ({ put: mergeOutboxItem(existing, item) });
+  for (const { authorSeen, ...item } of kept) {
+    const by = item.writer ? { writer: item.writer, seen: authorSeen } : undefined;
+    const merge = (existing: OutboxItem | undefined): OutboxDecision => {
+      // Другая вкладка набирала поверх этого текста: её продолжение новее отложенной копии.
+      if (by && existing && existing.writer !== by.writer && isCovered(item, queuedText(existing) ?? '')) return null;
+      return decideUpsert(existing, item, by);
+    };
     let decision: OutboxDecision;
     try {
       decision = db ? await decideInIndexedDb(db, item.id, merge) : merge(memOutbox.get(item.id));

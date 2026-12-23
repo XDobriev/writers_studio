@@ -5,6 +5,8 @@
 //    (useChapterAutosave ими не управляет).
 // Порядок выполнения соблюдает FK:
 // chapter_create → character_create / draft_create → note_create / timeline_create → *_update → *_delete.
+// Копии вытесненного другой вкладкой текста (*_copy) идут вместе с *_update, и при открытом
+// редакторе тоже: он их не отправляет.
 
 import { useEffect, useRef } from 'react';
 import { useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
@@ -12,7 +14,8 @@ import { useAuth } from './auth';
 import { isNavigatorOffline, isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 import { deleteChapter, type ChapterMeta } from './chapters';
 import {
-  errorCode, isBookUnavailable, isGoneOnServer, sendChapterPatch, sendDraftPatch, type SendChapterPatchOptions,
+  errorCode, isBookUnavailable, isGoneOnServer, saveDisplacedChapter, saveDisplacedScene, sendChapterPatch,
+  sendDraftPatch, type SendChapterPatchOptions,
 } from './chapterSync';
 import { clearDraft, keepLostText } from './chapterDrafts';
 import { LONG_TEXT_FIELDS, longTextOf } from './longText';
@@ -79,6 +82,8 @@ const SYNC_PRIORITY: Record<OutboxItem['kind'], number> = {
   timeline_update: 4,
   location_update: 4,
   connection_update: 4,
+  chapter_copy: 4,
+  draft_copy: 4,
   note_delete: 5,
   timeline_delete: 5,
   draft_delete: 5,
@@ -262,6 +267,33 @@ const REPLAY: ReplayTable = {
         cachedAt: Date.now(),
       });
     }
+    return 'sent';
+  },
+
+  async chapter_copy(item, { userId, pendingChapterCreateIds, queryClient }) {
+    // Версии некуда лечь, пока глава не создана на сервере.
+    if (pendingChapterCreateIds.has(item.entityId)) return 'skip';
+    const { content, title } = item.payload;
+    await saveDisplacedChapter({
+      id: item.entityId,
+      bookId: item.bookId,
+      userId,
+      content,
+      queuedAt: item.queuedAt,
+      chapterTitle: queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(item.bookId))
+        ?.find((c) => c.id === item.entityId)?.title ?? title ?? 'Глава',
+    });
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(item.entityId) });
+    // Главу могли удалить: тогда текст ушёл свободной сценой.
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(item.bookId) });
+    return 'sent';
+  },
+
+  async draft_copy(item, { userId }) {
+    const { content, title, position } = item.payload;
+    await saveDisplacedScene({
+      id: item.entityId, bookId: item.bookId, userId, content, title: title ?? '', position: position ?? 0,
+    });
     return 'sent';
   },
 

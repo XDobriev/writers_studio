@@ -39,8 +39,11 @@ export async function createVersion(
   wordCount: number,
   trigger: VersionTrigger,
   label?: string,
+  /** Выведенный id (derivedId) для копий: повтор отправки получит 23505 вместо дубля. */
+  id?: string,
 ): Promise<void> {
   const { error } = await supabase.from('chapter_versions').insert({
+    ...(id && { id }),
     chapter_id: chapterId,
     user_id: userId,
     content,
