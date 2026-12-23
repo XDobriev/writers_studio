@@ -145,3 +145,26 @@ describe('LandingHeroEditor', () => {
     expect(frame().getAttribute('data-theme')).toBe('dark');
   });
 });
+
+describe('снимок из пререндера (G-16)', () => {
+  const DATA = 'data:image/webp;base64,UklGRg==';
+  const phoneSrc = () => host.querySelector('source')!.getAttribute('srcset');
+
+  it('телефонный кадр берётся из пререндера: по адресу он качался бы заново и окно мигнуло бы пустым', () => {
+    const layer = document.createElement('div');
+    layer.id = 'prerender';
+    layer.innerHTML = `<div class="lnd-hero-frame"><picture><source media="(max-width: 639px)" srcset="${DATA}"></picture></div>`;
+    document.body.prepend(layer);
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(LandingHeroEditor)));
+    });
+    layer.remove();
+    expect(phoneSrc()).toBe(DATA);
+  });
+
+  it('без пререндера остаётся обычный адрес', () => {
+    expect(phoneSrc()).toBe(HERO_CAPTURE.phone.src);
+  });
+});

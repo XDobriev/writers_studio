@@ -25,6 +25,7 @@ import { writeFileSync, readFileSync, mkdirSync, existsSync, readdirSync, lstatS
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { inlineEntryStylesheet } from './inline-css.mjs';
+import { inlinePhoneHero } from './inline-hero.mjs';
 
 const STRICT = process.env.PRERENDER_STRICT === '1';
 
@@ -174,7 +175,9 @@ await server.close();
 for (const file of rendered) {
   try {
     const html = readFileSync(file, 'utf8');
-    writeFileSync(file, inlineEntryStylesheet(html, (href) => readFileSync(join(DIST, href), 'utf8')), 'utf8');
+    let out = inlineEntryStylesheet(html, (href) => readFileSync(join(DIST, href), 'utf8'));
+    if (file === join(DIST, 'index.html')) out = inlinePhoneHero(out, (path) => readFileSync(join(DIST, path)));
+    writeFileSync(file, out, 'utf8');
   } catch (err) {
     failed++;
     console.error(`  ✗ ${file}: ${err.message}`);

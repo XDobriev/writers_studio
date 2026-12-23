@@ -45,6 +45,11 @@ export function LandingHeroEditor() {
   const pressedWith = useRef<string | null>(null);
   const nameRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  // Сборка кладёт телефонный снимок прямо в пререндер (scripts/inline-hero.mjs, G-16). Берём ту же
+  // строку: по обычному адресу браузер качал бы картинку заново, и после подмены окно мигнуло бы пустым.
+  const [phoneSrc] = useState(() =>
+    document.querySelector('#prerender .lnd-hero-frame source[srcset^="data:"]')?.getAttribute('srcset')
+      ?? HERO_CAPTURE.phone.src);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -96,7 +101,7 @@ export function LandingHeroEditor() {
         <picture>
           <source
             media="(max-width: 639px)"
-            srcSet={HERO_CAPTURE.phone.src}
+            srcSet={phoneSrc}
             width={HERO_CAPTURE.phone.width}
             height={HERO_CAPTURE.phone.height}
           />
