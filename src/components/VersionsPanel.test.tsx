@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 let ownerPlan: 'paid' | 'free' | 'unknown' | null = null;
 let ownPro = false;
+let isOwner = true;
 let hasNamed = true;
 let emergency: string[] = [];
 let unlabeled = false;
@@ -14,7 +15,7 @@ let modalProps: { version: { id: string } | null; onRestored: (content: string) 
 const version = (id: string, label: string) =>
   ({ id, chapter_id: 'c1', user_id: 'me', word_count: 5, label, trigger: 'manual', created_at: '2026-12-01T10:00:00Z' });
 
-vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ ownerPlan }) }));
+vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ ownerPlan, isOwner }) }));
 vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ isPro: ownPro }) }));
 vi.mock('../lib/useVersionMutations', () => ({ useVersionMutations: () => ({ createNamed: vi.fn(), remove: vi.fn() }) }));
 vi.mock('../lib/queries', () => ({
@@ -45,7 +46,7 @@ function mount(isPro: boolean) {
   return el.textContent ?? '';
 }
 
-beforeEach(() => { ownerPlan = null; ownPro = false; hasNamed = true; emergency = []; unlabeled = false; autos = []; modalProps = null; });
+beforeEach(() => { ownerPlan = null; isOwner = true; ownPro = false; hasNamed = true; emergency = []; unlabeled = false; autos = []; modalProps = null; });
 afterEach(() => act(() => root?.unmount()));
 
 describe('VersionsPanel: тариф книги', () => {
@@ -86,11 +87,12 @@ describe('VersionsPanel: тариф книги', () => {
 
   it('платный соавтор в бесплатной книге видит имеющиеся именованные, но новых не создаёт', () => {
     ownerPlan = 'free';
+    isOwner = false;
     ownPro = true;
     const text = mount(false);
     expect(text).toContain('Моя редакция');
     expect(text).not.toContain('+ Сохранить текущую версию');
-    expect(el.querySelector('[aria-label="Удалить версию"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Удалить версию"]')).toBeNull();
   });
 
   it('платная книга: именованные видны и создаются, предложения Pro нет', () => {
@@ -191,5 +193,37 @@ describe('VersionsPanel: после отката есть путь к прежн
     expect(open).toBeTruthy();
     act(() => open.click());
     expect(modalProps!.version!.id).toBe('before');
+  });
+});
+
+describe('VersionsPanel: кто удаляет версии', () => {
+  const deleteButtons = () => el.querySelectorAll('[aria-label="Удалить версию"]').length;
+
+  // Именованная, автокопия и аварийная: у каждой своя кнопка.
+  const allKinds = () => {
+    autos = [{ id: 'a1', trigger: 'timer', created_at: '2026-12-01T09:00:00Z', word_count: 50 }];
+    emergency = ['Из другого окна · 01.12'];
+  };
+
+  it('в своей книге кнопка есть у каждой копии', () => {
+    allKinds();
+    mount(true);
+    expect(deleteButtons()).toBe(3);
+  });
+
+  it('пока неизвестно, чья книга, кнопки нет', () => {
+    isOwner = false;
+    mount(true);
+    expect(deleteButtons()).toBe(0);
+  });
+
+  it.each(['paid', 'free', 'unknown'] as const)('в чужой книге (тариф %s) кнопки нет: удаляет только владелец', (plan) => {
+    ownerPlan = plan;
+    isOwner = false;
+    ownPro = true;
+    allKinds();
+    mount(true);
+    expect(el.textContent).toContain('Моя редакция');
+    expect(deleteButtons()).toBe(0);
   });
 });

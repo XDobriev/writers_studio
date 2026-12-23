@@ -99,6 +99,20 @@ describe('useBookEntitlements', () => {
     expect(r).toMatchObject({ isPro: false, limits: { canExportRich: false } });
   });
 
+  it('хозяин книги известен только после её загрузки', async () => {
+    seed('me', 'free');
+    expect((await read('b1')).isOwner).toBe(true);
+    act(() => root!.unmount());
+    seed('owner', 'free');
+    rpc.mockResolvedValue({ data: true, error: null });
+    expect((await read('b1')).isOwner).toBe(false);
+    act(() => root!.unmount());
+    // Пока книга грузится, своей её считать нельзя.
+    client.clear();
+    client.setQueryDefaults(QUERY_KEYS.book('b1'), { queryFn: () => new Promise(() => {}) });
+    expect((await read('b1')).isOwner).toBe(false);
+  });
+
   it('без книги (демо): свой тариф', async () => {
     client.setQueryData(QUERY_KEYS.profile('me'), { user_id: 'me', plan: 'lifetime', plan_expires_at: null });
     const r = await read(undefined);
