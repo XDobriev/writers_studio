@@ -86,5 +86,5 @@ export function createVersionKeepAlive(
       label: null,
     }),
     keepalive: true,
-  });
+  }).catch(() => {});
 }
