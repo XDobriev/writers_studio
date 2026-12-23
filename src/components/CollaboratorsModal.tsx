@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Dialog } from './Dialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ErrorBanner } from './ErrorBanner';
 import { Icon } from './Icon';
-import { QUERY_KEYS, useBookCollaborators } from '../lib/queries';
+import { QUERY_KEYS, useBook, useBookCollaborators } from '../lib/queries';
 import {
   ROLE_LABELS, inviteCollaborator, removeCollaborator, revokeInvitation,
   type CollaboratorEntry,
@@ -28,6 +28,13 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
   const queryClient = useQueryClient();
   const emailRef = useRef<HTMLInputElement>(null);
   const { data: entries, error: listError } = useBookCollaborators(bookId, open);
+  // Ссылку для чтения сервер заменяет сам, когда владелец убирает соавтора.
+  const hasShareLink = Boolean(useBook(open ? bookId : undefined).data?.share_token);
+  // Ссылку могли создать на другом устройстве: кэшу книги для предупреждения не верим.
+  useEffect(() => {
+    if (open) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
+  }, [open, bookId, queryClient]);
+  const [linkRotated, setLinkRotated] = useState(false);
 
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -83,8 +90,14 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
   const confirmRemove = async () => {
     if (!removing) return;
     try {
-      if (removing.kind === 'member' && removing.userId) await removeCollaborator(bookId, removing.userId);
-      else if (removing.id) await revokeInvitation(removing.id);
+      if (removing.kind === 'member' && removing.userId) {
+        await removeCollaborator(bookId, removing.userId);
+        if (hasShareLink) {
+          setLinkRotated(true);
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.booksAll() });
+        }
+      } else if (removing.id) await revokeInvitation(removing.id);
       await refresh();
       setRemoving(null);
     } catch (e) {
@@ -147,6 +160,12 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
         {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
         {listError && <ErrorBanner message={toUserMessage(listError)} />}
 
+        {linkRotated && (
+          <p role="status" style={{ margin: 0, font: '400 var(--fs-sm)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>
+            Ссылка для чтения заменена. Новую скопируйте в боковой панели книги.
+          </p>
+        )}
+
         {(notice || link) && (
           <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {notice && <p style={{ margin: 0, font: '400 var(--fs-sm)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>{notice}</p>}
@@ -204,7 +223,7 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
       <ConfirmDialog
         open={!!removing}
         message={removing?.kind === 'member'
-          ? `Убрать ${removing.email ?? 'соавтора'} из книги? Написанное им останется в книге, доступ он потеряет.`
+          ? `Убрать ${removing.email ?? 'соавтора'} из книги? Написанное им останется в книге, доступ он потеряет.${hasShareLink ? ' Ссылка для чтения заменится: прежняя перестанет открываться.' : ''}`
           : 'Отозвать приглашение? Ссылка перестанет работать.'}
         confirmLabel={removing?.kind === 'member' ? 'Убрать' : 'Отозвать'}
         onConfirm={confirmRemove}
