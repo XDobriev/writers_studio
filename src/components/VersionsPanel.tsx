@@ -35,7 +35,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   const { error: versionError, setError: setVersionError, clearError: clearVersionError } = useErrorState();
   const { data: versions = [], isPending, isError, fetchStatus } = useChapterVersions(chapterId);
   const { createNamed, remove } = useVersionMutations(chapterId, userId);
-  const { ownerPlan } = useBookEntitlements(bookId);
+  const { ownerPlan, isOwner } = useBookEntitlements(bookId);
   // Уже созданные именованные платный соавтор видит и в бесплатной книге; создавать новые
   // можно только по тарифу книги.
   const { isPro: ownPro } = useUserDisplay();
@@ -44,6 +44,8 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   // После отката: путь к тексту, который стоял до него (снимок «перед откатом», B-56).
   const [justRestored, setJustRestored] = useState(false);
   const [keptForeign, setKeptForeign] = useState(false);
+  // Удаляет версии только владелец книги (это проверяет и база): остальным кнопки нет.
+  const onDelete = isOwner ? handleDelete : undefined;
   // Смена главы при открытой версии — закрыть её, иначе «Восстановить» ушло бы в чужую главу.
   const [selectedFor, setSelectedFor] = useState(chapterId);
   if (selectedFor !== chapterId) {
@@ -154,7 +156,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         <>
           <SectionLabel>Аварийные копии</SectionLabel>
           {emergency.map((v) => (
-            <VersionCard key={v.id} version={v} isPro={false} withSeconds={false} onOpen={setSelected} onDelete={handleDelete} />
+            <VersionCard key={v.id} version={v} isPro={false} withSeconds={false} onOpen={setSelected} onDelete={onDelete} />
           ))}
         </>
       )}
@@ -164,7 +166,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         <SectionLabel>Именованные версии</SectionLabel>
         {showNamed && named.length > 0 ? (
           named.map((v) => (
-            <VersionCard key={v.id} version={v} isPro={showNamed} withSeconds={false} onOpen={setSelected} onDelete={handleDelete} />
+            <VersionCard key={v.id} version={v} isPro={showNamed} withSeconds={false} onOpen={setSelected} onDelete={onDelete} />
           ))
         ) : isPro ? (
           <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', lineHeight: 1.5, paddingBottom: 2 }}>
@@ -182,7 +184,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
         <div key={day}>
           <SectionLabel>{titleAuto ? `Авто-снимки · ${day.toLowerCase()}` : day}</SectionLabel>
           {dayVersions.map((v) => (
-            <VersionCard key={v.id} version={v} isPro={isPro} withSeconds={crowdedMinutes.has(minuteKey(v.created_at))} onOpen={setSelected} onDelete={handleDelete} />
+            <VersionCard key={v.id} version={v} isPro={isPro} withSeconds={crowdedMinutes.has(minuteKey(v.created_at))} onOpen={setSelected} onDelete={onDelete} />
           ))}
         </div>
       ))}
@@ -312,7 +314,7 @@ function VersionCard({ version, isPro, withSeconds, onOpen, onDelete }: {
   /** В этой минуте есть ещё снимок: время показываем с секундой. */
   withSeconds: boolean;
   onOpen: (v: ChapterVersionMeta) => void;
-  onDelete: (id: string, e: React.MouseEvent) => void;
+  onDelete?: (id: string, e: React.MouseEvent) => void;
 }) {
   const isNamed = version.label !== null;
   const title = version.label ?? formatTime(version.created_at, withSeconds);
@@ -355,7 +357,7 @@ function VersionCard({ version, isPro, withSeconds, onOpen, onDelete }: {
           {version.word_count ?? 0} сл.{isNamed ? ` · ${formatDateShort(version.created_at)}` : ''}
         </div>
       </button>
-      {isPro && (
+      {isPro && onDelete && (
         <div className="vc-actions">
           <button
             title="Удалить"
