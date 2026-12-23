@@ -52,14 +52,51 @@ const ROLE_TEXT: Record<InviteRole, string> = {
   viewer: 'читателя: вы сможете открыть книгу и прочитать её, не меняя',
 };
 
+// Что считать адресом: схема, www, почта, домен с путём, домен в известной зоне, домен с
+// зоной строчными буквами или IP. «St.Petersburg», «J.K.Rowling» и «Node.js» — обычные слова.
+const ZONES = 'com|net|org|ru|su|info|biz|xyz|top|online|site|shop|store|app|dev|io|co|me|cc|tv|ly|link|click|pro|club'
+  + '|live|space|website|tech|fun|icu|vip|life|world|to|ws|uk|de|fr|es|pl|ua|by|kz|uz|cn|in|nl|eu|us|tk|ml|ga|cf|gq|pw'
+  + '|рф|рус|онлайн|сайт|бел|укр';
+const LINK_RE = new RegExp([
+  String.raw`:\/\/`,
+  String.raw`(?<![\p{L}\p{N}])www\.[\p{L}\p{N}]`,
+  String.raw`[^\s@]@[\p{L}\p{N}_-]+\.[\p{L}\p{N}]`,
+  String.raw`[\p{L}\p{N}-]\.\p{L}{2,}(?::\d+)?\/`,
+  String.raw`[\p{L}\p{N}_-]\.(?:${ZONES}|xn--[a-z0-9-]+)(?![\p{L}\p{N}])`,
+  String.raw`(?:\d{1,3}\.){3}\d{1,3}`,
+].join('|'), 'iu');
+// Зона не из списка: от двух знаков перед точкой и строчными после неё. Без флага i.
+const LOWERCASE_ZONE_RE = /[\p{L}\p{N}_-]{2}\.(?!js(?![a-z]))[a-z]{2,}(?![\p{L}\p{N}])/u;
+const CYRILLIC_ZONE_RE = /[\p{L}\p{N}_-]\.(?:москва|дети)(?![\p{L}\p{N}])/iu;
+
+// Приведённая копия только для проверки: NFKC и удаление невидимых символов не дают записать
+// адрес похожими знаками, но меняют «№», «…», «½» и составные эмодзи.
+function looksLikeLink(word: string): boolean {
+  const plain = word.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/。/g, '.');
+  return [LINK_RE, LOWERCASE_ZONE_RE, CYRILLIC_ZONE_RE].some((re) => re.test(plain));
+}
+
+/**
+ * Имя и название пишет пользователь, а письмо уходит от имени сервиса на чужой адрес:
+ * слова с адресами из этих полей убираются, остальные попадают в письмо как введены.
+ */
+export function withoutLinks(value: string): string {
+  // Обрезка до разбора: поля показываются короче, а длинная строка не должна занимать функцию.
+  return value
+    .slice(0, 500)
+    .split(/\s+/)
+    .filter((word) => word && !looksLikeLink(word))
+    .join(' ');
+}
+
 export function inviteEmail(opts: {
   inviterName: string;
   bookTitle: string;
   role: InviteRole;
   link: string;
 }): { subject: string; html: string; plaintext: string } {
-  const inviter = clip(opts.inviterName, 60) || 'Автор';
-  const title = clip(opts.bookTitle, 120) || 'Без названия';
+  const inviter = clip(withoutLinks(opts.inviterName), 60) || 'Автор';
+  const title = clip(withoutLinks(opts.bookTitle), 120) || 'Без названия';
   const roleLine = ROLE_TEXT[opts.role];
   const lines = [
     `${inviter} приглашает вас в книгу «${title}» в роли ${roleLine}.`,
