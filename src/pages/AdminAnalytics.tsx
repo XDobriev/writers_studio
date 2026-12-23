@@ -6,8 +6,10 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { supabase } from '../lib/supabase';
-import { fetchActivationFunnel, fetchCancellations, type ActivationFunnel, type AdminCancellations } from '../lib/admin';
+import { fetchActivationFunnel, fetchCancellations, fetchLeads, type ActivationFunnel, type AdminCancellations } from '../lib/admin';
 import { ActivationFunnelPanel } from '../components/admin/ActivationFunnelPanel';
+import type { AdminLead } from '../lib/leads';
+import { LeadsPanel } from '../components/admin/LeadsPanel';
 import { CancellationsPanel } from '../components/admin/CancellationsPanel';
 
 const C_ACCENT = 'oklch(0.63 0.16 30)';
@@ -134,6 +136,7 @@ export default function AdminAnalytics({ topUsers }: Props) {
   const [retention, setRetention] = useState<RetentionData | null>(null);
   const [anomalies, setAnomalies] = useState<AnomaliesData | null>(null);
   const [funnel, setFunnel] = useState<ActivationFunnel | null>(null);
+  const [leads, setLeads] = useState<AdminLead[] | null>(null);
   const [cancellations, setCancellations] = useState<AdminCancellations | null>(null);
   const { error: err, setError: setErr } = useErrorState();
 
@@ -161,6 +164,13 @@ export default function AdminAnalytics({ topUsers }: Props) {
 
   useEffect(() => {
     let mounted = true;
+    fetchLeads()
+      .then((data) => {
+        if (mounted) setLeads(data);
+      })
+      .catch((e: unknown) => {
+        if (mounted) setErr(e instanceof Error ? e.message : 'Не удалось загрузить лиды');
+      });
     fetchActivationFunnel()
       .then((data) => {
         if (mounted) setFunnel(data);
@@ -188,7 +198,10 @@ export default function AdminAnalytics({ topUsers }: Props) {
         <ErrorBanner message={err} style={{ marginBottom: 16 }} />
       )}
 
-      <SectionTitle first>Активация — без тестовых аккаунтов</SectionTitle>
+      <SectionTitle first>Лиды — без тестовых аккаунтов</SectionTitle>
+      <LeadsPanel data={leads} />
+
+      <SectionTitle>Активация — без тестовых аккаунтов</SectionTitle>
       <ActivationFunnelPanel data={funnel} />
 
       <SectionTitle>Тренд активности (30 дней)</SectionTitle>

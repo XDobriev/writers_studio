@@ -8,6 +8,8 @@
 // помечены теми же классами. Отключать Вебвизор по маршруту в SPA ненадёжно: он
 // инициализируется один раз и пишет всю сессию, включая переходы после входа.
 
+import { applySourceConsent } from './signupSource';
+
 const COUNTER_ID = 109723861;
 const CONSENT_KEY = 'cookie_consent_v1';
 
@@ -67,6 +69,7 @@ export function getConsent(): ConsentValue | null {
 
 export function setConsent(value: ConsentValue): void {
   try { localStorage.setItem(CONSENT_KEY, value); } catch { /* приватный режим */ }
+  applySourceConsent(value === 'accepted');
   if (value === 'accepted') startAnalytics();
   else if (started) stopAnalytics();
 }

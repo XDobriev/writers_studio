@@ -1020,6 +1020,7 @@ export type Database = {
           recurring_inv_id: string | null
           renewal_reminder_sent_for: string | null
           retention_email_sent_at: string | null
+          signup_source: Json | null
           trial_ends_at: string | null
           trial_started_at: string | null
           trial_used: boolean
@@ -1055,6 +1056,7 @@ export type Database = {
           recurring_inv_id?: string | null
           renewal_reminder_sent_for?: string | null
           retention_email_sent_at?: string | null
+          signup_source?: Json | null
           trial_ends_at?: string | null
           trial_started_at?: string | null
           trial_used?: boolean
@@ -1090,6 +1092,7 @@ export type Database = {
           recurring_inv_id?: string | null
           renewal_reminder_sent_for?: string | null
           retention_email_sent_at?: string | null
+          signup_source?: Json | null
           trial_ends_at?: string | null
           trial_started_at?: string | null
           trial_used?: boolean
@@ -1477,6 +1480,7 @@ export type Database = {
         }[]
       }
       get_admin_retention: { Args: never; Returns: Json }
+      get_admin_leads: { Args: never; Returns: Json }
       get_admin_revenue: { Args: never; Returns: Json }
       get_admin_stats: { Args: never; Returns: Json }
       get_admin_user_detail: { Args: { target_user_id: string }; Returns: Json }
@@ -1575,6 +1579,7 @@ export type Database = {
         Args: { p_inv_id: string }
         Returns: undefined
       }
+      record_signup_source: { Args: { p_source: Json }; Returns: undefined }
       record_writing_progress: {
         Args: {
           p_book_id: string

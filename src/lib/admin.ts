@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { CancelReason } from './cancellations';
+import type { AdminLead } from './leads';
 
 export type Plan = 'free' | 'pro' | 'lifetime';
 export type Tab = 'users' | 'analytics' | 'audit' | 'payments' | 'finances' | 'flags';
@@ -146,6 +147,12 @@ export async function fetchActivationFunnel(): Promise<ActivationFunnel> {
   const { data, error } = await supabase.rpc('get_admin_activation_funnel');
   if (error) throw new AdminRpcError(error.message, error.code);
   return data as unknown as ActivationFunnel;
+}
+
+export async function fetchLeads(): Promise<AdminLead[]> {
+  const { data, error } = await supabase.rpc('get_admin_leads');
+  if (error) throw new AdminRpcError(error.message, error.code);
+  return data as unknown as AdminLead[];
 }
 
 export async function fetchCancellations(): Promise<AdminCancellations> {
