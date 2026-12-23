@@ -260,7 +260,9 @@ async function writeChapterPatch(options: SendChapterPatchOptions): Promise<Chap
       });
     }
   }
-  const forced = await updateChapterMeta(id, patch);
+  // Условие и здесь: пока писалась копия, мог записать кто-то третий. Тогда 0 строк, и повтор
+  // сохранит уже его текст.
+  const forced = await updateChapterMeta(id, patch, server.updated_at);
   return forced ? { status: 'saved', meta: forced, conflict: foreign } : { status: 'unsaved' };
 }
 
