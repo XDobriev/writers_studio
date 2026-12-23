@@ -2,11 +2,23 @@ import { describe, it, expect, vi } from 'vitest';
 
 const insertMock = vi.fn();
 const selectMock = vi.fn();
+const updateEqMock = vi.fn();
+let updatedRow: unknown = null;
 
 vi.mock('./supabase', () => ({
   supabase: {
     from: () => ({
       delete: () => ({ eq: async () => ({ error: null }) }),
+      update: () => {
+        const answer = async () => ({ data: updatedRow, error: null });
+        const chain = {
+          eq: (column: string, value: unknown) => { updateEqMock(column, value); return chain; },
+          select: () => chain,
+          maybeSingle: answer,
+          single: answer,
+        };
+        return chain;
+      },
       insert: (...args: unknown[]) => {
         insertMock(...args);
         return {
@@ -29,7 +41,7 @@ vi.mock('./supabase', () => ({
   },
 }));
 
-import { countChars, countWords, createChaptersBulk, deleteChapter } from './chapters';
+import { countChars, countWords, createChaptersBulk, deleteChapter, updateChapter } from './chapters';
 
 describe('countWords', () => {
   it('пустая строка → 0', () => {
@@ -184,5 +196,18 @@ describe('deleteChapter', () => {
     await deleteChapter('ch-del');
     expect(store.has('as-draft:ch-del')).toBe(false);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('updateChapter с ожидаемой версией', () => {
+  it('ставит условие на updated_at и при 0 строк бросает ошибку, а не молчит', async () => {
+    updatedRow = null;
+    await expect(updateChapter('c1', { content: '<p>a</p>' }, 'v1')).rejects.toThrow('Главу изменили');
+    expect(updateEqMock).toHaveBeenCalledWith('updated_at', 'v1');
+  });
+
+  it('записанную строку возвращает', async () => {
+    updatedRow = { id: 'c1', updated_at: 'v2' };
+    await expect(updateChapter('c1', { title: 'x' })).resolves.toEqual(updatedRow);
   });
 });

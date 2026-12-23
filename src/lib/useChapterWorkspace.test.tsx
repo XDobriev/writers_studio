@@ -156,6 +156,14 @@ describe('useChapterWorkspace', () => {
     expect(ws.activeChapter).toBeNull();
   });
 
+  it('перед восстановлением версии отдаёт окну то, чем вернуть выброшенную правку', async () => {
+    const held = { seen: ['<p>a</p>'], resume: vi.fn() };
+    autosave.discard.mockResolvedValueOnce(held as never);
+    mount('/books/b1/editor?chapter=c2');
+    await expect(ws.beforeRestore()).resolves.toBe(held);
+    expect(autosave.discard).toHaveBeenCalledWith('c2');
+  });
+
   it('сцена пропала: открывается первая глава', () => {
     mount('/books/b1/editor?draft=gone', undefined, []);
     const p = new URLSearchParams(search);

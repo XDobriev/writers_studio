@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { useQueryClient } from '@tanstack/react-query';
 import { getVersionContent, createVersion, type ChapterVersionMeta } from '../lib/versions';
-import { updateChapter, countWords, type ChapterMeta } from '../lib/chapters';
+import { updateChapter, getChapterState, countWords, type ChapterMeta } from '../lib/chapters';
+import { FOREIGN_VERSION_PREFIX } from '../lib/chapterSync';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { stripSoftHyphensFromHtml } from './RichEditor';
 import { invalidateBookStats, QUERY_KEYS } from '../lib/queries';
+import type { RestoreHold } from '../lib/useChapterAutosave';
 
 type WordDiff = { type: 'same' | 'added' | 'removed'; text: string };
 type ParaDiff = { type: 'same'; text: string } | { type: 'changed'; parts: WordDiff[] } | { type: 'added'; text: string } | { type: 'removed'; text: string };
@@ -102,10 +104,11 @@ interface VersionModalProps {
   bookId: string;
   userId: string;
   currentContent: string;
-  onBeforeRestore?: () => void | Promise<void>;
+  onBeforeRestore?: () => Promise<RestoreHold | void>;
   onRebase?: (chapterId: string, updatedAt: string, words?: number) => void;
   onClose: () => void;
-  onRestored: (content: string) => void;
+  /** `keptForeign` — на сервере лежал другой текст, он сохранён отдельной версией. */
+  onRestored: (content: string, keptForeign: boolean) => void;
 }
 
 export function VersionModal({
@@ -186,16 +189,26 @@ export function VersionModal({
     }
     setRestoring(true);
     setRestoreError(null);
+    let held: RestoreHold | void = undefined;
     try {
+      // Снимок текущего контента как точка отмены. Первым: не вышло — редактор и очередь не тронуты.
+      await createVersion(chapterId, userId, currentContent, countWords(currentContent), 'manual');
       // Отменяем незаписанный автосейв редактора и ждём запрос в полёте ДО записи:
       // иначе он долетит после restore и затрёт восстановленную версию.
-      // Сам черновик уже входит в currentContent и сохраняется ниже как точка отмены.
-      await onBeforeRestore?.();
-      // Снимок текущего контента как точка отмены
-      await createVersion(chapterId, userId, currentContent, countWords(currentContent), 'manual');
+      held = await onBeforeRestore?.();
+      // Главу могли переписать не здесь (соавтор, другое устройство): тот текст — тоже в «Версии».
+      const server = await getChapterState(chapterId);
+      if (!server) throw new Error('Главу удалили в другом окне или на другом устройстве.');
+      const keptForeign = Boolean(server.content)
+        && server.content !== currentContent
+        && !held?.seen.includes(server.content);
+      if (keptForeign) {
+        const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        await createVersion(chapterId, userId, server.content, countWords(server.content), 'manual', `${FOREIGN_VERSION_PREFIX} · ${time}`);
+      }
       // Старые версии могли сохраниться с мягкими переносами — в БД их не возвращаем.
       const clean = stripSoftHyphensFromHtml(content);
-      const restored = await updateChapter(chapterId, { content: clean, words: countWords(clean) });
+      const restored = await updateChapter(chapterId, { content: clean, words: countWords(clean) }, server.updated_at);
       onRebase?.(chapterId, restored.updated_at, restored.words);
       queryClient.setQueryData<{ id: string; content: string }>(
         QUERY_KEYS.chapterContent(chapterId),
@@ -209,9 +222,10 @@ export function VersionModal({
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterVersions(chapterId) });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
       void invalidateBookStats(queryClient, bookId);
-      onRestored(clean);
+      onRestored(clean, keptForeign);
       onClose();
     } catch (e) {
+      held?.resume();
       setRestoreError(e instanceof Error ? e.message : 'Не удалось восстановить версию');
     } finally {
       setRestoring(false);

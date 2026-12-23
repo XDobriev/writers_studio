@@ -535,6 +535,7 @@ describe('insertDraftSceneIntoChapter', () => {
     mockGetChapterContent.mockResolvedValueOnce({
       id: 'c1',
       content: '<p>Исходный текст главы</p>',
+      updated_at: 'v7',
     });
     const updatedChapter: Chapter = {
       ...makeChapterMeta('c1', 0, 'Глава 1'),
@@ -550,7 +551,7 @@ describe('insertDraftSceneIntoChapter', () => {
     expect(mockUpdateChapter).toHaveBeenCalledWith('c1', {
       content: '<p>Исходный текст главы</p><p>Дополнительная сцена из четырёх слов</p>',
       words: 8,
-    });
+    }, 'v7');
     expect(mockSceneDelete).toHaveBeenCalledWith('draft-1');
     expect(res).toEqual(updatedChapter);
   });
@@ -563,6 +564,7 @@ describe('insertDraftSceneIntoChapter', () => {
     mockGetChapterContent.mockResolvedValueOnce({
       id: 'c1',
       content: '<p>Основной текст</p>',
+      updated_at: 'v8',
     });
     const updatedChapter: Chapter = {
       ...makeChapterMeta('c1', 0, 'Глава 1'),
@@ -577,7 +579,7 @@ describe('insertDraftSceneIntoChapter', () => {
     expect(mockUpdateChapter).toHaveBeenCalledWith('c1', {
       content: '<p>Эпиграф сцены</p><p>Основной текст</p>',
       words: 4,
-    });
+    }, 'v8');
     expect(mockSceneDelete).toHaveBeenCalledWith('draft-1');
   });
 

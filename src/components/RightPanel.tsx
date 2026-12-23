@@ -26,6 +26,7 @@ import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from './ErrorBanner';
 import { toUserMessage } from '../lib/errors';
 import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
+import type { RestoreHold } from '../lib/useChapterAutosave';
 
 /** Нажатие мышью не уводит курсор из текста. */
 const keepTextFocus = (e: { preventDefault: () => void }) => e.preventDefault();
@@ -55,7 +56,7 @@ interface RightPanelProps {
   currentContent?: string;
   isPro?: boolean;
   onRestoreContent?: (content: string) => void;
-  onBeforeRestore?: () => void | Promise<void>;
+  onBeforeRestore?: () => Promise<RestoreHold | void>;
   onRebase?: (chapterId: string, updatedAt: string, words?: number) => void;
   /** Alt+N из EditorHybrid — переключает панель на заметки и открывает форму */
   showNoteForm?: boolean;

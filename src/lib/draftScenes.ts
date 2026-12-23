@@ -530,10 +530,11 @@ export async function insertDraftSceneIntoChapter(
   const mergedContent = mergeSceneIntoChapterContent(current.content, scene.content, position);
   const words = countWords(mergedContent);
 
+  // Условие на прочитанную версию: записанное за это время в главу не затирается, сцена остаётся.
   const updated = await updateChapter(targetChapterId, {
     content: mergedContent,
     words,
-  });
+  }, current.updated_at);
 
   await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept, mark: MOVE_MARK });
   return updated;

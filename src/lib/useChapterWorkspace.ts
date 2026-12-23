@@ -393,7 +393,7 @@ export function useChapterWorkspace({
   }, [activeChapter, autosave]);
 
   const beforeRestore = useCallback(async () => {
-    if (activeId) await autosave.discard(activeId);
+    if (activeId) return autosave.discard(activeId);
   }, [activeId, autosave]);
 
   const changeStatus = useCallback(async (id: string, status: ChapterStatus) => {

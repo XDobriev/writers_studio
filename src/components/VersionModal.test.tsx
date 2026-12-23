@@ -7,10 +7,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { QUERY_KEYS } from '../lib/queries';
 import type { ChapterMeta } from '../lib/chapters';
 import type { ChapterVersionMeta } from '../lib/versions';
+import type { RestoreHold } from '../lib/useChapterAutosave';
 
 const getVersionContentMock = vi.fn<(id: string) => Promise<string>>();
 const createVersionMock = vi.fn();
 const updateChapterMock = vi.fn();
+const getChapterStateMock = vi.fn();
 
 vi.mock('../lib/versions', () => ({
   getVersionContent: (id: string) => getVersionContentMock(id),
@@ -20,6 +22,7 @@ vi.mock('../lib/versions', () => ({
 vi.mock('../lib/chapters', async (orig) => ({
   ...(await orig<typeof import('../lib/chapters')>()),
   updateChapter: (...args: unknown[]) => updateChapterMock(...args),
+  getChapterState: (...args: unknown[]) => getChapterStateMock(...args),
 }));
 
 vi.mock('./ConfirmDialog', () => ({
@@ -61,6 +64,7 @@ describe('VersionModal restore', () => {
     getVersionContentMock.mockReset();
     createVersionMock.mockReset().mockResolvedValue(undefined);
     updateChapterMock.mockReset();
+    getChapterStateMock.mockReset().mockResolvedValue({ content: '<p>Текущий текст главы</p>', updated_at: 'srv-1' });
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     qc.setQueryData(QUERY_KEYS.chapters('b1'), [chapterMeta]);
     qc.setQueryData(QUERY_KEYS.chapterContent('c1'), { id: 'c1', content: '<p>Текущий текст главы</p>' });
@@ -127,9 +131,9 @@ describe('VersionModal restore', () => {
 
     expect(onBeforeRestore).toHaveBeenCalledTimes(1);
     expect(createVersionMock).toHaveBeenCalledWith('c1', 'u1', '<p>Текущий текст главы</p>', 3, 'manual');
-    expect(updateChapterMock).toHaveBeenCalledWith('c1', { content: '<p>Один два три четыре пять</p>', words: 5 });
+    expect(updateChapterMock).toHaveBeenCalledWith('c1', { content: '<p>Один два три четыре пять</p>', words: 5 }, 'srv-1');
     expect(onRebase).toHaveBeenCalledWith('c1', '2026-06-15T11:00:00Z', 5);
-    expect(onRestored).toHaveBeenCalledWith('<p>Один два три четыре пять</p>');
+    expect(onRestored).toHaveBeenCalledWith('<p>Один два три четыре пять</p>', false);
     expect(qc.getQueryData(QUERY_KEYS.chapterContent('c1'))).toEqual({ id: 'c1', content: '<p>Один два три четыре пять</p>' });
     expect(qc.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters('b1'))?.[0].words).toBe(5);
     expect(qc.getQueryState(QUERY_KEYS.book('b1'))?.isInvalidated).toBe(true);
@@ -464,5 +468,87 @@ describe('VersionModal: границы блоков, inline-разметка и 
 
     act(() => root.unmount());
     container.remove();
+  });
+});
+
+describe('VersionModal: откат не теряет чужой и неотправленный текст', () => {
+  let root: Root;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    getVersionContentMock.mockReset().mockResolvedValue('<p>Из версии</p>');
+    createVersionMock.mockReset().mockResolvedValue(undefined);
+    updateChapterMock.mockReset().mockResolvedValue({ ...chapterMeta, content: '<p>Из версии</p>', words: 2, updated_at: 'srv-3' });
+    getChapterStateMock.mockReset().mockResolvedValue({ content: '<p>Текущий</p>', updated_at: 'srv-1' });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  async function restore(props: { onBeforeRestore?: () => Promise<RestoreHold | void>; onRestored?: (c: string, kept: boolean) => void } = {}) {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <VersionModal open version={version('v1', 2)} chapterId="c1" bookId="b1" userId="u1"
+            currentContent="<p>Текущий</p>" onBeforeRestore={props.onBeforeRestore}
+            onClose={() => {}} onRestored={props.onRestored ?? (() => {})} />
+        </QueryClientProvider>,
+      );
+    });
+    const button = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Восстановить')!;
+    act(() => button.click());
+    await act(async () => {
+      (container.querySelector('[data-testid="confirm-restore"]') as HTMLButtonElement).click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+
+  it('текст, записанный тем временем в другом месте, сохраняется версией, а запись идёт по его updated_at', async () => {
+    getChapterStateMock.mockResolvedValue({ content: '<p>Абзац соавтора</p>', updated_at: 'srv-2' });
+    const onRestored = vi.fn();
+    await restore({ onRestored });
+    expect(createVersionMock).toHaveBeenCalledWith(
+      'c1', 'u1', '<p>Абзац соавтора</p>', 2, 'manual', expect.stringMatching(/^Из другого окна · \d\d:\d\d$/),
+    );
+    expect(updateChapterMock).toHaveBeenCalledWith('c1', { content: '<p>Из версии</p>', words: 2 }, 'srv-2');
+    expect(onRestored).toHaveBeenCalledWith('<p>Из версии</p>', true);
+  });
+
+  it('свой же прежний текст на сервере вторую копию не плодит', async () => {
+    getChapterStateMock.mockResolvedValue({ content: '<p>Уже отправленное</p>', updated_at: 'srv-2' });
+    await restore({ onBeforeRestore: async () => ({ seen: ['<p>Уже отправленное</p>'], resume: () => {} }) });
+    expect(createVersionMock).toHaveBeenCalledTimes(1);
+    expect(updateChapterMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('копия прежнего текста не сохранилась — редактор и очередь не трогаются', async () => {
+    createVersionMock.mockRejectedValue(new Error('нет связи'));
+    const onBeforeRestore = vi.fn(async () => {});
+    await restore({ onBeforeRestore });
+    expect(onBeforeRestore).not.toHaveBeenCalled();
+    expect(updateChapterMock).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('нет связи');
+  });
+
+  it('запись версии не прошла — неотправленный текст возвращается в очередь', async () => {
+    updateChapterMock.mockRejectedValue(new Error('нет связи'));
+    const resume = vi.fn();
+    await restore({ onBeforeRestore: async () => ({ seen: [], resume }) });
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('нет связи');
+  });
+
+  it('главу тем временем удалили — ничего не пишется, набранное возвращается в очередь', async () => {
+    getChapterStateMock.mockResolvedValue(null);
+    const resume = vi.fn();
+    await restore({ onBeforeRestore: async () => ({ seen: [], resume }) });
+    expect(updateChapterMock).not.toHaveBeenCalled();
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Главу удалили');
   });
 });

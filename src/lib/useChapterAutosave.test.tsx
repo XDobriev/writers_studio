@@ -425,6 +425,32 @@ describe('useChapterAutosave', () => {
     expect(readDraft('c1')).toBeNull();
   });
 
+  it('discard: запрос, упавший во время ожидания, не возвращается в очередь и не уйдёт поверх восстановленной версии', async () => {
+    let fail!: () => void;
+    updateChapterMeta.mockImplementationOnce(() => new Promise((_r, reject) => { fail = () => reject(new Error('network')); }));
+    updateChapterMeta.mockImplementation(async (id) => meta(id, 'v3'));
+    act(() => api.scheduleContent('c1', '<p>набрано</p>'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    const p = api.discard('c1');
+    await act(async () => { fail(); await p; });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(updateChapterMeta).toHaveBeenCalledTimes(1);
+    expect(await getOutboxItem(offlineChapters.key('c1'))).toBeNull();
+  });
+
+  it('discard: resume возвращает набранное в очередь с прежней точкой отсчёта', async () => {
+    updateChapterMeta.mockImplementation(async (id) => meta(id, 'v2'));
+    act(() => api.trackShownChapter('c1', { content: '<p>с сервера</p>', updatedAt: 'v1' }));
+    act(() => api.scheduleContent('c1', '<p>набрано</p>'));
+    let held: Awaited<ReturnType<ChapterAutosave['discard']>>;
+    await act(async () => { held = await api.discard('c1'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(updateChapterMeta).not.toHaveBeenCalled();
+    expect(held!.seen).toContain('<p>с сервера</p>');
+    await act(async () => { held!.resume(); await vi.advanceTimersByTimeAsync(800); });
+    expect(updateChapterMeta).toHaveBeenCalledWith('c1', expect.objectContaining({ content: '<p>набрано</p>' }), 'v1');
+  });
+
   it('сохраняет черновик свободной сцены через единый модуль автосохранения', async () => {
     act(() => api.scheduleDraft('d1', { title: 'Сцена 1', content: '<p>Текст сцены</p>' }));
     expect(api.draftSaveState).toBe('saving');

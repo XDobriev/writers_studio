@@ -75,6 +75,12 @@ import { isNavigatorOffline } from './useOnlineStatus';
 
 const DRAFT_THROTTLE_MS = 800;
 
+/** Что осталось от выброшенной правки: `seen` — тексты, которые мы знаем за свои на сервере. */
+export interface RestoreHold {
+  seen: string[];
+  resume: () => void;
+}
+
 // Редактор получил текст без его updated_at: такая база заведомо не совпадёт с сервером,
 // и первое сохранение сравнит тексты вместо того, чтобы довериться чужой отметке времени.
 const UNKNOWN_BASE = '1970-01-01T00:00:00Z';
@@ -612,44 +618,70 @@ export function useChapterAutosave({
 
   // Перед восстановлением версии или удалением главы: выбросить незаписанный патч
   // и дождаться запроса в полёте — иначе он долетит после restore/delete.
-  const discard = useCallback(async (id: string, discardAll = false) => {
+  // `resume` нужен, когда запись, ради которой выбрасывали, не состоялась: набранное
+  // возвращается в очередь с прежней точкой отсчёта.
+  const discard = useCallback(async (id: string, discardAll = false): Promise<RestoreHold> => {
     const pending = chapterQueue.pending;
-    const p = pending.get(id);
-    if (p) {
-      if (discardAll) {
-        pending.delete(id);
-        void removeOutboxItem(offlineChapters.key(id));
-      } else {
-        const { content: _c, words: _w, ...rest } = p;
-        if (Object.keys(rest).length > 0) {
-          pending.set(id, rest);
-          void replaceOutboxItem({
-            id: offlineChapters.key(id),
-            kind: 'chapter_update',
-            entityId: id,
-            bookId: ctxRef.current.bookId ?? '',
-            patch: rest,
-            baseUpdatedAt: baseOf(id),
-            queuedAt: Date.now(),
-          });
-        } else {
+    let dropped: string | undefined;
+    const dropUnsent = () => {
+      const p = pending.get(id);
+      // Первым берётся самое свежее: вернувшийся после ошибки запрос старше набранного за ним.
+      dropped ??= p?.content;
+      if (p) {
+        if (discardAll) {
           pending.delete(id);
           void removeOutboxItem(offlineChapters.key(id));
+        } else {
+          const { content: _c, words: _w, ...rest } = p;
+          if (Object.keys(rest).length > 0) {
+            pending.set(id, rest);
+            void replaceOutboxItem({
+              id: offlineChapters.key(id),
+              kind: 'chapter_update',
+              entityId: id,
+              bookId: ctxRef.current.bookId ?? '',
+              patch: rest,
+              baseUpdatedAt: baseOf(id),
+              queuedAt: Date.now(),
+            });
+          } else {
+            pending.delete(id);
+            void removeOutboxItem(offlineChapters.key(id));
+          }
         }
+      } else {
+        void removeOutboxItem(offlineChapters.key(id));
       }
-    } else {
-      void removeOutboxItem(offlineChapters.key(id));
-    }
+    };
+    dropUnsent();
     await chapterQueue.idle();
+    // Упавший запрос вернул свой патч в очередь: повтор лёг бы поверх того, что запишут следом.
+    if (pending.get(id)?.content !== undefined) dropUnsent();
     // Очередь опустела — повторять нечего, баннер ошибки больше не нужен.
     chapterQueue.settle();
     clearDraft(id);
+    const base = baseRef.current.get(id);
+    const known = knownContentRef.current.get(id);
+    const sent = sentContentRef.current.get(id);
+    const doc = chapterProgressRef.current.get(id);
     baseRef.current.delete(id);
     knownContentRef.current.delete(id);
     sentContentRef.current.delete(id);
     chapterProgressRef.current.delete(id);
     queuedCreateRef.current.delete(id);
-  }, [baseOf, chapterQueue]);
+    return {
+      seen: [known, sent].filter((text): text is string => text !== undefined),
+      resume: () => {
+        if (base !== undefined) baseRef.current.set(id, base);
+        if (known !== undefined) knownContentRef.current.set(id, known);
+        if (sent !== undefined) sentContentRef.current.set(id, sent);
+        if (doc) chapterProgressRef.current.set(id, doc);
+        if (dropped === undefined || removedRef.current.has(id) || pending.get(id)?.content !== undefined) return;
+        schedule(id, { content: dropped, words: countWords(dropped) });
+        persistDraft(id);
+      },
+    };
+  }, [baseOf, chapterQueue, persistDraft, schedule]);
 
   // При удалении главы: отменить отложенное и летящее сохранение и локальный черновик,
   // чтобы после DELETE в БД не улетел запоздалый PATCH и не всплыли ложные баннеры.
