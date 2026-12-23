@@ -177,7 +177,7 @@ async function keepForeignText(
  * тарифе) и заносит в журнал конфликтов книги. Ошибка пробрасывается: без копии писать нельзя.
  */
 export async function preserveForeignScene(
-  source: DraftScene,
+  source: SceneSource & Pick<DraftScene, 'updated_at'>,
   userId: string,
   // Вышли из аккаунта, пока шла копия: на сервере она нужна, а журнал на устройстве — уже нет.
   wiped = watchOfflineWipe(),

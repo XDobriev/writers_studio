@@ -16,6 +16,8 @@
 //   устройстве (keepLostText) и показывается автору (LostTextNotice);
 // - правило «цель исчезла»: ошибка «нет строки / нет родителя» при живой сессии
 //   значит, что применять правку некуда (без сессии RLS тоже даёт 0 строк — это не удаление);
+// - текст, вытесненный из очереди другой вкладкой (L-36, копии `chapter_copy` / `draft_copy`),
+//   уходит в «Версии» главы или сценой-копией; id копии выведен из текста;
 // - то же правило блокировки для keepalive-отправки при закрытии вкладки.
 
 import { supabase } from './supabase';
@@ -42,6 +44,7 @@ import {
 import { createVersion } from './versions';
 import { keepLostText } from './chapterDrafts';
 import { containsWhole } from './textContainment';
+import { derivedId } from './derivedId';
 import { recordOfflineConflict, watchOfflineWipe, type OutboxItem } from './offlineStore';
 
 type ChapterCreatePayload = Extract<OutboxItem, { kind: 'chapter_create' }>['payload'];
@@ -264,6 +267,58 @@ async function writeChapterPatch(options: SendChapterPatchOptions): Promise<Chap
   // сохранит уже его текст.
   const forced = await updateChapterMeta(id, patch, server.updated_at);
   return forced ? { status: 'saved', meta: forced, conflict: foreign } : { status: 'unsaved' };
+}
+
+/**
+ * Текст главы, вытесненный из очереди другой вкладкой, — в «Версии». Главы уже нет — как набранное
+ * в удалённой: свободной сценой или, без книги, на устройстве. Ошибка значит «повторить позже».
+ */
+export async function saveDisplacedChapter({ id, bookId, userId, content, queuedAt, chapterTitle }: {
+  id: string;
+  bookId: string;
+  userId: string;
+  content: string;
+  queuedAt: number;
+  chapterTitle: string;
+}): Promise<void> {
+  const wiped = watchOfflineWipe();
+  const versionLabel = `${FOREIGN_VERSION_PREFIX} · ${timeLabel(new Date(queuedAt))}`;
+  // id выведен из главы и текста: повтор отправки и вторая вкладка получат 23505, а не дубль.
+  const versionId = await derivedId(`version:${id}:${content}`);
+  try {
+    await createVersion(id, userId, content, countWords(content), 'manual', versionLabel, versionId);
+  } catch (err) {
+    // Уже записана прошлой попыткой: дальше — только журнал.
+    if (errorCode(err) !== '23505') {
+      if (!(await hasActiveSession()) || await getChapterState(id)) throw err;
+      const salvaged = await salvageChapter(
+        { id, bookId, userId, patch: {}, baseUpdatedAt: null, chapterTitle: () => chapterTitle },
+        content, chapterTitle, await isBookUnavailable(bookId), wiped,
+      );
+      if (salvaged.status === 'unsaved') throw err;
+      return;
+    }
+  }
+  if (!wiped()) await recordOfflineConflict({ bookId, chapterId: id, chapterTitle, versionLabel, createdAt: Date.now() });
+}
+
+/** То же для свободной сцены: таблицы версий у них нет, поэтому отдельной сценой. */
+export async function saveDisplacedScene({ id, bookId, userId, content, title, position }: {
+  id: string;
+  bookId: string;
+  userId: string;
+  content: string;
+  title: string;
+  position: number;
+}): Promise<void> {
+  const wiped = watchOfflineWipe();
+  try {
+    // Вместо updated_at — сам текст: из него выводится id копии.
+    await preserveForeignScene({ id, book_id: bookId, title, content, position, updated_at: `copy:${content}` }, userId, wiped);
+  } catch (err) {
+    if (!(await isBookUnavailable(bookId).catch(() => false))) throw err;
+    if (!wiped()) keepLostText({ id, bookId, kind: 'scene', title, content });
+  }
 }
 
 export type DraftSendResult =
