@@ -55,9 +55,10 @@ import { useChapterAutosave, type ChapterAutosave } from './useChapterAutosave';
 import { replayOutboxItem } from './offlineSync';
 import { QUERY_KEYS } from './queries';
 import {
-  clearOfflineStore, ensureOfflineStoreOwner, listOfflineConflicts, listOutboxItems, resetOfflineStoreLaunchForTest, upsertOutboxItem,
+  clearOfflineStore, copyForeignCreate, ensureOfflineStoreOwner, listOfflineConflicts, listOutboxItems,
+  resetOfflineStoreLaunchForTest, upsertOutboxItem,
 } from './offlineStore';
-import { offlineChapters } from './offlineEntities';
+import { offlineChapters, offlineDrafts } from './offlineEntities';
 
 const T1 = '2026-01-02T10:00:00Z';
 const BASE = '<p>Начало.</p>';
@@ -442,5 +443,144 @@ describe('две вкладки без сети, печатали в обеих'
     await goOnline();
     expect(row.content).toBe(FROM_B);
     expect(versions).toContain(FROM_A);
+  });
+
+  it('копия из записи создания без подписи одна, сколько бы раз ни повторялась отправка', async () => {
+    await act(() => upsertOutboxItem({
+      id: offlineChapters.key('c1'), kind: 'chapter_create', entityId: 'c1', bookId: 'b1',
+      payload: { id: 'c1', title: 'Глава', position: 0, content: FROM_A, words: 4, status: 'draft', synopsis: '' },
+      queuedAt: Date.now(),
+    }));
+    await act(() => copyForeignCreate(offlineChapters.key('c1'), { writer: 'b' }, FROM_B));
+    await act(() => copyForeignCreate(offlineChapters.key('c1'), { writer: 'b' }, FROM_B));
+    expect(await copies()).toHaveLength(1);
+  });
+});
+
+// Одна вкладка: отправка дошла, ответ потерялся, дописали и перезагрузились. Новый экземпляр
+// редактора текста из очереди «не видел», но отправленный раньше — всё равно свой.
+describe('перезагрузка после отправки без ответа', () => {
+  const MORE = '<p>Начало. Набрано в первой вкладке. И ещё дописано.</p>';
+  const T2 = '2026-02-02T10:00:00Z';
+
+  function reload(): Tab {
+    const tab = openTab();
+    tab.close();
+    const qc = new QueryClient();
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), [meta]);
+    qc.setQueryData(QUERY_KEYS.draftScenes('b1'), [scene]);
+    const next = { qc, root: createRoot(document.createElement('div')) } as Tab;
+    function Harness() {
+      next.api = useChapterAutosave({ bookId: 'b1', userId: 'u1', isPro: false });
+      return null;
+    }
+    act(() => { next.root.render(createElement(QueryClientProvider, { client: qc }, createElement(Harness))); });
+    next.close = () => {
+      open.splice(open.indexOf(next), 1);
+      act(() => next.root.unmount());
+    };
+    open.push(next);
+    return next;
+  }
+
+  /** Сервер с блокировкой; ответ на первую запись теряется. */
+  function lossyChapter(content = BASE, updatedAt = T1) {
+    const row = { content, updated_at: updatedAt };
+    const versions: string[] = [];
+    let lose = content === BASE;
+    updateChapterMeta.mockImplementation(async (_id, patch, expected) => {
+      if (expected && expected !== row.updated_at) return null;
+      row.content = patch.content ?? row.content;
+      row.updated_at = lose ? T2 : '2026-03-03T10:00:00Z';
+      if (lose) {
+        lose = false;
+        network(false);
+        throw new TypeError('Failed to fetch');
+      }
+      return { ...meta, updated_at: row.updated_at };
+    });
+    getChapterState.mockImplementation(async () => ({ ...row }));
+    createVersion.mockImplementation(async (...args) => { versions.push(args[2] as string); });
+    return { row, versions };
+  }
+
+  function lossyScene(content = BASE, updatedAt = T1) {
+    let row: DraftScene = { ...scene, content, updated_at: updatedAt };
+    const saved: string[] = [];
+    let lose = content === BASE;
+    updateDraftSceneIfUnchanged.mockImplementation(async (_id, patch, expected) => {
+      if (expected !== row.updated_at) return null;
+      row = { ...row, content: patch.content ?? row.content, updated_at: lose ? T2 : '2026-03-03T10:00:00Z' };
+      if (lose) {
+        lose = false;
+        network(false);
+        throw new TypeError('Failed to fetch');
+      }
+      return row;
+    });
+    getDraftScene.mockImplementation(async () => row);
+    preserveForeignScene.mockImplementation(async (source) => {
+      saved.push(source.content);
+      return { ...source, id: 'copy' };
+    });
+    return { current: () => row, saved };
+  }
+
+  const reopen = async () => {
+    network(true);
+    const tab = reload();
+    await settle();
+    await settle();
+    return tab;
+  };
+
+  it('глава: своя прежняя отправка не уходит в «Версии»', async () => {
+    const { row, versions } = lossyChapter();
+    network(true);
+    const a = openTab();
+    await type(a, FROM_A);
+    await type(a, MORE);
+    a.close();
+    await settle();
+    const b = await reopen();
+    expect(row.content).toBe(MORE);
+    expect(versions).toEqual([]);
+    expect(b.api.notice).toBeNull();
+  });
+
+  it('свободная сцена: своя прежняя отправка не становится копией', async () => {
+    const { current, saved } = lossyScene();
+    network(true);
+    const a = openTab();
+    await typeScene(a, FROM_A);
+    await typeScene(a, MORE);
+    a.close();
+    await settle();
+    const b = await reopen();
+    expect(current().content).toBe(MORE);
+    expect(saved).toEqual([]);
+    expect(b.api.notice).toBeNull();
+  });
+
+  it('глава: запись прежней версии приложения, без подписи', async () => {
+    const { row, versions } = lossyChapter(FROM_A, T2);
+    await act(() => upsertOutboxItem({
+      id: offlineChapters.key('c1'), kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
+      patch: { content: MORE, words: 6 }, baseUpdatedAt: T1, baseContent: BASE, sentContent: FROM_A, queuedAt: Date.now(),
+    }));
+    await reopen();
+    expect(row.content).toBe(MORE);
+    expect(versions).toEqual([]);
+  });
+
+  it('свободная сцена: запись прежней версии приложения, без подписи', async () => {
+    const { current, saved } = lossyScene(FROM_A, T2);
+    await act(() => upsertOutboxItem({
+      id: offlineDrafts.key('d1'), kind: 'draft_update', entityId: 'd1', bookId: 'b1',
+      patch: { content: MORE, words: 6 }, baseUpdatedAt: T1, baseContent: BASE, sentContent: FROM_A, queuedAt: Date.now(),
+    }));
+    await reopen();
+    expect(current().content).toBe(MORE);
+    expect(saved).toEqual([]);
   });
 });

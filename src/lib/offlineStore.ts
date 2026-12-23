@@ -1314,9 +1314,11 @@ export function copyForeignCreate(id: string, by: TextAuthor, sent: string): Pro
   let copied = false;
   return mutateOutboxKey(id, (existing) => {
     if (existing?.kind !== 'chapter_create' && existing?.kind !== 'draft_create') return null;
-    const copy = displacedCopy(existing, sent, by);
+    // Запись без подписи получает её здесь: иначе каждый повтор отправки заводил бы новую копию.
+    const signed = existing.writer ? existing : { ...existing, writer: newClientUuid() };
+    const copy = displacedCopy(signed, sent, by);
     copied = Boolean(copy);
-    return copy ? { put: existing, copy } : null;
+    return copy ? { put: signed, copy } : null;
   }, 'on-change').then(() => { if (copied) by.onCopy?.(); });
 }
 

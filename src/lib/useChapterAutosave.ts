@@ -463,9 +463,11 @@ export function useChapterAutosave({
     // Создание уйдёт на сервер: при отмене в полёте очередь поставит удаление после ответа.
     if (queuedCreate && b) flight.createBookId = b;
     if (queuedCreate) await copyForeignCreate(offlineChapters.key(id), by, patch.content ?? queuedCreate.content);
-    // «Своя отправка» из записи с чужим невиденным текстом не своя: сервер с ним — это конфликт.
+    // «Своя отправка» из записи своя, когда уходит ровно её текст (после перезагрузки редактор его
+    // не «видел») или невиденного в записи нет. Иначе сервер с ней — конфликт.
     const sentContent = sentContentRef.current.get(id)
-      ?? (queued?.kind === 'chapter_update' && !holdsUnseenText(queued, by) ? queued.sentContent ?? null : null);
+      ?? (queued?.kind === 'chapter_update' && (queued.patch.content === patch.content || !holdsUnseenText(queued, by))
+        ? queued.sentContent ?? null : null);
     if (patch.content !== undefined) sentContentRef.current.set(id, patch.content);
 
     const result = await sendChapterPatch({
@@ -892,7 +894,8 @@ export function useChapterAutosave({
     if (queuedCreate) await copyForeignCreate(offlineDrafts.key(id), by, patch.content ?? queuedCreate.content);
     const base = draftBaseRef.current.get(id);
     const sentContent = sentContentRef.current.get(id)
-      ?? (queued?.kind === 'draft_update' && !holdsUnseenText(queued, by) ? queued.sentContent ?? null : null);
+      ?? (queued?.kind === 'draft_update' && (queued.patch.content === patch.content || !holdsUnseenText(queued, by))
+        ? queued.sentContent ?? null : null);
     // Уходит текст другой вкладки, а редактор здесь показывает прежний. «Своим» такой текст не
     // считается и точку отсчёта не двигает: иначе следующая буква перезапишет его без копии.
     const writtenContent = patch.content ?? queuedCreate?.content;
