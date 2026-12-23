@@ -4,7 +4,7 @@ import type { Tables } from './database.types';
 export type VersionTrigger = 'beforeunload' | 'chapter_switch' | 'timer' | 'manual';
 
 // Выведено из БД (Tables<'chapter_versions'>) без content; trigger сужен до union.
-export type ChapterVersionMeta = Omit<Tables<'chapter_versions'>, 'content' | 'content_hash' | 'trigger'> & {
+export type ChapterVersionMeta = Omit<Tables<'chapter_versions'>, 'content' | 'content_hash' | 'from_coauthor' | 'trigger'> & {
   trigger: VersionTrigger;
 };
 

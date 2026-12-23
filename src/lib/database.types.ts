@@ -307,6 +307,7 @@ export type Database = {
           content: string
           content_hash: string | null
           created_at: string
+          from_coauthor: boolean
           id: string
           label: string | null
           trigger: string
@@ -318,6 +319,7 @@ export type Database = {
           content: string
           content_hash?: string | null
           created_at?: string
+          from_coauthor?: boolean
           id?: string
           label?: string | null
           trigger: string
@@ -329,6 +331,7 @@ export type Database = {
           content?: string
           content_hash?: string | null
           created_at?: string
+          from_coauthor?: boolean
           id?: string
           label?: string | null
           trigger?: string
