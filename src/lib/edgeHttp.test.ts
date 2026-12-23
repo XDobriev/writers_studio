@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bearer, clientIp, corsHeaders } from '../../supabase/functions/_shared/http.ts';
 
@@ -61,5 +62,15 @@ describe('clientIp', () => {
 
   it('значение обрезается до 64 символов (поле в БД не должно переполниться)', () => {
     expect(clientIp(req({ 'x-forwarded-for': 'a'.repeat(100) }))).toHaveLength(64);
+  });
+});
+
+// clientIp берёт первый адрес из X-Forwarded-For: прокси задаёт его сам.
+describe('прокси nginx', () => {
+  it('передаёт в X-Forwarded-For адрес соединения', () => {
+    const conf = readFileSync('deploy/nginx.conf', 'utf8');
+    const values = [...conf.matchAll(/^\s*proxy_set_header\s+X-Forwarded-For\s+([^;]+);/gm)].map((m) => m[1]);
+    expect(values.length).toBeGreaterThan(0);
+    expect(new Set(values)).toEqual(new Set(['$remote_addr']));
   });
 });
