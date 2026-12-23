@@ -46,6 +46,7 @@ describe('inviteCollaborator', () => {
   it.each([
     ['rate_limit', /Слишком много/],
     ['collaborator_limit', /максимум/],
+    ['recipient_limit', /два приглашения/],
     ['forbidden', /только её владелец/],
   ])('ошибка %s превращается в понятный текст', async (code, text) => {
     invoke.mockResolvedValue({ data: null, error: httpError(code) });

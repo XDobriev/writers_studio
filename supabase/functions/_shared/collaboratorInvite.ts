@@ -6,6 +6,8 @@ import { isDeliverableEmail } from './email.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SITE_URL = 'https://avtorstudio.com';
+// То же правило, что в create_book_invitation: «x<имя@почта>» — тот же ящик под новой строкой.
+const NOT_IN_ADDRESS = /[<>()[\],;:"\\]|\.$/;
 
 export type InviteRole = 'editor' | 'viewer';
 
@@ -31,7 +33,7 @@ export function parseInviteRequest(raw: string): InviteRequest {
   if (email === undefined || email === null || email === '') return { ok: true, bookId, email: null, role };
   if (typeof email !== 'string') return { ok: false };
   const normalized = email.trim().toLowerCase();
-  if (normalized.length > 254 || !isDeliverableEmail(normalized)) return { ok: false };
+  if (normalized.length > 254 || !isDeliverableEmail(normalized) || NOT_IN_ADDRESS.test(normalized)) return { ok: false };
   return { ok: true, bookId, email: normalized, role };
 }
 
