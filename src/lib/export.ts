@@ -132,7 +132,8 @@ const MIME_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'pn
 
 export async function fetchCoverData(url: string): Promise<CoverData | undefined> {
   try {
-    const resp = await fetch(url);
+    // Без ограничения один неотвечающий адрес держал бы всю выгрузку.
+    const resp = await fetch(url, { signal: AbortSignal.timeout?.(30_000) });
     if (!resp.ok) return undefined;
     const data = await resp.arrayBuffer();
     const mime = sniffImageMime(data);
