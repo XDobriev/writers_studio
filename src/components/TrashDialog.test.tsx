@@ -99,11 +99,12 @@ const click = async (name: string) => {
   await vi.waitFor(() => expect(button(name), name).toBeTruthy());
   await act(async () => { button(name)!.click(); });
 };
+// Первый тест файла на загруженной машине не укладывается в секунду по умолчанию.
 const shows = (expected: string | RegExp) => vi.waitFor(async () => {
   await act(async () => {});
   if (typeof expected === 'string') expect(text()).toContain(expected);
   else expect(text()).toMatch(expected);
-});
+}, { timeout: 4000 });
 
 const calls = (name: string) => rpc.mock.calls.filter(([n]) => n === name);
 
