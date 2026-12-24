@@ -95,6 +95,7 @@ export default function AuthorSheetPage() {
           <Link to="/import-docx">Как перенести рукопись из Word</Link>
           <Link to="/svyazi-personazhey">Как вести связи героев по главам</Link>
           <Link to="/anketa-personazha">Анкета персонажа</Link>
+          <Link to="/programmy-dlya-pisateley">Программы для писателей</Link>
         </p>
       </main>
     </div>
