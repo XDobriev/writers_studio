@@ -5,7 +5,7 @@ import { plural } from './i18n';
 /** Авторский лист: 40 000 знаков прозы с пробелами. */
 export const SHEET_CHARS = 40_000;
 /** Условная машинописная страница А4. */
-export const A4_CHARS = 1_800;
+const A4_CHARS = 1_800;
 const CHARS_PER_WORD = 6.5;
 const MAX_CHARS = 999_999_999;
 
