@@ -122,6 +122,7 @@ Frontend: Vite + React + TypeScript. Backend: PostgreSQL + Auth (облачны�
 - /import-docx: перенос рукописи из Word (DOCX) в главы книги
 - /svyazi-personazhey: связи персонажей и их история по главам
 - /avtorskiy-list: калькулятор авторских листов по числу знаков или файлу рукописи (без регистрации)
+- /anketa-personazha: анкета персонажа онлайн, шаблон и готовая анкета в DOCX (без регистрации)
 - /pricing.md: машиночитаемое сравнение тарифов
 - /llms.txt: краткая версия этого описания
 

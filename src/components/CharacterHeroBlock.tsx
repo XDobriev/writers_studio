@@ -13,8 +13,14 @@ import { NameSuggestionList } from './NameSuggestionList';
 import { useOfflineNow } from '../lib/useMutationEnv';
 import { OldNameNotice } from './OldNameNotice';
 import { hasAlias } from '../lib/characterNames';
+import { cleanAge } from '../lib/characterSheet';
 
 const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+const AGE_STYLE = {
+  display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6,
+  font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)',
+} as const;
 
 export function CharacterHeroBlock({ character, bookId, onChange, onError, isMobile = false, readOnly = false }: {
   character: Character;
@@ -255,6 +261,22 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
               {ROLE_LABELS[r]}
             </button>
           ))}
+          {readOnly ? character.age != null && <span style={AGE_STYLE}>Возраст: {character.age}</span> : (
+            <label style={AGE_STYLE}>
+              Возраст
+              <input
+                className="input"
+                inputMode="numeric"
+                autoComplete="off"
+                value={character.age ?? ''}
+                onChange={(e) => {
+                  const digits = cleanAge(e.target.value);
+                  onChange({ age: digits ? Number(digits) : null });
+                }}
+                style={{ width: 72, height: 28, font: '500 var(--fs-sm) var(--font-mono)' }}
+              />
+            </label>
+          )}
         </div>
 
         <textarea

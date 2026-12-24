@@ -94,6 +94,7 @@ export default function AuthorSheetPage() {
         <p className="asheet-page__links">
           <Link to="/import-docx">Как перенести рукопись из Word</Link>
           <Link to="/svyazi-personazhey">Как вести связи героев по главам</Link>
+          <Link to="/anketa-personazha">Анкета персонажа</Link>
         </p>
       </main>
     </div>

@@ -47,6 +47,7 @@ const ROUTES = [
   { path: '/import-docx', out: 'import-docx.html' },
   { path: '/svyazi-personazhey', out: 'svyazi-personazhey.html' },
   { path: '/avtorskiy-list', out: 'avtorskiy-list.html' },
+  { path: '/anketa-personazha', out: 'anketa-personazha.html' },
 ];
 
 if (!existsSync(DIST)) {

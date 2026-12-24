@@ -338,3 +338,19 @@ describe('CharacterHeroBlock — длинное имя персонажа (B-27)
     expect(onChange).toHaveBeenLastCalledWith({ name: 'Анна Каренина' });
   });
 });
+
+describe('CharacterHeroBlock — возраст', () => {
+  it('сохраняется числом, а пустое поле снимает возраст', async () => {
+    const { onChange } = await mount({ name: 'Марта', age: 25 });
+    const input = [...el!.querySelectorAll('label')].find((l) => l.textContent?.includes('Возраст'))!.querySelector('input')!;
+    expect(input.value).toBe('25');
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await type('26 лет');
+    expect(onChange).toHaveBeenLastCalledWith({ age: 26 });
+    await type('');
+    expect(onChange).toHaveBeenLastCalledWith({ age: null });
+  });
+});

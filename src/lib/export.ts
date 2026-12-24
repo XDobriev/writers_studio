@@ -8,6 +8,9 @@ import { TYPE_LABELS, type Location } from './locations';
 import { plural } from './i18n';
 import { OWN_EXPORT_MARK, UNTITLED_CHAPTER_TITLE, parseHtmlBlocks, runsText, stripXmlInvalid, type Block, type Run } from './exportModel';
 import { plainSpaces } from './keepSpaces';
+import { triggerDownload } from './download';
+
+export { triggerDownload };
 
 export type Format = 'epub' | 'fb2' | 'docx' | 'html' | 'txt' | 'md' | 'pdf';
 export type ParagraphStyle = 'indent' | 'spacing' | 'both';
@@ -92,17 +95,6 @@ export function arrayBufferToBase64(buffer: ArrayBuffer | Uint8Array): string {
 export function scaleToFit(w: number, h: number, maxW: number, maxH: number) {
   const r = Math.min(maxW / w, maxH / h);
   return { width: Math.round(w * r), height: Math.round(h * r) };
-}
-
-export function triggerDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function downloadText(content: string, mime: string, filename: string) {

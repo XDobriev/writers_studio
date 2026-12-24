@@ -51,6 +51,8 @@ export const LITERARY_FORMS: readonly LiteraryForm[] = [
 ];
 
 export interface CreateBookFromFormOptions {
+  /** Id от клиента, см. BookCreateInput. */
+  id?: string;
   title: string;
   formId: string;
   targetWords?: number | null;
@@ -83,6 +85,7 @@ export async function createBookFromLiteraryForm(
     );
   } else {
     book = await createBook({
+      ...(options.id ? { id: options.id } : {}),
       title,
       user_id: userId,
       genres,

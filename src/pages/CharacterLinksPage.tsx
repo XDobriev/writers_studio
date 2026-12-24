@@ -102,7 +102,10 @@ export default function CharacterLinksPage() {
         >
           <Link to="/demo?view=characters" className="btn btn--primary">Открыть героев в демо без регистрации</Link>
           <Link to="/login?tab=signup" className="btn">Создать свою книгу</Link>
-          <Link to="/import-docx" className="tap-area" style={{ marginLeft: 'auto', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--accent)', textDecoration: 'none' }}>
+          <Link to="/anketa-personazha" className="tap-area" style={{ marginLeft: 'auto', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--accent)', textDecoration: 'none' }}>
+            Анкета персонажа →
+          </Link>
+          <Link to="/import-docx" className="tap-area" style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--accent)', textDecoration: 'none' }}>
             Импорт рукописи из Word →
           </Link>
         </div>

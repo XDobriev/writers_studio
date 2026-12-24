@@ -7,10 +7,10 @@ import { offlineCharacters } from './offlineEntities';
 import { updateKeepingForeignText } from './foreignText';
 import type { SeenText } from './longText';
 import { normalizeName } from './nameForms';
+import type { CharacterRole } from './characterRoles';
 
 export { displayQuote } from './displayQuote';
-
-export type CharacterRole = 'protagonist' | 'secondary' | 'minor';
+export { ROLE_LABELS, type CharacterRole } from './characterRoles';
 
 // Выведено из БД (Tables<'characters'>); role сужен до union для ROLE_LABELS/exhaustive-проверок.
 export type Character = Omit<Tables<'characters'>, 'role'> & { role: CharacterRole };
@@ -164,12 +164,6 @@ export function initialsFromName(name: string): string {
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
-
-export const ROLE_LABELS: Record<CharacterRole, string> = {
-  protagonist: 'Главный герой',
-  secondary: 'Второстепенный',
-  minor: 'Эпизодический',
-};
 
 export const ROLE_COLOR: Record<CharacterRole, string> = {
   protagonist: 'var(--accent)',
