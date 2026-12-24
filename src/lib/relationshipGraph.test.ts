@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getRelationshipGraph, getRelationshipEdge, getRelationshipLayout, getRelationshipBox, getEdgeLabelWidth, MAX_LABEL_BOOST } from './relationshipGraph';
+import { getRelationshipGraph, getRelationshipEdge, getRelationshipLayout, getRelationshipBox, getEdgeLabelWidth, fitEdgeLabel, MAX_LABEL_BOOST } from './relationshipGraph';
 import type { Character } from './characters';
 import type { CharacterRelationship } from './relationships';
 
@@ -54,6 +54,18 @@ describe('getRelationshipGraph', () => {
       }
       expect(box.x + box.width / 2).toBeCloseTo((Math.min(...all.map((p) => p.x)) + Math.max(...all.map((p) => p.x))) / 2);
     }
+  });
+  it('плашка подписи шире для широких букв, а не вмещающийся текст обрезается', () => {
+    // Ширины измерены в браузере: «ЖЕНИХ ШУМНОЙ» — 112 px, «Наставник» — 65 px.
+    expect(getEdgeLabelWidth('ЖЕНИХ ШУМНОЙ', false)).toBeGreaterThanOrEqual(112 + 20);
+    expect(fitEdgeLabel('Наставник', false)).toBe('Наставник');
+    expect(fitEdgeLabel('Соперница Мария Щукина', false)).toBe('Соперница Мария Щукина');
+    const caps = fitEdgeLabel('ШИФРОВАЛЬЩИЦА ШТАБА ФЛОТА', true);
+    expect(caps).toMatch(/^ШИФРОВ.*…$/);
+    expect(caps.length).toBeLessThan(18);
+    expect(getEdgeLabelWidth(caps, true)).toBeLessThanOrEqual(208);
+    // эмодзи не разрезается пополам
+    expect(fitEdgeLabel('🙂'.repeat(20), false)).toMatch(/^(🙂)+…$/u);
   });
   it('взаимное ребро противоположных соседей и его подпись обходят центрального героя', () => {
     const geometry = getRelationshipEdge({ x: 280, y: 90 }, { x: 280, y: 470 }, false, { x: 280, y: 280 });

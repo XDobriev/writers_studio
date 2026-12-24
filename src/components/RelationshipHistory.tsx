@@ -3,6 +3,7 @@ import type { Character } from '../lib/characters';
 import { orderedRelationshipChapters, resolveRelationship, type CharacterRelationship, type RelationshipChapter, type RelationshipEvent, type RelationshipEventInput } from '../lib/relationships';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
+import { toUserMessage } from '../lib/errors';
 
 export type RelationshipState = Pick<CharacterRelationship, 'label_a' | 'label_b' | 'is_secret'>;
 export type RelationshipHistoryDraft = { relationshipId: string; editing: 'baseline' | 'new' | RelationshipEvent; value: RelationshipEventInput };
@@ -78,7 +79,7 @@ export function RelationshipHistory({ relationship, characters, chapters, events
         await onSave(relationship.id, { ...value, ...state }, typeof editing === 'object' ? editing.id : undefined);
       }
       onDraftChange(null);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось сохранить изменение.'); }
+    } catch (e) { setError(toUserMessage(e, 'Не удалось сохранить изменение. Попробуйте ещё раз.')); }
     finally { setBusy(false); }
   };
 
@@ -135,8 +136,9 @@ export function RelationshipHistory({ relationship, characters, chapters, events
     <ConfirmDialog open={!!deleting} message="Удалить эту запись истории? Состояние связи будет рассчитано по оставшимся изменениям."
       onCancel={() => setDeleting(null)} onConfirm={async () => {
         if (!deleting) return;
-        try { await onDelete(deleting.id); setDeleting(null); }
-        catch (e) { setError(e instanceof Error ? e.message : 'Не удалось удалить запись.'); setDeleting(null); }
+        // Сбой показывает само окно: ошибка в начале длинной истории была за экраном.
+        await onDelete(deleting.id);
+        setDeleting(null);
       }} />
   </section>;
 }

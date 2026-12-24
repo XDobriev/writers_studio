@@ -7,6 +7,7 @@ import { useProfile, QUERY_KEYS } from '../lib/queries';
 import { PasswordInput } from './PasswordInput';
 import { plural } from '../lib/i18n';
 import { setMarketingConsent } from '../lib/marketingConsent';
+import { toUserMessage } from '../lib/errors';
 
 const FL: CSSProperties = { font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 4 };
 const FG: CSSProperties = { display: 'flex', flexDirection: 'column' };
@@ -83,7 +84,7 @@ export function SettingsProfileTab() {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(user.id) });
       setNameSaved(true);
     } catch (e) {
-      setNameError(e instanceof Error ? e.message : 'Ошибка сохранения');
+      setNameError(toUserMessage(e, 'Имя не сохранилось. Попробуйте ещё раз.'));
     } finally {
       setNameSaving(false);
     }

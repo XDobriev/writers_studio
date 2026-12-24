@@ -47,6 +47,7 @@ import { offlineChapters, offlineDrafts } from './offlineEntities';
 import { isOfflineNow } from './offlineMutations';
 import { isNetworkFailure, isRequestAborted } from './useOnlineStatus';
 import { useMutationEnv } from './useMutationEnv';
+import { toUserMessage } from './errors';
 
 export interface UseOutlineMutationsOptions {
   bookId: string | undefined;
@@ -115,7 +116,7 @@ export function useOutlineMutations({
       }
       return row as Chapter;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(toUserMessage(e, 'Глава не создана. Попробуйте ещё раз.'));
       return null;
     } finally {
       creatingRef.current = false;
@@ -190,7 +191,7 @@ export function useOutlineMutations({
           return true;
         }
         forgetKeptDelete('chapter_delete', id);
-        setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+        setError(toUserMessage(e));
         if (removedChapter) {
           queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) => {
             if (!prev) return prev;
@@ -219,7 +220,7 @@ export function useOutlineMutations({
     try {
       await chaptersMutations.update(env, id, patch);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(toUserMessage(e));
     }
   }, [env, setError]);
 
@@ -235,7 +236,7 @@ export function useOutlineMutations({
     try {
       await chaptersMutations.reorder(env, reordered, chapters);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(toUserMessage(e));
     }
   }, [env, chapters, setError]);
 
@@ -254,7 +255,7 @@ export function useOutlineMutations({
         { send: () => renumberChapters(toUpdate) },
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(toUserMessage(e));
     }
   }, [env, chapters, setError]);
 
@@ -269,7 +270,7 @@ export function useOutlineMutations({
         { nextRows: nextChapters, send: () => renumberChapters(updates) },
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(toUserMessage(e));
     }
   }, [env, chapters, setError]);
 
@@ -284,7 +285,7 @@ export function useOutlineMutations({
       });
       return row;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось создать черновик');
+      setError(toUserMessage(e, 'Не удалось создать черновик. Попробуйте ещё раз.'));
       return null;
     }
   }, [env, userId, draftScenes?.length, setError]);
@@ -311,7 +312,7 @@ export function useOutlineMutations({
       await draftsMutations.remove(env, id, { guard });
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось удалить черновик');
+      setError(toUserMessage(e, 'Не удалось удалить черновик. Попробуйте ещё раз.'));
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return false;
     }
@@ -341,7 +342,7 @@ export function useOutlineMutations({
       void invalidateBookStats(queryClient, bookId);
       return { chapter, nextChapters };
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось преобразовать черновик');
+      setError(toUserMessage(e, 'Не удалось преобразовать черновик. Попробуйте ещё раз.'));
       invalidateChaptersCache(queryClient, bookId);
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return null;
@@ -380,7 +381,7 @@ export function useOutlineMutations({
       void invalidateBookStats(queryClient, bookId);
       return updated;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось вставить черновик в главу');
+      setError(toUserMessage(e, 'Не удалось вставить черновик в главу. Попробуйте ещё раз.'));
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterContent(targetChapterId) });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return null;

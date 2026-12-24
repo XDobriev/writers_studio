@@ -6,6 +6,7 @@ import type { Tables } from './database.types';
 import { offlineCharacters } from './offlineEntities';
 import { updateKeepingForeignText } from './foreignText';
 import type { SeenText } from './longText';
+import { normalizeName } from './nameForms';
 
 export { displayQuote } from './displayQuote';
 
@@ -139,12 +140,12 @@ export async function deleteCharacterAvatar(characterId: string, avatarUrl: stri
   await updateCharacter(characterId, { avatar_url: null });
 }
 
-/** Отбор героев для поиска: по имени или другому имени. */
+/** Отбор героев для поиска: по имени или другому имени; «Петр» находит «Пётр». */
 export function filterCharacters(characters: Character[], role: CharacterRole | 'all', query: string): Character[] {
-  const q = query.trim().toLowerCase();
+  const q = normalizeName(query.trim());
   return characters.filter((c) =>
     (role === 'all' || c.role === role)
-    && (!q || c.name.toLowerCase().includes(q) || !!c.aliases?.some((a) => a.toLowerCase().includes(q))));
+    && (!q || normalizeName(c.name).includes(q) || !!c.aliases?.some((a) => normalizeName(a).includes(q))));
 }
 
 /** Поиск по всей книге, а не только по загруженным страницам списка. */

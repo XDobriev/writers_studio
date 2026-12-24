@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { Icon } from './Icon';
+import { ErrorBanner } from './ErrorBanner';
 
 export const COVERS = [
   '#7c1d1d', '#3d4a2e', '#1c3a4a', '#4a2e3c',
@@ -9,16 +11,25 @@ export const COVERS = [
 export const isImageUrl = (v: string) => v.startsWith('http') || v.startsWith('blob:');
 
 export function CoverPicker({
-  value, onChange, uploading, onFileSelect,
+  value, onChange, uploading, onFileSelect, error,
 }: {
   value: string;
   onChange: (c: string) => void;
   uploading?: boolean;
   onFileSelect?: (f: File) => void;
+  /** Почему не загрузилась картинка: показывается здесь, а не вверху длинного окна, где её не видно. */
+  error?: string | null;
 }) {
   const hasImage = isImageUrl(value);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // На телефоне обложка — последнее поле перед кнопками окна: без прокрутки сообщение осталось бы под ними.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
+
   return (
-    <div>
+    <div className="cover-picker">
       <label className="label">Обложка</label>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6, alignItems: 'center' }}>
         {COVERS.map((c, i) => (
@@ -35,10 +46,8 @@ export function CoverPicker({
               opacity: uploading ? 0.5 : 1,
               background: `linear-gradient(160deg, ${c}, oklch(0.20 0.02 50))`,
               border: !hasImage && value === c ? '2px solid var(--accent)' : '2px solid transparent',
-              outline: !hasImage && value === c ? '2px solid var(--accent)' : 'none',
-              outlineOffset: 2,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              transition: 'outline 0.12s, border-color 0.12s',
+              transition: 'border-color 0.12s',
             }}
           >
             {!hasImage && value === c && (
@@ -50,12 +59,10 @@ export function CoverPicker({
         {onFileSelect && (
           <label
             title="Загрузить изображение"
-            className="cover-upload-tile"
+            className={hasImage ? 'cover-upload-tile cover-upload-tile--on' : 'cover-upload-tile'}
             style={{
               borderRadius: 'var(--r-2)', cursor: uploading ? 'default' : 'pointer',
               border: hasImage ? '2px solid var(--accent)' : '2px dashed var(--border)',
-              outline: hasImage ? '2px solid var(--accent)' : 'none',
-              outlineOffset: 2,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               background: hasImage ? `url(${value}) center/cover` : 'var(--surface-2)',
               color: 'var(--ink-3)',
@@ -79,8 +86,11 @@ export function CoverPicker({
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              style={{ display: 'none' }}
-              disabled={uploading}
+              className="sr-only"
+              aria-label="Загрузить свою обложку"
+              aria-busy={uploading}
+              // Не disabled: иначе на время загрузки фокус выпал бы из окна.
+              onClick={(e) => { if (uploading) e.preventDefault(); }}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) onFileSelect(f);
@@ -90,6 +100,7 @@ export function CoverPicker({
           </label>
         )}
       </div>
+      {error && <div ref={errorRef} style={{ paddingTop: 10 }}><ErrorBanner message={error} size="sm" /></div>}
       {hasImage && (
         <button
           type="button"

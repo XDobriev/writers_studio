@@ -60,6 +60,31 @@ describe('отношения по главам', () => {
     expect(props.onCreate).toHaveBeenCalledWith('c', 'Друг', '', false, 'a');
   });
 
+  it('сбой записи называет причину: при создании, удалении и правке исходного', async () => {
+    const offline = () => vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    const reason = 'Нет соединения с сервером. Проверьте интернет и повторите.';
+    await mount({ characters: [...characters, { id: 'c', name: 'Мария', position: 2 } as Character], onCreate: offline(), onDelete: offline(), onLabelChange: offline() });
+
+    await act(async () => button('Добавить связь').click());
+    await act(async () => el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    // внутри формы, у кнопки «Добавить»: форма осталась, введённое не пропало
+    expect(el.querySelector('form [role="alert"]')?.textContent).toBe(reason);
+    await act(async () => button('Отмена').click());
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+
+    await act(async () => button('Список').click());
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label^="Удалить связь"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((b) => b.textContent === 'Удалить')!.click());
+    const dialog = () => document.querySelector('[role="alertdialog"]')!;
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(reason);
+    await act(async () => [...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!.click());
+
+    await act(async () => button('История').click());
+    await act(async () => button('Исправить исходное').click());
+    await act(async () => el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(el.querySelector('.rel-history [role="alert"]')?.textContent).toBe(reason);
+  });
+
   it('чипы предустановленных ролей отображаются, подсвечиваются и переключаются', async () => {
     await mount({ characters: [...characters, { id: 'c', name: 'Мария', position: 2 } as Character] });
     await act(async () => button('Добавить связь').click());

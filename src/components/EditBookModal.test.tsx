@@ -109,6 +109,37 @@ describe('EditBookModal', () => {
     );
   });
 
+  it('обложка не загрузилась: причина по-русски рядом с обложкой, выбор цвета её убирает', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    mount({ onUploadCover: vi.fn().mockRejectedValue(new Error('The source image could not be decoded.')) });
+    const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'cover.png', { type: 'image/png' })] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    const alert = document.querySelector('[role=alert]');
+    expect(alert?.textContent).toContain('Обложка не загрузилась');
+    expect(alert?.closest('.cover-picker')).not.toBeNull();
+    // Иначе на телефоне сообщение осталось бы под кнопками окна.
+    expect(scrolled).toHaveBeenCalled();
+
+    act(() => { document.querySelector<HTMLButtonElement>('[aria-label="Обложка 2"]')!.click(); });
+    expect(document.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it.each([
+    [{ message: 'TypeError: Failed to fetch' }, 'Нет соединения с сервером'],
+    [{ code: '42501', message: 'new row violates row-level security policy' }, 'Нет доступа к этим данным'],
+    [new Error('internal error'), 'Не удалось сохранить изменения. Попробуйте ещё раз.'],
+  ])('паспорт не сохранился: окно называет причину по-русски (%o)', async (failure, text) => {
+    mockOnSave.mockRejectedValueOnce(failure);
+    mount();
+    const save = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Сохранить')!;
+    await act(async () => { save.click(); });
+    // в закреплённой части у кнопок, иначе после прокрутки его не видно
+    expect(document.querySelector('.fork-modal-footer [role=alert]')?.textContent).toContain(text);
+    expect(save.disabled).toBe(false);
+  });
+
   it('вызывает onDelete при нажатии «Удалить книгу»', () => {
     const container = mount();
     const deleteBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Удалить книгу'));

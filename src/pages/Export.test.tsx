@@ -244,6 +244,12 @@ describe('Export page (G-9: интерактивный предпросмотр 
     expect(downloadBtn.textContent).not.toContain('(Pro)');
   });
 
+  it('карточка «Автор» целиком ведёт в поле ввода', async () => {
+    const el = mount();
+    const input = el.querySelector<HTMLInputElement>('input[aria-label="Автор"]')!;
+    expect(input.closest('label')?.control).toBe(input);
+  });
+
   it('рендерит блок интерактивного предпросмотра книги и реагирует на мобильный переключатель видов', () => {
     const el = mount();
 

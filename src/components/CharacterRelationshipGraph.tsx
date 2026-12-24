@@ -1,8 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { getRelationshipGraph, getRelationshipEdge, getRelationshipLayout, getRelationshipBox, getEdgeLabelWidth, MAX_LABEL_BOOST } from '../lib/relationshipGraph';
+import { getRelationshipGraph, getRelationshipEdge, getRelationshipLayout, getRelationshipBox, getEdgeLabelWidth, fitEdgeLabel, MAX_LABEL_BOOST } from '../lib/relationshipGraph';
 import { initialsFromName, ROLE_LABELS, type Character } from '../lib/characters';
 import { getCharacterColor } from '../lib/pov';
 import type { CharacterRelationship } from '../lib/relationships';
+import { plural } from '../lib/i18n';
 import { Icon } from './Icon';
 
 type Focus = { kind: 'character' | 'relationship'; id: string } | null;
@@ -18,7 +19,7 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
   const edges = graph.relationships.map((r) => {
     const central = r.char_a_id === activeId || r.char_b_id === activeId;
     const rawLabel = (central ? r.char_a_id === activeId ? r.label_a : r.label_b : r.label_a) || 'Без подписи';
-    const label = rawLabel.length > 26 ? `${rawLabel.slice(0, 25)}…` : rawLabel;
+    const label = fitEdgeLabel(rawLabel, r.is_secret);
     const { path, label: labelPoint } = getRelationshipEdge(points.get(r.char_a_id)!, points.get(r.char_b_id)!, central, center);
     return { r, central, label, width: getEdgeLabelWidth(label, r.is_secret), path, labelPoint };
   });
@@ -82,7 +83,7 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
   return <section className={`rel-atlas${focus ? ' rel-atlas--focused' : ''}${dense ? ' rel-atlas--dense' : ''}`} aria-label="Карта отношений">
     <div className="rel-atlas__heading">
       <div><span className="rel-atlas__eyebrow">Карта отношений</span><h4>{active?.name || 'Без имени'}</h4></div>
-      <div className="rel-atlas__numbers"><span><strong>{String(graph.relationships.length).padStart(2, '0')}</strong> связей</span>
+      <div className="rel-atlas__numbers"><span><strong>{String(graph.relationships.length).padStart(2, '0')}</strong> {plural(graph.relationships.length, 'связь', 'связи', 'связей')}</span>
         {secretCount > 0 && <span className="rel-atlas__secret-count" aria-label={`Секретных связей: ${secretCount}`}><Icon name="lock" size={13} /> {secretCount}</span>}
       </div>
     </div>

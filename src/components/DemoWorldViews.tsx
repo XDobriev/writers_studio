@@ -110,7 +110,7 @@ export function DemoCharactersView({
   const mentionedChapters = chaptersByCharacter.get(active.id) ?? [];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg-paper)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg)' }}>
       <DemoSectionBar
         active="characters"
         onBackToEditor={onBackToEditor}

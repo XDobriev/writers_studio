@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { useChapterCharacters } from '../lib/queries';
-import { getCharacterColor } from '../lib/pov';
+import { characterInk, getCharacterColor } from '../lib/pov';
 import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 
 export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }: {
@@ -42,7 +42,7 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
     background: `color-mix(in oklch, ${color} 14%, transparent)`,
     border: `1px solid color-mix(in oklch, ${color} 28%, transparent)`,
     borderRadius: 'var(--r-2)', cursor: 'pointer', textAlign: 'left',
-    font: '400 var(--fs-ui) var(--font-ui)', color, transition: 'opacity 0.15s',
+    font: '400 var(--fs-ui) var(--font-ui)', color: characterInk(color), transition: 'opacity 0.15s',
   };
   const titleStyle: CSSProperties = {
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
@@ -53,7 +53,7 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
       {povRows.length > 0 && (
         <div>
           <div style={{
-            font: '500 var(--fs-tiny) var(--font-mono)', color,
+            font: '500 var(--fs-tiny) var(--font-mono)', color: characterInk(color),
             letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 6,
           }}>
             POV
@@ -63,7 +63,7 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
               <button key={cc.id} type="button" onClick={() => onNavigate(cc.chapter_id)} style={povStyle}>
                 <span style={titleStyle}>{cc.chapters?.title || 'Без названия'}</span>
                 {cc.auto_detected && (
-                  <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: `color-mix(in oklch, ${color} 60%, transparent)`, flexShrink: 0 }}>(авто)</span>
+                  <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', flexShrink: 0 }}>(авто)</span>
                 )}
               </button>
             ))}

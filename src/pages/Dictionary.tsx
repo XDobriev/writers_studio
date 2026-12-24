@@ -3,10 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../lib/auth';
 import { useProfile, QUERY_KEYS } from '../lib/queries';
+import { normalizeName } from '../lib/nameForms';
 import { addWordToDictionary, removeWordFromDictionary, type Profile } from '../lib/profiles';
 import { plural } from '../lib/i18n';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { SectionEmptyState } from '../components/SectionEmptyState';
+import { toUserMessage } from '../lib/errors';
 
 function groupByLetter(words: string[]): [string, string[]][] {
   const sorted = [...words].sort((a, b) => a.localeCompare(b, 'ru', { sensitivity: 'base' }));
@@ -24,20 +27,22 @@ export default function Dictionary() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { data: profile } = useProfile(user?.id);
+  const { data: profile, isError: loadFailed, refetch } = useProfile(user?.id);
+  const loaded = profile !== undefined;
 
   const [newWord, setNewWord] = useState('');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const { error, setError, clearError } = useErrorState();
 
   const words = useMemo(() => profile?.user_dictionary ?? [], [profile?.user_dictionary]);
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return words;
-    const q = search.toLowerCase();
-    return words.filter(w => w.includes(q));
+    // Пробел в конце ставит клавиатура телефона, «ё» часто набирают как «е».
+    const q = normalizeName(search.trim());
+    return q ? words.filter(w => normalizeName(w).includes(q)) : words;
   }, [words, search]);
 
   const groups = useMemo(() => groupByLetter(filtered), [filtered]);
@@ -45,6 +50,8 @@ export default function Dictionary() {
   const handleAdd = async () => {
     if (!user || !newWord.trim() || addingRef.current) return;
     const word = newWord.trim().toLowerCase();
+    // Курсор остаётся в поле и после кнопки: слова обычно добавляют по нескольку подряд.
+    inputRef.current?.focus();
     if (words.includes(word)) { setNewWord(''); return; }
     addingRef.current = true;
     setAdding(true);
@@ -58,7 +65,8 @@ export default function Dictionary() {
       await addWordToDictionary(user.id, word);
     } catch (e) {
       if (prev) queryClient.setQueryData<Profile>(QUERY_KEYS.profile(user.id), prev);
-      setError(e instanceof Error ? e.message : 'Не удалось добавить слово');
+      setNewWord(newWord);
+      setError(toUserMessage(e, 'Не удалось добавить слово. Попробуйте ещё раз.'));
     } finally {
       addingRef.current = false;
       setAdding(false);
@@ -76,7 +84,7 @@ export default function Dictionary() {
       await removeWordFromDictionary(user.id, word);
     } catch (e) {
       if (prev) queryClient.setQueryData<Profile>(QUERY_KEYS.profile(user.id), prev);
-      setError(e instanceof Error ? e.message : 'Не удалось удалить слово');
+      setError(toUserMessage(e, 'Не удалось удалить слово. Попробуйте ещё раз.'));
     }
   };
 
@@ -86,16 +94,17 @@ export default function Dictionary() {
     <div className="as" style={{ minHeight: '100dvh', background: 'var(--bg)' }}>
       <div style={{ maxWidth: 560, margin: '0 auto', paddingBottom: 80 }}>
 
-        {/* Header */}
+        {/* Сообщение об ошибке закреплено вместе с шапкой: слово удаляют и в самом низу длинного списка */}
+        <div style={{ position: 'sticky', top: 0, background: 'var(--bg)', zIndex: 10, display: 'flow-root' }}>
         <header style={{
           display: 'flex', alignItems: 'center', gap: 10,
           padding: '20px 24px 16px',
           borderBottom: '1px solid var(--border-soft)',
-          position: 'sticky', top: 0, background: 'var(--bg)', zIndex: 10,
         }}>
           <button
             onClick={() => navigate(-1)}
             aria-label="Назад"
+            className="tap-area"
             style={{
               display: 'flex', alignItems: 'center', gap: 5,
               font: '500 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)',
@@ -115,7 +124,7 @@ export default function Dictionary() {
           {wordCount > 0 && (
             <span style={{
               font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.08em',
-              color: 'var(--ink-4)', background: 'var(--surface-2)',
+              color: 'var(--ink-3)', background: 'var(--surface-2)',
               border: '1px solid var(--border-soft)', borderRadius: 'var(--r-full)',
               padding: '2px 9px', flexShrink: 0,
             }}>
@@ -123,27 +132,30 @@ export default function Dictionary() {
             </span>
           )}
         </header>
+        {error && <ErrorBanner message={error} onDismiss={clearError} size="sm" style={{ margin: '12px 24px 8px' }} />}
+        </div>
 
         <div style={{ padding: '20px 24px 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
-
-          {error && <ErrorBanner message={error} onDismiss={clearError} size="sm" />}
 
           {/* Add form */}
           <div style={{ display: 'flex', gap: 8 }}>
             <input
+              ref={inputRef}
               className="input"
               value={newWord}
               onChange={e => setNewWord(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') handleAdd(); }}
               aria-label="Новое слово"
               placeholder="Новое слово…"
-              disabled={adding}
+              // Не disabled на время записи: заблокированное поле теряет фокус, а телефон прячет клавиатуру.
+              readOnly={adding}
+              disabled={!loaded}
               style={{ flex: 1, fontSize: 'var(--fs-ui)' }}
             />
             <button
               className="btn btn--primary"
               onClick={handleAdd}
-              disabled={adding || !newWord.trim()}
+              disabled={adding || !loaded || !newWord.trim()}
               style={{ flexShrink: 0, height: 44, fontSize: 'var(--fs-ui)', padding: '0 18px' }}
             >
               Добавить
@@ -171,11 +183,19 @@ export default function Dictionary() {
 
           <div style={{ height: 1, background: 'var(--border-soft)' }} />
 
+          {!loaded && (loadFailed ? (
+            <SectionEmptyState title="Словарь не загрузился." description="Ваши слова на месте. Проверьте интернет и попробуйте ещё раз.">
+              <button className="btn btn--primary" onClick={() => void refetch()}>Повторить</button>
+            </SectionEmptyState>
+          ) : (
+            <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', textAlign: 'center', padding: '48px 0' }}>Загрузка…</div>
+          ))}
+
           {/* Empty state — no words yet */}
-          {wordCount === 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '48px 0', color: 'var(--ink-4)', textAlign: 'center' }}>
+          {loaded && wordCount === 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '48px 0', color: 'var(--ink-3)', textAlign: 'center' }}>
               <span style={{ font: '400 var(--fs-ui) var(--font-ui)' }}>Словарь пуст.</span>
-              <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)', opacity: 0.7 }}>
+              <span style={{ font: '400 var(--fs-sm) var(--font-ui)' }}>
                 Добавьте слова, которые редактор не должен подчёркивать.
               </span>
             </div>

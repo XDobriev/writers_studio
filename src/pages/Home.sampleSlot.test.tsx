@@ -6,9 +6,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const { state, cloneSampleBook } = vi.hoisted(() => ({
-  state: { books: [] as Record<string, unknown>[] },
+const { state, cloneSampleBook, uploadBookCover } = vi.hoisted(() => ({
+  state: { books: [] as Record<string, unknown>[] | undefined, error: null as Error | null, refetch: vi.fn() },
   cloneSampleBook: vi.fn(),
+  uploadBookCover: vi.fn(),
 }));
 
 vi.mock('../lib/onboardingTemplates', () => ({
@@ -16,6 +17,7 @@ vi.mock('../lib/onboardingTemplates', () => ({
   cloneSampleBook,
 }));
 
+vi.mock('../lib/books', async (orig) => ({ ...(await orig<typeof import('../lib/books')>()), uploadBookCover }));
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u' } }), translateAuthError: (m: string) => m }));
 vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ displayName: 'Автор', avatarUrl: null }) }));
@@ -24,7 +26,7 @@ vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false
 vi.mock('../lib/useBookMutations', () => ({ useBookMutations: () => ({}) }));
 vi.mock('../lib/queries', () => ({
   QUERY_KEYS: { books: () => ['books'], seriesList: () => ['series'] },
-  useBooks: () => ({ data: state.books, error: null }),
+  useBooks: () => ({ data: state.books, error: state.error, refetch: state.refetch }),
   useMyCollaborations: () => ({ data: {} }),
   useSeries: () => ({ data: [] }),
   useProfile: () => ({ data: { plan: 'free' } }),
@@ -41,7 +43,10 @@ vi.mock('../components/OnboardingForkModal', () => ({
 vi.mock('../components/UpgradePrompt', () => ({
   UpgradePrompt: (p: { open: boolean }) => (p.open ? createElement('div', null, 'ПЕЙВОЛЛ') : null),
 }));
-vi.mock('../components/EditBookModal', () => ({ EditBookModal: () => null }));
+let uploadCover: ((f: File) => Promise<string | null>) | undefined;
+vi.mock('../components/EditBookModal', () => ({
+  EditBookModal: (p: { onUploadCover?: typeof uploadCover }) => { uploadCover = p.onUploadCover; return null; },
+}));
 
 import Home from './Home';
 
@@ -50,8 +55,9 @@ const book = (is_sample: boolean) => ({ id: is_sample ? 'demo' : 'own', user_id:
 let root: Root;
 let host: HTMLDivElement;
 
-function mount(books: Record<string, unknown>[]) {
+function mount(books: Record<string, unknown>[] | undefined, error: Error | null = null) {
   state.books = books;
+  state.error = error;
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -89,6 +95,22 @@ describe('Мои книги на Free: демо не занимает слот',
   });
 });
 
+describe('Полка не загрузилась', () => {
+  it('книг нет даже в кэше — причина и «Повторить», а не «Не удалось выполнить действие»', () => {
+    mount(undefined, new Error('internal error'));
+    expect(host.textContent).toContain('Книги не загрузились');
+    expect(host.textContent).not.toMatch(/Не удалось выполнить действие|…/);
+    click('Повторить');
+    expect(state.refetch).toHaveBeenCalledOnce();
+  });
+
+  it('сорвалось только обновление — книги остаются, сообщение говорит об этом', () => {
+    mount([book(false)], new Error('internal error'));
+    expect(host.textContent).toContain('1 проект');
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('Список книг не обновился: показан сохранённый на устройстве.');
+  });
+});
+
 describe('Пример романа для автора со своей книгой', () => {
   const offer = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Открыть пример романа'));
 
@@ -110,6 +132,13 @@ describe('Пример романа для автора со своей книг
 
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
     expect(offer()!.disabled).toBe(false);
+  });
+
+  it('сбой загрузки обложки доходит до окна книги, а не остаётся в консоли', async () => {
+    const failure = new Error('Failed to fetch');
+    uploadBookCover.mockRejectedValueOnce(failure);
+    mount([book(false)]);
+    await expect(uploadCover!(new File(['x'], 'c.png'))).rejects.toBe(failure);
   });
 
   it('пример уже есть — второй раз не предлагается', () => {

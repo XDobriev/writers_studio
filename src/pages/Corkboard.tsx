@@ -130,8 +130,6 @@ function SortableCorkCard({
         className="cork-card__drag"
         style={{
           position: 'absolute',
-          top: 8,
-          right: 8,
           alignItems: 'center',
           justifyContent: 'center',
           background: 'transparent',

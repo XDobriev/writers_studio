@@ -101,7 +101,7 @@ export default function ImportDocxPage() {
         >
           <Link to="/login?tab=signup" className="btn btn--primary">Загрузить рукопись бесплатно</Link>
           <Link to="/demo" className="btn">Попробовать демо без регистрации</Link>
-          <Link to="/svyazi-personazhey" style={{ marginLeft: 'auto', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--accent)', textDecoration: 'none' }}>
+          <Link to="/svyazi-personazhey" className="tap-area" style={{ marginLeft: 'auto', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--accent)', textDecoration: 'none' }}>
             Связи персонажей по главам →
           </Link>
         </div>

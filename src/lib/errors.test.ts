@@ -6,6 +6,7 @@ vi.mock('./auth', () => ({
 }));
 
 import { toUserMessage } from './errors';
+import { captureMessage } from './monitoring';
 
 describe('toUserMessage', () => {
   it('сырые ошибки Postgres/PostgREST не попадают в интерфейс', () => {
@@ -28,6 +29,16 @@ describe('toUserMessage', () => {
 
   it('русское сообщение без технического префикса — как есть', () => {
     expect(toUserMessage('Не удалось сохранить цель')).toBe('Не удалось сохранить цель');
+  });
+
+  it('одна ошибка уходит в мониторинг один раз, даже если экран перерисовывается', () => {
+    vi.mocked(captureMessage).mockClear();
+    const error = new Error('internal error');
+    toUserMessage(error);
+    toUserMessage(error);
+    expect(captureMessage).toHaveBeenCalledTimes(1);
+    toUserMessage(new Error('internal error'));
+    expect(captureMessage).toHaveBeenCalledTimes(2);
   });
 
   it('неизвестное английское — общий текст', () => {

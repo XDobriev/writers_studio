@@ -45,7 +45,6 @@ export function useCharacterRelationships({
 
   const [relationshipTrail, setRelationshipTrail] = useState<string[]>([]);
   const [draft, setDraft] = useState<RelationshipWorkspaceDraft>({ creation: null, history: null });
-  const [error, setError] = useState<string | null>(null);
 
   // Предотвращение случайного ухода при открытом черновике связи
   const hasDraft = !!(draft.creation || draft.history);
@@ -70,6 +69,7 @@ export function useCharacterRelationships({
     setSearch(next, { replace: true });
   }, [search, setSearch]);
 
+  // Ошибку записи не глотать: причину показывает форма, из которой писали (CharacterRelationsBlock, RelationshipHistory).
   const onCreate = useCallback(async (
     toId: string,
     labelMine: string,
@@ -78,55 +78,31 @@ export function useCharacterRelationships({
     sourceId = activeId,
   ) => {
     if (!bookId || !userId || !sourceId) return false;
-    if (offlineNow()) {
-      setError(OFFLINE_REL_ERROR);
-      return false;
-    }
-    try {
-      const created = await createRelationship(bookId, userId, sourceId, toId, labelMine, labelTheirs, isSecret);
-      queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) => [...(prev ?? []), created]);
-      return true;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось создать связь');
-      return false;
-    }
+    if (offlineNow()) throw new Error(OFFLINE_REL_ERROR);
+    const created = await createRelationship(bookId, userId, sourceId, toId, labelMine, labelTheirs, isSecret);
+    queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) => [...(prev ?? []), created]);
+    return true;
   }, [bookId, userId, activeId, offlineNow, queryClient]);
 
   const onDelete = useCallback(async (id: string) => {
     if (!bookId) return false;
-    if (offlineNow()) {
-      setError(OFFLINE_REL_ERROR);
-      return false;
-    }
-    try {
-      await deleteRelationship(id);
-      queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
-        prev ? prev.filter((r) => r.id !== id) : prev,
-      );
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.relationshipEvents(bookId) });
-      return true;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось удалить связь');
-      return false;
-    }
+    if (offlineNow()) throw new Error(OFFLINE_REL_ERROR);
+    await deleteRelationship(id);
+    queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
+      prev ? prev.filter((r) => r.id !== id) : prev,
+    );
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.relationshipEvents(bookId) });
+    return true;
   }, [bookId, offlineNow, queryClient]);
 
   const onLabelChange = useCallback(async (id: string, patch: RelationshipState) => {
     if (!bookId) return false;
-    if (offlineNow()) {
-      setError(OFFLINE_REL_ERROR);
-      return false;
-    }
-    try {
-      const updated = await updateRelationshipLabels(id, patch);
-      queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
-        prev ? prev.map((r) => (r.id === id ? updated : r)) : prev,
-      );
-      return true;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось обновить связь');
-      return false;
-    }
+    if (offlineNow()) throw new Error(OFFLINE_REL_ERROR);
+    const updated = await updateRelationshipLabels(id, patch);
+    queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(bookId), (prev) =>
+      prev ? prev.map((r) => (r.id === id ? updated : r)) : prev,
+    );
+    return true;
   }, [bookId, offlineNow, queryClient]);
 
   const previousCharacter = characters?.find((c) => c.id === relationshipTrail[relationshipTrail.length - 1])?.name;
@@ -160,7 +136,6 @@ export function useCharacterRelationships({
     popTrail,
     pushTrail,
     historyError: (relationHistory.error?.message ?? null) || (relationChapters.error?.message ?? null),
-    error: error || (relationHistory.error?.message ?? null) || (relationChapters.error?.message ?? null),
     // isPending, а не isLoading: пока кэш читается с устройства, «связей нет» писать рано.
     isLoading: waiting(relsQuery) || (enabled && (waiting(relationHistory) || waiting(relationChapters))),
     // Без сети и без кэша связей не будет: это не «связей нет» и не «загружаются».

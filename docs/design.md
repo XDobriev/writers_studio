@@ -318,7 +318,7 @@ Every dialog is built from `src/components/Dialog.tsx`. It owns the scrim, the p
 - **Panel:** `.dialog` — `--surface` fill, `--border-soft` stroke, `--r-3` (12px) radius, 24px/28px padding (20px under 480px), `--shadow-modal`.
 - **Layers:** `layer="modal"` at `--z-modal`; `layer="top"` at `--z-modal-top` for anything opened over another modal (confirmation, checkout).
 - **Content classes:** `.dialog__title` (`--fs-lg`, 600), `.dialog__desc` (`--fs-sm`, `ink-4`), `.dialog__message` (`--fs-md`), `.dialog__actions` (right-aligned, 8px gap; the safe action first).
-- **Confirmation:** `role="alertdialog"`, initial focus on the safe action ("Отмена").
+- **Confirmation:** `role="alertdialog"`, initial focus on the safe action ("Отмена"). `onConfirm` returns the promise and throws on failure: the dialog stays open, says why and puts focus on the retry; the caller closes it only after success. Never `void` the call: the dialog cannot tell that it failed.
 - **Sectioned dialogs:** `flush` drops the panel padding and gap for dialogs with their own header, tabs and footer (settings, checkout, book passport, onboarding, version viewer). The scrolling region gets `.dialog__body`, so the header and footer stay put and only the body scrolls.
 - **Spacing inside:** the panel's 18px gap separates sections. Group a title with its lede in one wrapper rather than adding margins between direct children.
 - **Not dialogs:** side drawers (mobile sidebar, editor panels), the note sheet in Notes (a bottom sheet on phones, tinted by the note colour) and the session-expired notice (dismissed only by signing in again) keep their own shells, but use `--scrim` and `aria-modal`.
@@ -357,7 +357,7 @@ The toolbar is 44px tall, `oak-dark` background — the same as the main content
 
 - **Toolbar buttons:** 28px height, 5px horizontal padding, 4px radius. Transparent at rest; `oak-surface` on hover; `oak-surface-2` when active/on. `ink-secondary` text at rest; `ink` on hover.
 - **Separator:** 1px vertical rule, `oak-border-soft`, 18px tall, 2px margin each side.
-- **Min touch target (mobile):** 44×44px, enforced via `@media (max-width: 768px)`.
+- **Min touch target (mobile):** 44×44px, enforced via `@media (max-width: 768px)`. A standalone text link or small button that must keep its size gets `.tap-area`: the tap area grows, the layout does not. Do not use it when another control sits closer than 44px centre to centre — the areas would overlap. A drag handle on a card that is itself a link takes the whole 44×44 corner on touch: a near miss must not open the card.
 - **Narrow editor toolbar:** the four alignment buttons collapse into one «Выравнивание» menu when the full row no longer fits (container query on `.editor-toolbar`, `design-system.css`). A new button in this row raises the thresholds there by its width.
 
 Keep the section title and primary action visible in the 44px toolbar row. In Notes and Corkboard, move the filter group below the title and action when the content panel narrows. Use the same selected background (`--surface-2`) and mobile touch target for section filters.
@@ -369,6 +369,8 @@ Keep Structure highlighted in the book navigation in both outline and corkboard 
 ### Empty sections
 
 When a workspace collection is empty, use `SectionEmptyState` in the content slot of the section’s flex column. Center the icon, heading, description and primary action **as one group** in the space below the toolbar, filters and any visible banner. The sidebar sits outside this area. Apply the same placement on mobile and when switching between list and lane views. Use the same component when the section’s first load fails: say what did not load and offer «Повторить». A failed background refresh keeps the loaded content on screen. When the book itself is gone (deleted, or a co-author lost access), show `BookNotFound`, never an endless spinner.
+
+When a whole book section cannot load and there is nothing to show, use `BookLoadError`: a plain reason in Russian (`toUserMessage`), «Повторить», and a link back. Never print the raw server message.
 
 Keep list padding and virtualized containers inside the populated branch. The empty state owns its scroll area and uses automatic margins so that on short screens the heading and action remain reachable. For a filter with zero matches, use the same placement with a short explanation and a reset action.
 

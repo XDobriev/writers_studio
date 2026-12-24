@@ -11,7 +11,7 @@ import type { ChapterMeta } from './chapters';
 import type { DraftScene } from './draftScenes';
 
 vi.mock('./supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
-vi.mock('./auth', () => ({ useIsOfflineSession: () => false }));
+vi.mock('./auth', async (orig) => ({ ...(await orig<typeof import('./auth')>()), useIsOfflineSession: () => false }));
 
 const spies = vi.hoisted(() => ({
   cancelDraft: vi.fn(),

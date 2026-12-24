@@ -6,6 +6,7 @@ import { useResponsive } from '../lib/useResponsive';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BookNotFound } from '../components/BookNotFound';
 import { isBookNotFound } from '../lib/errors';
+import { BookLoadError } from '../components/BookLoadError';
 import { WithMode, Sidebar } from '../components/Chrome';
 import { Icon, type IconName } from '../components/Icon';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
@@ -49,7 +50,7 @@ export default function MapScreen() {
   const { error: mutationError, setError, clearError } = useErrorState();
   const [bgModalOpen, setBgModalOpen] = useState(false);
   // Сбой фонового обновления не прячет карту: описание места в этот момент могут править
-  const queryError = ((book ? null : bookError) ?? (locations ? null : locErr) ?? (connections ? null : connErr))?.message ?? null;
+  const queryError = ((book ? null : bookError) ?? (locations ? null : locErr) ?? (connections ? null : connErr));
 
   const [mode, setMode] = useState<MapMode>('place');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -100,7 +101,7 @@ export default function MapScreen() {
       const buffer = await generateMapPngBuffer(book, locations, connections, stamps);
       triggerMapDownload(buffer, book.title);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(e);
     } finally {
       setExportBusy(false);
     }
@@ -111,15 +112,7 @@ export default function MapScreen() {
   if (!bookId) return <Navigate to="/books" replace />;
   if (isBookNotFound(bookError)) return <BookNotFound />;
 
-  if (queryError) {
-    return (
-      <div className="as page-fill--center" style={{ flexDirection: 'column', gap: 8 }}>
-        <span style={{ font: '500 var(--fs-md) var(--font-ui)', color: 'var(--danger)' }}>Ошибка загрузки</span>
-        <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
-        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)', marginTop: 4 }}>← К книге</a>
-      </div>
-    );
-  }
+  if (queryError) return <BookLoadError error={queryError} backTo={`/books/${bookId}`} backLabel="К книге" />;
 
   if (!book || locations === undefined || connections === undefined) {
     return (

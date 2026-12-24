@@ -30,7 +30,7 @@ vi.mock('../lib/books', () => ({
   listBooks: vi.fn(() => Promise.resolve([])),
   listWritingSnapshots: (...args: unknown[]) => listWritingSnapshotsMock(...args),
   updateBook: vi.fn(),
-  uploadBookCover: vi.fn(),
+  uploadBookCover: () => Promise.reject(new Error('Failed to fetch')),
   getBookContentCounts: vi.fn(),
   listSeries: vi.fn(),
 }));
@@ -78,8 +78,9 @@ vi.mock('../components/ActivityHeatmap', () => ({
   ActivityHeatmap: () => createElement('div', { 'data-testid': 'activity-heatmap' }),
 }));
 
+let uploadCover: ((f: File) => Promise<string | null>) | undefined;
 vi.mock('../components/EditBookModal', () => ({
-  EditBookModal: () => null,
+  EditBookModal: (p: { onUploadCover?: typeof uploadCover }) => { uploadCover = p.onUploadCover; return null; },
 }));
 
 // Сверка текста перед удалением главы проверяется в draftSceneConflict.
@@ -207,6 +208,12 @@ describe('Dashboard — действия с главами в сайдбаре',
   const settle = async () => { for (let i = 0; i < 10; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); }); };
   const charactersTile = () => [...container!.querySelectorAll('.dash-stat-grid > div')].find((el) => el.textContent?.startsWith('Персонажей'))?.textContent;
 
+  it('сбой загрузки обложки доходит до окна книги, а не остаётся в консоли', async () => {
+    mountDashboard();
+    await settle();
+    await expect(uploadCover!(new File(['x'], 'c.png'))).rejects.toThrow('Failed to fetch');
+  });
+
   it('считает всех персонажей книги, а не первые 50', async () => {
     queryClient.removeQueries({ queryKey: QUERY_KEYS.characters(BOOK_ID) });
     listCharactersPageMock.mockImplementation(async (_book: string, from: number, to: number) => cast.slice(from, to + 1));
@@ -247,7 +254,7 @@ describe('Dashboard — действия с главами в сайдбаре',
     listChaptersMetaMock.mockRejectedValue(new Error('сбой'));
     mountDashboard();
     await settle();
-    expect(container!.textContent).toContain('Ошибка загрузки: сбой');
+    expect(container!.textContent).toContain('Ошибка загрузкисбой');
   });
 
   it('удаляет главу через меню кружка статуса в сайдбаре и обновляет список глав', async () => {

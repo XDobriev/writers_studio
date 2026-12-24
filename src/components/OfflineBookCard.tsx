@@ -17,6 +17,7 @@ import { preloadBookChaptersOffline } from '../lib/offlinePreload';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { usePlanLimitRejections, useSendingCount } from '../lib/planLimitRejections';
 import { Icon } from './Icon';
+import { toUserMessage } from '../lib/errors';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} Б`;
@@ -89,7 +90,7 @@ export function OfflineBookCard({
     try {
       await preloadBookChaptersOffline(bookId, chapters);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось загрузить главы для офлайна');
+      setError(toUserMessage(e, 'Не удалось загрузить главы для офлайна. Попробуйте ещё раз.'));
     } finally {
       setSyncing(false);
     }
@@ -114,7 +115,7 @@ export function OfflineBookCard({
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось создать резервную копию');
+      setError(toUserMessage(e, 'Не удалось создать резервную копию. Попробуйте ещё раз.'));
     } finally {
       setBackingUp(false);
     }

@@ -47,7 +47,7 @@ export default function Invite() {
 
   return (
     <main className="as" style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 20, padding: 24, textAlign: 'center', background: 'var(--bg-deep)' }}>
-      <h1 style={{ margin: 0, font: '400 1.5rem var(--font-serif)', color: 'var(--ink-1)' }}>Приглашение в книгу</h1>
+      <h1 style={{ margin: 0, font: '400 1.5rem var(--font-serif)', color: 'var(--ink)' }}>Приглашение в книгу</h1>
       <p role="status" style={{ margin: 0, maxWidth: 440, font: '400 var(--fs-ui) var(--font-ui)', lineHeight: 1.6, color: 'var(--ink-2)' }}>{text}</p>
       {(state === 'idle' || state === 'busy' || state === 'error') && (
         <button className="btn btn--primary" onClick={() => void accept()} disabled={state === 'busy'}>

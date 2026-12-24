@@ -4,7 +4,7 @@ import { deriveEntitlements } from './profiles';
 
 export function useUserDisplay() {
   const { user } = useAuth();
-  const { data: profile, isLoading } = useProfile(user?.id);
+  const { data: profile } = useProfile(user?.id);
 
   const { plan, isPro } = deriveEntitlements(profile);
 
@@ -33,7 +33,8 @@ export function useUserDisplay() {
     // поэтому деструктивное по плану смотрит planLoaded (ретеншн версий теперь серверный).
     plan,
     isPro,
-    planLoaded: !isLoading,
+    // Не «загрузка закончилась»: после сбоя тариф неизвестен, и платящему автору нельзя писать Free
+    planLoaded: profile !== undefined,
     avatarUrl,
   };
 }

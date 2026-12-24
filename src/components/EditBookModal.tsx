@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 import { ErrorBanner } from './ErrorBanner';
 import { GenrePicker } from './GenrePicker';
 import { CoverPicker, COVERS } from './CoverPicker';
+import { toUserMessage } from '../lib/errors';
 import type { Book } from '../lib/supabase';
 
 export interface EditBookModalProps {
@@ -39,6 +40,7 @@ export function EditBookModal({
   const [goal, setGoal] = useState<number>(0);
   const [cover, setCover] = useState<string>(COVERS[0]);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +66,7 @@ export function EditBookModal({
       setError(null);
       setSaving(false);
       setUploadingCover(false);
+      setCoverError(null);
     }
   }, [isOpen, book, defaultAuthor]);
 
@@ -74,14 +77,14 @@ export function EditBookModal({
   const handleCoverFileSelect = async (file: File) => {
     if (!onUploadCover) return;
     setUploadingCover(true);
-    setError(null);
+    setCoverError(null);
     try {
       const url = await onUploadCover(file);
       if (url) {
         setCover(url);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить обложку');
+      setCoverError(toUserMessage(err, 'Обложка не загрузилась. Попробуйте ещё раз или выберите другой файл.'));
     } finally {
       setUploadingCover(false);
     }
@@ -107,7 +110,7 @@ export function EditBookModal({
         cover,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось сохранить изменения');
+      setError(toUserMessage(e, 'Не удалось сохранить изменения. Попробуйте ещё раз.'));
     } finally {
       setSaving(false);
     }
@@ -177,8 +180,6 @@ export function EditBookModal({
         className="fork-modal-body dialog__body"
         style={{ padding: '20px 24px' }}
       >
-        {error && <ErrorBanner message={error} style={{ marginBottom: 16 }} />}
-
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Название */}
           <div>
@@ -251,8 +252,9 @@ export function EditBookModal({
           <div>
             <CoverPicker
               value={cover}
-              onChange={setCover}
+              onChange={(c) => { setCover(c); setCoverError(null); }}
               uploading={uploadingCover}
+              error={coverError}
               onFileSelect={onUploadCover ? handleCoverFileSelect : undefined}
             />
           </div>
@@ -273,6 +275,8 @@ export function EditBookModal({
           background: 'var(--surface)',
         }}
       >
+        {/* Над кнопками, а не вверху прокручиваемой части: после прокрутки сообщение оставалось за краем */}
+        {error && <ErrorBanner message={error} style={{ width: '100%', order: -1 }} />}
         <div className="fork-modal-footer-danger">
           {onDelete && (
             <button

@@ -12,12 +12,14 @@ let emergency: string[] = [];
 let unlabeled = false;
 let autos: Array<{ id: string; trigger: string; created_at: string; word_count: number }> = [];
 let modalProps: { version: { id: string } | null; onRestored: (content: string) => void } | null = null;
+let confirmProps: { open: boolean; onConfirm: () => Promise<void> };
+const removeVersion = vi.fn<(id: string) => Promise<void>>();
 const version = (id: string, label: string) =>
   ({ id, chapter_id: 'c1', user_id: 'me', word_count: 5, label, trigger: 'manual', created_at: '2026-12-01T10:00:00Z' });
 
 vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ ownerPlan, isOwner }) }));
 vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ isPro: ownPro }) }));
-vi.mock('../lib/useVersionMutations', () => ({ useVersionMutations: () => ({ createNamed: vi.fn(), remove: vi.fn() }) }));
+vi.mock('../lib/useVersionMutations', () => ({ useVersionMutations: () => ({ createNamed: vi.fn(), remove: removeVersion }) }));
 vi.mock('../lib/queries', () => ({
   useChapterVersions: () => ({
     isLoading: false,
@@ -30,7 +32,7 @@ vi.mock('../lib/queries', () => ({
   }),
 }));
 vi.mock('./VersionModal', () => ({ VersionModal: (p: NonNullable<typeof modalProps>) => { modalProps = p; return null; } }));
-vi.mock('./ConfirmDialog', () => ({ ConfirmDialog: () => null }));
+vi.mock('./ConfirmDialog', () => ({ ConfirmDialog: (p: typeof confirmProps) => { confirmProps = p; return null; } }));
 
 import { VersionsPanel } from './VersionsPanel';
 
@@ -209,6 +211,21 @@ describe('VersionsPanel: кто удаляет версии', () => {
     allKinds();
     mount(true);
     expect(deleteButtons()).toBe(3);
+  });
+
+  it('сбой удаления: подтверждение не закрывается и получает ошибку, успех закрывает', async () => {
+    mount(true);
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Удалить версию"]')!.click());
+    expect(confirmProps.open).toBe(true);
+
+    removeVersion.mockRejectedValueOnce(new Error('boom'));
+    await act(async () => { await expect(confirmProps.onConfirm()).rejects.toThrow('boom'); });
+    expect(confirmProps.open).toBe(true);
+
+    removeVersion.mockResolvedValueOnce(undefined);
+    await act(async () => { await confirmProps.onConfirm(); });
+    expect(removeVersion).toHaveBeenLastCalledWith('v1');
+    expect(confirmProps.open).toBe(false);
   });
 
   it('пока неизвестно, чья книга, кнопки нет', () => {

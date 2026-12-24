@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 type Query = { data: unknown; error: Error | null };
 const query = vi.hoisted(() => ({ locations: {} as Query, connections: {} as Query }));
@@ -21,6 +22,7 @@ vi.mock('../lib/useLocationChapters', () => ({ useLocationChapters: () => ({ byL
 vi.mock('../lib/useMapMutations', () => ({ useMapMutations: () => ({}) }));
 vi.mock('../components/WorldMap', () => ({ WorldMap: () => <textarea aria-label="Описание места" /> }));
 vi.mock('../components/Chrome', () => ({ WithMode: ({ children }: { children: ReactNode }) => children, Sidebar: () => null }));
+vi.mock('../components/BookLoadError', () => ({ BookLoadError: () => <p>Ошибка загрузки</p> }));
 vi.mock('../components/MapStyleModal', () => ({ MapStyleModal: () => null }));
 vi.mock('../components/MobileSidebarDrawer', () => ({ MobileSidebarDrawer: () => null }));
 
@@ -30,9 +32,9 @@ let root: Root;
 let host: HTMLElement;
 const ok = (): Query => ({ data: [], error: null });
 const render = () => act(() => root.render(
-  <MemoryRouter initialEntries={['/books/b/map']}>
+  <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/books/b/map']}>
     <Routes><Route path="/books/:id/map" element={<MapScreen />} /></Routes>
-  </MemoryRouter>,
+  </MemoryRouter></QueryClientProvider>,
 ));
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });

@@ -3,6 +3,7 @@ import type { TimelineEvent, TimelineEventPatch } from './timeline';
 import { newClientUuid } from './offlineStore';
 import { timelineMutations } from './offlineAdapters';
 import { useMutationEnv } from './useMutationEnv';
+import { toUserMessage } from './errors';
 import type { SeenText } from './longText';
 
 interface UseTimelineMutationsOptions {
@@ -10,8 +11,6 @@ interface UseTimelineMutationsOptions {
   userId: string | undefined;
   setError: (msg: string) => void;
 }
-
-const message = (e: unknown) => (e instanceof Error ? e.message : 'Неизвестная ошибка');
 
 /**
  * Мутации событий хронологии. Правило «сеть или outbox», оптимистичный кэш и merge ответа —
@@ -45,7 +44,7 @@ export function useTimelineMutations({ bookId, userId, setError }: UseTimelineMu
       await timelineMutations.update(env, id, patch, { seen });
     } catch (e) {
       // Набранное не откатываем: карточка вернёт патч в очередь и повторит запись.
-      setError(message(e));
+      setError(toUserMessage(e));
       throw e;
     }
   }, [env, setError]);
@@ -67,7 +66,7 @@ export function useTimelineMutations({ bookId, userId, setError }: UseTimelineMu
     try {
       await timelineMutations.reorder(env, next, prev);
     } catch (e) {
-      setError(message(e));
+      setError(toUserMessage(e));
     }
   }, [env, setError]);
 

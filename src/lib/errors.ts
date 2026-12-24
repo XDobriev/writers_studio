@@ -6,6 +6,8 @@ import { translateAuthError } from './auth';
 // в интерфейс не попадают — вместо них понятная фраза, а оригинал уходит в Sentry.
 
 const NETWORK = /failed to fetch|networkerror|network request failed|load failed|fetch failed|err_network|timeout/i;
+// Часть экранов переводит ошибку прямо при отрисовке: без этого один сбой ушёл бы в Sentry с каждой перерисовкой.
+const reported = new WeakSet<object>();
 const FALLBACK = 'Не удалось выполнить действие. Попробуйте ещё раз.';
 
 /** getBook бросает NOT_FOUND, когда строки нет: книгу удалили или у соавтора отозвали доступ; PGRST116 — то же от PostgREST. */
@@ -47,6 +49,10 @@ export function toUserMessage(err: unknown, fallback = FALLBACK): string {
   // Сообщение уже на русском и без технического префикса — показываем как есть.
   if (message && /[а-яё]/i.test(message) && !message.startsWith('[')) return message;
 
-  if (message) Sentry.captureMessage(`user-facing error: ${message}`, { level: 'warning', extra: { code } });
+  const known = typeof err === 'object' && err !== null;
+  if (message && !(known && reported.has(err))) {
+    if (known) reported.add(err);
+    Sentry.captureMessage(`user-facing error: ${message}`, { level: 'warning', extra: { code } });
+  }
   return fallback;
 }

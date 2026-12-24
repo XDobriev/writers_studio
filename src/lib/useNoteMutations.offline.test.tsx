@@ -26,9 +26,10 @@ let root: Root;
 let container: HTMLDivElement;
 let qc: QueryClient;
 let api: ReturnType<typeof useNoteMutations>;
+const setErrorMock = vi.fn();
 
 function Harness() {
-  api = useNoteMutations({ bookId: 'b1', userId: 'u1', setError: vi.fn() });
+  api = useNoteMutations({ bookId: 'b1', userId: 'u1', setError: setErrorMock });
   return null;
 }
 
@@ -43,6 +44,7 @@ function setOnline(online: boolean): void {
 beforeEach(async () => {
   await clearOfflineStore();
   createNoteMock.mockReset();
+  setErrorMock.mockReset();
   updateNoteMock.mockReset();
   deleteNoteMock.mockReset();
   setOnline(false);
@@ -113,5 +115,16 @@ describe('useNoteMutations (офлайн)', () => {
       await Promise.resolve();
     });
     expect((await getOutboxItem(offlineNotes.key('srv-note-1')))?.kind).toBe('note_delete');
+  });
+
+  it('сервер отклонил заметку: автор видит причину, а не «Неизвестная ошибка»', async () => {
+    setOnline(true);
+    createNoteMock.mockRejectedValueOnce({ code: 'XX000', message: 'internal error' });
+    await act(async () => { await api.onAdd('idea', 'Мысль'); });
+    expect(setErrorMock).toHaveBeenLastCalledWith('Заметка не сохранилась. Попробуйте ещё раз.');
+
+    createNoteMock.mockRejectedValueOnce({ code: '42501', message: 'new row violates row-level security policy' });
+    await act(async () => { await api.onAdd('idea', 'Мысль'); });
+    expect(setErrorMock).toHaveBeenLastCalledWith(expect.stringContaining('Нет доступа к этим данным'));
   });
 });

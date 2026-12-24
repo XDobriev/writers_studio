@@ -2,8 +2,9 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { BookLoadError } from '../components/BookLoadError';
 import { useResponsive } from '../lib/useResponsive';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { BookNotFound } from '../components/BookNotFound';
 import { isBookNotFound } from '../lib/errors';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
@@ -47,7 +48,7 @@ export default function Timeline() {
   const { error: mutationError, setError, clearError } = useErrorState();
   // Сбой фонового обновления не прячет страницу: в карточке в этот момент могут писать
   const queryError = ((book ? null : bookError) ?? (events ? null : eventsQueryError)
-    ?? (chapters ? null : chaptersError))?.message ?? null;
+    ?? (chapters ? null : chaptersError));
   const [filter, setFilter] = useState<TypeFilter>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [view, setView] = useState<View>(
@@ -122,7 +123,7 @@ export default function Timeline() {
         setShowUpgrade(true);
         return;
       }
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(e);
     } finally {
       creatingRef.current = false;
     }
@@ -160,7 +161,7 @@ export default function Timeline() {
     try {
       await removeEvent(id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(e);
     }
   }, [bookId, confirmDeleteId, activeEventId, removeEvent, setError]);
 
@@ -190,28 +191,7 @@ export default function Timeline() {
   if (!bookId) return <Navigate to="/books" replace />;
   if (isBookNotFound(bookError)) return <BookNotFound />;
 
-  if (queryError) {
-    return (
-      <div
-        className="as"
-        style={{
-          minHeight: '100dvh',
-          background: 'var(--bg)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexDirection: 'column',
-          gap: 8,
-        }}
-      >
-        <span style={{ font: '500 var(--fs-md) var(--font-ui)', color: 'var(--danger)' }}>
-          Ошибка загрузки
-        </span>
-        <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
-        <Link to={`/books/${bookId}`} style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)', marginTop: 4 }}>← К книге</Link>
-      </div>
-    );
-  }
+  if (queryError) return <BookLoadError error={queryError} backTo={`/books/${bookId}`} backLabel="К книге" />;
 
   if (!book || events === undefined || chapters === undefined) {
     return (
