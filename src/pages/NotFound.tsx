@@ -9,7 +9,8 @@ export default function NotFound() {
   const canGoBack = (window.history.state?.idx ?? 0) > 0;
   const homePath = session ? '/books' : '/';
 
-  // nginx отдаёт SPA-fallback с кодом 200 — без noindex мусорные URL попадали бы в индекс (soft-404).
+  // nginx отвечает на такой адрес 404 (map $as_app_route). noindex — для адресов внутри известных разделов:
+  // у /login/что-угодно код 200.
   usePageMeta({
     title: 'Страница не найдена — Авторская студия',
     description: 'Такой страницы нет.',
