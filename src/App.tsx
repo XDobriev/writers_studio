@@ -62,6 +62,7 @@ const Terms      = lazy(() => import('./pages/Terms'));
 const Changelog  = lazy(() => import('./pages/Changelog'));
 const Offer      = lazy(() => import('./pages/Offer'));
 const ImportDocxPage = lazy(() => import('./pages/ImportDocxPage'));
+const AuthorSheetPage = lazy(() => import('./pages/AuthorSheetPage'));
 const CharacterLinksPage = lazy(() => import('./pages/CharacterLinksPage'));
 const ShareBook  = lazy(() => import('./pages/ShareBook'));
 const Dictionary     = lazy(() => import('./pages/Dictionary'));
@@ -152,6 +153,7 @@ function AnimatedRoutes() {
         <Route path="/changelog" element={<PageMotion><Changelog /></PageMotion>} />
         <Route path="/offer" element={<PageMotion><Offer /></PageMotion>} />
         <Route path="/import-docx" element={<PageMotion><ImportDocxPage /></PageMotion>} />
+        <Route path="/avtorskiy-list" element={<PageMotion><AuthorSheetPage /></PageMotion>} />
         <Route path="/svyazi-personazhey" element={<PageMotion><CharacterLinksPage /></PageMotion>} />
         <Route path="/payment-success" element={<PageMotion><Guard><PaymentSuccess /></Guard></PageMotion>} />
         <Route path="/dictionary" element={<PageMotion><Guard><Dictionary /></Guard></PageMotion>} />

@@ -1,4 +1,4 @@
-import { countWords } from './chapters';
+import { countWords } from './textCount';
 import { IMPORT_IMAGE_ATTR } from './importImages';
 import { copyAlign, finalizeChapterHtml, FOOTNOTE_MARK } from './importSanitize';
 

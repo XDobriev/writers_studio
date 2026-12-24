@@ -12,6 +12,7 @@ import {
   otherTabsHaveUnsaved,
 } from './offlineStore';
 import { hasDrafts } from './chapterDrafts';
+import { clearPendingManuscript } from './pendingManuscript';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { TelegramAuthData } from '../../supabase/functions/_shared/telegramAuth';
 import { isNavigatorOffline } from './useOnlineStatus';
@@ -387,6 +388,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(null);
       // Повторная очистка после signOut закрывает зазор с возможной отложенной записью кэша.
       await clearOfflineStore();
+      await clearPendingManuscript();
       // Сбрасываем флаг здесь на случай если onAuthStateChange пропустил SIGNED_OUT
       // через ранний return (getSessionPending.current === true во время логаута).
       deliberateSignOut.current = false;
