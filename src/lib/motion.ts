@@ -17,10 +17,10 @@ export const modalPanelVariants: Variants = {
   exit:    { opacity: 0, scale: 0.96, y: 6,  transition: { duration: 0.15, ease: 'easeIn' } },
 };
 
+// Без exit: уходящая страница стояла бы в потоке над новой и сбивала прокрутку.
 export const pageVariants: Variants = {
   initial: { opacity: 0 },
   animate: { opacity: 1, transition: { duration: 0.2, ease: 'easeOut' } },
-  exit:    { opacity: 0, transition: { duration: 0.15 } },
 };
 
 export const toastVariants: Variants = {

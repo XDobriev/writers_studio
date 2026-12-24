@@ -9,6 +9,8 @@ import { useScrollToTop } from './useScrollToTop';
 let navigate: NavigateFunction;
 let root: Root;
 const scrollTo = vi.fn();
+let run = 0; // места помнятся на всю вкладку: у каждого теста своя первая запись
+const TOP = { top: 0, behavior: 'instant' };
 
 function Probe() {
   navigate = useNavigate();
@@ -20,7 +22,7 @@ beforeEach(() => {
   scrollTo.mockClear();
   vi.stubGlobal('scrollTo', scrollTo);
   root = createRoot(document.createElement('div'));
-  act(() => { root.render(createElement(MemoryRouter, { initialEntries: ['/'] }, createElement(Probe))); });
+  act(() => { root.render(createElement(MemoryRouter, { initialEntries: [{ pathname: '/', key: `start-${++run}` }] }, createElement(Probe))); });
 });
 afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals(); });
 
@@ -32,14 +34,40 @@ it('первое открытие страницы прокрутку не тр�
 
 it('переход по ссылке открывает новую страницу сверху', async () => {
   await go('/import-docx');
-  expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+  expect(scrollTo).toHaveBeenCalledExactlyOnceWith(TOP);
 });
 
-it('«назад» оставляет место, где человек читал', async () => {
+/** Читатель (или браузер) прокрутил страницу. */
+const scroll = (y: number) => { vi.stubGlobal('scrollY', y); window.dispatchEvent(new Event('scroll')); };
+
+it('«назад» и «вперёд» возвращают на место, где человек читал', async () => {
+  scroll(3692);
   await go('/import-docx');
+  scroll(900);
   scrollTo.mockClear();
+
   await go(-1);
-  expect(scrollTo).not.toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 3692, behavior: 'instant' });
+  scrollTo.mockClear();
+
+  await go(1);
+  expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 900, behavior: 'instant' });
+});
+
+it('прокрутка от браузера сразу после «назад» не портит место уходящей страницы', async () => {
+  scroll(3692);
+  await go('/import-docx');
+  scroll(900);
+  // Браузер двигает страницу раньше, чем React её сменил.
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  expect(document.documentElement.style.scrollBehavior).toBe('auto');
+  scroll(375);
+  await go(-1);
+  expect(document.documentElement.style.scrollBehavior).toBe('');
+  scrollTo.mockClear();
+
+  await go(1);
+  expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 900, behavior: 'instant' });
 });
 
 it('ссылка на раздел и смена параметров той же страницы не прокручивают наверх', async () => {

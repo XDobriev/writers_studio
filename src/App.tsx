@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useState, lazy, Suspense, type ReactNode } from 'react';
 import { releasePrerender } from './lib/prerendered';
 import { BrowserRouter, Routes, Route, useLocation, useParams, Navigate } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
 import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createIndexedDbQueryPersister } from './lib/queryPersister';
@@ -118,49 +117,47 @@ function AppContent() {
 }
 
 function AnimatedRoutes() {
-  const location = useLocation();
-  useEffect(() => { trackPageView(); }, [location.pathname]);
+  const { pathname } = useLocation();
+  useEffect(() => { trackPageView(); }, [pathname]);
   useScrollToTop();
   return (
-    <AnimatePresence mode="sync">
-      <Routes location={location} key={location.pathname}>
-        <Route path="/" element={<PageMotion><Landing /></PageMotion>} />
-        <Route path="/demo" element={<PageMotion><Demo /></PageMotion>} />
-        <Route path="/login" element={<PageMotion><Auth /></PageMotion>} />
-        <Route path="/reset-password" element={<PageMotion><ResetPassword /></PageMotion>} />
+    <Routes key={pathname}>
+      <Route path="/" element={<PageMotion><Landing /></PageMotion>} />
+      <Route path="/demo" element={<PageMotion><Demo /></PageMotion>} />
+      <Route path="/login" element={<PageMotion><Auth /></PageMotion>} />
+      <Route path="/reset-password" element={<PageMotion><ResetPassword /></PageMotion>} />
 
-        <Route path="/books" element={<PageMotion><Guard><Home /></Guard></PageMotion>} />
-        <Route path="/books/:id" element={<PageMotion><Guard><Dashboard /></Guard></PageMotion>} />
-        <Route path="/books/:id/editor" element={<PageMotion><Guard><Editor /></Guard></PageMotion>} />
-        <Route path="/books/:id/outline" element={<PageMotion><Guard><Outline /></Guard></PageMotion>} />
-        <Route path="/books/:id/corkboard" element={<PageMotion><Guard><Corkboard /></Guard></PageMotion>} />
-        <Route path="/books/:id/map" element={<PageMotion><Guard><MapScreen /></Guard></PageMotion>} />
-        <Route path="/books/:id/timeline" element={<PageMotion><Guard><Timeline /></Guard></PageMotion>} />
-        <Route path="/books/:id/characters" element={<PageMotion><Guard><Characters /></Guard></PageMotion>} />
-        <Route path="/books/:id/focus" element={<ToEditor />} />
-        <Route path="/books/:id/split" element={<ToEditor />} />
-        <Route path="/books/:id/notes" element={<PageMotion><Guard><Notes /></Guard></PageMotion>} />
-        <Route path="/books/:id/export" element={<PageMotion><Guard><Export /></Guard></PageMotion>} />
+      <Route path="/books" element={<PageMotion><Guard><Home /></Guard></PageMotion>} />
+      <Route path="/books/:id" element={<PageMotion><Guard><Dashboard /></Guard></PageMotion>} />
+      <Route path="/books/:id/editor" element={<PageMotion><Guard><Editor /></Guard></PageMotion>} />
+      <Route path="/books/:id/outline" element={<PageMotion><Guard><Outline /></Guard></PageMotion>} />
+      <Route path="/books/:id/corkboard" element={<PageMotion><Guard><Corkboard /></Guard></PageMotion>} />
+      <Route path="/books/:id/map" element={<PageMotion><Guard><MapScreen /></Guard></PageMotion>} />
+      <Route path="/books/:id/timeline" element={<PageMotion><Guard><Timeline /></Guard></PageMotion>} />
+      <Route path="/books/:id/characters" element={<PageMotion><Guard><Characters /></Guard></PageMotion>} />
+      <Route path="/books/:id/focus" element={<ToEditor />} />
+      <Route path="/books/:id/split" element={<ToEditor />} />
+      <Route path="/books/:id/notes" element={<PageMotion><Guard><Notes /></Guard></PageMotion>} />
+      <Route path="/books/:id/export" element={<PageMotion><Guard><Export /></Guard></PageMotion>} />
 
-        <Route path="/unsubscribe" element={<PageMotion><AnalyticsPrivate><Unsubscribe /></AnalyticsPrivate></PageMotion>} />
-        <Route path="/share/:token" element={<PageMotion><AnalyticsPrivate><ShareBook /></AnalyticsPrivate></PageMotion>} />
-        <Route path="/invite/:token" element={<PageMotion><Guard><Invite /></Guard></PageMotion>} />
-        <Route path="/admin" element={<PageMotion><Guard><Admin /></Guard></PageMotion>} />
-        <Route path="/admin/users/:userId" element={<PageMotion><Guard><AdminUserDetail /></Guard></PageMotion>} />
-        <Route path="/privacy" element={<PageMotion><Privacy /></PageMotion>} />
-        <Route path="/consent" element={<PageMotion><Consent /></PageMotion>} />
-        <Route path="/terms" element={<PageMotion><Terms /></PageMotion>} />
-        <Route path="/changelog" element={<PageMotion><Changelog /></PageMotion>} />
-        <Route path="/offer" element={<PageMotion><Offer /></PageMotion>} />
-        <Route path="/import-docx" element={<PageMotion><ImportDocxPage /></PageMotion>} />
-        <Route path="/avtorskiy-list" element={<PageMotion><AuthorSheetPage /></PageMotion>} />
-        <Route path="/svyazi-personazhey" element={<PageMotion><CharacterLinksPage /></PageMotion>} />
-        <Route path="/payment-success" element={<PageMotion><Guard><PaymentSuccess /></Guard></PageMotion>} />
-        <Route path="/dictionary" element={<PageMotion><Guard><Dictionary /></Guard></PageMotion>} />
-        <Route path="/profile" element={<PageMotion><Guard><Profile /></Guard></PageMotion>} />
-        <Route path="*" element={<PageMotion><NotFound /></PageMotion>} />
-      </Routes>
-    </AnimatePresence>
+      <Route path="/unsubscribe" element={<PageMotion><AnalyticsPrivate><Unsubscribe /></AnalyticsPrivate></PageMotion>} />
+      <Route path="/share/:token" element={<PageMotion><AnalyticsPrivate><ShareBook /></AnalyticsPrivate></PageMotion>} />
+      <Route path="/invite/:token" element={<PageMotion><Guard><Invite /></Guard></PageMotion>} />
+      <Route path="/admin" element={<PageMotion><Guard><Admin /></Guard></PageMotion>} />
+      <Route path="/admin/users/:userId" element={<PageMotion><Guard><AdminUserDetail /></Guard></PageMotion>} />
+      <Route path="/privacy" element={<PageMotion><Privacy /></PageMotion>} />
+      <Route path="/consent" element={<PageMotion><Consent /></PageMotion>} />
+      <Route path="/terms" element={<PageMotion><Terms /></PageMotion>} />
+      <Route path="/changelog" element={<PageMotion><Changelog /></PageMotion>} />
+      <Route path="/offer" element={<PageMotion><Offer /></PageMotion>} />
+      <Route path="/import-docx" element={<PageMotion><ImportDocxPage /></PageMotion>} />
+      <Route path="/avtorskiy-list" element={<PageMotion><AuthorSheetPage /></PageMotion>} />
+      <Route path="/svyazi-personazhey" element={<PageMotion><CharacterLinksPage /></PageMotion>} />
+      <Route path="/payment-success" element={<PageMotion><Guard><PaymentSuccess /></Guard></PageMotion>} />
+      <Route path="/dictionary" element={<PageMotion><Guard><Dictionary /></Guard></PageMotion>} />
+      <Route path="/profile" element={<PageMotion><Guard><Profile /></Guard></PageMotion>} />
+      <Route path="*" element={<PageMotion><NotFound /></PageMotion>} />
+    </Routes>
   );
 }
 
