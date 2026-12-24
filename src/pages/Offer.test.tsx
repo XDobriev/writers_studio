@@ -35,20 +35,20 @@ afterEach(() => {
 const slotsText = () => host.querySelector('[data-testid="lifetime-slots"]')?.textContent ?? null;
 
 it('показывает остаток мест Lifetime с правильным склонением', async () => {
-  getLifetimeSlotsRemaining.mockResolvedValue(37);
+  getLifetimeSlotsRemaining.mockResolvedValue(20);
   await renderOffer();
-  expect(slotsText()).toBe('Сейчас осталось 37 мест.');
+  expect(slotsText()).toBe('Сейчас осталось 20 мест.');
 });
 
-it('склоняет «место» для 1 и «места» для 22', async () => {
-  getLifetimeSlotsRemaining.mockResolvedValue(21);
+it('склоняет «место» для 1 и «места» для 2', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(1);
   await renderOffer();
-  expect(slotsText()).toBe('Сейчас осталось 21 место.');
+  expect(slotsText()).toBe('Сейчас осталось 1 место.');
   act(() => root.unmount());
   root = createRoot(host);
-  getLifetimeSlotsRemaining.mockResolvedValue(22);
+  getLifetimeSlotsRemaining.mockResolvedValue(2);
   await renderOffer();
-  expect(slotsText()).toBe('Сейчас осталось 22 места.');
+  expect(slotsText()).toBe('Сейчас осталось 2 места.');
 });
 
 it('сообщает, что места закончились', async () => {
@@ -57,11 +57,18 @@ it('сообщает, что места закончились', async () => {
   expect(slotsText()).toBe('Места закончились.');
 });
 
-it('без данных отсылает к странице тарифов и не ломает оферту', async () => {
+it('пока мест больше двадцати, называет только общее число', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(21);
+  await renderOffer();
+  expect(slotsText()).toBeNull();
+  expect(host.textContent).toContain('Всего 50 мест.');
+});
+
+it('без данных называет общее число мест и не ломает оферту', async () => {
   getLifetimeSlotsRemaining.mockResolvedValue(null);
   await renderOffer();
   expect(slotsText()).toBeNull();
-  expect(host.textContent).toContain('указано на странице');
+  expect(host.textContent).toContain('Всего 50 мест.');
 });
 
 it('при ошибке загрузки счётчика оферта по-прежнему отображается', async () => {
