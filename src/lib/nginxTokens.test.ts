@@ -30,6 +30,8 @@ const WITH_TOKEN = [
   `/invite/${SECRET}/`,
   `/reset-password?token_hash=${SECRET}&type=recovery`,
   `/unsubscribe?token=${SECRET}`,
+  // Возврат из Telegram: по этим данным с подписью можно войти в аккаунт ещё 15 минут.
+  `/login?tg_state=s&id=1&auth_date=2&hash=${SECRET}`,
   `/sb/auth/v1/verify?type=recovery&token=${SECRET}`,
 ];
 const PLAIN = ['/', '/books/1/editor', '/assets/index-Ab12.js', '/sb/rest/v1/books?select=id&order=position'];
