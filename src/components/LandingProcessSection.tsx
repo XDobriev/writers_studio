@@ -1,10 +1,11 @@
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import { revealVariants } from '../lib/motion';
 import { SectionLabel } from './LandingSectionLabel';
 
 export function LandingProcess() {
   const steps = [
-    { n: 1, t: 'Откройте проект', s: 'Создайте книгу — название, жанр, цель по словам. Дальше всё открывается из неё: рукопись, картотека, карта.' },
+    { n: 1, t: 'Откройте проект', s: 'Создайте книгу — название, жанр, цель по словам. Дальше всё открывается из неё: рукопись, картотека, карта.', link: { to: '/import-docx', label: 'Как перенести рукопись из Word' } },
     { n: 2, t: 'Напишите главу', s: 'Форматирование без отвлечений. Автоснимки каждые два часа — даже если случайно всё удалите, черновик можно восстановить. Заметки прямо рядом с главой.' },
     { n: 3, t: 'Соберите мир', s: 'Привяжите персонажа к главе — он появится в её обзоре. Поставьте пин на карте, поместите событие на хронологию. Всё связано.' },
     { n: 4, t: 'Отдайте книгу', s: 'Экспорт в EPUB, FB2 (для электронных читалок) или DOCX. С титульной страницей, оглавлением, опционально — с приложениями: действующие лица, локации, примечания автора.' },
@@ -30,6 +31,7 @@ export function LandingProcess() {
               <div>
                 <h3 style={{ font: '600 clamp(20px,2.5vw,28px)/1.15 var(--font-serif)', color: 'var(--ink)', letterSpacing: '-0.012em', marginBottom: 10 }}>{s.t}</h3>
                 <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 620, margin: 0 }}>{s.s}</p>
+                {s.link && <Link to={s.link.to} className="lnd-more-link">{s.link.label}</Link>}
               </div>
             </motion.div>
           ))}

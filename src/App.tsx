@@ -20,6 +20,7 @@ import { GlobalSaveHandler } from './components/GlobalSaveHandler';
 import { useGlobalOfflineSync } from './lib/offlineSync';
 import { useFeatureFlag } from './lib/useFeatureFlag';
 import { trackPageView } from './lib/analytics';
+import { useScrollToTop } from './lib/useScrollToTop';
 
 function MaintenancePage() {
   // Иначе слой с пререндером остался бы поверх сообщения.
@@ -118,6 +119,7 @@ function AppContent() {
 function AnimatedRoutes() {
   const location = useLocation();
   useEffect(() => { trackPageView(); }, [location.pathname]);
+  useScrollToTop();
   return (
     <AnimatePresence mode="sync">
       <Routes location={location} key={location.pathname}>

@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import {
   featTextVariants, featMockVariants,
   featTextVariantsRev, featMockVariantsRev,
@@ -601,8 +602,9 @@ function FeatureRowFull({ headline, body, mock }: { headline: string; body: stri
   );
 }
 
-function FeatureRow({ headline, body, mock, reverse, noBrowserChrome, mockHeight, largeHeadline }: {
+function FeatureRow({ headline, body, link, mock, reverse, noBrowserChrome, mockHeight, largeHeadline }: {
   headline: string; body: string;
+  link?: { to: string; label: string };
   mock: ReactNode; reverse?: boolean;
   noBrowserChrome?: boolean;
   mockHeight?: number;
@@ -618,6 +620,7 @@ function FeatureRow({ headline, body, mock, reverse, noBrowserChrome, mockHeight
       <motion.div variants={reverse ? featTextVariantsRev : featTextVariants}>
         <h3 style={{ font: `600 ${largeHeadline ? 'clamp(28px,3.5vw,48px)' : 'clamp(24px,3vw,38px)'}/1.1 var(--font-serif)`, letterSpacing: '-0.015em', marginBottom: 18, color: 'var(--ink)' }}>{headline}</h3>
         <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480 }}>{body}</p>
+        {link && <Link to={link.to} className="lnd-more-link">{link.label}</Link>}
       </motion.div>
       <motion.div variants={reverse ? featMockVariantsRev : featMockVariants} aria-hidden="true">
         {noBrowserChrome
@@ -656,6 +659,7 @@ export function LandingFeatures() {
         <FeatureRow
           headline="Весь мир книги — рядом с главой."
           body="Всё что нужно автору длинной формы — без выхода из проекта. События хронологии привязываются к главам, локации живут на карте мира. Свяжите персонажа с главой — он автоматически появится в её обзоре."
+          link={{ to: '/svyazi-personazhey', label: 'Как вести связи героев по главам' }}
           mock={<MockWorld />}
           noBrowserChrome
           mockHeight={480}
