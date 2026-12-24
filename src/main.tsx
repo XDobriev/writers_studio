@@ -35,6 +35,7 @@ import { getConsent, initAnalyticsIfConsented } from './lib/analytics';
 import { captureSignupSource } from './lib/signupSource';
 import { captureTelegramCallback } from './lib/telegramCallback';
 import { registerServiceWorker } from './lib/swRegister';
+import { listenForInstallPrompt } from './lib/installPrompt';
 import { settlePrerender } from './lib/prerendered';
 import { keepSelectPickerKeys } from './lib/selectPickerKeys';
 
@@ -43,6 +44,7 @@ keepSelectPickerKeys();
 captureTelegramCallback();
 startMonitoring();
 registerServiceWorker();
+listenForInstallPrompt();
 
 // Обычно это вкладка, открытая до деплоя. Ошибка идёт дальше, до ErrorBoundary.
 listenForPreloadError();

@@ -9,7 +9,7 @@ export type IconName =
   | 'settings' | 'timer' | 'sound' | 'search' | 'eye' | 'eye-off' | 'panel'
   | 'dot' | 'pin' | 'char' | 'arrows' | 'moremenu' | 'feather' | 'pencil' | 'trash' | 'drag'
   | 'sun' | 'moon' | 'camera' | 'log-out' | 'shield' | 'lock' | 'close'
-  | 'route' | 'move' | 'mountain' | 'image';
+  | 'route' | 'move' | 'mountain' | 'image' | 'share' | 'plusbox';
 
 interface IconProps {
   name: IconName;
@@ -91,6 +91,8 @@ const PATHS: Record<IconName, JSX.Element> = {
   route: <><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="7" r="2.5"/><path d="M8.2 15.6L15.8 8.4"/></>,
   move: <><path d="M12 3v18M3 12h18"/><polyline points="9 6 12 3 15 6"/><polyline points="9 18 12 21 15 18"/><polyline points="6 9 3 12 6 15"/><polyline points="18 9 21 12 18 15"/></>,
   mountain: <path d="M3 19l6-11 4.5 7 2.5-3.5L21 19z"/>,
+  share: <><path d="M12 15V3"/><polyline points="8 7 12 3 16 7"/><path d="M8 10H5v11h14V10h-3"/></>,
+  plusbox: <><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></>,
   image: <><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-4 4-2.5-2.5L3 19"/></>,
 };
 

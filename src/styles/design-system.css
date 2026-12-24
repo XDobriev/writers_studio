@@ -4424,6 +4424,34 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .spell-offer__actions { display: flex; gap: 8px; }
 .spell-offer__actions .btn { min-height: 36px; font-size: var(--fs-sm); }
 @media (pointer: coarse) { .spell-offer__actions .btn { min-height: 44px; } }
+/* Полка: предложение поставить Студию как приложение */
+.install-card {
+  position: relative; width: 100%; max-width: 380px; padding: 20px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-3);
+}
+.install-card__title {
+  margin: 0 32px 10px 0; font: 500 var(--fs-label)/1.5 var(--font-mono);
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3);
+}
+.install-card__text { margin: 0 0 16px; font: 400 var(--fs-md)/1.55 var(--font-ui); color: var(--ink); text-wrap: pretty; }
+.install-card .btn { height: 36px; padding: 0 16px; }
+.install-card__close {
+  position: absolute; top: 10px; right: 10px; width: 32px; height: 32px;
+  display: grid; place-items: center; border-radius: var(--r-6); color: var(--ink-3);
+  transition: background var(--dur-hover), color var(--dur-hover);
+}
+.install-card__close:hover { background: var(--surface-2); color: var(--ink); }
+.install-card__steps li {
+  display: flex; align-items: center; gap: 12px; min-height: 44px;
+  border-top: 1px solid var(--border); font: 400 var(--fs-md)/1.4 var(--font-ui); color: var(--ink);
+}
+.install-card__steps li:last-child { margin-bottom: -8px; }
+.install-card__steps svg { color: var(--accent); }
+@media (pointer: coarse) {
+  .install-card .btn { height: 44px; padding: 0 22px; font-size: var(--fs-md); }
+  .install-card__close { top: 4px; right: 4px; width: 44px; height: 44px; }
+}
+
 /* Поиск по книге: все совпадения в открытой главе и выбранное (сильнее). */
 .tiptap .ProseMirror-search-match { background: var(--accent-soft); border-radius: 2px; }
 .tiptap .book-search-active,
