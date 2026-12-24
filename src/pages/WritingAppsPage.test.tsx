@@ -32,21 +32,21 @@ describe('/programmy-dlya-pisateley', () => {
   it('один H1, запросы в title, наша программа подписана, таблица целиком видна без фильтра', () => {
     expect([...host.querySelectorAll('h1')].map((h) => h.textContent)).toEqual(['Программы для писателей']);
     expect(document.title).toMatch(/Программы для писателей.*приложения для написания книг/);
-    expect(rows()).toEqual(['Авторская студия', 'Google Документы', 'Microsoft Word', 'Novelist', 'Scrivener', 'Story Architect', 'yWriter']);
+    expect(rows()).toEqual(['Авторская студия', 'Google Документы', 'Microsoft Word', 'Novelist', 'Scrivener', 'Story Architect', 'yWriter', 'Стол Писателя']);
     expect(host.querySelector('.wapps__own')!.textContent).toContain('наш продукт');
-    expect(host.textContent).toContain('Одна из семи программ наша');
+    expect(host.textContent).toContain('Одна из восьми программ наша');
   });
 
   it('условие поднимает подходящие, остальные остаются с причиной; «Сбросить» возвращает всё', () => {
     click('Без облака');
-    expect(status()).toBe('Подходят: 4 из 7');
-    expect(rows()).toEqual(['Microsoft Word', 'Scrivener', 'Story Architect', 'yWriter', '—', 'Авторская студия', 'Google Документы', 'Novelist']);
+    expect(status()).toBe('Подходят: 4 из 8');
+    expect(rows()).toEqual(['Microsoft Word', 'Scrivener', 'Story Architect', 'yWriter', '—', 'Авторская студия', 'Google Документы', 'Novelist', 'Стол Писателя']);
     expect(host.querySelector('.wapps__own')!.textContent).toContain('Не подходит: работа без облака');
     click('На русском');
     expect(host.textContent).toContain('Не подтверждено: русский интерфейс');
     expect(goal.mock.calls).toEqual([['apps_filter']]);
     click('Сбросить');
-    expect(status()).toBe('Программ: 7');
+    expect(status()).toBe('Программ: 8');
     expect(host.querySelector('.wapps__miss')).toBeNull();
   });
 

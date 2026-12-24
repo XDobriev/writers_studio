@@ -103,6 +103,15 @@ export const WRITING_APPS: readonly WritingApp[] = [
     fit: { phone: 'yes', offline: 'yes', ru: 'unknown', heroes: 'yes', free: 'yes', local: 'yes' },
     clashes: [{ needs: ['phone', 'free'], miss: 'бесплатно на телефоне' }],
   },
+  {
+    name: 'Стол Писателя', source: 'https://writerdesk.ru/',
+    where: 'Браузер на компьютере и телефоне',
+    offline: 'Нет, разработчик пишет, что это в работе',
+    heroes: 'Карточки, связи, карта мира, хронология, энциклопедия',
+    price: 'Одна книга до 10 000 слов бесплатно. Дальше от 590 ₽ в месяц',
+    best: 'Вам нужны разбор рукописи и подсказки искусственного интеллекта. Его можно и отключить.',
+    fit: { phone: 'yes', offline: 'no', ru: 'yes', heroes: 'yes', free: 'no', local: 'no' },
+  },
 ];
 
 /** Что из выбранного программе не подходит. Пустые списки — подходит полностью. */

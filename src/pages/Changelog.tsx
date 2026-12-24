@@ -10,6 +10,12 @@ interface Entry {
 
 const ENTRIES: Entry[] = [
   {
+    date: '25 декабря 2026',
+    items: [
+      'Дорожная карта: на отдельной странице видно, что уже сделано и над чем идёт работа.',
+    ],
+  },
+  {
     date: '24 декабря 2026',
     items: [
       'Студию можно поставить как приложение: карточка внизу полки открывает установку, а на iPhone и iPad подсказывает, где нажать.',
@@ -150,6 +156,7 @@ export default function Changelog() {
         </h1>
         <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 48 }}>
           Что обновилось в Авторской студии — от новых возможностей до улучшений под капотом.
+          Планы собраны на <Link to="/roadmap" style={{ color: 'var(--accent)' }}>дорожной карте</Link>.
         </p>
 
         {ENTRIES.map((entry) => (
