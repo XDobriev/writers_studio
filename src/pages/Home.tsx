@@ -16,6 +16,7 @@ import { BookGroupHeading } from '../components/BookGroupHeading';
 import { SeriesNameEdit } from '../components/SeriesNameEdit';
 import { COVERS } from '../components/CoverPicker';
 import { OnboardingChecklist } from '../components/OnboardingChecklist';
+import { InstallCard } from '../components/InstallCard';
 import { type Book } from '../lib/supabase';
 import { useBookMutations } from '../lib/useBookMutations';
 import { flushPersistedQueryCache } from '../lib/queryPersister';
@@ -272,6 +273,9 @@ export default function Home() {
     );
   };
 
+  // Приложение предлагаем тем, кто уже пишет: в пустом аккаунте и с одним примером романа рано.
+  const hasWork = sharedBooks.length > 0 || (books ?? []).some((b) => !isSampleBook(b));
+
   const totalWords = (books ?? []).reduce((s, b) => s + b.words, 0);
 
   // Книги серии — сгруппированы и упорядочены по series_order; остальные — плоско.
@@ -451,6 +455,7 @@ export default function Home() {
                 </button>
               </p>
             )}
+            {hasWork && <InstallCard />}
           </div>
         )}
       </main>

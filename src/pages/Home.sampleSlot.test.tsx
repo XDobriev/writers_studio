@@ -34,6 +34,7 @@ vi.mock('../lib/queries', () => ({
 }));
 vi.mock('../components/AccountMenu', () => ({ AccountMenu: () => null }));
 vi.mock('../components/BookCard', () => ({ BookCard: () => null }));
+vi.mock('../lib/installPrompt', () => ({ useInstallWay: () => 'prompt', promptInstall: vi.fn(), dismissInstall: vi.fn() }));
 vi.mock('../components/ImportManuscriptModal', () => ({
   ImportManuscriptModal: (p: { isOpen: boolean }) => (p.isOpen ? createElement('div', null, 'ОКНО ИМПОРТА') : null),
 }));
@@ -149,5 +150,17 @@ describe('Пример романа для автора со своей книг
   it('слот свободен — пример доступен из развилки, строка не нужна', () => {
     mount([]);
     expect(offer()).toBeUndefined();
+  });
+});
+
+describe('карточка установки приложения', () => {
+  it.each([
+    ['своя книга', [book(false)], true],
+    ['книга, где автор соавтор', [{ ...book(false), user_id: 'other' }], true],
+    ['только пример романа', [book(true)], false],
+    ['пустая полка', [], false],
+  ])('%s', (_name, books, shown) => {
+    mount(books);
+    expect(host.querySelector('.install-card') !== null).toBe(shown);
   });
 });
