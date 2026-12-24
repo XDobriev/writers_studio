@@ -49,6 +49,7 @@ const ROUTES = [
   { path: '/svyazi-personazhey', out: 'svyazi-personazhey.html' },
   { path: '/avtorskiy-list', out: 'avtorskiy-list.html' },
   { path: '/anketa-personazha', out: 'anketa-personazha.html' },
+  { path: '/generator-imen', out: 'generator-imen.html' },
   { path: '/programmy-dlya-pisateley', out: 'programmy-dlya-pisateley.html' },
 ];
 
