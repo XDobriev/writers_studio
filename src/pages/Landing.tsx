@@ -1,5 +1,5 @@
 import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
 import { Icon } from '../components/Icon';
@@ -14,6 +14,7 @@ import { faqJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { usePageMeta } from '../lib/usePageMeta';
 import { PageEntranceContext } from '../components/PageMotion';
 import { trackGoal } from '../lib/analytics';
+import { savedPlace } from '../lib/useScrollToTop';
 import type { MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 
@@ -29,9 +30,13 @@ export default function Landing() {
   });
   const { session, initializing } = useAuth();
 
+  // «Назад» на лендинг: место чтения возвращает useScrollToTop, ему нужны настоящие высоты.
+  const { key } = useLocation();
+  const [returning] = useState(() => savedPlace(key) !== undefined);
+
   // Нижние секции откладываем (content-visibility), только если в ссылке нет якоря: высоты пропущенных секций
   // браузер оценивает приблизительно, и переход на /#faq промахивался бы мимо цели.
-  const [deferBelowFold, setDeferBelowFold] = useState(() => !window.location.hash);
+  const [deferBelowFold, setDeferBelowFold] = useState(() => !window.location.hash && !returning);
   const deferClass = deferBelowFold ? 'lnd-defer' : undefined;
 
   // То же с щелчком по ссылке на раздел: настоящие высоты нужны до того, как браузер посчитает, куда прокрутить.
@@ -42,11 +47,11 @@ export default function Landing() {
   // Лендинг рисуется уже после загрузки страницы, поэтому браузер сам к якорю (/#pricing) не прокручивает.
   const landingVisible = !initializing && !session;
   useEffect(() => {
-    if (!landingVisible || !window.location.hash) return;
+    if (!landingVisible || returning || !window.location.hash) return;
     const id = decodeURIComponent(window.location.hash.slice(1));
     const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
     return () => cancelAnimationFrame(frame);
-  }, [landingVisible]);
+  }, [landingVisible, returning]);
 
   // Якорь сменили без щелчка по странице (адресная строка, «назад»): браузер уже прокрутил по оценкам.
   useEffect(() => {

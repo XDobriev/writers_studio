@@ -18,7 +18,6 @@ export function PageMotion({ children }: { children: ReactNode }) {
         variants={pageVariants}
         initial={prefersReducedMotion || overPrerender ? 'animate' : 'initial'}
         animate="animate"
-        exit={prefersReducedMotion ? 'animate' : 'exit'}
         style={{ width: '100%', height: '100%' }}
       >
         {children}

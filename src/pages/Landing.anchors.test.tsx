@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null, initializing: false }) }));
 vi.mock('../components/LandingFeaturesSection', () => ({ LandingFeatures: () => null }));
@@ -13,6 +13,7 @@ vi.mock('../components/LandingProcessSection', () => ({ LandingProcess: () => nu
 vi.mock('../components/LandingPricingSection', () => ({ LandingPricing: () => null }));
 
 import Landing from './Landing';
+import { useScrollToTop } from '../lib/useScrollToTop';
 
 (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
   observe() {}
@@ -67,5 +68,32 @@ describe('якоря лендинга', () => {
   it('прочие щелчки отложенную отрисовку не трогают', () => {
     const before = deferred();
     expect(deferredAtNavigation(host.querySelector('h1')!)).toBe(before);
+  });
+
+  it('«назад» на лендинг: высоты настоящие, к якорю из адреса не уводит', async () => {
+    await new Promise((resolve) => { setTimeout(resolve); }); // hashchange прошлого теста
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.id); };
+    vi.stubGlobal('scrollTo', () => {});
+    let navigate!: NavigateFunction;
+    const App = () => {
+      navigate = useNavigate();
+      useScrollToTop();
+      return useLocation().pathname === '/' ? createElement(Landing) : null;
+    };
+    act(() => { root.render(createElement(MemoryRouter, { key: 'app' }, createElement(App))); });
+    expect(deferred()).toBeGreaterThan(0);
+    vi.stubGlobal('scrollY', 5000);
+    window.dispatchEvent(new Event('scroll'));
+    await act(async () => { await navigate('/changelog'); });
+
+    window.history.replaceState(null, '', '#faq');
+    await act(async () => { await navigate(-1); });
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    window.history.replaceState(null, '', '/');
+
+    expect(deferred()).toBe(0);
+    expect(scrolled).toEqual([]);
+    vi.unstubAllGlobals();
   });
 });
