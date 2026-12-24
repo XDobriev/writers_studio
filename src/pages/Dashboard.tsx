@@ -1,4 +1,6 @@
 import { Link, Navigate, useParams, useNavigate } from 'react-router-dom';
+import { BookNotFound } from '../components/BookNotFound';
+import { isBookNotFound } from '../lib/errors';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toastVariants } from '../lib/motion';
 import { useMemo, useState, useEffect, useRef } from 'react';
@@ -12,10 +14,9 @@ import { isBookOwner } from '../lib/collaborators';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { uploadBookCover } from '../lib/books';
 import { useBookMutations } from '../lib/useBookMutations';
-import { DbError } from '../lib/repository';
 import { READING_WPM, type Chapter, type ChapterActions } from '../lib/chapters';
 import { plural, pluralDays, fmtNumber } from '../lib/i18n';
-import { useBook, useChapters, useCharacters, useDraftScenes, useWritingSnapshots } from '../lib/queries';
+import { useBook, useChapters, useAllCharacters, useDraftScenes, useWritingSnapshots } from '../lib/queries';
 import { useOfflineBookPreload } from '../lib/offlinePreload';
 import { useErrorState } from '../lib/useErrorState';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
@@ -55,13 +56,12 @@ export default function Dashboard() {
   const { data: book, error: bookError } = useBook(id);
   const { data: chapters, error: chaptersError } = useChapters(id);
   const { data: draftScenes } = useDraftScenes(id);
-  const { data: characters, error: charsError } = useCharacters(id);
+  const { data: characters, error: charsError, hasNextPage: moreCharacters } = useAllCharacters(id);
   const { data: snapshots, error: snapsError, fetchStatus: snapsFetch } = useWritingSnapshots(id);
   useOfflineBookPreload(id, chapters);
-  const error = (bookError ?? chaptersError ?? charsError ?? snapsError)?.message ?? null;
-  // getBook бросает NOT_FOUND, когда строки нет (удалена или у соавтора отозван доступ); PGRST116 — прямая ошибка PostgREST
-  const bookErrorCode = (bookError as { code?: string } | null)?.code;
-  const isBookNotFound = bookErrorCode === 'NOT_FOUND' || (bookError instanceof DbError && bookError.code === 'PGRST116');
+  // Сбой фонового обновления не повод прятать дашборд: ошибка — только когда показать нечего
+  const error = ((book ? null : bookError) ?? (chapters ? null : chaptersError)
+    ?? (characters ? null : charsError) ?? (snapshots ? null : snapsError))?.message ?? null;
 
   const [editOpen, setEditOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
@@ -200,7 +200,12 @@ export default function Dashboard() {
         sub: chapters.length === 0 ? 'пока ничего не написано' : `${stats.done} готово · ${stats.progress} в работе`,
         delta: stats.draft > 0 ? `${stats.draft} ${plural(stats.draft, 'черновик', 'черновика', 'черновиков')}` : '—',
       },
-      {
+      moreCharacters ? {
+        l: 'Персонажей',
+        v: `${characters.length}+`,
+        sub: 'загружены не все',
+        delta: '—',
+      } : {
         l: 'Персонажей',
         v: `${characters.length}`,
         sub: characters.length === 0 ? 'картотека пуста' : `${protagonistCount} ${plural(protagonistCount, 'главный', 'главных', 'главных')}`,
@@ -226,39 +231,11 @@ export default function Dashboard() {
         };
       })(),
     ];
-  }, [book, chapters, characters, stats, draftWords]);
+  }, [book, chapters, characters, moreCharacters, stats, draftWords]);
 
   if (!id) return <Navigate to="/books" replace />;
 
-  if (isBookNotFound) {
-    return (
-      <div
-        className="as"
-        style={{
-          height: '100dvh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--bg-deep)',
-          userSelect: 'none',
-        }}
-      >
-        <div style={{ font: '300 9rem/1 var(--font-serif)', color: 'var(--surface-3)', letterSpacing: '-0.04em', lineHeight: 1 }}>
-          404
-        </div>
-        <div style={{ font: '400 1.125rem var(--font-serif)', color: 'var(--ink-2)', marginTop: 20 }}>
-          Книга не найдена
-        </div>
-        <div style={{ font: '400 0.8125rem var(--font-ui)', color: 'var(--ink-4)', marginTop: 8, maxWidth: 300, textAlign: 'center', lineHeight: 1.5 }}>
-          Книга удалена или у вас нет к ней доступа.
-        </div>
-        <Link to="/books" className="btn btn--primary" style={{ textDecoration: 'none', marginTop: 28 }}>
-          ← К полке
-        </Link>
-      </div>
-    );
-  }
+  if (isBookNotFound(bookError)) return <BookNotFound />;
 
   if (error) {
     return (

@@ -3,6 +3,8 @@ import { useDropdownPosition } from '../lib/useDropdownPosition';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { BookNotFound } from '../components/BookNotFound';
+import { isBookNotFound } from '../lib/errors';
 import {
   DndContext,
   closestCenter,
@@ -222,7 +224,8 @@ function SortableCorkCard({
             onClick={() => setMenuOpen((o) => !o)}
             aria-haspopup="true"
             aria-expanded={menuOpen}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, margin: -4, background: menuOpen ? 'var(--bg-deep)' : 'transparent', border: 'none', cursor: 'pointer', borderRadius: 'var(--r-1)', color: 'var(--ink-3)' }}
+            className="cork-card__menu"
+            style={{ background: menuOpen ? 'var(--bg-deep)' : 'transparent', border: 'none', cursor: 'pointer', borderRadius: 'var(--r-1)', color: 'var(--ink-3)' }}
             title="Изменить статус"
             aria-label={`Изменить статус главы «${c.title || 'Без названия'}»`}
           >
@@ -294,10 +297,9 @@ export default function Corkboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const { data: book } = useBook(bookId);
-  const { data: chapters, error: chaptersError } = useChapters(bookId);
-  const { error: mutationError, setError } = useErrorState();
-  const error = chaptersError?.message ?? mutationError;
+  const { data: book, error: bookError } = useBook(bookId);
+  const { data: chapters, error: chaptersError, refetch: refetchChapters } = useChapters(bookId);
+  const { error, setError } = useErrorState();
   const { isMobile } = useResponsive();
   const [sbOpen, setSbOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
@@ -381,6 +383,8 @@ export default function Corkboard() {
     </DndContext>
   ), [cards, chapterIds, gridFilter, onDragEnd, sensors]);
 
+  if (isBookNotFound(bookError)) return <BookNotFound />;
+
   return (
     <WithMode>
       <div className="as as-app as-app--no-right" style={{ height: '100%' }}>
@@ -431,6 +435,11 @@ export default function Corkboard() {
             )}
           </header>
 
+          {!chapters && chaptersError && (
+            <SectionEmptyState title="Главы не загрузились." description="Сервер не ответил. Проверьте интернет и попробуйте ещё раз.">
+              <button className="btn btn--primary" onClick={() => void refetchChapters()}>Повторить</button>
+            </SectionEmptyState>
+          )}
           {error && <ErrorBanner message={error} style={{ margin: '8px 24px 0', flexShrink: 0 }} />}
 
           {chapters?.length === 0 ? (
@@ -444,7 +453,7 @@ export default function Corkboard() {
               </button>
             </SectionEmptyState>
           ) : null}
-          {!chapters && !error && <div className="corkboard-body" style={{ color: 'var(--ink-3)' }}>Загрузка…</div>}
+          {!chapters && !chaptersError && <div className="corkboard-body" style={{ color: 'var(--ink-3)' }}>Загрузка…</div>}
           {chapters && chapters.length > 0 && (
             <div className="corkboard-results">
               <div ref={boardRef} className="corkboard-body" aria-hidden={noMatches || undefined}>

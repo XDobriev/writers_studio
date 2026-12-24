@@ -4,6 +4,8 @@ import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { useResponsive } from '../lib/useResponsive';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { BookNotFound } from '../components/BookNotFound';
+import { isBookNotFound } from '../lib/errors';
 import { WithMode, Sidebar } from '../components/Chrome';
 import { Icon, type IconName } from '../components/Icon';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
@@ -31,7 +33,7 @@ export default function MapScreen() {
   const { user } = useAuth();
   const { isMobile } = useResponsive();
 
-  const { data: book } = useBook(bookId);
+  const { data: book, error: bookError } = useBook(bookId);
   // Фон и шаблон карты хранятся в books: менять их может только владелец.
   const isOwner = isBookOwner(book, user?.id);
   const { data: locations, error: locErr } = useLocations(bookId);
@@ -46,7 +48,8 @@ export default function MapScreen() {
 
   const { error: mutationError, setError, clearError } = useErrorState();
   const [bgModalOpen, setBgModalOpen] = useState(false);
-  const queryError = locErr?.message ?? connErr?.message ?? null;
+  // Сбой фонового обновления не прячет карту: описание места в этот момент могут править
+  const queryError = ((book ? null : bookError) ?? (locations ? null : locErr) ?? (connections ? null : connErr))?.message ?? null;
 
   const [mode, setMode] = useState<MapMode>('place');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -106,6 +109,7 @@ export default function MapScreen() {
   // ── Guards ───────────────────────────────────────────────────────────────
 
   if (!bookId) return <Navigate to="/books" replace />;
+  if (isBookNotFound(bookError)) return <BookNotFound />;
 
   if (queryError) {
     return (

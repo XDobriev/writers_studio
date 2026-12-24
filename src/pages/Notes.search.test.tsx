@@ -31,6 +31,12 @@ vi.mock('../lib/auth', async (orig) => ({
 vi.mock('../lib/books', async (orig) => ({ ...(await orig<typeof import('../lib/books')>()), getBook: () => Promise.resolve(data.book) }));
 vi.mock('../lib/chapters', async (orig) => ({ ...(await orig<typeof import('../lib/chapters')>()), listChaptersMeta: () => Promise.resolve(data.chapters) }));
 vi.mock('../lib/notes', async (orig) => ({ ...(await orig<typeof import('../lib/notes')>()), fetchNotes: () => Promise.resolve(data.notes) }));
+vi.mock('../lib/useNoteMutations', () => ({
+  useNoteMutations: () => ({
+    isSaving: false, onUpdate: vi.fn(), onDelete: vi.fn(), onReorder: vi.fn(),
+    onAdd: (kind: string, text: string) => Promise.resolve({ id: 'new', kind, text, custom_label: null }),
+  }),
+}));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 vi.mock('../lib/useFeatureFlag', () => ({ useFeatureFlag: () => ({ enabled: false, loading: false }) }));
 vi.mock('../components/Sidebar/SidebarFoot', () => ({ SidebarFoot: () => null }));
@@ -95,5 +101,39 @@ describe('Notes: поиск и глава', () => {
     const link = el.querySelector<HTMLAnchorElement>('.note-card a')!;
     expect(link.textContent).toBe('Начало');
     expect(link.getAttribute('href')).toBe('/books/b1/editor?chapter=ch-1');
+  });
+
+  const pressed = () => el.querySelector('.collection-filter[aria-pressed="true"]')!.textContent;
+  const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
+
+  async function addIdea(text: string) {
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Добавить заметку"]')!.click());
+    const field = el.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button('Сохранить').click());
+  }
+
+  it('новая заметка другого типа сбрасывает фильтр, иначе её не видно', async () => {
+    await act(async () => button('Вопрос').click());
+    expect(pressed()).toBe('Вопрос');
+    await addIdea('Письмо в часах');
+    expect(pressed()).toBe('Все');
+  });
+
+  it('новая заметка, которой нет в результатах поиска, очищает поиск', async () => {
+    await search('елка');
+    await addIdea('Письмо в часах');
+    expect(el.querySelector<HTMLInputElement>('[aria-label="Поиск по заметкам"]')!.value).toBe('');
+  });
+
+  it('фильтр и поиск остаются, если новая заметка под них подходит', async () => {
+    await act(async () => button('Идея').click());
+    await search('елка');
+    await addIdea('Ёлка в финале');
+    expect(pressed()).toBe('Идея');
+    expect(el.querySelector<HTMLInputElement>('[aria-label="Поиск по заметкам"]')!.value).toBe('елка');
   });
 });

@@ -3,7 +3,9 @@ import { motion } from 'framer-motion';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { useResponsive } from '../lib/useResponsive';
-import { Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { BookNotFound } from '../components/BookNotFound';
+import { isBookNotFound } from '../lib/errors';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
 import { useDiscardEmptyDraft } from '../lib/useDiscardEmptyDraft';
 import { type DragEndEvent } from '@dnd-kit/core';
@@ -39,11 +41,13 @@ export default function Timeline() {
   const { limits, ownerPlan } = useBookEntitlements(bookId);
   const [showUpgrade, setShowUpgrade] = useState(false);
 
-  const { data: book } = useBook(bookId);
+  const { data: book, error: bookError } = useBook(bookId);
   const { data: events, error: eventsQueryError } = useTimelineEvents(bookId);
-  const { data: chapters } = useChapters(bookId);
+  const { data: chapters, error: chaptersError } = useChapters(bookId);
   const { error: mutationError, setError, clearError } = useErrorState();
-  const queryError = eventsQueryError?.message ?? null;
+  // Сбой фонового обновления не прячет страницу: в карточке в этот момент могут писать
+  const queryError = ((book ? null : bookError) ?? (events ? null : eventsQueryError)
+    ?? (chapters ? null : chaptersError))?.message ?? null;
   const [filter, setFilter] = useState<TypeFilter>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [view, setView] = useState<View>(
@@ -184,6 +188,7 @@ export default function Timeline() {
   }, [events, filter]);
 
   if (!bookId) return <Navigate to="/books" replace />;
+  if (isBookNotFound(bookError)) return <BookNotFound />;
 
   if (queryError) {
     return (
@@ -203,6 +208,7 @@ export default function Timeline() {
           Ошибка загрузки
         </span>
         <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
+        <Link to={`/books/${bookId}`} style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)', marginTop: 4 }}>← К книге</Link>
       </div>
     );
   }

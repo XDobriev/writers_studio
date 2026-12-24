@@ -77,6 +77,10 @@ function noteLabel(n: Note): string {
   return n.kind === 'custom' ? (n.custom_label || KIND_LABELS.custom) : KIND_LABELS[n.kind];
 }
 
+function matchesQuery(n: Note, wanted: string): boolean {
+  return normalizeName(`${n.text} ${n.custom_label ?? ''}`).includes(wanted);
+}
+
 interface SortableNoteCardProps {
   note: Note;
   chapterTitle: string | null;
@@ -267,7 +271,11 @@ export default function Notes() {
     chapters,
     setError,
   });
-  const queryError = (bookError ?? chaptersError ?? notesError)?.message ?? null;
+  // Сбой фонового обновления не прячет страницу: вместе с ней пропала бы набираемая заметка.
+  // Исключение — книгу удалили или закрыли доступ: кэш больше не показываем.
+  const bookGone = (bookError as { code?: string } | null)?.code === 'NOT_FOUND';
+  const queryError = ((book && !bookGone ? null : bookError) ?? (chapters ? null : chaptersError)
+    ?? (notes ? null : notesError))?.message ?? null;
 
   // Форма создания
   const [showForm, setShowForm] = useState(false);
@@ -296,6 +304,8 @@ export default function Notes() {
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const lastActiveChapterTitleRef = useRef<{ id: string | null; title: string | null }>({ id: null, title: null });
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; text: string } | null>(null);
+  // Что закрыть, если автор согласится потерять набранный текст.
+  const [confirmDiscard, setConfirmDiscard] = useState<'form' | 'edit' | 'modal' | null>(null);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
@@ -340,6 +350,9 @@ export default function Notes() {
       setFormCustomLabel('');
       setFormCustomColor('idea');
       setShowForm(false);
+      // Новая заметка должна быть видна сразу: иначе её принимают за потерянную и пишут второй раз.
+      if (filterKind !== 'all' && note.kind !== filterKind) setFilterKind('all');
+      if (!matchesQuery(note, normalizeName(query.trim()))) setQuery('');
     }
   };
 
@@ -351,6 +364,29 @@ export default function Notes() {
   const closeModal = () => {
     setModalNote(null);
     setModalEditing(false);
+  };
+
+  const closeForm = () => {
+    setShowForm(false);
+    setFormText('');
+    setFormCustomLabel('');
+    setFormCustomColor('idea');
+    setFormKind('idea');
+  };
+
+  const discard = (what: 'form' | 'edit' | 'modal') => {
+    if (what === 'form') closeForm();
+    else if (what === 'edit') setModalEditing(false);
+    else closeModal();
+  };
+
+  // Клик мимо окна, «×» и Escape легко задеть случайно: набранный текст без вопроса не выбрасываем.
+  const requestDiscard = (what: 'form' | 'edit' | 'modal') => {
+    const typed = what === 'form'
+      ? formText.trim() !== ''
+      : modalEditing && modalEditText !== modalSeenTextRef.current;
+    if (typed) setConfirmDiscard(what);
+    else discard(what);
   };
 
   const startModalEdit = (opened: Note) => {
@@ -411,7 +447,7 @@ export default function Notes() {
   const chapterFiltered = activeChapterId ? notes.filter(n => n.chapter_id === activeChapterId) : notes;
   const kindFiltered = filterKind === 'all' ? chapterFiltered : chapterFiltered.filter((n) => n.kind === filterKind);
   const wanted = normalizeName(query.trim());
-  const filtered = wanted ? kindFiltered.filter((n) => normalizeName(`${n.text} ${n.custom_label ?? ''}`).includes(wanted)) : kindFiltered;
+  const filtered = wanted ? kindFiltered.filter((n) => matchesQuery(n, wanted)) : kindFiltered;
   const liveChapterTitle = activeChapterId ? chapterMap.get(activeChapterId) : undefined;
   if (activeChapterId && liveChapterTitle !== undefined) {
     lastActiveChapterTitleRef.current = { id: activeChapterId, title: liveChapterTitle };
@@ -585,7 +621,8 @@ export default function Notes() {
                     onChange={(e) => setFormText(e.target.value)}
                     onKeyDown={(e) => {
                       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void handleAdd(); }
-                      if (e.key === 'Escape') { setShowForm(false); setFormText(''); setFormCustomLabel(''); setFormCustomColor('idea'); setFormKind('idea'); }
+                      // Без остановки то же нажатие сразу закрыло бы открывшийся вопрос.
+                      if (e.key === 'Escape') { e.stopPropagation(); requestDiscard('form'); }
                     }}
                     style={{ fontSize: 'var(--fs-ui)' }}
                     autoFocus
@@ -594,7 +631,7 @@ export default function Notes() {
                     <button
                       className="btn btn--ghost"
                       style={{ fontSize: 'var(--fs-sm)', padding: '5px 14px' }}
-                      onClick={() => { setShowForm(false); setFormText(''); setFormCustomLabel(''); setFormCustomColor('idea'); setFormKind('idea'); }}
+                      onClick={closeForm}
                     >Отмена</button>
                     <button
                       className="btn btn--primary"
@@ -645,7 +682,9 @@ export default function Notes() {
         {modalNote && (
           <div
             className="note-modal-overlay"
-            onClick={closeModal}
+            // Фокус остаётся в поле: после «Отмена» в вопросе можно сразу печатать дальше.
+            onMouseDown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}
+            onClick={() => requestDiscard('modal')}
           >
             <div
               ref={modalPanelRef}
@@ -656,7 +695,7 @@ export default function Notes() {
               className="note-modal-panel"
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') { closeModal(); return; }
+                if (e.key === 'Escape') { e.stopPropagation(); requestDiscard('modal'); return; }
                 trapTab(e);
               }}
               style={{
@@ -678,7 +717,7 @@ export default function Notes() {
                 <button
                   className="tb-btn"
                   style={{ width: 28, height: 28, fontSize: 'var(--fs-lg)' }}
-                  onClick={closeModal}
+                  onClick={() => requestDiscard('modal')}
                   aria-label="Закрыть"
                   title="Закрыть"
                 >×</button>
@@ -713,7 +752,7 @@ export default function Notes() {
                     onKeyDown={(e) => {
                       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void handleModalSave(); }
                       // Escape — выйти из правки, а не закрыть всю заметку (событие не всплывает к модалке).
-                      if (e.key === 'Escape') { e.stopPropagation(); setModalEditing(false); }
+                      if (e.key === 'Escape') { e.stopPropagation(); requestDiscard('edit'); }
                     }}
                     aria-label="Текст заметки"
                     style={{ fontSize: 'var(--fs-ui)' }}
@@ -798,6 +837,17 @@ export default function Notes() {
           closeModal();
         }}
         onCancel={() => setConfirmDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmDiscard !== null}
+        message={'Закрыть без сохранения?\nНабранный текст заметки пропадёт.'}
+        confirmLabel="Не сохранять"
+        onConfirm={() => {
+          if (confirmDiscard) discard(confirmDiscard);
+          setConfirmDiscard(null);
+        }}
+        onCancel={() => setConfirmDiscard(null)}
       />
 
       <MobileSidebarDrawer

@@ -203,6 +203,53 @@ describe('Dashboard — действия с главами в сайдбаре',
     });
   }
 
+  const cast = Array.from({ length: 60 }, (_, i) => ({ id: `c${i}`, book_id: BOOK_ID, name: `Герой ${i}`, role: i < 3 || i > 57 ? 'protagonist' : 'secondary', position: i }));
+  const settle = async () => { for (let i = 0; i < 10; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); }); };
+  const charactersTile = () => [...container!.querySelectorAll('.dash-stat-grid > div')].find((el) => el.textContent?.startsWith('Персонажей'))?.textContent;
+
+  it('считает всех персонажей книги, а не первые 50', async () => {
+    queryClient.removeQueries({ queryKey: QUERY_KEYS.characters(BOOK_ID) });
+    listCharactersPageMock.mockImplementation(async (_book: string, from: number, to: number) => cast.slice(from, to + 1));
+    mountDashboard();
+    await settle();
+    expect(charactersTile()).toBe('Персонажей605 главных55 второстепенных');
+  });
+
+  it('остальные персонажи не загрузились: дашборд на месте, а число не выдаётся за полное', async () => {
+    queryClient.removeQueries({ queryKey: QUERY_KEYS.characters(BOOK_ID) });
+    listCharactersPageMock.mockImplementation(async (_book: string, from: number, to: number) => {
+      if (from > 0) throw new Error('сбой');
+      return cast.slice(from, to + 1);
+    });
+    mountDashboard();
+    await settle();
+    expect(queryClient.getQueryState(QUERY_KEYS.characters(BOOK_ID))?.error).toBeTruthy();
+    expect(container!.textContent).not.toContain('Ошибка загрузки');
+    expect(charactersTile()).toBe('Персонажей50+загружены не все—');
+  });
+
+  it.each([
+    ['книги', QUERY_KEYS.book(BOOK_ID), getBookMock],
+    ['глав', QUERY_KEYS.chapters(BOOK_ID), listChaptersMetaMock],
+    ['графика активности', QUERY_KEYS.writingSnapshots(BOOK_ID), listWritingSnapshotsMock],
+  ])('фоновое обновление %s сорвалось: загруженный дашборд остаётся на экране', async (_name, queryKey, request) => {
+    mountDashboard();
+    request.mockRejectedValue(new Error('сбой'));
+    await act(async () => { await queryClient.invalidateQueries({ queryKey }); });
+    await settle();
+    expect(queryClient.getQueryState(queryKey)?.error).toBeTruthy();
+    expect(container!.textContent).not.toContain('Ошибка загрузки');
+    expect(charactersTile()).toBeTruthy();
+  });
+
+  it('глав нет ни в кэше, ни на сервере: показывает ошибку', async () => {
+    queryClient.removeQueries({ queryKey: QUERY_KEYS.chapters(BOOK_ID) });
+    listChaptersMetaMock.mockRejectedValue(new Error('сбой'));
+    mountDashboard();
+    await settle();
+    expect(container!.textContent).toContain('Ошибка загрузки: сбой');
+  });
+
   it('удаляет главу через меню кружка статуса в сайдбаре и обновляет список глав', async () => {
     mountDashboard();
 

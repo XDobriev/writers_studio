@@ -368,7 +368,7 @@ Keep Structure highlighted in the book navigation in both outline and corkboard 
 
 ### Empty sections
 
-When a workspace collection is empty, use `SectionEmptyState` in the content slot of the section’s flex column. Center the icon, heading, description and primary action **as one group** in the space below the toolbar, filters and any visible banner. The sidebar sits outside this area. Apply the same placement on mobile and when switching between list and lane views.
+When a workspace collection is empty, use `SectionEmptyState` in the content slot of the section’s flex column. Center the icon, heading, description and primary action **as one group** in the space below the toolbar, filters and any visible banner. The sidebar sits outside this area. Apply the same placement on mobile and when switching between list and lane views. Use the same component when the section’s first load fails: say what did not load and offer «Повторить». A failed background refresh keeps the loaded content on screen. When the book itself is gone (deleted, or a co-author lost access), show `BookNotFound`, never an endless spinner.
 
 Keep list padding and virtualized containers inside the populated branch. The empty state owns its scroll area and uses automatic margins so that on short screens the heading and action remain reachable. For a filter with zero matches, use the same placement with a short explanation and a reset action.
 

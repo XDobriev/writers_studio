@@ -83,6 +83,14 @@ vi.mock('../lib/draftScenes', async (orig) => ({
   deleteChapterKeeping: (id: string) => deleteChapterMock(id),
 }));
 
+// В jsdom у сетки нет высоты: без подмены виртуализация не рисует карточки.
+vi.mock('@tanstack/react-virtual', () => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
+    getTotalSize: () => count * 172,
+    getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ index, key: index, start: index * 172 })),
+  }),
+}));
+
 import Notes from './Notes';
 
 const BOOK_ID = 'book-1';
@@ -382,5 +390,79 @@ describe('Notes — действия с главами в сайдбаре и с
     });
 
     expect(deleteChapterMock).toHaveBeenCalledExactlyOnceWith('ch-1');
+  });
+
+  const button = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === label)!;
+  const question = () => document.querySelector('[role="alertdialog"]');
+  const overlay = () => container!.querySelector<HTMLElement>('.note-modal-overlay');
+  const field = () => container!.querySelector<HTMLTextAreaElement>('textarea')!;
+
+  function type(text: string) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), text);
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  async function editFirstNote() {
+    await mountNotes();
+    act(() => container!.querySelector<HTMLElement>('.note-card')!.click());
+    act(() => button('Изменить').click());
+  }
+
+  it('клик мимо окна не выбрасывает правку заметки без вопроса', async () => {
+    await editFirstNote();
+    type('Новая мысль');
+    act(() => overlay()!.click());
+    expect(question()?.textContent).toContain('Закрыть без сохранения?');
+
+    act(() => question()!.querySelector<HTMLButtonElement>('button')!.click());
+    expect(field().value).toBe('Новая мысль');
+
+    act(() => overlay()!.click());
+    await act(async () => button('Не сохранять').click());
+    expect(overlay()).toBeNull();
+  });
+
+  it('без изменений окно закрывается сразу', async () => {
+    await editFirstNote();
+    act(() => overlay()!.click());
+    expect(overlay()).toBeNull();
+    expect(question()).toBeNull();
+  });
+
+  it('Escape в новой заметке с текстом сначала спрашивает', async () => {
+    await mountNotes();
+    act(() => container!.querySelector<HTMLButtonElement>('[aria-label="Добавить заметку"]')!.click());
+    type('Черновик мысли');
+    act(() => { field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(question()).not.toBeNull();
+    expect(field().value).toBe('Черновик мысли');
+  });
+
+  const settle = async () => { for (let i = 0; i < 10; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); }); };
+
+  it.each([
+    ['заметок', QUERY_KEYS.notes(BOOK_ID), fetchNotesMock],
+    ['глав', QUERY_KEYS.chapters(BOOK_ID), listChaptersMetaMock],
+    ['книги', QUERY_KEYS.book(BOOK_ID), getBookMock],
+  ])('фоновое обновление %s сорвалось: набираемая заметка остаётся на экране', async (_name, queryKey, request) => {
+    await mountNotes();
+    act(() => container!.querySelector<HTMLButtonElement>('[aria-label="Добавить заметку"]')!.click());
+    type('Черновик мысли');
+    request.mockRejectedValue(new Error('сбой'));
+    await act(async () => { await queryClient.invalidateQueries({ queryKey }); });
+    await settle();
+    expect(queryClient.getQueryState(queryKey)?.error).toBeTruthy();
+    expect(field()?.value).toBe('Черновик мысли');
+  });
+
+  it('доступ к книге закрыт: заметки из кэша не показываются', async () => {
+    await mountNotes();
+    getBookMock.mockRejectedValue(Object.assign(new Error('Книга не найдена'), { code: 'NOT_FOUND' }));
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(BOOK_ID) }); });
+    await settle();
+    expect(container!.textContent).toContain('Книга не найдена');
+    expect(container!.querySelector('.note-card')).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import {
   defaultShouldDehydrateQuery,
   useQuery,
@@ -253,6 +253,20 @@ export function useCharacters(bookId: string | undefined) {
     hasNextPage: demo ? false : result.hasNextPage,
     isFetchingNextPage: result.isFetchingNextPage,
   };
+}
+
+/**
+ * Персонажи всей книги, а не первая страница: для меню выбора и подсчётов.
+ * Догружает по странице; после ошибки не долбит сервер, а в офлайне ждёт сети.
+ */
+export function useAllCharacters(bookId: string | undefined) {
+  const query = useCharacters(bookId);
+  const { data, hasNextPage, fetchStatus, error, fetchNextPage } = query;
+  useEffect(() => {
+    if (hasNextPage && fetchStatus === 'idle' && !error) void fetchNextPage();
+    // data — чтобы продолжить и тогда, когда страница пришла между рендерами и fetchStatus не менялся
+  }, [data, hasNextPage, fetchStatus, error, fetchNextPage]);
+  return query;
 }
 
 async function fetchNotesWithOfflineOverlay(bookId: string): Promise<Note[]> {
