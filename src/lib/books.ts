@@ -8,6 +8,8 @@ export type BookPatch = Partial<
 >;
 
 export interface BookCreateInput {
+  /** Id от клиента: повтор после потерянного ответа не создаёт вторую книгу. */
+  id?: string;
   user_id: string;
   title: string;
   genre?: string | null;
@@ -44,6 +46,7 @@ export async function listBooks(): Promise<Book[]> {
 
 export async function createBook(input: BookCreateInput): Promise<Book> {
   const payload = {
+    ...(input.id ? { id: input.id } : {}),
     user_id: input.user_id,
     title: input.title,
     genre: input.genre ?? null,

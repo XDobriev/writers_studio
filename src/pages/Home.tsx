@@ -28,6 +28,11 @@ import { getPlanLimits } from '../lib/profiles';
 import { UpgradePrompt } from '../components/UpgradePrompt';
 import { ImportManuscriptModal } from '../components/ImportManuscriptModal';
 import { clearPendingManuscript, loadPendingManuscript } from '../lib/pendingManuscript';
+import { clearPendingHero, loadPendingHero, savePendingHero, type HeroDraft } from '../lib/pendingHero';
+import { SaveHeroModal } from '../components/SaveHeroModal';
+import { invalidateCharacterDerived } from '../lib/chapterMutations';
+import { syncCharacterAcrossAllChapters } from '../lib/crossrefs';
+import type { Character } from '../lib/characters';
 import { trackGoal } from '../lib/analytics';
 import { OnboardingForkModal } from '../components/OnboardingForkModal';
 import { EditBookModal } from '../components/EditBookModal';
@@ -72,11 +77,14 @@ export default function Home() {
   const { data: hasCharacter } = useHasAnyCharacter(user?.id, checklistVisible);
   // Рукопись, открытая в калькуляторе до входа: undefined — ещё не проверили, null — её нет.
   const [pendingFile, setPendingFile] = useState<File | null | undefined>(undefined);
+  // Герой из анкеты /anketa-personazha, которого человек попросил сохранить. undefined — ещё не проверили.
+  const [pendingHero, setPendingHero] = useState<HeroDraft | null | undefined>(undefined);
   const userId = user?.id;
   useEffect(() => {
     if (!userId) return;
     let left = false;
     void loadPendingManuscript().then((file) => { if (!left) setPendingFile(file); });
+    void loadPendingHero().then((draft) => { if (!left) setPendingHero(draft?.saveRequested ? draft : null); });
     return () => { left = true; };
   }, [userId]);
   const dropPendingFile = useCallback(() => {
@@ -85,8 +93,8 @@ export default function Home() {
   }, []);
   // Автоматическое открытие развилки при первом входе в пустой аккаунт (G-7)
   useEffect(() => {
-    // Рукопись из калькулятора важнее развилки: человек зарегистрировался ради неё.
-    if (pendingFile === undefined || pendingFile) return;
+    // Рукопись из калькулятора и герой из анкеты важнее развилки: человек зарегистрировался ради них.
+    if (pendingFile === undefined || pendingFile || pendingHero === undefined || pendingHero) return;
     if (allBooks && allBooks.length === 0 && user) {
       const key = `fork_seen_${user.id}`;
       if (!sessionStorage.getItem(key)) {
@@ -94,14 +102,14 @@ export default function Home() {
         setShowFork(true)
       }
     }
-  }, [allBooks, user, pendingFile]);
+  }, [allBooks, user, pendingFile, pendingHero]);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('fork') === 'true') {
       setShowFork(true);
     }
   }, []);
   const [showUpgrade, setShowUpgrade] = useState(false);
-  const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import'>('books');
+  const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import' | 'characters'>('books');
   const [showImport, setShowImport] = useState(false);
   const [showFork, setShowFork] = useState(false);
   const [cloningSample, setCloningSample] = useState(false);
@@ -173,6 +181,30 @@ export default function Home() {
     } finally {
       setCloningSample(false);
     }
+  };
+
+  // Отказ анкету не стирает: она остаётся на странице, а окно ждёт новой просьбы.
+  const postponeHero = () => {
+    if (pendingHero) void savePendingHero({ ...pendingHero, saveRequested: false });
+    setPendingHero(null);
+  };
+
+  const handleHeroSaved = (hero: Character, newBook: Book | null) => {
+    trackGoal('hero_created');
+    void clearPendingHero();
+    if (newBook) {
+      queryClient.setQueryData<Book[]>(QUERY_KEYS.books(user!.id), (prev) => [newBook, ...(prev ?? []).filter((b) => b.id !== newBook.id)]);
+      void flushPersistedQueryCache();
+    } else {
+      // В книге уже есть текст: ищем в нём нового героя, как после переименования.
+      void syncCharacterAcrossAllChapters(hero.book_id, hero.id, { name: '', aliases: [] })
+        .then(() => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() }))
+        .catch(() => undefined);
+    }
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.characters(hero.book_id) });
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hasAnyCharacter(user!.id) });
+    invalidateCharacterDerived(queryClient, hero.book_id);
+    navigate(`/books/${hero.book_id}/characters?character=${hero.id}`);
   };
 
   const handleNewBookClick = () => {
@@ -460,6 +492,19 @@ export default function Home() {
         isPro={limits.canExportRich}
         cover={COVERS[(books?.length ?? 0) % COVERS.length]}
         onNeedUpgrade={handleImportNeedsPro}
+      />
+
+      <SaveHeroModal
+        // Окна по очереди: рукопись из калькулятора, лимит, потом герой.
+        draft={pendingHero && pendingFile === null && !showImport && !showUpgrade && books && profile !== undefined ? pendingHero : null}
+        userId={user?.id}
+        books={(books ?? []).filter((b) => !isSampleBook(b))}
+        limits={limits}
+        cover={COVERS[(books?.length ?? 0) % COVERS.length]}
+        onClose={postponeHero}
+        onSaved={handleHeroSaved}
+        onFailed={() => { void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.books(user!.id) }); }}
+        onNeedUpgrade={() => { postponeHero(); setUpgradeFeature('characters'); setShowUpgrade(true); }}
       />
 
       <ConfirmDialog

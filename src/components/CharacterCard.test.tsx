@@ -24,7 +24,7 @@ describe('CharacterCard', () => {
     });
 
     expect(host.textContent).toContain('Иней Ворон');
-    expect(host.textContent).toContain('Протагонист');
+    expect(host.textContent).toContain('Главный герой');
     expect(host.textContent).toContain('«Ни шагу назад»');
 
     const button = host.querySelector('button')!;

@@ -1365,6 +1365,11 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 .dialog__desc { margin: 0; font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--ink-4); }
 .dialog__message { margin: 0; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dialog__actions { display: flex; gap: 8px; justify-content: flex-end; }
+.save-hero { display: flex; flex-direction: column; gap: 16px; }
+.save-hero label { display: flex; flex-direction: column; gap: 6px; font: 500 var(--fs-sm)/1.4 var(--font-ui); color: var(--ink-2); }
+.save-hero .btn { min-height: 44px; }
+.save-hero .dialog__actions { flex-wrap: wrap; }
+.save-hero__limit { margin: 0; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink-2); }
 
 /* Окно поиска по книге: высота постоянна, чтобы окно не прыгало при наборе; сверху — под клавиатурой телефона видно поле. */
 .book-search { align-self: flex-start; height: min(600px, calc(100dvh - 32px)); }

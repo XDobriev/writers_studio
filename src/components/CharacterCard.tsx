@@ -1,12 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { Character } from '../lib/characters';
+import { ROLE_LABELS } from '../lib/characterRoles';
 import { displayQuote } from '../lib/displayQuote';
-
-const ROLE_LABELS: Record<string, string> = {
-  protagonist: 'Протагонист',
-  secondary: 'Второстепенный',
-  minor: 'Эпизодический',
-};
 
 const AVATAR_HUES = [30, 145, 230, 90, 310];
 

@@ -394,6 +394,7 @@ function LandingFooter() {
               { label: 'Возможности', href: '#features' },
               { label: 'Импорт из Word', href: '/import-docx' },
               { label: 'Связи персонажей', href: '/svyazi-personazhey' },
+              { label: 'Анкета персонажа', href: '/anketa-personazha' },
               { label: 'Калькулятор авторских листов', href: '/avtorskiy-list' },
               { label: 'Цены', href: '#pricing' },
               { label: 'Вопросы', href: '#faq' },

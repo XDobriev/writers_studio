@@ -1,0 +1,114 @@
+/* Анкета персонажа: вид окна общий с калькулятором (author-sheet.css), здесь только своё. */
+/* hidden сделал бы окно областью прокрутки, и лист справа перестал бы прилипать. */
+.asheet.hq { overflow: clip; }
+.hq__bar label { display: block; margin-bottom: 6px; font: 500 var(--fs-sm)/1.4 var(--font-ui); color: var(--ink-2); }
+.hq__avatar { width: 44px; height: 44px; font-size: var(--fs-md); }
+.hq__name { flex: 1 1 200px; }
+.hq__name .input { font: 600 var(--fs-title) var(--font-serif); }
+.hq__name .input[aria-invalid] { border-color: var(--danger); }
+.hq__age { width: 84px; }
+.hq__age .input { font-family: var(--font-mono); }
+.hq__role { width: 172px; }
+
+.hq__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
+.hq__form { padding: 18px; background: var(--bg-deep); border-right: 1px solid var(--border); }
+.hq__mode { display: flex; align-items: center; gap: 4px; margin-bottom: 18px; }
+.hq__mode .asheet__muted { margin-left: auto; }
+.hq .hq__mode button { min-height: 44px; padding: 0 14px; border-radius: var(--r-2); font: 500 var(--fs-md) var(--font-ui); color: var(--ink-2); }
+.hq .hq__mode button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); }
+.hq__f { margin-bottom: 16px; }
+.hq__f > label { font: 600 var(--fs-lg)/1.3 var(--font-serif); color: var(--ink); }
+.hq__f > .asheet__muted { margin: 2px 0 8px; }
+.hq__f textarea.input {
+  display: block; height: auto; min-height: 64px; padding: 10px 12px; resize: none; overflow: hidden;
+  font: 400 var(--fs-md)/1.6 var(--font-serif);
+}
+.hq ::placeholder { color: var(--ink-3); opacity: 1; }
+.asheet-page .hq__f summary { padding: 0; min-height: 36px; display: inline-flex; align-items: center; font: 400 var(--fs-sm) var(--font-ui); color: var(--ink-3); }
+.hq__f summary::before { content: '+'; margin-right: 6px; font-family: var(--font-mono); }
+.hq__f details[open] summary::before { content: '−'; }
+.asheet-page .hq__f details { border-bottom: 0; }
+.hq__f ul { margin: 0 0 6px; padding-left: 18px; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink-2); }
+
+.hq__desk { display: block; align-self: start; position: sticky; top: 0; padding: 24px 28px; overflow: visible; }
+.hq .hq__paper { max-width: none; overflow: visible; border-radius: var(--r-1); }
+.hq__paper p { content-visibility: visible; contain-intrinsic-size: none; }
+.hq__blank { color: var(--paper-ink-2); border-bottom: 1px dashed var(--paper-ink-2); }
+.hq__desknote { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; margin-top: 12px; }
+.hq__desknote p { flex: 1 1 220px; margin: 0; font: 400 var(--fs-md)/1.5 var(--font-ui); color: var(--ink-2); }
+
+/* Карточка: тот же вид, что по наведению на имя в студии, но со всеми ответами. */
+.hq__card {
+  width: min(400px, 100%); margin: 14px 0 4px auto; padding: 14px 16px; border: 1px solid var(--border);
+  border-radius: var(--r-10); background: var(--surface-2); box-shadow: var(--shadow-pop); color: var(--ink);
+}
+.hq__cardhead { display: flex; align-items: center; gap: 10px; }
+.hq__cardhead > span:last-child { min-width: 0; }
+.hq__card b { display: block; font: 600 var(--fs-lg)/1.3 var(--font-serif); overflow-wrap: anywhere; }
+.hq__card small { font: 400 var(--fs-sm)/1.4 var(--font-ui); color: var(--ink-3); }
+.hq__card dl { position: relative; max-height: 220px; margin: 10px -8px 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.hq__card dl > div { padding: 7px 8px; border-radius: var(--r-2); }
+.hq__card dt { font: 500 var(--fs-sm)/1.4 var(--font-ui); color: var(--ink-3); }
+.hq__card dd { margin: 1px 0 0; font: 400 var(--fs-md)/1.5 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+.hq__card .on { background: var(--surface-3); }
+.hq__card .on dt { color: var(--ink-2); }
+.hq .hq__paper .hq__quote { margin-top: 10px; text-indent: 0; font: italic 400 var(--fs-md)/1.5 var(--font-serif); color: var(--ink-2); }
+.hq .hq__paper .hq__quote.on { margin-inline: -8px; padding: 6px 8px; border-radius: var(--r-2); }
+
+.hq__own label { display: block; margin-bottom: 6px; font: 500 var(--fs-sm) var(--font-ui); color: var(--paper-ink-2); }
+.hq__own:not(:first-child) { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--paper-rule); }
+.hq__own textarea {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--paper-ink-2); border-radius: var(--r-2);
+  background: transparent; color: inherit; font: 400 16px/1.6 var(--font-serif); resize: vertical;
+}
+.hq__own ::placeholder { color: var(--paper-ink-2); }
+
+.hq .asheet__status { align-items: center; }
+.hq .asheet__status button { min-height: 36px; font: 500 var(--fs-sm) var(--font-ui); color: var(--accent); }
+.hq__copy { margin-left: auto; }
+.asheet-page .hq__link { min-height: 28px; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+@media (pointer: coarse) {
+  .asheet-page .hq__f summary, .hq .asheet__status button, .asheet-page .hq__link { min-height: 44px; }
+}
+
+/* Ниже окна */
+.hq-rel { margin: 0 0 52px; }
+.hq-rel ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 32px; margin: 20px 0 0; padding: 0; list-style: none; }
+.hq-rel li { padding-top: 14px; border-top: 1px solid var(--border); font: 400 var(--fs-title)/1.45 var(--font-serif); color: var(--ink); }
+.hq-rel li:last-child { border-color: var(--accent); }
+.hq-rel small { display: block; margin-bottom: 4px; font: 400 var(--fs-sm) var(--font-ui); color: var(--ink-3); }
+.hq-rel small span { font-family: var(--font-mono); }
+.asheet-page .hq-rel .asheet-page__links { margin-top: 12px; }
+.hq-example dl { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 56px; margin: 18px 0 52px; }
+.hq-example dt { font: 500 var(--fs-sm) var(--font-ui); color: var(--ink-3); }
+.hq-example dd { margin: 4px 0 0; font: 400 var(--fs-lg)/1.6 var(--font-serif); }
+
+@media (max-width: 860px) {
+  .hq__body { display: block; }
+  .hq__form { border-right: 0; border-bottom: 1px solid var(--border); }
+  .hq__desk { position: static; height: auto; padding: 14px; }
+  .hq__card dl { max-height: none; }
+  .hq__bar .asheet__actions { width: 100%; }
+  .hq .asheet__actions .btn { flex: 1; padding: 0 10px; }
+}
+@media (max-width: 700px) {
+  .hq__avatar { display: none; }
+  .hq__name { flex-basis: 100%; }
+  .hq__role { flex: 1; }
+  .hq__form { padding: 14px; }
+  .hq .hq__paper { max-height: none; }
+  .hq__copy { margin-left: 0; }
+  .hq__f textarea.input { font-size: 16px; }
+  .hq-rel ol { grid-template-columns: 1fr; gap: 18px; }
+  .hq-example dl { grid-template-columns: 1fr; }
+}
+/* Невысокий экран ноутбука: ответ, который пишут, должен помещаться вместе со сценой. */
+@media (max-height: 800px) and (min-width: 861px) {
+  .hq__desk { padding: 14px 20px; }
+  .hq .hq__paper { padding: 18px 32px; }
+  .hq .hq__paper > p { line-height: 1.5; font-size: 16px; }
+  .hq__card { margin-top: 8px; padding: 10px 14px; }
+  .hq__card dl { max-height: max(110px, calc(100vh - 550px)); margin-top: 4px; }
+  .hq__card dl > div { padding-block: 4px; }
+}

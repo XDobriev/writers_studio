@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const { state, cloneSampleBook, uploadBookCover } = vi.hoisted(() => ({
@@ -15,6 +15,23 @@ const pending = vi.hoisted(() => ({ file: null as File | null, clear: vi.fn(asyn
 vi.mock('../lib/pendingManuscript', () => ({
   loadPendingManuscript: async () => pending.file,
   clearPendingManuscript: pending.clear,
+}));
+
+const hero = vi.hoisted(() => ({
+  draft: null as Record<string, unknown> | null,
+  save: vi.fn(async () => true), clear: vi.fn(async () => undefined), goal: vi.fn(),
+}));
+vi.mock('../lib/pendingHero', () => ({
+  loadPendingHero: async () => hero.draft, savePendingHero: hero.save, clearPendingHero: hero.clear,
+}));
+vi.mock('../lib/analytics', () => ({ trackGoal: hero.goal }));
+vi.mock('../lib/crossrefs', () => ({ syncCharacterAcrossAllChapters: async () => undefined }));
+vi.mock('../components/SaveHeroModal', () => ({
+  SaveHeroModal: (p: { draft: object | null; books: { id: string }[]; onClose: () => void; onSaved: (h: object, b: object | null) => void }) =>
+    (p.draft ? createElement('div', null,
+      `ОКНО ГЕРОЯ, книг: ${p.books.length}`,
+      createElement('button', { onClick: p.onClose }, 'ОТКАЗ ГЕРОЮ'),
+      createElement('button', { onClick: () => p.onSaved({ id: 'h', book_id: 'own' }, null) }, 'ГЕРОЙ СОЗДАН')) : null),
 }));
 
 vi.mock('../lib/onboardingTemplates', () => ({
@@ -30,7 +47,7 @@ vi.mock('../lib/useFeatureFlag', () => ({ useFeatureFlag: () => ({ enabled: fals
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 vi.mock('../lib/useBookMutations', () => ({ useBookMutations: () => ({}) }));
 vi.mock('../lib/queries', () => ({
-  QUERY_KEYS: { books: () => ['books'], seriesList: () => ['series'] },
+  QUERY_KEYS: new Proxy({}, { get: (_, key) => () => [String(key)] }),
   useBooks: () => ({ data: state.books, error: state.error, refetch: state.refetch }),
   useMyCollaborations: () => ({ data: {} }),
   useSeries: () => ({ data: [] }),
@@ -58,6 +75,8 @@ import Home from './Home';
 
 const book = (is_sample: boolean) => ({ id: is_sample ? 'demo' : 'own', user_id: 'u', title: 'Книга', words: 0, genres: [], is_sample });
 
+const Where = () => createElement('i', { id: 'where' }, useLocation().pathname + useLocation().search);
+
 let root: Root;
 let host: HTMLDivElement;
 
@@ -69,7 +88,7 @@ function mount(books: Record<string, unknown>[] | undefined, error: Error | null
   root = createRoot(host);
   act(() => {
     root.render(createElement(QueryClientProvider, { client: new QueryClient() },
-      createElement(MemoryRouter, null, createElement(Home))));
+      createElement(MemoryRouter, null, createElement(Home), createElement(Where))));
   });
 }
 
@@ -77,7 +96,7 @@ const click = (label: string) => act(() => {
   [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(label))!.click();
 });
 
-afterEach(() => { act(() => root.unmount()); host.remove(); pending.file = null; pending.clear.mockClear(); sessionStorage.clear(); });
+afterEach(() => { act(() => root.unmount()); host.remove(); pending.file = null; pending.clear.mockClear(); hero.draft = null; hero.save.mockClear(); hero.clear.mockClear(); hero.goal.mockClear(); sessionStorage.clear(); });
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
@@ -113,5 +132,65 @@ describe('рукопись из калькулятора после входа',
     mount([]);
     await settle();
     expect(host.textContent).toContain('РАЗВИЛКА');
+  });
+});
+
+describe('герой из анкеты после входа', () => {
+  const draft = { sheet: { name: 'Марта' }, saveRequested: true };
+
+  it('в пустом аккаунте открывается окно героя, а не развилка', async () => {
+    hero.draft = draft;
+    mount([]);
+    await settle();
+    expect(host.textContent).toContain('ОКНО ГЕРОЯ');
+    expect(host.textContent).not.toContain('РАЗВИЛКА');
+  });
+
+  it('учебная книга в выбор не входит', async () => {
+    hero.draft = draft;
+    mount([book(true), book(false)]);
+    await settle();
+    expect(host.textContent).toContain('ОКНО ГЕРОЯ, книг: 1');
+  });
+
+  it('отказ оставляет анкету, но снимает просьбу', async () => {
+    hero.draft = draft;
+    mount([book(false)]);
+    await settle();
+    click('ОТКАЗ ГЕРОЮ');
+    expect(host.textContent).not.toContain('ОКНО ГЕРОЯ');
+    expect(hero.save).toHaveBeenCalledWith({ ...draft, saveRequested: false });
+    expect(hero.clear).not.toHaveBeenCalled();
+  });
+
+  it('черновик без просьбы полку не трогает', async () => {
+    hero.draft = { ...draft, saveRequested: false };
+    mount([]);
+    await settle();
+    expect(host.textContent).not.toContain('ОКНО ГЕРОЯ');
+    expect(host.textContent).toContain('РАЗВИЛКА');
+  });
+
+  it('рукопись калькулятора идёт первой, герой после неё', async () => {
+    hero.draft = draft;
+    pending.file = new File(['x'], 'Роман.docx');
+    mount([]);
+    await settle();
+    expect(host.textContent).toContain('ОКНО ИМПОРТА');
+    expect(host.textContent).not.toContain('ОКНО ГЕРОЯ');
+    click('ОКНО ИМПОРТА');
+    await settle();
+    expect(host.textContent).toContain('ОКНО ГЕРОЯ');
+  });
+
+  it('созданный герой открывается карточкой, черновик стирается', async () => {
+    hero.draft = draft;
+    mount([book(false)]);
+    await settle();
+    click('ГЕРОЙ СОЗДАН');
+    await settle();
+    expect(host.querySelector('#where')?.textContent).toBe('/books/own/characters?character=h');
+    expect(hero.clear).toHaveBeenCalled();
+    expect(hero.goal).toHaveBeenCalledWith('hero_created');
   });
 });
