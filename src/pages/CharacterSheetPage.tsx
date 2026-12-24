@@ -106,6 +106,7 @@ export default function CharacterSheetPage() {
         <p className="asheet-page__links">
           <Link to="/avtorskiy-list">Калькулятор авторских листов</Link>
           <Link to="/import-docx">Как перенести рукопись из Word</Link>
+          <Link to="/programmy-dlya-pisateley">Программы для писателей</Link>
         </p>
       </main>
     </div>
