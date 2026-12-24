@@ -400,6 +400,7 @@ function LandingFooter() {
               { label: 'Импорт из Word', href: '/import-docx' },
               { label: 'Связи персонажей', href: '/svyazi-personazhey' },
               { label: 'Анкета персонажа', href: '/anketa-personazha' },
+              { label: 'Программы для писателей', href: '/programmy-dlya-pisateley' },
               { label: 'Калькулятор авторских листов', href: '/avtorskiy-list' },
               { label: 'Цены', href: '#pricing' },
               { label: 'Вопросы', href: '#faq' },
