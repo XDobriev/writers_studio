@@ -56,6 +56,28 @@ describe('Метрика: просмотры страниц в SPA', async () =>
     expect(JSON.stringify(calls)).not.toContain('secret-login-state');
   });
 
+  // Яндекс обходит адреса, которые видел счётчик: токены и подпись платежа туда попадать не должны.
+  it.each([
+    ['/reset-password?token_hash=SECRET&type=recovery', '/reset-password'],
+    ['/unsubscribe?token=SECRET', '/unsubscribe'],
+    ['/payment-success?OutSum=399&InvId=SECRET&Shp_user_id=SECRET&SignatureValue=SECRET', '/payment-success'],
+    ['/login?tab=signup&id=SECRET&hash=SECRET', '/login?tab=signup'],
+    ['/reset-password#access_token=SECRET&type=recovery', '/reset-password'],
+  ])('лишнее из адреса не уходит: %s', (from, to) => {
+    history.pushState({}, '', from);
+    trackPageView();
+    expect(calls[calls.length - 1][2]).toBe(`https://avtorstudio.com${to}`);
+    history.pushState({}, '', '/books');
+    trackPageView();
+    expect(JSON.stringify(calls)).not.toContain('SECRET');
+  });
+
+  it('рекламные метки и якорь остаются', () => {
+    history.pushState({}, '', '/?utm_source=vk&utm_campaign=links&yclid=42#pricing');
+    trackPageView();
+    expect(calls[calls.length - 1][2]).toBe('https://avtorstudio.com/?utm_source=vk&utm_campaign=links&yclid=42#pricing');
+  });
+
   it('вкладка регистрации: hit с tab=signup, хотя адрес не меняется', () => {
     history.pushState({}, '', '/login?plan=pro&tg_state=secret-tab-state');
     trackPageView();

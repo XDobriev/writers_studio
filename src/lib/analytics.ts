@@ -25,10 +25,18 @@ declare global {
 let started = false;
 let lastUrl: string | null = null;
 
-// Ключ книги и одноразовый state входа не уходят в Метрику и referer.
+// Параметры, которые нужны отчётам: рекламные метки, цели по адресу и раздел демо.
+const REPORTED_PARAM = /^(?:utm_\w+|yclid|gclid|plan|tab|view)$/;
+
+// Ключ книги, токены входа и сброса пароля, подпись платежа не уходят в Метрику и referer: по адресам
+// из счётчика потом ходит робот Яндекса. Список разрешающий, чтобы новый токен не утёк сам собой.
 function pageUrl(): string {
   const url = new URL(location.href.replace(/\/(share|invite)\/[^/?#]+/, '/$1/[token]'));
-  url.searchParams.delete('tg_state');
+  for (const name of new Set(url.searchParams.keys())) {
+    if (!REPORTED_PARAM.test(name)) url.searchParams.delete(name);
+  }
+  // Supabase возвращает сессию в якоре (#access_token=…); обычный якорь — имя раздела без «=».
+  if (url.hash.includes('=')) url.hash = '';
   return url.href;
 }
 
