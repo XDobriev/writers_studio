@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// HTML-файл и печать PDF: из главы берётся только разметка редактора, и она доходит целиком.
+// HTML-файл, печать PDF и EPUB: из главы берётся только разметка редактора, и она доходит целиком.
 import { Editor } from '@tiptap/core';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +11,7 @@ import type { Note } from './notes';
 import { editorSchemaExtensions } from './editorSchema';
 import { type Appendix, type BuildOpts, buildHtmlDoc } from './export';
 import { openPrintPdf } from './exportPdf';
+import { buildEpubZip } from './exportEpub';
 
 function editorHtml(source: string): string {
   const editor = new Editor({ extensions: editorSchemaExtensions(), content: source });
@@ -110,5 +111,76 @@ describe.each([
     const foreign = byText(doc, 'p', 'чужой абзац');
     expect(foreign?.classList.contains('cover-img')).toBe(false);
     expect(foreign?.getAttribute('style')).toBeFalsy();
+  });
+});
+
+describe('EPUB', () => {
+  // Глава в EPUB — XHTML: разбираем строгим XML-парсером, как читалка.
+  async function chapterDoc(content = chapter.content): Promise<Document> {
+    const images = new Map([['https://example.com/a.png', {
+      mime: 'image/png', ext: 'png', data: new Uint8Array([1, 2, 3]).buffer, width: 300, height: 200,
+    }]]);
+    const zip = buildEpubZip(book, [{ ...chapter, content }], { ...common, paragraphStyle: 'indent', chapterImages: images } as BuildOpts);
+    const xml = await zip.file('OEBPS/ch001.xhtml')!.async('string');
+    const doc = new DOMParser().parseFromString(xml, 'application/xhtml+xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+    return doc;
+  }
+
+  it('сохраняет оформление редактора', async () => {
+    const doc = await chapterDoc();
+
+    // Заголовки текста опускаются ниже заголовка главы.
+    expect([...doc.querySelectorAll('h3')].map((h) => h.textContent)).toContain('Крупный заголовок');
+    for (const tag of ['strong', 'em', 'u', 's', 'sub', 'sup', 'br', 'blockquote', 'pre code', 'ul li', 'hr', 'mark']) {
+      expect(doc.querySelector(tag), tag).not.toBeNull();
+    }
+    expect(doc.querySelector('span')?.getAttribute('style')).toContain('color');
+    expect(doc.querySelector('ol')?.getAttribute('start')).toBe('3');
+    expect(doc.querySelector('a')?.getAttribute('href')).toBe('https://example.com/');
+    expect(doc.querySelector('img')?.getAttribute('src')).toBe('images/ch-1.png');
+    expect(doc.body.textContent).toContain('задача');
+    expect(doc.querySelector('input, label')).toBeNull();
+  });
+
+  it('не переносит в файл разметку вне редактора', async () => {
+    const doc = await chapterDoc();
+
+    expect(doc.querySelector('body style, form, input, button, textarea, select, option, iframe, [onclick], #x')).toBeNull();
+    const foreign = [...doc.querySelectorAll('p')].find((p) => p.textContent === 'чужой абзац');
+    expect(foreign?.classList.contains('cover-img')).toBe(false);
+    expect(foreign?.getAttribute('style')).toBeFalsy();
+  });
+
+  it('убирает красную строку только у первого абзаца главы', async () => {
+    const doc = await chapterDoc('<h2>Сцена</h2><p>первый</p><p>второй</p>');
+
+    expect([...doc.querySelectorAll('section > p')].map((p) => p.getAttribute('class'))).toEqual(['no-indent', null]);
+  });
+
+  // Пробел, «|» и одиночный «%» в адресе epubcheck не принимает.
+  it('кодирует в адресах недопустимые знаки', async () => {
+    const doc = await chapterDoc('<p>'
+      + '<a href="mailto:a b@example.com">1</a><a href="tel:+7 999 000">2</a>'
+      + '<a href="https://example.com/100%">3</a><a href="https://example.com/a|b">4</a>'
+      + '<a href="https://example.com/%D0%B0">5</a><a href="https://example.com/?q=[x]#f#g">6</a></p>');
+
+    expect([...doc.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      'mailto:a%20b@example.com', 'tel:+7%20999%20000', 'https://example.com/100%25',
+      'https://example.com/a%7Cb', 'https://example.com/%D0%B0', 'https://example.com/?q=%5Bx%5D#f%23g',
+    ]);
+  });
+
+  // Ссылка без адреса сайта указывает внутрь файла книги, и epubcheck отклоняет её.
+  it('оставляет ссылками только внешние адреса', async () => {
+    const link = (href: string, text: string) => `<a href="${href}">${text}</a>`;
+    const doc = await chapterDoc('<p>'
+      + link('/books', 'относительная') + link('#glava', 'якорь') + link('www.example.com', 'без схемы')
+      + link('https://exa mple.com/', 'пробел в домене') + link('https://example.com/a b', 'пробел в пути')
+      + link('mailto:a@example.com', 'почта') + '</p>');
+
+    expect([...doc.querySelectorAll('a')].map((a) => a.getAttribute('href')))
+      .toEqual(['https://example.com/a%20b', 'mailto:a@example.com']);
+    expect(doc.body.textContent).toContain('относительнаяякорьбез схемыпробел в домене');
   });
 });

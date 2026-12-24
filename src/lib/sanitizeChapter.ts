@@ -15,10 +15,18 @@ const ATTRS = [
 const STYLES = ['text-align', 'color', 'background-color'];
 
 /**
- * HTML главы для показа только на чтение и для выгрузки в HTML и PDF.
+ * HTML главы для показа только на чтение и для выгрузки в HTML, PDF и EPUB.
  * `checkboxes: false` — в книге отметки списка задач не нужны, остаётся только текст пунктов.
  */
-export function sanitizeChapterHtml(html: string, { checkboxes = true } = {}): string {
+export function sanitizeChapterHtml(html: string, options: { checkboxes?: boolean } = {}): string {
+  const fragment = sanitizeChapterFragment(html, options);
+  const box = fragment.ownerDocument.createElement('div');
+  box.append(fragment);
+  return box.innerHTML;
+}
+
+/** То же, но узлами: EPUB дальше правит их и сериализует в XHTML. */
+export function sanitizeChapterFragment(html: string, { checkboxes = true } = {}): DocumentFragment {
   const fragment = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: TAGS,
     ALLOWED_ATTR: ATTRS,
@@ -44,7 +52,5 @@ export function sanitizeChapterHtml(html: string, { checkboxes = true } = {}): s
     for (const label of fragment.querySelectorAll('label')) label.replaceWith(...label.childNodes);
   }
 
-  const box = fragment.ownerDocument.createElement('div');
-  box.append(fragment);
-  return box.innerHTML;
+  return fragment;
 }
