@@ -92,12 +92,12 @@ OEBPS/ch001.xhtml   ← каждая глава отдельным файлом
 ## Качество форматов (аудит 2026-10-22)
 
 - **Единая модель.** DOCX, FB2, MD и TXT строятся из одного обхода HTML главы (`exportModel.ts`: блоки + раны) — код-блоки, вложенные списки и несколько абзацев в пункте списка не теряются.
-- **EPUB:** главы — валидный XHTML (`serializeXhtml`: `<br/>`, литерал U+00A0, без task-list `input`), архив DEFLATE (mimetype — первым и STORE), `dc:identifier` = `urn:uuid:<book.id>` (читалки обновляют книгу, а не дублируют), `dcterms:modified` — момент сборки в UTC до секунд (по нему различаются две выгрузки за день), WebP-обложка → JPEG. Глава без названия подписана в оглавлении «Без названия», пустого заголовка в тексте нет.
+- **EPUB:** главы — валидный XHTML (`serializeXhtml`: `<br/>`, литерал U+00A0, без task-list `input`), в главе только разметка редактора (`sanitizeChapterFragment`, как в HTML и PDF), ссылками остаются только `http`, `https`, `mailto`, `tel` — от относительной ссылки или якоря `epubcheck` отклоняет книгу, поэтому от них остаётся текст; архив DEFLATE (mimetype — первым и STORE), `dc:identifier` = `urn:uuid:<book.id>` (читалки обновляют книгу, а не дублируют), `dcterms:modified` — момент сборки в UTC до секунд (по нему различаются две выгрузки за день), WebP-обложка → JPEG. Глава без названия подписана в оглавлении «Без названия», пустого заголовка в тексте нет.
 - **FB2:** порядок `title-info` по XSD, полный `document-info` (author/date/id/version), жанры книги → коды FB2 (только из перечня схемы FictionBook 2.0, запасной `russian_contemporary`), `<sequence>` для серии, стихи построчно, `sup/sub`.
 - **DOCX:** без пустой страницы после оглавления (`pageBreakBefore`), метаданные документа, заголовки в тексте ниже заголовка главы, ссылки (`http`, `https`, `mailto`) — настоящие ссылки Word; списки — нумерацией Word (каждый нумерованный со своего номера; при обратном импорте начальный номер теряется — mammoth его не читает), цвет текста — цветом шрифта, выделение — заливкой.
 - **PDF:** окно печати закрывается при ошибке, `lang` из выбранного языка. Имя файла — локальная дата.
 - **Картинки глав в экспорте:** `loadChapterImages` (Export.tsx) скачивает их до сборки; DOCX/EPUB/FB2 — перекодирование не-JPEG/PNG в JPEG, файл в `OEBPS/images/ch-N` / `<binary id="chimg-N">` / `word/media`; HTML — data URI; Markdown — файлы в ZIP (`images/image-N`); PDF — по URL; TXT — без картинок. Блок `image` в `exportModel`.
-- Тесты: `src/lib/export.test.ts` (каждая глава EPUB парсится как XHTML, порядок FB2, нет двух PageBreak подряд, pre/code не теряет текст).
+- Тесты: `src/lib/export.test.ts` (каждая глава EPUB парсится как XHTML, порядок FB2, нет двух PageBreak подряд, pre/code не теряет текст), `src/lib/export.markup.test.ts` (разметка и ссылки в HTML, PDF и EPUB).
 
 ## Импорт рукописи
 

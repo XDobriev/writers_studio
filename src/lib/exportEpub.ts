@@ -1,5 +1,4 @@
 import JSZip from 'jszip';
-import DOMPurify from 'dompurify';
 import type { Book } from './supabase';
 import type { Chapter } from './chapters';
 import {
@@ -9,7 +8,6 @@ import {
   escapeHtml,
   exportChapterTitle,
   escapeXml,
-  addNoIndentToFirst,
   scaleToFit,
   chapterNotes,
   bookNotes,
@@ -17,6 +15,7 @@ import {
   appendixHtml,
   BOOK_NOTES_TITLE,
 } from './export';
+import { sanitizeChapterFragment } from './sanitizeChapter';
 import { OWN_EXPORT_MARK, serializeXhtml } from './exportModel';
 import { todayLocalISODate } from './dates';
 
@@ -26,18 +25,39 @@ interface EpubChapterImage {
 }
 
 /**
- * HTML главы -> XHTML: читалки (Apple Books, Kobo, epubcheck) разбирают главу XML-парсером,
- * и `&nbsp;`, `<br>`, `<hr>` без закрытия делают её невалидной. Чекбоксы списка задач
- * в книге не нужны. Заголовки в тексте опускаем ниже заголовка главы (h2).
+ * Адрес, который годится в книге, или null. Относительную ссылку и якорь читалка ищет внутри
+ * файла, не находит, и epubcheck отклоняет книгу.
  */
-function chapterHtmlToXhtml(html: string, demoteHeadings: boolean, findImage: (src: string) => EpubChapterImage | null): string {
-  const frag = DOMPurify.sanitize(html, {
-    USE_PROFILES: { html: true },
-    FORBID_TAGS: ['input', 'label', 'button', 'form'],
-    RETURN_DOM_FRAGMENT: true,
-  });
-  // null — вход не разобрался. Пустая глава в книге вместо ошибки означала бы потерю текста.
-  if (!frag) throw new Error('Не удалось разобрать текст главы');
+function externalHref(href: string): string | null {
+  try {
+    const url = new URL(href);
+    if (!['http:', 'https:', 'mailto:', 'tel:'].includes(url.protocol)) return null;
+    // Пробел, скобки, одиночный «%», второй «#» URL оставляет как есть, а epubcheck не принимает.
+    // Начало «схема://хост» не трогаем: в нём скобки законны.
+    const head = /^[a-z]+:(\/\/[^/?#]*)?/i.exec(url.href)![0];
+    const [path, ...fragment] = url.href.slice(head.length)
+      .replace(/%(?![0-9a-f]{2})/gi, '%25')
+      .replace(/[ <>"{}|\\^`[\]]/g, encodeURIComponent)
+      .split('#');
+    return head + path + (fragment.length ? `#${fragment.join('%23')}` : '');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * HTML главы -> XHTML: читалки (Apple Books, Kobo, epubcheck) разбирают главу XML-парсером,
+ * и `&nbsp;`, `<br>`, `<hr>` без закрытия делают её невалидной. Остаётся только разметка
+ * редактора, без чекбоксов списка задач. Заголовки в тексте опускаем ниже заголовка главы (h2).
+ */
+function chapterHtmlToXhtml(
+  html: string,
+  { demoteHeadings, noIndent }: { demoteHeadings: boolean; noIndent: boolean },
+  findImage: (src: string) => EpubChapterImage | null,
+): string {
+  const frag = sanitizeChapterFragment(html, { checkboxes: false });
+  // После фильтра: он срезает классы, в том числе этот.
+  if (noIndent) frag.querySelector('p')?.setAttribute('class', 'no-indent');
   if (demoteHeadings) {
     for (const h of Array.from(frag.querySelectorAll('h1, h2'))) {
       const h3 = h.ownerDocument.createElement('h3');
@@ -45,6 +65,11 @@ function chapterHtmlToXhtml(html: string, demoteHeadings: boolean, findImage: (s
       while (h.firstChild) h3.appendChild(h.firstChild);
       h.replaceWith(h3);
     }
+  }
+  for (const link of Array.from(frag.querySelectorAll('a'))) {
+    const href = externalHref(link.getAttribute('href') ?? '');
+    if (href) link.setAttribute('href', href);
+    else link.replaceWith(...Array.from(link.childNodes));
   }
   for (const img of Array.from(frag.querySelectorAll('img'))) {
     const image = findImage(img.getAttribute('src') ?? '');
@@ -163,10 +188,8 @@ export function buildEpubZip(book: Book, chapters: Chapter[], opts: BuildOpts): 
     chapterImages.set(src, image);
     return image;
   };
-  const chapterBodies = chs.map((c) => {
-    const raw = opts.paragraphStyle !== 'spacing' ? addNoIndentToFirst(c.content) : c.content;
-    return chapterHtmlToXhtml(raw, opts.includeChapterTitles, findImage);
-  });
+  const layout = { demoteHeadings: opts.includeChapterTitles, noIndent: opts.paragraphStyle !== 'spacing' };
+  const chapterBodies = chs.map((c) => chapterHtmlToXhtml(c.content, layout, findImage));
   const apps = (opts.appendices ?? []).map((a) => ({ id: `appendix-${a.id}`, href: `appendix-${a.id}.xhtml`, a }));
 
   const manifestParts = [
