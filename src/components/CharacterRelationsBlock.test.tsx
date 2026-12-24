@@ -621,3 +621,27 @@ describe('кастомный дропдаун «Момент истории» и
     expect(trigger.getAttribute('aria-activedescendant')).toBe('dyn-trigger-opt-2');
   });
 });
+
+describe('панель истории после формы', () => {
+  async function openHistory() {
+    await act(async () => button('Список').click());
+    await act(async () => button('История').click());
+  }
+
+  it('остаётся открытой после сохранения', async () => {
+    const props = await mount();
+    await openHistory();
+    await act(async () => button('Исправить исходное').click());
+    await act(async () => button('Сохранить').click());
+    expect(props.onLabelChange).toHaveBeenCalled();
+    expect(el.textContent).toContain('История отношений');
+  });
+
+  it('остаётся открытой после отмены', async () => {
+    await mount();
+    await openHistory();
+    await act(async () => button('Добавить изменение').click());
+    await act(async () => button('Отмена').click());
+    expect(el.textContent).toContain('История отношений');
+  });
+});

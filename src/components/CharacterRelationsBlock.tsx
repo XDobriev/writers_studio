@@ -286,10 +286,13 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
+  const draftRelationshipId = draft.history?.relationshipId;
+  useEffect(() => { setSelectedId(null); }, [activeId]);
+  // Сохранение и отмена очищают черновик — открытая история при этом не закрывается.
   useEffect(() => {
-    setSelectedId(draft.history?.relationshipId ?? null);
+    if (draftRelationshipId) setSelectedId(draftRelationshipId);
     setError('');
-  }, [activeId, draft.history?.relationshipId]);
+  }, [activeId, draftRelationshipId]);
   const selected = relationships.find((r) => r.id === selectedId);
   const errorBox = error && <div className="rel-error" role="alert">{error}</div>;
 
