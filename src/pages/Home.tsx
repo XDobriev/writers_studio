@@ -25,6 +25,7 @@ import {
   type SeriesTransferState,
 } from '../components/SeriesTransferPicker';
 import { getPlanLimits } from '../lib/profiles';
+import { TrialNotice } from '../components/TrialNotice';
 import { UpgradePrompt } from '../components/UpgradePrompt';
 import { ImportManuscriptModal } from '../components/ImportManuscriptModal';
 import { clearPendingManuscript, loadPendingManuscript } from '../lib/pendingManuscript';
@@ -356,6 +357,8 @@ export default function Home() {
             onCreateBook={handleNewBookClick}
           />
         )}
+
+        <TrialNotice />
 
         {(err || (booksError && books)) && (
           <ErrorBanner message={err ?? toUserMessage(booksError, 'Список книг не обновился: показан сохранённый на устройстве.')} style={{ marginBottom: 16 }} />

@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 let mockProfile: any = null;
 const mockStartProTrial = vi.fn();
+const mockGetProfile = vi.fn();
 const mockSetQueryData = vi.fn();
 const mockInvalidateQueries = vi.fn();
 
@@ -23,6 +24,7 @@ vi.mock('../lib/profiles', async (importOriginal) => {
   return {
     ...actual,
     startProTrial: () => mockStartProTrial(),
+    getProfile: () => mockGetProfile(),
   };
 });
 
@@ -182,6 +184,28 @@ describe('UpgradePrompt', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Сетевой сбой при активации');
     expect(onClose).not.toHaveBeenCalled();
     expect(onTrialActivated).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['идёт', new Date(Date.now() + 86_400_000).toISOString(), true],
+    ['закончилась', new Date(Date.now() - 86_400_000).toISOString(), false],
+  ])('проба уже включилась сама и %s: профиль перечитывается, код ошибки не показывается', async (_name, endsAt, opens) => {
+    const onClose = vi.fn();
+    const onTrialActivated = vi.fn();
+    const fresh = { ...mockProfile, trial_used: true, trial_started_at: endsAt, trial_ends_at: endsAt };
+    mockStartProTrial.mockRejectedValueOnce({ code: 'P0001', message: 'trial_already_used' });
+    mockGetProfile.mockResolvedValueOnce(fresh);
+
+    const el = mount({ open: true, feature: 'characters', onClose, onTrialActivated });
+    await act(async () => {
+      Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Включить 7 дней Pro бесплатно'))!.click();
+    });
+
+    expect(mockSetQueryData).toHaveBeenCalledWith(['profile', 'u1'], fresh);
+    expect(onTrialActivated).toHaveBeenCalledTimes(opens ? 1 : 0);
+    expect(onClose).toHaveBeenCalledTimes(opens ? 1 : 0);
+    expect(el.textContent).not.toContain('trial_already_used');
+    expect(el.querySelector('[role="alert"]')?.textContent ?? '').toBe(opens ? '' : 'Пробная неделя Pro на этом аккаунте уже была.');
   });
 
   it('активирует триал для books в 1 клик, инвалидирует кэш и вызывает onTrialActivated', async () => {

@@ -1,7 +1,7 @@
 // Лиды для админки: канал по источнику регистрации и сводка шагов по каналам. Строки отдаёт RPC get_admin_leads.
 import type { SignupSource } from './signupSource';
 
-export type LeadStep = 'confirmed' | 'has_text' | 'activated' | 'returned' | 'trial' | 'checkout' | 'paid';
+export type LeadStep = 'confirmed' | 'has_text' | 'activated' | 'returned' | 'trial' | 'trial_auto' | 'checkout' | 'paid';
 
 export interface AdminLead extends Record<LeadStep, boolean> {
   id: string;
@@ -14,9 +14,10 @@ export interface AdminLead extends Record<LeadStep, boolean> {
 export const LEAD_STEPS: { key: LeadStep; label: string; hint: string }[] = [
   { key: 'confirmed', label: 'Почта', hint: 'адрес подтверждён; у Telegram и VK — сразу' },
   { key: 'has_text', label: 'Текст', hint: 'в своей книге есть слова, написанные или импортированные' },
+  { key: 'trial_auto', label: 'Проба сама', hint: 'Pro на 7 дней включился сам: от 500 слов в своей книге или импорт' },
   { key: 'activated', label: 'Активация', hint: 'от 500 слов и двух героев в своих книгах' },
   { key: 'returned', label: 'Вернулся', hint: 'писал ещё хотя бы в один день за неделю после регистрации; пока неделя не прошла, человек в этот столбец не входит' },
-  { key: 'trial', label: 'Проба', hint: 'включена проба Pro' },
+  { key: 'trial', label: 'Проба вручную', hint: 'сам включил 7 дней Pro у замка' },
   { key: 'checkout', label: 'Счёт', hint: 'дошёл до оплаты' },
   { key: 'paid', label: 'Оплата', hint: 'деньги получены хотя бы раз' },
 ];

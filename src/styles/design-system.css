@@ -2314,6 +2314,22 @@ select.input {
   .db-continue__cta { flex: 1 1 100%; justify-content: center; min-height: 44px; }
 }
 
+/* Проба Pro: на полке и в обзоре книги */
+.trial-note {
+  position: relative; margin-bottom: 20px; padding: 18px 56px 18px 24px;
+  background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--r-3);
+}
+.trial-note__title { margin: 0; font: 600 var(--fs-lg)/1.35 var(--font-ui); color: var(--ink); }
+.trial-note__text { margin: 6px 0 0; max-width: 68ch; font: 400 var(--fs-ui)/1.55 var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
+.trial-note .btn { margin-top: 14px; }
+.trial-note__close {
+  position: absolute; top: 6px; right: 6px; width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: none; border-radius: var(--r-2); color: var(--ink-3); cursor: pointer;
+}
+.trial-note__close:hover { color: var(--ink); }
+@media (max-width: 767px) { .trial-note { padding: 16px 52px 16px 16px; } .trial-note .btn { min-height: 44px; } }
+
 /* ── Input hint text (below form fields) ── */
 .input-hint {
   margin-top: 5px; font-size: var(--fs-meta);

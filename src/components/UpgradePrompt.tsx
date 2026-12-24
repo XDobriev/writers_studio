@@ -4,7 +4,8 @@ import { Dialog } from './Dialog';
 import { UpgradeModal } from './UpgradeModal';
 import { useAuth } from '../lib/auth';
 import { useProfile, QUERY_KEYS } from '../lib/queries';
-import { canStartTrial, startProTrial, type Profile } from '../lib/profiles';
+import { canStartTrial, getProfile, isPaidPlan, startProTrial, type Profile } from '../lib/profiles';
+import { applyTrial } from '../lib/proTrial';
 import { OFFLINE_OUTBOX_EVENT } from '../lib/offlineStore';
 import type { OwnerPlan } from '../lib/useBookEntitlements';
 
@@ -65,6 +66,11 @@ const TRIAL_OFFERS: Record<string, { title: string; body: string }> = {
   },
 };
 
+function isTrialAlreadyUsed(e: unknown): boolean {
+  const message = typeof e === 'object' && e !== null && 'message' in e ? String(e.message) : '';
+  return message.includes('trial_already_used');
+}
+
 export function UpgradePrompt({
   open,
   feature,
@@ -99,22 +105,17 @@ export function UpgradePrompt({
     setTrialLoading(true);
     setTrialError(null);
     try {
-      const result = await startProTrial();
-      if (user?.id) {
-        queryClient.setQueryData<Profile | null>(QUERY_KEYS.profile(user.id), (prev) =>
-          prev
-            ? {
-                ...prev,
-                trial_started_at: result.trial_started_at,
-                trial_ends_at: result.trial_ends_at,
-                trial_used: result.trial_used,
-              }
-            : prev
-        );
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(user.id) });
+      if (!user) return;
+      try {
+        applyTrial(queryClient, user.id, await startProTrial());
+      } catch (e) {
+        // Профиль на экране устарел: проба уже включилась сама, здесь или на другом устройстве.
+        if (!isTrialAlreadyUsed(e)) throw e;
+        const fresh = await getProfile(user.id);
+        queryClient.setQueryData<Profile | null>(QUERY_KEYS.profile(user.id), fresh);
+        if (!isPaidPlan(fresh)) throw new Error('Пробная неделя Pro на этом аккаунте уже была.', { cause: e });
+        window.dispatchEvent(new CustomEvent(OFFLINE_OUTBOX_EVENT));
       }
-      // Записи из очереди, отклонённые лимитом, теперь пройдут: отправляем, не дожидаясь перезагрузки.
-      window.dispatchEvent(new CustomEvent(OFFLINE_OUTBOX_EVENT));
       try {
         onTrialActivated?.();
       } finally {
