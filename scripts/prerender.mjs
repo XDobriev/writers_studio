@@ -46,6 +46,7 @@ const ROUTES = [
   { path: '/changelog', out: 'changelog.html' },
   { path: '/import-docx', out: 'import-docx.html' },
   { path: '/svyazi-personazhey', out: 'svyazi-personazhey.html' },
+  { path: '/avtorskiy-list', out: 'avtorskiy-list.html' },
 ];
 
 if (!existsSync(DIST)) {

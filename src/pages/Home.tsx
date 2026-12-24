@@ -27,6 +27,8 @@ import {
 import { getPlanLimits } from '../lib/profiles';
 import { UpgradePrompt } from '../components/UpgradePrompt';
 import { ImportManuscriptModal } from '../components/ImportManuscriptModal';
+import { clearPendingManuscript, loadPendingManuscript } from '../lib/pendingManuscript';
+import { trackGoal } from '../lib/analytics';
 import { OnboardingForkModal } from '../components/OnboardingForkModal';
 import { EditBookModal } from '../components/EditBookModal';
 import { cloneSampleBook, isSampleBook } from '../lib/onboardingTemplates';
@@ -68,8 +70,23 @@ export default function Home() {
   const checklistVisible = onboardingEnabled
     && !!profile && !profile.onboarded_at && !profile.checklist_dismissed_at;
   const { data: hasCharacter } = useHasAnyCharacter(user?.id, checklistVisible);
+  // Рукопись, открытая в калькуляторе до входа: undefined — ещё не проверили, null — её нет.
+  const [pendingFile, setPendingFile] = useState<File | null | undefined>(undefined);
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let left = false;
+    void loadPendingManuscript().then((file) => { if (!left) setPendingFile(file); });
+    return () => { left = true; };
+  }, [userId]);
+  const dropPendingFile = useCallback(() => {
+    void clearPendingManuscript();
+    setPendingFile(null);
+  }, []);
   // Автоматическое открытие развилки при первом входе в пустой аккаунт (G-7)
   useEffect(() => {
+    // Рукопись из калькулятора важнее развилки: человек зарегистрировался ради неё.
+    if (pendingFile === undefined || pendingFile) return;
     if (allBooks && allBooks.length === 0 && user) {
       const key = `fork_seen_${user.id}`;
       if (!sessionStorage.getItem(key)) {
@@ -77,7 +94,7 @@ export default function Home() {
         setShowFork(true)
       }
     }
-  }, [allBooks, user]);
+  }, [allBooks, user, pendingFile]);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('fork') === 'true') {
       setShowFork(true);
@@ -125,6 +142,21 @@ export default function Home() {
 
   // Демо-роман слот не занимает — так же считает триггер лимита в БД.
   const bookSlotsFull = () => (books ?? []).filter((b) => !isSampleBook(b)).length >= limits.maxBooks;
+
+  // Ждём полку и профиль: от них зависят лимит книг и доступность FB2 и EPUB.
+  const pendingReady = Boolean(pendingFile && books && profile);
+  useEffect(() => {
+    if (!pendingReady) return;
+    if (bookSlotsFull()) {
+      dropPendingFile();
+      setUpgradeFeature('books');
+      setShowUpgrade(true);
+    } else {
+      setShowImport(true);
+    }
+    // Один раз на файл: занятый позже слот не должен закрывать уже открытое окно.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingReady]);
 
   // Когда свой слот занят, развилка с примером недоступна («Новая книга» ведёт в пейволл),
   // поэтому пример предлагается прямо на полке.
@@ -183,9 +215,10 @@ export default function Home() {
 
   const handleImportNeedsPro = useCallback(() => {
     setShowImport(false);
+    dropPendingFile();
     setUpgradeFeature('import');
     setShowUpgrade(true);
-  }, []);
+  }, [dropPendingFile]);
 
   // Создать продолжение серии: открывает развилку с предзаполненной серией
   const handleCreateSequel = (source: Book) => {
@@ -417,7 +450,12 @@ export default function Home() {
 
       <ImportManuscriptModal
         isOpen={showImport}
-        onClose={() => setShowImport(false)}
+        onClose={() => { setShowImport(false); dropPendingFile(); }}
+        initialFile={pendingFile}
+        onCreated={() => {
+          if (pendingFile) trackGoal('calc_book_created');
+          void clearPendingManuscript();
+        }}
         userId={user?.id}
         isPro={limits.canExportRich}
         cover={COVERS[(books?.length ?? 0) % COVERS.length]}

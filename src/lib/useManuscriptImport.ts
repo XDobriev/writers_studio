@@ -57,11 +57,12 @@ const yieldToMain = () => new Promise<void>((r) => setTimeout(r, 0));
  * Импорт рукописи в новую книгу: файл → разбор → предпросмотр глав → createBook +
  * массовая вставка глав. Если главы не вставились — книга удаляется (без «пустых» книг).
  */
-export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade }: {
+export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCreated }: {
   userId: string | undefined;
   isPro: boolean;
   cover: string;
   onNeedUpgrade: () => void;
+  onCreated?: () => void;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -230,6 +231,7 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade }: {
       queryClient.setQueryData<Book[]>(QUERY_KEYS.books(userId), (prev) => [{ ...book!, words, imported_words: words }, ...(prev ?? [])]);
       void flushPersistedQueryCache();
       saveImportNotice(book.id, skipped);
+      onCreated?.();
       navigate(`/books/${book.id}/editor${created0 ? `?chapter=${created0.id}` : ''}`);
     } catch (e) {
       // Атомарность: книга без глав никому не нужна и съедает лимит Free.
@@ -237,7 +239,7 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade }: {
       setState({ ...state, kind: 'preview' });
       setError(`Не удалось создать книгу. ${toUserMessage(e)}`);
     }
-  }, [state, userId, chapters, title, cover, clearError, setError, queryClient, navigate]);
+  }, [state, userId, chapters, title, cover, clearError, setError, queryClient, navigate, onCreated]);
 
   return {
     state,

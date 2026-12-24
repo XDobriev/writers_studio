@@ -16,7 +16,7 @@ const MODE_LABELS: Record<SplitMode, string> = {
  * Импорт рукописи в новую книгу: выбор файла → предпросмотр глав (название книги,
  * способ разбивки, склейка соседних глав, разрезка) → «Создать книгу». Логика — useManuscriptImport.
  */
-export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, onNeedUpgrade }: {
+export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, onNeedUpgrade, initialFile, onCreated }: {
   isOpen: boolean;
   onClose: () => void;
   userId: string | undefined;
@@ -24,12 +24,15 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, o
   /** Цвет обложки новой книги. */
   cover: string;
   onNeedUpgrade: () => void;
+  /** Рукопись, уже выбранная до входа (калькулятор авторских листов): читается сразу при открытии. */
+  initialFile?: File | null;
+  onCreated?: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [expandedSplitIndex, setExpandedSplitIndex] = useState<number | null>(null);
-  const imp = useManuscriptImport({ userId, isPro, cover, onNeedUpgrade });
-  const { state, reset } = imp;
+  const imp = useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCreated });
+  const { state, reset, loadFile } = imp;
   const busy = state.kind === 'parsing' || state.kind === 'creating';
 
   const close = () => {
@@ -38,6 +41,12 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, o
     reset();
     onClose();
   };
+
+  useEffect(() => {
+    if (isOpen && initialFile) void loadFile(initialFile);
+    // loadFile меняется вместе с тарифом: повторный разбор сбросил бы правки глав в окне.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialFile]);
 
   useEffect(() => {
     if (isOpen) panelRef.current?.focus();

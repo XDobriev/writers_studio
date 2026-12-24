@@ -32,6 +32,7 @@ export const routes = [
   { loc: '/offer', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/Offer.tsx', 'src/lib/pricing.ts'] },
   { loc: '/import-docx', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/ImportDocxPage.tsx'] },
   { loc: '/svyazi-personazhey', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/CharacterLinksPage.tsx'] },
+  { loc: '/avtorskiy-list', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/AuthorSheetPage.tsx', 'src/components/AuthorSheetCalculator.tsx'] },
   { loc: '/terms', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Terms.tsx'] },
   { loc: '/privacy', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Privacy.tsx', 'src/components/LegalPage.tsx'] },
   { loc: '/consent', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Consent.tsx', 'src/components/LegalPage.tsx'] },

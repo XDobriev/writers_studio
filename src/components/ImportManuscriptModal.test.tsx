@@ -15,7 +15,7 @@ vi.mock('../lib/useManuscriptImport', () => ({
 }));
 
 let root: Root | null = null;
-function mount(props?: { isOpen?: boolean; onClose?: () => void }): HTMLElement {
+function mount(props?: { isOpen?: boolean; onClose?: () => void; initialFile?: File }): HTMLElement {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
@@ -28,6 +28,7 @@ function mount(props?: { isOpen?: boolean; onClose?: () => void }): HTMLElement 
         isPro: true,
         cover: '#1a1a22',
         onNeedUpgrade: vi.fn(),
+        initialFile: props?.initialFile,
       }),
     );
   });
@@ -59,6 +60,12 @@ describe('ImportManuscriptModal', () => {
       create: vi.fn(),
       reset: vi.fn(),
     };
+  });
+
+  it('рукопись, выбранная до входа, читается сразу при открытии', () => {
+    const initialFile = new File(['x'], 'Роман.docx');
+    mount({ isOpen: true, initialFile });
+    expect(mockImpState.loadFile).toHaveBeenCalledExactlyOnceWith(initialFile);
   });
 
   it('не рендерит ничего, когда isOpen = false', () => {
