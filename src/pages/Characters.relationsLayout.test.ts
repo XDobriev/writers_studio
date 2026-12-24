@@ -24,3 +24,11 @@ describe('вкладка «Связи» карточки персонажа', ()
     expect(ruleBodies('\\.rel-atlas \\.rel-graph').join(';')).toMatch(/(?:^|;)\s*overflow\s*:\s*visible/);
   });
 });
+
+it('на телефоне карточка связи стоит над кнопками масштаба, а не поверх них', () => {
+  const phone = css.slice(css.indexOf('--atlas-portrait: 1'));
+  const px = (rule: RegExp) => Number(phone.match(rule)?.[1]);
+  const buttonsTop = px(/\.rel-atlas__tools \{ bottom: (\d+)px/) + px(/\.rel-atlas__tools button \{ width: \d+px; height: (\d+)px/);
+  expect(buttonsTop).toBeGreaterThan(0);
+  expect(px(/\.rel-atlas__inspector \{ left: \d+px; bottom: (\d+)px/)).toBeGreaterThan(buttonsTop);
+});

@@ -50,8 +50,8 @@
   --note-question-soft: oklch(0.72 0.14 240 / 0.14);
   --note-todo: oklch(0.72 0.14 145);
   --note-todo-soft: oklch(0.72 0.14 145 / 0.14);
-  --note-important: oklch(0.65 0.18 25);
-  --note-important-soft: oklch(0.65 0.18 25 / 0.14);
+  --note-important: oklch(0.74 0.14 25);
+  --note-important-soft: oklch(0.74 0.14 25 / 0.14);
 
   /* paper / sheet */
   --paper: oklch(0.965 0.014 85);
@@ -193,6 +193,16 @@
   --warn: oklch(0.445 0.14 80);
   --danger: oklch(0.465 0.18 25);
   --info: oklch(0.435 0.10 230);
+
+  /* Подписи типов заметок лежат на подложке того же цвета: светлые оттенки тёмной темы здесь не читались. */
+  --note-idea: oklch(0.45 0.10 75);
+  --note-idea-soft: oklch(0.45 0.10 75 / 0.14);
+  --note-question: oklch(0.45 0.13 240);
+  --note-question-soft: oklch(0.45 0.13 240 / 0.14);
+  --note-todo: oklch(0.44 0.12 145);
+  --note-todo-soft: oklch(0.44 0.12 145 / 0.14);
+  --note-important: oklch(0.47 0.18 25);
+  --note-important-soft: oklch(0.47 0.18 25 / 0.14);
 
   color-scheme: light;
 }
@@ -1168,7 +1178,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   color: var(--mn-ink);
   flex-shrink: 0;
 }
-.mn-time { font: 400 var(--fs-label) var(--font-mono); color: var(--ink-4); margin-left: auto; }
+.mn-time { font: 400 var(--fs-label) var(--font-mono); color: var(--ink-3); margin-left: auto; }
 .mn-actions {
   display: flex; align-items: center; gap: 2px;
   opacity: 0;
@@ -1271,9 +1281,9 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 }
 .btn--danger-ghost {
   border-color: transparent; color: var(--danger);
-  background: none; opacity: 0.8;
+  background: none;
 }
-.btn--danger-ghost:hover { opacity: 1; background: none; }
+.btn--danger-ghost:hover { background: color-mix(in oklch, var(--danger) 8%, transparent); }
 .btn--upsell {
   background: color-mix(in oklch, var(--accent) 10%, transparent);
   border-color: color-mix(in oklch, var(--accent) 32%, var(--border-soft));
@@ -1710,7 +1720,7 @@ select.input {
    а не как отдельный контрол. Пунктир проявляется на hover как приглашение к правке. */
 .series-name-edit {
   font: inherit; color: inherit;
-  background: none; border: none; padding: 0;
+  background: none; border: none; padding: 0; text-align: left;
   border-bottom: 1px dashed transparent;
   cursor: pointer;
   transition: border-color var(--dur-hover);
@@ -1722,7 +1732,13 @@ select.input {
   border: 1px solid var(--accent);
   border-radius: var(--r-1);
   padding: 0 6px;
-  min-width: 12ch;
+  min-width: 12ch; max-width: 100%;
+}
+.series-name-input[aria-busy='true'] { opacity: .6; cursor: progress; }
+/* Причина сбоя — сразу под полем: у нижних серий верх страницы не виден. */
+.series-name-error {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 8px; font: 400 var(--fs-sm) var(--font-ui); color: var(--ink);
 }
 
 .book-card { position: relative; }
@@ -1789,8 +1805,9 @@ select.input {
 .note-card:hover {
   border-color: var(--border-strong) !important;
 }
-.note-card__drag { width: 20px; height: 20px; touch-action: none; }
-.cork-card__drag { width: 20px; height: 20px; }
+.note-card__drag { top: 10px; right: 10px; width: 20px; height: 20px; touch-action: none; }
+.note-card__chapter { margin-right: 20px; }
+.cork-card__drag { top: 8px; right: 8px; width: 20px; height: 20px; }
 .outline-menu-btn { width: 22px; height: 22px; }
 .outline-pov { flex-shrink: 0; margin-right: 34px; }
 .cork-card__menu { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -4px; }
@@ -1804,14 +1821,19 @@ select.input {
   .pov-trigger { position: relative; }
   .pov-trigger::after { content: ''; position: absolute; inset: -12px; }
 }
-/* Touch: увеличиваем drag-хендлы/меню до WCAG-минимума (absolute — без сдвига вёрстки) */
+/* Ручка на телефоне занимает весь угол карточки: касание мимо значка открывало главу,
+   а не начинало перетаскивание. Ссылка на главу кончается там, где начинается ручка. */
 @media (hover: none) {
-  .note-card__drag { width: 28px; height: 28px; }
-  .cork-card__drag { width: 28px; height: 28px; }
+  .note-card__drag { top: 2px; right: 2px; width: 44px; height: 44px; }
+  .note-card__chapter { margin-right: 32px; }
+  .cork-card__drag { top: 0; right: 0; width: 44px; height: 44px; }
 }
 
 /* ── Cover picker (Home) ── */
 .cover-swatch, .cover-upload-tile { width: 36px; height: 36px; border-radius: var(--r-2); flex-shrink: 0; }
+.cover-swatch[aria-pressed="true"], .cover-upload-tile--on { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Выбранная обложка уже в рамке цвета акцента, поэтому фокус — светлая рамка потолще. */
+.cover-swatch:focus-visible, .cover-upload-tile:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: var(--r-2); }
 /* Touch: свотчи обложки и плитка загрузки до WCAG-минимума */
 @media (hover: none) {
   .cover-swatch, .cover-upload-tile { width: 44px; height: 44px; }
@@ -1947,12 +1969,12 @@ select.input {
   cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: 6px;
   align-self: stretch; min-height: 120px;
-  color: var(--ink-4);
+  color: var(--ink-3);
   font: 400 var(--fs-sm) var(--font-ui);
   transition: border-color var(--dur-hover), color var(--dur-hover);
   width: 100%;
 }
-.add-card:hover { border-color: var(--border); color: var(--ink-3); }
+.add-card:hover { border-color: var(--border); color: var(--ink-2); }
 
 /* ── relation delete button ── */
 .rel-del-btn {
@@ -2172,7 +2194,8 @@ select.input {
   .save-banner__btn { min-height: 44px; min-width: 44px; }
 }
 .error-banner--sm { gap: 8px; padding: 6px 10px; border-radius: var(--r-6); font-size: var(--fs-sm); }
-.error-banner__msg { min-width: 0; }
+/* Чистый --danger на розовой подложке в тёмной теме даёт 4.1:1 */
+.error-banner__msg { min-width: 0; color: color-mix(in oklch, var(--danger) 75%, var(--ink)); }
 .error-banner__close {
   background: none; border: none; cursor: pointer;
   color: var(--danger); font-size: var(--fs-lg); line-height: 1;
@@ -2197,7 +2220,8 @@ select.input {
   color: var(--ink); font: 400 var(--fs-sm) var(--font-ui); width: 110px;
 }
 @media (max-width: 767px) {
-  .tb-search__input { width: 90px; }
+  .tb-search { height: 44px; }
+  .tb-search__input { width: 90px; height: 100%; }
 }
 
 /* ── Detail view tabs (Characters, etc.) ── */
@@ -2343,6 +2367,12 @@ select.input {
 .vc-actions {
   display: flex; align-items: center;
   opacity: 0; transition: opacity 0.15s ease;
+}
+/* Мышью — 24×24 вместо 12×13; на телефоне .tap-area добирает до 44: мимо крестика открывалась версия. */
+.vc-del {
+  display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0; margin-right: -6px;
+  padding: 0; background: none; border: none; cursor: pointer;
+  color: var(--ink-3); font-size: var(--fs-ui); line-height: 1;
 }
 .version-card:hover .vc-actions,
 .version-card:focus-within .vc-actions { opacity: 1; }
@@ -2849,6 +2879,19 @@ select.input {
 .book-preview-nav-btn:disabled {
   opacity: 0.3;
   cursor: default;
+}
+
+/* Клавиатура: сам чекбокс невидим, поэтому рамку фокуса рисует переключатель.
+   relative держит чекбокс в строке: иначе список не прокручивается к нему по Tab */
+.toggle-row { position: relative; }
+.toggle-row input:focus-visible + span,
+.export-field:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* «Экспорт» пальцем: 44 px по высоте, как во всём приложении (design.md, §10) */
+.export-lang-btn::after { content: ''; position: absolute; inset: 0; } /* нажимается вся карточка «Язык» */
+@media (max-width: 768px) {
+  .export-view-tab, .export-fmt-btn, .book-preview-tab, .book-preview-nav-btn, .toggle-row { min-height: 44px; }
+  .export-fmt-btn, .book-preview-tab, .book-preview-nav-btn { min-width: 44px; }
 }
 
 .book-preview-chapter-counter {
@@ -3550,7 +3593,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .rp-member-pov {
   font: 600 var(--fs-tiny)/1 var(--font-ui);
   letter-spacing: .05em;
-  color: var(--accent);
+  color: color-mix(in oklab, var(--accent) 75%, var(--ink));
   background: color-mix(in oklch, var(--accent) 12%, var(--surface));
   border: 1px solid color-mix(in oklch, var(--accent) 25%, var(--border-soft));
   border-radius: var(--r-1);
@@ -3645,7 +3688,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .rp-rel {
   display: flex; flex-direction: column; gap: 1px; width: 100%; min-height: 40px;
   padding: 6px 8px; text-align: left; cursor: pointer;
-  background: none; border: 0; border-radius: var(--r-2); color: var(--ink-1);
+  background: none; border: 0; border-radius: var(--r-2); color: var(--ink);
 }
 .rp-rel:hover { background: var(--surface-2); }
 .rp-rel:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -4111,6 +4154,14 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 /* Картинки в тексте главы (импорт DOCX/EPUB/FB2) */
 .tiptap img { display: block; max-width: 100%; height: auto; margin: 1em auto; }
 .tiptap img.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Мелкая текстовая ссылка: на телефоне область касания 44 px, вид и вёрстка не меняются. */
+@media (max-width: 768px) {
+  .tap-area { position: relative; }
+  .tap-area::after {
+    content: ''; position: absolute; top: 50%; left: 50%;
+    width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%);
+  }
+}
 /* Только для программ чтения с экрана. */
 .sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -4365,7 +4416,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: var(--r-2);
   color: var(--ink-2); font: 400 var(--fs-sm) var(--font-ui); cursor: pointer;
 }
-.map-loclist__chapter:hover { color: var(--ink-1); border-color: var(--border); }
+.map-loclist__chapter:hover { color: var(--ink); border-color: var(--border); }
 .map-loclist__chapter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .map-loclist__more { color: var(--ink-3); font: 400 var(--fs-sm) var(--font-ui); }
 

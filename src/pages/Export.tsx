@@ -20,6 +20,7 @@ import {
 } from '../lib/queries';
 import { UpgradePrompt } from '../components/UpgradePrompt';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { BookLoadError } from '../components/BookLoadError';
 import { ToggleRow } from '../components/ToggleRow';
 import { Icon } from '../components/Icon';
 import { BookExportPreview } from '../components/BookExportPreview';
@@ -258,7 +259,7 @@ export default function Export() {
       }
     } catch (e) {
       pdfWindow?.close();
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(e);
       setBusy(false);
       return;
     }
@@ -284,14 +285,7 @@ export default function Export() {
 
   if (!bookId) return <Navigate to="/books" replace />;
 
-  if (loadError && (!book || !chapters)) {
-    return (
-      <div className="as" style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--ink)', padding: 32 }}>
-        <ErrorBanner message={`Ошибка: ${loadError.message}`} style={{ marginBottom: 16 }} />
-        <button className="btn" onClick={close}>← К дэшборду</button>
-      </div>
-    );
-  }
+  if (loadError && (!book || !chapters)) return <BookLoadError error={loadError} backTo={`/books/${bookId}`} backLabel="К книге" />;
 
   if (!book || !chapters) {
     return (
@@ -438,7 +432,7 @@ export default function Export() {
                 <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Название</div>
                 <div style={{ fontSize: 'var(--fs-ui)', color: 'var(--ink)', overflowWrap: 'anywhere' }}>{book.title}</div>
               </div>
-              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)' }}>
+              <label className="export-field" style={{ display: 'block', cursor: 'text', padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)' }}>
                 <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Автор</div>
                 <input
                   aria-label="Автор"
@@ -447,12 +441,12 @@ export default function Export() {
                   placeholder="Имя автора…"
                   style={{ background: 'none', border: 'none', padding: 0, margin: 0, fontSize: 'var(--fs-ui)', color: 'var(--ink)', width: '100%', outline: 'none', fontFamily: 'inherit' }}
                 />
-              </div>
+              </label>
               <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)' }}>
                 <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Жанр</div>
                 <div style={{ fontSize: 'var(--fs-ui)', color: 'var(--ink)', overflowWrap: 'anywhere' }}>{(book.genres?.length ? book.genres.join(', ') : book.genre) || '—'}</div>
               </div>
-              <div style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)' }}>
+              <div className="export-field" style={{ position: 'relative', padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-2)' }}>
                 <div style={{ font: '400 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>Язык</div>
                 <button
                   ref={langBtnRef}
@@ -460,6 +454,7 @@ export default function Export() {
                   aria-haspopup="listbox"
                   aria-expanded={langOpen}
                   aria-label="Язык документа"
+                  className="export-lang-btn"
                   onClick={() => {
                     if (langOpen) { setLangOpen(false); return; }
                     const r = langBtnRef.current!.getBoundingClientRect();
@@ -610,7 +605,7 @@ export default function Export() {
                         }}
                       >
                         <div style={{ font: '500 var(--fs-sm) var(--font-ui)', color: active ? 'var(--ink)' : 'var(--ink-2)' }}>{s.label}</div>
-                        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-4)', marginTop: 1 }}>{s.hint}</div>
+                        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-3)', marginTop: 1 }}>{s.hint}</div>
                       </button>
                     );
                   })}

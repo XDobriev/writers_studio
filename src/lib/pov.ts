@@ -1,16 +1,26 @@
 import { supabase } from './supabase';
 
+/** Значения для обеих тем — в design-system.css. */
 export const CHARACTER_COLORS = [
-  'oklch(0.63 0.16 30)',
-  'oklch(0.58 0.12 220)',
-  'oklch(0.58 0.10 160)',
-  'oklch(0.62 0.10 280)',
-  'oklch(0.65 0.09 55)',
+  'var(--character-color-0)',
+  'var(--character-color-1)',
+  'var(--character-color-2)',
+  'var(--character-color-3)',
+  'var(--character-color-4)',
 ] as const;
 
 export function getCharacterColor(index: number): string {
   return CHARACTER_COLORS[index % CHARACTER_COLORS.length];
 }
+
+// Сам цвет слишком средний и для текста, и для фона под белый инициал. Контраст проверяет themeColors.test.ts.
+export const INK_SHARE = 0.6;
+export const FILL_SHARE = 0.8;
+
+/** Цвет героя для текста: сдвинут к цвету текста темы. */
+export const characterInk = (color: string) => `color-mix(in oklab, ${color} ${INK_SHARE * 100}%, var(--ink))`;
+/** Цвет героя для кружка с белым инициалом: затемнён. */
+export const characterFill = (color: string) => `color-mix(in oklab, ${color} ${FILL_SHARE * 100}%, black)`;
 
 export interface PovEntry {
   id: string;

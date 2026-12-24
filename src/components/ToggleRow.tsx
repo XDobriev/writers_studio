@@ -8,7 +8,7 @@ export function ToggleRow({ label, hint, isOn, onChange, isDisabled, isLast }: {
   isLast?: boolean;
 }) {
   return (
-    <label style={{
+    <label className="toggle-row" style={{
       display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0',
       borderBottom: isLast ? 'none' : '1px solid var(--border-soft)',
       fontSize: 'var(--fs-ui)', color: isDisabled ? 'var(--ink-4)' : 'var(--ink-2)', cursor: isDisabled ? 'default' : 'pointer',

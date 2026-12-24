@@ -49,9 +49,36 @@ export function getRelationshipEdge(a: Point, b: Point, central: boolean, center
 /** Во сколько раз подписи увеличиваются на узком экране, не больше: дальше они налезают друг на друга. */
 export const MAX_LABEL_BOOST = 1.6;
 
+const MAX_CAPTION = 208;
+/** Поля плашки; у секретной связи слева ещё замок. */
+const captionPadding = (secret: boolean) => (secret ? 44 : 28);
+
+/** Примерная ширина текста подписи (IBM Plex Sans, 13 px): «Ш» вдвое шире «г», поэтому одного числа букв мало. */
+function captionTextWidth(text: string) {
+  let width = 0;
+  for (const char of text) {
+    if (char.length > 1) width += 18; // эмодзи
+    else if (/[ЖШЩЮЫФW\u2E80-\uFFFF]/.test(char)) width += 12.8;
+    else if (/[жшщюфмыМmwM…—]/.test(char)) width += 10.5;
+    else if (/[\s.,:;!()/ijltfrI-]/.test(char)) width += 4.5;
+    else if (/\p{Lu}/u.test(char)) width += 9.2;
+    else width += 7.4;
+  }
+  return width;
+}
+
 /** Ширина плашки подписи связи без увеличения. */
 export function getEdgeLabelWidth(label: string, secret: boolean) {
-  return Math.min(208, Math.max(100, label.length * 6.4 + (secret ? 44 : 28)));
+  return Math.min(MAX_CAPTION, Math.max(100, captionTextWidth(label) + captionPadding(secret)));
+}
+
+/** Подпись, которая помещается в самую широкую плашку: лишнее заменяет «…». Полный текст — в подсказке. */
+export function fitEdgeLabel(label: string, secret: boolean) {
+  const room = MAX_CAPTION - captionPadding(secret);
+  if (captionTextWidth(label) <= room) return label;
+  const chars = [...label];
+  while (chars.length && captionTextWidth(`${chars.join('').trimEnd()}…`) > room) chars.pop();
+  return `${chars.join('').trimEnd()}…`;
 }
 
 /**

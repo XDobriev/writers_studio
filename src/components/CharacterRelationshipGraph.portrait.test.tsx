@@ -33,6 +33,11 @@ describe('граф отношений на узком экране', () => {
     expect(middle).toBeCloseTo(hero);
   });
 
+  it('число связей согласовано со словом', () => {
+    viewBoxOn(1000);
+    expect(document.querySelector('.rel-atlas__numbers')!.textContent).toBe('02 связи');
+  });
+
   it('вертикальная раскладка — только на телефоне: узкая колонка планшета остаётся горизонтальной', () => {
     expect(viewBoxOn(462, false).portrait).toBe(false);
     act(() => root.unmount());

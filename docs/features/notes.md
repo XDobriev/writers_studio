@@ -23,7 +23,7 @@
 
 ## CSS-переменные цветов
 
-`--note-idea`, `--note-question`, `--note-todo`, `--note-important` (и `-soft` варианты для фона).
+`--note-idea`, `--note-question`, `--note-todo`, `--note-important` (и `-soft` варианты для фона). У светлой темы свои значения; контраст подписи на подложке (≥ 4.5) проверяет `src/styles/themeColors.test.ts`.
 
 ## Функции
 
