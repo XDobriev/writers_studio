@@ -6,6 +6,8 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useErrorState } from '../lib/useErrorState';
 import { useResponsive } from '../lib/useResponsive';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { BookNotFound } from '../components/BookNotFound';
+import { isBookNotFound } from '../lib/errors';
 import { Icon } from '../components/Icon';
 import { SectionEmptyState } from '../components/SectionEmptyState';
 import { Sidebar, WithMode } from '../components/Chrome';
@@ -58,7 +60,7 @@ export default function Characters() {
   const { limits, ownerPlan } = useBookEntitlements(bookId);
   const [showUpgrade, setShowUpgrade] = useState(false);
 
-  const { data: book } = useBook(bookId);
+  const { data: book, error: bookError } = useBook(bookId);
   const { data: collaborations } = useMyCollaborations(user?.id);
   // Только явная роль читателя: пока роль неизвестна, управление остаётся (запись всё равно проверяет база).
   const readOnly = roleInBook(book, user?.id, collaborations) === 'viewer';
@@ -70,7 +72,7 @@ export default function Characters() {
     const t = setTimeout(clearError, 4000);
     return () => clearTimeout(t);
   }, [mutationError, clearError]);
-  const queryError = (!characters ? charsQueryError?.message : null) ?? (!relationships ? relsQueryError?.message : null) ?? null;
+  const queryError = (!book ? bookError?.message : null) ?? (!characters ? charsQueryError?.message : null) ?? (!relationships ? relsQueryError?.message : null) ?? null;
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [query, setQuery] = useState('');
@@ -229,6 +231,7 @@ export default function Characters() {
   useCreateOnMount(handleCreate);
 
   if (!bookId) return <Navigate to="/books" replace />;
+  if (isBookNotFound(bookError)) return <BookNotFound />;
 
   if (queryError) {
     return (

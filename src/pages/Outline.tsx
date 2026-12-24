@@ -4,6 +4,8 @@ import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { motion } from 'framer-motion';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { BookNotFound } from '../components/BookNotFound';
+import { isBookNotFound } from '../lib/errors';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
 import {
   DndContext,
@@ -29,7 +31,7 @@ import { useResponsive } from '../lib/useResponsive';
 import { useAuth } from '../lib/auth';
 import { wordsOfGoalLabel } from '../lib/books';
 import { type ChapterMeta, type ChapterStatus } from '../lib/chapters';
-import { useBook, useChapters, useCharacters, useChapterPovMap } from '../lib/queries';
+import { useAllCharacters, useBook, useChapters, useChapterPovMap } from '../lib/queries';
 import type { Character } from '../lib/characters';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { computeChapterRanks, getChaptersNeedingRenumber, type ChapterType, type ChapterRankInfo } from '../lib/chapterNumbering';
@@ -146,17 +148,28 @@ function BulkPovButton({
   );
 }
 
+type CharactersState = 'loading' | 'failed' | 'ready';
+
 interface PovBadgeProps {
+  bookId: string;
   chapterId: string;
   povEntries: Array<{ character_id: string; character_name: string; character_index: number }>;
   allCharacters: Character[];
+  charactersState: CharactersState;
   onChanged: () => void;
   setError: (msg: string) => void;
   /** На мобиле — только аватар-кружок, без имени; тап открывает дропдаун. */
   compact?: boolean;
 }
 
-function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, compact = false }: PovBadgeProps) {
+// На телефоне кнопка 44×44, а кружок внутри прежний: рядом ссылка на главу, и промах открывал её вместо меню.
+const COMPACT_TRIGGER: CSSProperties = {
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
+  height: 44, padding: '0 11px', margin: -11,
+  background: 'transparent', border: 'none', cursor: 'pointer', flexShrink: 0,
+};
+
+function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersState, onChanged, setError, compact = false }: PovBadgeProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownStyle = useDropdownPosition(triggerRef, open ? 'open' : null);
@@ -200,13 +213,8 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
           aria-haspopup="true"
           aria-expanded={open}
           aria-label="Добавить POV-персонажа"
-          className="pov-pill"
-          style={compact ? {
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 22, height: 22, padding: 0, borderRadius: 'var(--r-full)',
-            border: '1px dashed var(--border)',
-            font: '500 var(--fs-sm) var(--font-mono)', color: 'var(--ink-4)',
-          } : {
+          className={compact ? undefined : 'pov-pill pov-trigger'}
+          style={compact ? COMPACT_TRIGGER : {
             display: 'flex', alignItems: 'center',
             height: 22, padding: '0 8px', borderRadius: 'var(--r-full)',
             border: '1px dashed var(--border)',
@@ -215,7 +223,13 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
             whiteSpace: 'nowrap',
           }}
         >
-          {compact ? '+' : '+ POV'}
+          {compact ? (
+            <span className="pov-pill" style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              width: 22, height: 22, borderRadius: 'var(--r-full)', border: '1px dashed var(--border)',
+              font: '500 var(--fs-sm) var(--font-mono)', color: 'var(--ink-4)',
+            }}>+</span>
+          ) : '+ POV'}
         </button>
       ) : povEntries.length === 1 ? (
         <button
@@ -225,11 +239,8 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
           aria-haspopup="true"
           aria-expanded={open}
           aria-label={`POV: ${povEntries[0].character_name}`}
-          style={compact ? {
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            padding: 0, background: 'transparent', border: 'none',
-            cursor: 'pointer', flexShrink: 0,
-          } : {
+          className={compact ? undefined : 'pov-trigger'}
+          style={compact ? COMPACT_TRIGGER : {
             display: 'flex', alignItems: 'center', gap: 5,
             height: 22, padding: '0 8px 0 4px', borderRadius: 'var(--r-full)',
             border: `1px solid ${getCharacterColor(povEntries[0].character_index)}`,
@@ -256,11 +267,8 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
           aria-haspopup="true"
           aria-expanded={open}
           aria-label={`POV: ${povEntries.map(e => e.character_name).join(', ')}`}
-          className="pov-pill"
-          style={compact ? {
-            display: 'flex', alignItems: 'center',
-            padding: 0, background: 'transparent', border: 'none', cursor: 'pointer', flexShrink: 0,
-          } : {
+          className={compact ? undefined : 'pov-pill pov-trigger'}
+          style={compact ? COMPACT_TRIGGER : {
             display: 'flex', alignItems: 'center', gap: 5,
             height: 22, padding: '0 8px 0 4px', borderRadius: 'var(--r-full)',
             border: '1px solid var(--border)',
@@ -306,6 +314,17 @@ function PovBadge({ chapterId, povEntries, allCharacters, onChanged, setError, c
             POV персонаж
           </div>
           <div style={{ overflowY: 'auto', maxHeight: 240 }}>
+          {allCharacters.length === 0 && (
+            <p style={{ margin: 0, padding: '5px 6px', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)' }}>
+              {charactersState === 'ready' ? 'В книге пока нет персонажей'
+                : charactersState === 'failed' ? 'Персонажи не загрузились' : 'Загружаем…'}
+            </p>
+          )}
+          {allCharacters.length === 0 && charactersState === 'ready' && (
+            <Link to={`/books/${bookId}/characters?create=true`} className="ctx-item tl-touch-target" style={{ justifyContent: 'flex-start', textDecoration: 'none' }}>
+              <Icon name="plus" size={12} />Создать персонажа
+            </Link>
+          )}
           {allCharacters.map((char) => {
             const isPov = povEntries.some((e) => e.character_id === char.id);
             const color = getCharacterColor(char.position);
@@ -356,6 +375,7 @@ interface RowProps {
   maxWords: number;
   povEntries: Array<{ character_id: string; character_name: string; character_index: number }>;
   allCharacters: Character[];
+  charactersState: CharactersState;
   onPovChanged: () => void;
   setError: (msg: string) => void;
   compact: boolean;
@@ -381,6 +401,7 @@ function SortableChapterRow({
   maxWords,
   povEntries,
   allCharacters,
+  charactersState,
   onPovChanged,
   setError,
   compact,
@@ -465,8 +486,8 @@ function SortableChapterRow({
         <Link
           to={`/books/${bookId}/editor?chapter=${c.id}`}
           style={{
-            flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-start', gap: 14,
-            padding: '12px 8px 12px 0', borderRadius: 'var(--r-2)', textDecoration: 'none',
+            flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-start', gap: compact ? 8 : 14,
+            padding: compact ? '12px 0' : '12px 8px 12px 0', borderRadius: 'var(--r-2)', textDecoration: 'none',
           }}
         >
           <span style={{ font: '500 var(--fs-sm) var(--font-mono)', color: c.status === 'draft' ? 'var(--ink-4)' : 'var(--accent)', letterSpacing: '0.04em', marginTop: 3, minWidth: 28 }}>
@@ -493,11 +514,13 @@ function SortableChapterRow({
         </Link>
       )}
 
-      <div style={{ marginRight: 34, flexShrink: 0 }}>
+      <div className="outline-pov">
         <PovBadge
+          bookId={bookId}
           chapterId={c.id}
           povEntries={povEntries}
           allCharacters={allCharacters}
+          charactersState={charactersState}
           onChanged={onPovChanged}
           setError={setError}
           compact={compact}
@@ -612,18 +635,21 @@ export default function Outline() {
   const { id: bookId } = useParams<{ id: string }>();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { data: book } = useBook(bookId);
-  const { data: chapters, error: chaptersError } = useChapters(bookId);
-  const { data: characters = [] } = useCharacters(bookId);
+  const { data: book, error: bookError } = useBook(bookId);
+  const { data: chapters, error: chaptersError, refetch: refetchChapters } = useChapters(bookId);
+  const { data: charactersData, error: charactersError, fetchStatus: charactersFetch } = useAllCharacters(bookId);
+  const characters = charactersData ?? [];
+  // «Персонажей нет» говорим, только когда список пришёл
+  const charactersState: CharactersState = charactersData ? 'ready'
+    : charactersError || charactersFetch === 'paused' ? 'failed' : 'loading';
   const { data: povEntries = [] } = useChapterPovMap(bookId);
   const { data: trash } = useDeletedChapters(bookId);
   const [trashOpen, setTrashOpen] = useState(false);
 
-  const { error: mutationError, setError } = useErrorState();
+  const { error, setError } = useErrorState();
   const { onCreate, onDelete, onRename, onDragEnd, onPovChanged, onRenumber, onTypeChange } = useOutlineMutations({
     bookId, userId: user?.id, chapters, navigate, setError,
   });
-  const error = chaptersError?.message ?? mutationError;
   const { isMobile } = useResponsive();
   const [sbOpen, setSbOpen] = useState(false);
   const [renumbering, setRenumbering] = useState(false);
@@ -676,6 +702,8 @@ export default function Outline() {
   useCreateOnMount(() => void onCreate());
 
   if (!user) return null;
+
+  if (isBookNotFound(bookError)) return <BookNotFound />;
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }} style={{ height: '100%' }}>
@@ -746,7 +774,11 @@ export default function Outline() {
 
           {error && <ErrorBanner message={error} style={{ margin: '8px 24px 0', flexShrink: 0 }} />}
 
-          {chapters?.length === 0 ? (
+          {!chapters && chaptersError ? (
+            <SectionEmptyState title="Главы не загрузились." description="Сервер не ответил. Проверьте интернет и попробуйте ещё раз.">
+              <button className="btn btn--primary" onClick={() => void refetchChapters()}>Повторить</button>
+            </SectionEmptyState>
+          ) : chapters?.length === 0 ? (
             <SectionEmptyState
               icon="tree"
               title="Глав пока нет."
@@ -758,7 +790,7 @@ export default function Outline() {
             </SectionEmptyState>
           ) : (
             <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: isMobile ? '16px 16px 28px' : '28px 40px' }}>
-              {!chapters && !error && <div style={{ color: 'var(--ink-3)' }}>Загрузка…</div>}
+              {!chapters && <div style={{ color: 'var(--ink-3)' }}>Загрузка…</div>}
 
               {chapters && (
                 <div>
@@ -791,6 +823,7 @@ export default function Outline() {
                           maxWords={maxWords}
                           povEntries={povEntries.filter((e) => e.chapter_id === c.id)}
                           allCharacters={characters}
+                          charactersState={charactersState}
                           onPovChanged={onPovChanged}
                           setError={setError}
                           compact={isMobile}

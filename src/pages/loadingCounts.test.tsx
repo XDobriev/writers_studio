@@ -14,6 +14,7 @@ vi.mock('../lib/queries', async (original) => ({
   useBook: () => ({ data: data.book }),
   useChapters: () => ({ data: data.chapters, error: null }),
   useCharacters: () => ({ data: [] }),
+  useAllCharacters: () => ({ data: [] }),
   useChapterPovMap: () => ({ data: [] }),
 }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, offlineSession: false }) }));

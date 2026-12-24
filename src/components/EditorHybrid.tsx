@@ -28,7 +28,7 @@ import { Skeleton } from './Skeleton';
 import { useWritingStats } from '../lib/useWritingStats';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useAuth } from '../lib/auth';
-import { useProfile, QUERY_KEYS, useCharacters, useLocations } from '../lib/queries';
+import { useProfile, QUERY_KEYS, useAllCharacters, useLocations } from '../lib/queries';
 import { PlaceMentionsContext } from '../lib/placeMentions';
 import { useLocationHover } from '../lib/useLocationHover';
 import { useCharacterHover } from '../lib/useCharacterHover';
@@ -583,7 +583,7 @@ export function EditorHybrid({
   );
   const { isPro } = useBookEntitlements(demo ? undefined : book?.id);
 
-  const { data: characters = [] } = useCharacters(book?.id);
+  const { data: characters = [] } = useAllCharacters(book?.id);
   // Места карты: подсветка названий в тексте и карточка по наведению. В демо карты нет.
   const { data: bookLocations } = useLocations(demo ? undefined : book?.id);
   const places = useMemo(() => bookLocations ?? [], [bookLocations]);

@@ -8,6 +8,12 @@ import { translateAuthError } from './auth';
 const NETWORK = /failed to fetch|networkerror|network request failed|load failed|fetch failed|err_network|timeout/i;
 const FALLBACK = 'Не удалось выполнить действие. Попробуйте ещё раз.';
 
+/** getBook бросает NOT_FOUND, когда строки нет: книгу удалили или у соавтора отозвали доступ; PGRST116 — то же от PostgREST. */
+export function isBookNotFound(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null | undefined)?.code;
+  return code === 'NOT_FOUND' || code === 'PGRST116';
+}
+
 function rawMessage(err: unknown): { message: string; code?: string } {
   if (typeof err === 'string') return { message: err };
   if (err && typeof err === 'object') {

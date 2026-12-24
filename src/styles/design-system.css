@@ -1792,11 +1792,22 @@ select.input {
 .note-card__drag { width: 20px; height: 20px; touch-action: none; }
 .cork-card__drag { width: 20px; height: 20px; }
 .outline-menu-btn { width: 22px; height: 22px; }
+.outline-pov { flex-shrink: 0; margin-right: 34px; }
+.cork-card__menu { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -4px; }
+/* Область касания растёт вокруг значка: сам он и высота карточки остаются на месте */
+@media (max-width: 767px), (pointer: coarse) {
+  .cork-card__menu { width: 44px; height: 44px; margin: -15px; }
+  /* «Структура»: POV и «⋯» стоят рядом — раздвинуты так, чтобы области 44×44
+     не перекрывались и не заходили на ссылку: иначе касание рядом с «+» открывает главу */
+  .outline-menu-btn { width: 44px; height: 44px; margin-right: -8px; }
+  .outline-pov { margin: 0 55px 0 11px; }
+  .pov-trigger { position: relative; }
+  .pov-trigger::after { content: ''; position: absolute; inset: -12px; }
+}
 /* Touch: увеличиваем drag-хендлы/меню до WCAG-минимума (absolute — без сдвига вёрстки) */
 @media (hover: none) {
   .note-card__drag { width: 28px; height: 28px; }
   .cork-card__drag { width: 28px; height: 28px; }
-  .outline-menu-btn { width: 28px; height: 28px; }
 }
 
 /* ── Cover picker (Home) ── */

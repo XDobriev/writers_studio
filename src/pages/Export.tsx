@@ -8,7 +8,7 @@ import {
   useBook,
   useBookContentCounts,
   useChapters,
-  useCharacters,
+  useAllCharacters,
   useConnections,
   useImageChapterIds,
   useLocations,
@@ -76,7 +76,7 @@ export default function Export() {
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
-  const { data: characters = [] } = useCharacters(bookId);
+  const { data: characters = [] } = useAllCharacters(bookId);
   const { data: notes = [] } = useNotes(bookId);
   const { data: mapLocations = [] } = useLocations(bookId);
   const { data: mapConnections = [] } = useConnections(bookId);
@@ -284,7 +284,7 @@ export default function Export() {
 
   if (!bookId) return <Navigate to="/books" replace />;
 
-  if (loadError && !book) {
+  if (loadError && (!book || !chapters)) {
     return (
       <div className="as" style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--ink)', padding: 32 }}>
         <ErrorBanner message={`Ошибка: ${loadError.message}`} style={{ marginBottom: 16 }} />
