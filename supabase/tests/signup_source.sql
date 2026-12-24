@@ -107,8 +107,8 @@ begin
   update public.profiles set trial_started_at = now() where user_id = a;
   update public.payments set confirmed_at = now() where user_id = a;
   select l into v_lead from json_array_elements(public.get_admin_leads()) l where (l ->> 'id')::uuid = a;
-  if (v_lead ->> 'activated', v_lead ->> 'returned', v_lead ->> 'trial', v_lead ->> 'paid')
-     is distinct from ('true', 'true', 'true', 'true') then
+  if (v_lead ->> 'activated', v_lead ->> 'returned', v_lead ->> 'trial', v_lead ->> 'trial_auto', v_lead ->> 'paid')
+     is distinct from ('true', 'true', 'true', 'false', 'true') then
     raise exception 'steps were not counted: %', v_lead;
   end if;
 end $$;

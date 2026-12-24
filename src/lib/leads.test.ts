@@ -4,7 +4,7 @@ import { leadChannel, leadCountry, leadsSince, summarizeLeads, type AdminLead } 
 const NOW = Date.parse('2027-01-20T12:00:00Z');
 const lead = (daysAgo: number, over: Partial<AdminLead> = {}): AdminLead => ({
   id: String(daysAgo), email: 'a@example.test', created_at: new Date(NOW - daysAgo * 86_400_000).toISOString(), signup_source: null,
-  confirmed: true, has_text: false, activated: false, returned: false, trial: false, checkout: false, paid: false, ...over,
+  confirmed: true, has_text: false, activated: false, returned: false, trial: false, trial_auto: false, checkout: false, paid: false, ...over,
 });
 
 describe('канал лида', () => {

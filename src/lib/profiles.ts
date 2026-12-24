@@ -186,6 +186,13 @@ export async function startProTrial(): Promise<StartTrialResult> {
   return data as unknown as StartTrialResult;
 }
 
+/** Проба без нажатия кнопки. null — сервер не нашёл в книгах 500 слов или импорта либо проба уже была. */
+export async function startAutoTrial(): Promise<StartTrialResult | null> {
+  const { data, error } = await supabase.rpc('start_auto_trial');
+  if (error) throw error;
+  return data as unknown as StartTrialResult | null;
+}
+
 export async function getProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from('profiles')

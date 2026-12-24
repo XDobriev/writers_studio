@@ -9,7 +9,7 @@ import type { AdminLead } from '../../lib/leads';
 
 const lead = (id: string, daysAgo: number, over: Partial<AdminLead> = {}): AdminLead => ({
   id, email: `${id}@example.test`, created_at: new Date(Date.now() - daysAgo * 86_400_000).toISOString(), signup_source: null,
-  confirmed: true, has_text: false, activated: false, returned: false, trial: false, checkout: false, paid: false, ...over,
+  confirmed: true, has_text: false, activated: false, returned: false, trial: false, trial_auto: false, checkout: false, paid: false, ...over,
 });
 
 let root: Root;
@@ -30,8 +30,8 @@ it('показывает каналы, шаги и последние регис
     lead('new', 1, { signup_source: { source: 'vk', campaign: 'word', landing: '/demo', tz: 'Asia/Almaty' }, has_text: true }),
     lead('old', 20),
   ]);
-  expect(rows('Шаги по каналам')[1]).toEqual(['VK', '1', '1 · 100%', '1 · 100%', '0', 'рано', '0', '0', '0']);
-  expect(rows('Шаги по каналам')[0][5]).toBe('0 из 1');
+  expect(rows('Шаги по каналам')[1]).toEqual(['VK', '1', '1 · 100%', '1 · 100%', '0', '0', 'рано', '0', '0', '0']);
+  expect(rows('Шаги по каналам')[0][6]).toBe('0 из 1');
   const [first] = rows('Последние регистрации');
   expect(first.slice(2)).toEqual(['VK', 'word', '/demo', 'Казахстан', 'Текст · первая неделя']);
   expect(container.querySelector('a[href="/admin/users/new"]')).not.toBeNull();

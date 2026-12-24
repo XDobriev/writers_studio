@@ -8,6 +8,7 @@ import { revalidateRestoredCounts, shouldDehydrateAppQuery } from './lib/queries
 import { AuthProvider, useAuth } from './lib/auth';
 import { AuthQuerySync } from './components/AuthQuerySync';
 import { AuthGuard } from './components/AuthGuard';
+import { AutoTrial } from './components/AutoTrial';
 import { PageMotion } from './components/PageMotion';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -214,6 +215,7 @@ export default function App() {
         <CookieBanner />
         <GlobalSaveHandler />
         <BookSearchHost />
+        <AutoTrial />
         <AppContent />
       </BrowserRouter>
     </AuthProvider>

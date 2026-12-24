@@ -1025,6 +1025,7 @@ export type Database = {
           retention_email_sent_at: string | null
           signup_source: Json | null
           trial_ends_at: string | null
+          trial_source: string | null
           trial_started_at: string | null
           trial_used: boolean
           unsubscribe_token: string
@@ -1061,6 +1062,7 @@ export type Database = {
           retention_email_sent_at?: string | null
           signup_source?: Json | null
           trial_ends_at?: string | null
+          trial_source?: string | null
           trial_started_at?: string | null
           trial_used?: boolean
           unsubscribe_token?: string
@@ -1097,6 +1099,7 @@ export type Database = {
           retention_email_sent_at?: string | null
           signup_source?: Json | null
           trial_ends_at?: string | null
+          trial_source?: string | null
           trial_started_at?: string | null
           trial_used?: boolean
           unsubscribe_token?: string
@@ -1653,6 +1656,7 @@ export type Database = {
         Args: { is_test_value: boolean; target_user_id: string }
         Returns: undefined
       }
+      start_auto_trial: { Args: never; Returns: Json }
       start_pro_trial: { Args: never; Returns: Json }
       strip_html: { Args: { html: string }; Returns: string }
       suspend_user: {
