@@ -152,6 +152,25 @@ describe('EPUB', () => {
     expect(foreign?.getAttribute('style')).toBeFalsy();
   });
 
+  it('убирает красную строку только у первого абзаца главы', async () => {
+    const doc = await chapterDoc('<h2>Сцена</h2><p>первый</p><p>второй</p>');
+
+    expect([...doc.querySelectorAll('section > p')].map((p) => p.getAttribute('class'))).toEqual(['no-indent', null]);
+  });
+
+  // Пробел, «|» и одиночный «%» в адресе epubcheck не принимает.
+  it('кодирует в адресах недопустимые знаки', async () => {
+    const doc = await chapterDoc('<p>'
+      + '<a href="mailto:a b@example.com">1</a><a href="tel:+7 999 000">2</a>'
+      + '<a href="https://example.com/100%">3</a><a href="https://example.com/a|b">4</a>'
+      + '<a href="https://example.com/%D0%B0">5</a><a href="https://example.com/?q=[x]#f#g">6</a></p>');
+
+    expect([...doc.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      'mailto:a%20b@example.com', 'tel:+7%20999%20000', 'https://example.com/100%25',
+      'https://example.com/a%7Cb', 'https://example.com/%D0%B0', 'https://example.com/?q=%5Bx%5D#f%23g',
+    ]);
+  });
+
   // Ссылка без адреса сайта указывает внутрь файла книги, и epubcheck отклоняет её.
   it('оставляет ссылками только внешние адреса', async () => {
     const link = (href: string, text: string) => `<a href="${href}">${text}</a>`;
