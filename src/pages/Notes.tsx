@@ -7,6 +7,7 @@ import { useCreateOnMount } from '../lib/useCreateOnMount';
 import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { BookLoadError } from '../components/BookLoadError';
 import { trapTab, useModalFocus } from '../lib/useModalFocus';
 import {
   DndContext,
@@ -133,10 +134,11 @@ function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, l
             to={chapterHref}
             onClick={(e) => e.stopPropagation()}
             title="Открыть главу"
+            className="note-card__chapter"
             style={{
               fontSize: 'var(--fs-meta)', color: 'var(--ink-3)',
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              marginLeft: 'auto', marginRight: 20,
+              marginLeft: 'auto',
             }}
           >
             {chapterTitle}
@@ -150,7 +152,7 @@ function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, l
           title="Переместить"
           className="note-card__drag"
           style={{
-            position: 'absolute', top: 10, right: 10,
+            position: 'absolute',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'none', border: 'none',
             color: 'var(--ink-4)', cursor: 'grab',
@@ -170,7 +172,7 @@ function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, l
         {note.text}
       </p>
 
-      <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-4)', flexShrink: 0 }}>
+      <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', flexShrink: 0 }}>
         {new Date(note.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
       </span>
     </div>
@@ -275,7 +277,7 @@ export default function Notes() {
   // Исключение — книгу удалили или закрыли доступ: кэш больше не показываем.
   const bookGone = (bookError as { code?: string } | null)?.code === 'NOT_FOUND';
   const queryError = ((book && !bookGone ? null : bookError) ?? (chapters ? null : chaptersError)
-    ?? (notes ? null : notesError))?.message ?? null;
+    ?? (notes ? null : notesError));
 
   // Форма создания
   const [showForm, setShowForm] = useState(false);
@@ -427,14 +429,7 @@ export default function Notes() {
 
   if (!bookId) return <Navigate to="/books" replace />;
 
-  if (queryError) {
-    return (
-      <div className="as page-fill--error">
-        <div style={{ color: 'var(--danger)' }}>Ошибка: {queryError}</div>
-        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)' }}>← К книге</a>
-      </div>
-    );
-  }
+  if (queryError) return <BookLoadError error={queryError} backTo={`/books/${bookId}`} backLabel="К книге" />;
 
   if (!book || notes === undefined || !chapters) {
     return (

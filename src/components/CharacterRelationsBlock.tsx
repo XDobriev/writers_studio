@@ -8,6 +8,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { useCharacterRelationships } from '../lib/useCharacterRelationships';
 import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
+import { toUserMessage } from '../lib/errors';
 import '../styles/character-relationships.css';
 
 export interface ChapterMomentDropdownProps {
@@ -290,6 +291,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
     setError('');
   }, [activeId, draft.history?.relationshipId]);
   const selected = relationships.find((r) => r.id === selectedId);
+  const errorBox = error && <div className="rel-error" role="alert">{error}</div>;
 
   return <div className="rel-block rel-workspace">
     <div className="rel-block__head">
@@ -319,7 +321,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
         <button className="btn btn--ghost btn--sm" aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="list" size={13} /> Список</button>
       </div>
     </div>
-    {error && <div className="rel-error" role="alert">{error}</div>}
+    {!adding && errorBox}
     {draft.history && !relationships.some((r) => r.id === draft.history!.relationshipId) && <div className="rel-form" role="alert">
       <p>Связь удалена. Несохранённый текст оставлен здесь, чтобы его можно было скопировать.</p>
       <p>{draft.history.value.label_a} / {draft.history.value.label_b}</p>
@@ -332,7 +334,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
       try {
         if (await onCreate(toId, value.label_a.trim(), value.label_b.trim(), value.is_secret, sourceId)) setDraft((prev) => ({ ...prev, creation: null }));
         else setError('Связь не сохранена. Попробуйте ещё раз.');
-      } catch (e) { setError(e instanceof Error ? e.message : 'Связь не сохранена.'); }
+      } catch (e) { setError(toUserMessage(e, 'Связь не сохранена. Попробуйте ещё раз.')); }
       finally { setBusy(false); }
     }}><fieldset disabled={busy}>
       <label className="rel-field">Персонаж<select className="input input--sm rel-form__select" aria-label="Персонаж для связи" value={toId} onChange={(e) => { const toId = e.target.value; setDraft((prev) => prev.creation ? { ...prev, creation: { ...prev.creation, toId } } : prev); }}>
@@ -360,8 +362,10 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
       </div>
       <RelationshipStateFields value={value} onChange={setValue} symmetricDefault nameA={charMap.get(sourceId)?.name || 'Без имени'} nameB={charMap.get(toId)?.name || 'Без имени'} />
       <p className="rel-hint">Создаётся исходное состояние. Повороты сюжета добавляются в историю связи.</p>
+      {/* У самой кнопки: над длинной формой сообщение оставалось за краем экрана */}
+      {errorBox}
       <div className="rel-form__actions"><button type="submit" className="btn btn--primary btn--sm">{busy ? 'Сохранение…' : 'Добавить'}</button>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setDraft((prev) => ({ ...prev, creation: null }))}>Отмена</button></div>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setDraft((prev) => ({ ...prev, creation: null })); setError(''); }}>Отмена</button></div>
     </fieldset></form>}
     {myRels.length === 0 ? <div className="rel-empty">{readOnly ? 'Связей пока нет.' : characters.length < 2 ? 'Создайте ещё одного персонажа, чтобы добавить связь.' : 'Связей пока нет. Добавьте первую — она появится в списке и на графе.'}</div>
       : view === 'graph' ? <>
@@ -390,8 +394,10 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
       characters={characters} chapters={chapters} events={events} chapterId={chapterId} onClose={() => setSelectedId(null)}
       onBaselineSave={onLabelChange} onSave={onSaveEvent} onDelete={onDeleteEvent} onNavigateChapter={onNavigateChapter} />}
     <ConfirmDialog open={!!deleting} message="Удалить связь и всю историю её изменений? Это действие нельзя отменить." onCancel={() => setDeleting(null)} onConfirm={async () => {
-      if (deleting && await onDelete(deleting)) { setDeleting(null); setSelectedId(null); }
-      else { setError('Не удалось удалить связь. Попробуйте ещё раз.'); setDeleting(null); }
+      if (!deleting) return;
+      // Сбой показывает само окно подтверждения.
+      if (await onDelete(deleting)) setSelectedId(null);
+      setDeleting(null);
     }} />
   </div>;
 }

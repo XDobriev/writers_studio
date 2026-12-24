@@ -5,7 +5,7 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { motion } from 'framer-motion';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BookNotFound } from '../components/BookNotFound';
-import { isBookNotFound } from '../lib/errors';
+import { isBookNotFound, toUserMessage } from '../lib/errors';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
 import {
   DndContext,
@@ -35,7 +35,7 @@ import { useAllCharacters, useBook, useChapters, useChapterPovMap } from '../lib
 import type { Character } from '../lib/characters';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { computeChapterRanks, getChaptersNeedingRenumber, type ChapterType, type ChapterRankInfo } from '../lib/chapterNumbering';
-import { getCharacterColor, setPovCharacter, removePovCharacter, setPovForAllChapters } from '../lib/pov';
+import { characterFill, characterInk, getCharacterColor, setPovCharacter, removePovCharacter, setPovForAllChapters } from '../lib/pov';
 import { characterLabel } from '../lib/characterNames';
 import { plural } from '../lib/i18n';
 import { CharacterAvatar } from '../components/CharacterAvatar';
@@ -79,7 +79,7 @@ function BulkPovButton({
       onDone();
       setOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(toUserMessage(e));
     } finally {
       setApplying(false);
     }
@@ -189,7 +189,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
       onChanged();
       setOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(toUserMessage(e));
     }
   };
 
@@ -199,7 +199,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
       onChanged();
       setOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      setError(toUserMessage(e));
     }
   };
 
@@ -252,7 +252,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
           {!compact && (
             <span style={{
               font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.03em',
-              color: getCharacterColor(povEntries[0].character_index),
+              color: characterInk(getCharacterColor(povEntries[0].character_index)),
               overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', minWidth: 0,
             }}>
               {povEntries[0].character_name}
@@ -278,7 +278,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
             {povEntries.slice(0, 3).map((e, idx) => (
               <span key={e.character_id} style={{
                 width: compact ? 22 : 18, height: compact ? 22 : 18, borderRadius: '50%',
-                background: getCharacterColor(e.character_index),
+                background: characterFill(getCharacterColor(e.character_index)),
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: compact ? 10 : 8, color: 'var(--on-accent)', fontWeight: 600, flexShrink: 0,
                 marginLeft: idx > 0 ? -5 : 0,
@@ -341,7 +341,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
                 }}
               >
                 <CharacterAvatar name={char.name} color={color} />
-                <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: isPov ? color : 'var(--ink-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: isPov ? characterInk(color) : 'var(--ink-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
                   {displayName}
                 </span>
                 {isPov && (

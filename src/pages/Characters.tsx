@@ -8,6 +8,7 @@ import { useResponsive } from '../lib/useResponsive';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { BookNotFound } from '../components/BookNotFound';
 import { isBookNotFound } from '../lib/errors';
+import { BookLoadError } from '../components/BookLoadError';
 import { Icon } from '../components/Icon';
 import { SectionEmptyState } from '../components/SectionEmptyState';
 import { Sidebar, WithMode } from '../components/Chrome';
@@ -72,7 +73,7 @@ export default function Characters() {
     const t = setTimeout(clearError, 4000);
     return () => clearTimeout(t);
   }, [mutationError, clearError]);
-  const queryError = (!book ? bookError?.message : null) ?? (!characters ? charsQueryError?.message : null) ?? (!relationships ? relsQueryError?.message : null) ?? null;
+  const queryError = (!book ? bookError : null) ?? (!characters ? charsQueryError : null) ?? (!relationships ? relsQueryError : null);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [query, setQuery] = useState('');
@@ -135,7 +136,7 @@ export default function Characters() {
         setSaveState(res.offline ? 'offline' : 'saved');
       } catch (e) {
         setSaveState('error');
-        setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+        setError(e);
         throw e;
       }
     },
@@ -175,7 +176,7 @@ export default function Characters() {
       const hasRelations = relationships?.some((r) => r.char_a_id === id || r.char_b_id === id) ?? true;
       return !!c && isBlankCharacter(c) && !hasRelations;
     },
-    discard: (id) => onDeleteConfirmed(id),
+    discard: (id) => onDeleteConfirmed(id).catch(setError),
   });
 
   const handleCreated = useCallback((id: string) => {
@@ -233,15 +234,7 @@ export default function Characters() {
   if (!bookId) return <Navigate to="/books" replace />;
   if (isBookNotFound(bookError)) return <BookNotFound />;
 
-  if (queryError) {
-    return (
-      <div className="as page-fill--center" style={{ flexDirection: 'column', gap: 8 }}>
-        <span style={{ font: '500 var(--fs-md) var(--font-ui)', color: 'var(--danger)' }}>Ошибка загрузки</span>
-        <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>{queryError}</span>
-        <a href={bookId ? `/books/${bookId}` : '/books'} style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)', marginTop: 4 }}>← К книге</a>
-      </div>
-    );
-  }
+  if (queryError) return <BookLoadError error={queryError} backTo={`/books/${bookId}`} backLabel="К книге" />;
 
   if (!book || !characters || !relationships) {
     return (
@@ -366,7 +359,7 @@ export default function Characters() {
               </div>
               {showGrid && (
                 <div className="collection-toolbar__filters">
-                  <div className="tb-search">
+                  <label className="tb-search">
                     <Icon name="search" size={12} />
                     <input
                       value={query}
@@ -375,7 +368,7 @@ export default function Characters() {
                       aria-label="Поиск персонажей"
                       className="tb-search__input"
                     />
-                  </div>
+                  </label>
                   <div className="tb-grp" role="group" aria-label="Роль персонажа">
                     {ROLE_FILTERS.map((f) => (
                       <button
@@ -531,7 +524,7 @@ export default function Characters() {
       <ConfirmDialog
         open={!!charToDelete}
         message={charToDelete ? `Удалить «${charToDelete.name || 'Без имени'}»? Это действие нельзя отменить.` : ''}
-        onConfirm={() => { void onDeleteConfirmed(charToDelete!.id); }}
+        onConfirm={() => onDeleteConfirmed(charToDelete!.id)}
         onCancel={() => setCharToDelete(null)}
       />
       <UpgradePrompt

@@ -9,6 +9,7 @@ import { Dialog } from './Dialog';
 import { stripSoftHyphensFromHtml } from './RichEditor';
 import { invalidateBookStats, QUERY_KEYS } from '../lib/queries';
 import type { RestoreHold } from '../lib/useChapterAutosave';
+import { toUserMessage } from '../lib/errors';
 
 type WordDiff = { type: 'same' | 'added' | 'removed'; text: string };
 type ParaDiff = { type: 'same'; text: string } | { type: 'changed'; parts: WordDiff[] } | { type: 'added'; text: string } | { type: 'removed'; text: string };
@@ -164,7 +165,7 @@ export function VersionModal({
       .catch((err: unknown) => {
         if (active) {
           setContent(null);
-          setLoadError(err instanceof Error ? err.message : 'Не удалось загрузить содержимое версии');
+          setLoadError(toUserMessage(err, 'Не удалось загрузить содержимое версии. Попробуйте ещё раз.'));
         }
       })
       .finally(() => {
@@ -226,7 +227,7 @@ export function VersionModal({
       onClose();
     } catch (e) {
       held?.resume();
-      setRestoreError(e instanceof Error ? e.message : 'Не удалось восстановить версию');
+      setRestoreError(toUserMessage(e, 'Не удалось восстановить версию. Попробуйте ещё раз.'));
     } finally {
       setRestoring(false);
     }

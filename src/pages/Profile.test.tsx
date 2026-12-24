@@ -129,6 +129,33 @@ function setNativeInputValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+describe('профиль не загрузился', () => {
+  it('не называет тариф Free, а после «Повторить» показывает настоящий', async () => {
+    mockGetProfile.mockRejectedValueOnce(new Error('internal error'));
+    currentProfile = makeProfile({ plan: 'pro', plan_expires_at: '2099-01-01T00:00:00Z' });
+    const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    act(() => root!.render(
+      <QueryClientProvider client={queryClient}><MemoryRouter><ProfilePage /></MemoryRouter></QueryClientProvider>,
+    ));
+    await settle();
+    expect(container!.textContent).toContain('Профиль не загрузился');
+    expect(container!.textContent).not.toMatch(/Free|Перейти на Pro/);
+
+    act(() => [...container!.querySelectorAll('button')].find((b) => b.textContent === 'Повторить')!.click());
+    await settle();
+    expect(container!.textContent).toContain('Pro');
+    expect(container!.textContent).not.toMatch(/Free|Перейти на Pro/);
+  });
+
+  it('подпись тарифа ждёт профиль, даже когда загрузка сорвалась', async () => {
+    mockGetProfile.mockRejectedValue(new Error('internal error'));
+    function Probe() { return <span>{String(useUserDisplay().planLoaded)}</span>; }
+    act(() => root!.render(<QueryClientProvider client={queryClient}><Probe /></QueryClientProvider>));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(container!.textContent).toBe('false');
+  });
+});
+
 describe('useUserDisplay — приоритет profile.avatar_url и profile.display_name', () => {
   function Probe() {
     const d = useUserDisplay();

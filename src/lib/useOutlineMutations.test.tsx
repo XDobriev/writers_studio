@@ -699,6 +699,17 @@ describe('useOutlineMutations chapter types & numbering', () => {
     expect((await listOutboxItems('book-1')).map((i) => i.kind)).toEqual(['chapter_delete']);
   });
 
+  it('сбой сервера при создании главы: Supabase отдаёт обычный объект, а не Error — автор видит, что главы нет', async () => {
+    setup([]);
+    createChapterMock.mockRejectedValueOnce({ code: 'XX000', message: 'internal error', details: null, hint: null });
+    await act(async () => { await mutations!.createChapter(false); });
+    expect(setErrorMock).toHaveBeenLastCalledWith('Глава не создана. Попробуйте ещё раз.');
+
+    createChapterMock.mockRejectedValueOnce({ code: 'P0001', message: 'plan_limit', details: null, hint: null });
+    await act(async () => { await mutations!.createChapter(false); });
+    expect(setErrorMock).toHaveBeenLastCalledWith(expect.stringContaining('лимит бесплатного тарифа'));
+  });
+
   it('B-61: ошибка сервера (42501) и конфликт после отменённого beforeunload НЕ проглатываются', async () => {
     listenForPreloadError();
     window.dispatchEvent(new Event('beforeunload'));
@@ -712,7 +723,7 @@ describe('useOutlineMutations chapter types & numbering', () => {
     let ok = true;
     await act(async () => { ok = await mutations!.deleteChapter('c-1'); });
     expect(ok).toBe(false);
-    expect(setErrorMock).toHaveBeenCalledWith(expect.stringContaining('row-level security'));
+    expect(setErrorMock).toHaveBeenCalledWith(expect.stringContaining('Нет доступа к этим данным'));
     expect(await listOutboxItems('book-1')).toEqual([]);
     expect(localStorage.getItem('as-draft:delete:chapter:c-1')).toBeNull();
 

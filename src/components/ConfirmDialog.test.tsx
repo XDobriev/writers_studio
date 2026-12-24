@@ -89,6 +89,62 @@ describe('ConfirmDialog', () => {
     await act(async () => { resolve(); });
   });
 
+  it('сорвавшееся действие: окно остаётся, называет причину и даёт повторить', async () => {
+    mount();
+    const onConfirm = vi.fn().mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue(undefined);
+    render({ onConfirm, confirmLabel: 'Удалить' });
+    const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Удалить')!;
+    const alert = () => document.querySelector('[role="alertdialog"] [role="alert"]');
+    await act(async () => { confirm.click(); });
+    expect(alert()?.textContent).toBe('Нет соединения с сервером. Проверьте интернет и повторите.');
+    expect(confirm.disabled).toBe(false);
+    await act(async () => { confirm.click(); });
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+    expect(alert()).toBeNull();
+  });
+
+  it('пока действие идёт, Esc и подложка не закрывают окно, а после сбоя фокус на повторе', async () => {
+    mount();
+    let fail: (e: Error) => void = () => {};
+    const { onCancel } = render({ onConfirm: () => new Promise<void>((_, reject) => { fail = reject; }) });
+    await flushFrame();
+    const dialog = document.querySelector('[role="alertdialog"]') as HTMLElement;
+    const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Удалить')!;
+    const escape = () => act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await act(async () => { confirm.focus(); confirm.click(); });
+    expect(document.activeElement).toBe(dialog);
+    escape();
+    act(() => { (dialog.parentElement as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await act(async () => { fail(new Error('Failed to fetch')); });
+    expect(document.activeElement).toBe(confirm);
+    escape();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('окно, которое закрывают сразу по кнопке, возвращает фокус, а не держит его при себе', async () => {
+    mount();
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    render({ onConfirm: () => render({ open: false }) as never });
+    await flushFrame();
+    const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Удалить')!;
+    await act(async () => { confirm.focus(); confirm.click(); });
+    await flushFrame();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('действие завершилось, а окно не закрыли: Esc работает', async () => {
+    mount();
+    const { onCancel } = render({ onConfirm: async () => {} });
+    const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Удалить')!;
+    await act(async () => { confirm.click(); });
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it('возвращает фокус на кнопку, которая открыла диалог', async () => {
     mount();
     const opener = document.createElement('button');

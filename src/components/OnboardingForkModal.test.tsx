@@ -150,6 +150,24 @@ describe('OnboardingForkModal', () => {
     expect(dialog?.textContent).toContain('Как вы хотите начать?');
   });
 
+  it('демо-книга не скопировалась: сообщение в закреплённой части окна, у кнопок', async () => {
+    vi.mocked(onboardingLib.cloneSampleBook).mockRejectedValueOnce(new Error('Failed to fetch'));
+    mount();
+    await act(async () => { (document.querySelectorAll('.fork-card')[2] as HTMLElement).click(); });
+    expect(document.querySelector('.fork-modal-footer [role=alert]')?.textContent).toContain('Нет соединения с сервером');
+    expect(mockOnClose).not.toHaveBeenCalled();
+  });
+
+  it('обложка новой книги не загрузилась из-за сети: окно говорит об этом', async () => {
+    mockUploadCover.mockRejectedValueOnce(new Error('Failed to fetch'));
+    mount();
+    act(() => { (document.querySelectorAll('.fork-card')[1] as HTMLElement).click(); });
+    const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'cover.png', { type: 'image/png' })] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(document.querySelector('.cover-picker [role=alert]')?.textContent).toContain('Нет соединения с сервером');
+  });
+
   it('при клике на форму «Повесть» цель по словам обновляется на 30 000', () => {
     mount();
     const cards = document.querySelectorAll('.fork-card');

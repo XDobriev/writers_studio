@@ -16,6 +16,7 @@ import {
   type LiteraryFormId,
 } from '../lib/onboardingTemplates';
 import { isPlanLimitError } from '../lib/profiles';
+import { toUserMessage } from '../lib/errors';
 import type { Book } from '../lib/supabase';
 
 export interface OnboardingForkModalProps {
@@ -50,6 +51,7 @@ export function OnboardingForkModal({
   const [genres, setGenres] = useState<string[]>([]);
   const [cover, setCover] = useState<string>(initialCover || COVERS[0]);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
   const [seriesTransfer, setSeriesTransfer] = useState<SeriesTransferState>(INITIAL_SERIES_TRANSFER);
 
   const [loading, setLoading] = useState(false);
@@ -78,6 +80,7 @@ export function OnboardingForkModal({
       setGenres([]);
       setCover(initialCoverRef.current || COVERS[0]);
       setUploadingCover(false);
+      setCoverError(null);
       setSeriesTransfer(initialSeriesTransferRef.current || INITIAL_SERIES_TRANSFER);
     }
   }, [isOpen]);
@@ -118,14 +121,14 @@ export function OnboardingForkModal({
   const handleCoverFileSelect = async (file: File) => {
     if (!onUploadCover) return;
     setUploadingCover(true);
-    setError(null);
+    setCoverError(null);
     try {
       const url = await onUploadCover(file);
       if (url) {
         setCover(url);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить обложку');
+      setCoverError(toUserMessage(err, 'Обложка не загрузилась. Попробуйте ещё раз или выберите другой файл.'));
     } finally {
       setUploadingCover(false);
     }
@@ -164,7 +167,7 @@ export function OnboardingForkModal({
           ? 'Не всё помещается в бесплатный тариф: в книге до 3 персонажей и 10 событий. Перенесите меньше или перейдите на Pro.'
           : 'На бесплатном тарифе одна своя книга. Чтобы вести несколько, перейдите на Pro.');
       }
-      else setError(e instanceof Error ? e.message : 'Не удалось создать книгу');
+      else setError(toUserMessage(e, 'Не удалось создать книгу. Попробуйте ещё раз.'));
     } finally {
       setLoading(false);
       setLoadingAction(null);
@@ -184,7 +187,7 @@ export function OnboardingForkModal({
       onClose();
     } catch (e) {
       if (isPlanLimitError(e)) setError('Демо-книга у вас уже есть — она в «Моих книгах».');
-      else setError(e instanceof Error ? e.message : 'Не удалось клонировать демо-книгу');
+      else setError(toUserMessage(e, 'Не удалось клонировать демо-книгу. Попробуйте ещё раз.'));
     } finally {
       setLoading(false);
       setLoadingAction(null);
@@ -279,8 +282,6 @@ export function OnboardingForkModal({
         className="fork-modal-body dialog__body"
         style={{ padding: '24px 28px' }}
       >
-        {error && <ErrorBanner message={error} style={{ marginBottom: 20 }} />}
-
         {step === 'cards' ? (
           /* ШАГ 1: 3 КАРТОЧКИ СТАРТА */
           <div
@@ -712,8 +713,9 @@ export function OnboardingForkModal({
             <div>
               <CoverPicker
                 value={cover}
-                onChange={setCover}
+                onChange={(c) => { setCover(c); setCoverError(null); }}
                 uploading={uploadingCover}
+                error={coverError}
                 onFileSelect={onUploadCover ? handleCoverFileSelect : undefined}
               />
             </div>
@@ -747,6 +749,8 @@ export function OnboardingForkModal({
           background: 'var(--surface)',
         }}
       >
+        {/* Над кнопками, а не вверху прокручиваемой части: после прокрутки сообщение оставалось за краем */}
+        {error && <ErrorBanner message={error} style={{ width: '100%', order: -1 }} />}
         <div className="fork-modal-footer-hint" style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>
           {loadingAction ? (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>

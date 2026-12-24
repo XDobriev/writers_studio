@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
-import { useParams, Navigate, Link } from 'react-router-dom';
+import { useParams, Navigate } from 'react-router-dom';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { BookLoadError } from '../components/BookLoadError';
 import { EditorHybrid } from '../components/EditorHybrid';
 import { useAuth } from '../lib/auth';
 import { useBookMutations } from '../lib/useBookMutations';
@@ -14,6 +15,7 @@ import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { SearchJumpContext } from '../lib/searchJump';
 import { useIncomingSearchJump } from '../lib/useIncomingSearchJump';
 import { clearImportNotice, readImportNotice } from '../lib/importNotice';
+import { toUserMessage } from '../lib/errors';
 
 export default function Editor() {
   const { id: bookId } = useParams<{ id: string }>();
@@ -37,7 +39,7 @@ export default function Editor() {
   // Только фатальные ошибки загрузки (книга/главы) заменяют экран целиком.
   // Ошибки действий показываются внутри редактора, чтобы можно было продолжать работу.
   // Неудачное фоновое перечитывание не убирает редактор, пока показывать есть что.
-  const error = ((book ? null : bookError) ?? (chapters ? null : chaptersError))?.message;
+  const error = ((book ? null : bookError) ?? (chapters ? null : chaptersError));
 
   const { isPro } = useBookEntitlements(bookId);
   const [versionToast, setVersionToast] = useState(false);
@@ -75,7 +77,7 @@ export default function Editor() {
     try {
       await bookMutations.update(bookId, { daily_goal: goal }, { optimistic: true });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось сохранить цель');
+      setError(toUserMessage(e, 'Не удалось сохранить цель. Попробуйте ещё раз.'));
     }
   }, [bookId, book, user, bookMutations, setError]);
 
@@ -85,14 +87,7 @@ export default function Editor() {
     return <Navigate to="/books" replace />;
   }
 
-  if (error) {
-    return (
-      <div className="as page-fill--error">
-        <div style={{ color: 'var(--danger)' }}>Ошибка: {error}</div>
-        <Link to="/books" style={{ color: 'var(--accent)', fontSize: 'var(--fs-ui)' }}>← К книгам</Link>
-      </div>
-    );
-  }
+  if (error) return <BookLoadError error={error} backTo="/books" backLabel="К полке" />;
 
   if (!book || !chapters) {
     return (

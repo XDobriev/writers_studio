@@ -241,6 +241,28 @@ describe('useCharacterRelationships', () => {
     }
   });
 
+  it('сбой записи доходит до формы с причиной, а кэш остаётся прежним', async () => {
+    const before = [{ id: 'rel-1', char_a_id: 'char-1', char_b_id: 'char-2' }];
+    client.setQueryData(QUERY_KEYS.relationships('book-1'), before);
+    const failure = new TypeError('Failed to fetch');
+    createRelationshipMock.mockRejectedValueOnce(failure);
+    deleteRelationshipMock.mockRejectedValueOnce(failure);
+    updateRelationshipLabelsMock.mockRejectedValueOnce(failure);
+
+    const { get, unmount } = renderHook();
+    try {
+      await act(async () => {
+        await expect(get().onCreate('char-2', 'Друг', 'Друг', false)).rejects.toBe(failure);
+        await expect(get().onDelete('rel-1')).rejects.toBe(failure);
+        await expect(get().onLabelChange('rel-1', { label_a: 'Враг', label_b: '', is_secret: false })).rejects.toBe(failure);
+      });
+      expect(client.getQueryData(QUERY_KEYS.relationships('book-1'))).toEqual(before);
+    } finally {
+      unmount();
+      client.clear();
+    }
+  });
+
   it('в офлайн-сессии мягко блокирует изменение связей без сетевых запросов', async () => {
     session.offline = true;
     let result: ReturnType<typeof useCharacterRelationships> | null = null;
@@ -268,18 +290,11 @@ describe('useCharacterRelationships', () => {
     });
 
     try {
-      let ok = true;
       await act(async () => {
-        ok = await result!.onCreate('char-2', 'Друг', 'Друг', false);
+        await expect(result!.onCreate('char-2', 'Друг', 'Друг', false)).rejects.toThrow(/подключении к сети/);
+        await expect(result!.onDelete('rel-1')).rejects.toThrow(/подключении к сети/);
       });
-      expect(ok).toBe(false);
       expect(createRelationshipMock).not.toHaveBeenCalled();
-      expect(result!.error).toMatch(/подключении к сети/);
-
-      await act(async () => {
-        ok = await result!.onDelete('rel-1');
-      });
-      expect(ok).toBe(false);
       expect(deleteRelationshipMock).not.toHaveBeenCalled();
     } finally {
       act(() => root.unmount());

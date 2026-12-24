@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Skeleton } from '../components/Skeleton';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { SectionEmptyState } from '../components/SectionEmptyState';
 import { toUserMessage } from '../lib/errors';
 import { useNavigate } from 'react-router-dom';
 import { useResponsive } from '../lib/useResponsive';
@@ -52,7 +53,7 @@ export default function Home() {
   const queryClient = useQueryClient();
   const bookMutations = useBookMutations();
   const navigate = useNavigate();
-  const { data: allBooks, error: booksError } = useBooks(user?.id);
+  const { data: allBooks, error: booksError, refetch: refetchBooks } = useBooks(user?.id);
   const { data: collaborations } = useMyCollaborations(user?.id);
   // Своё и чужое разделено: лимиты тарифа, серии, продолжения и паспорт книги — только про свои книги.
   const books = useMemo(() => allBooks?.filter((b) => b.user_id === user?.id), [allBooks, user?.id]);
@@ -100,10 +101,8 @@ export default function Home() {
       await bookMutations.remove(editBook.id);
       setEditBook(null);
       setConfirmDeleteBook(false);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Неизвестная ошибка');
-      throw e;
     } finally {
+      // Сбой показывает само окно подтверждения: страница под двумя окнами не видна.
       setDeleting(false);
     }
   };
@@ -156,12 +155,8 @@ export default function Home() {
 
   const handleUploadCoverForFork = async (file: File): Promise<string | null> => {
     if (!user?.id) return null;
-    try {
-      return await uploadBookCover(user.id, file);
-    } catch (err) {
-      console.error('Cover upload error:', err);
-      return null;
-    }
+    // Сбой показывает окно книги рядом с обложкой: здесь не перехватываем.
+    return uploadBookCover(user.id, file);
   };
 
   const handleForkSuccess = (book: Book) => {
@@ -205,14 +200,11 @@ export default function Home() {
 
   const renameSeries = async (id: string, title: string) => {
     if (!user) return;
-    try {
-      const updated = await updateSeries(id, title);
-      queryClient.setQueryData<Series[]>(QUERY_KEYS.seriesList(user.id), (prev) =>
-        (prev ?? []).map((s) => (s.id === id ? updated : s)),
-      );
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось переименовать серию');
-    }
+    // Ошибку показывает само поле имени: наверху страницы её могло быть не видно.
+    const updated = await updateSeries(id, title);
+    queryClient.setQueryData<Series[]>(QUERY_KEYS.seriesList(user.id), (prev) =>
+      (prev ?? []).map((s) => (s.id === id ? updated : s)),
+    );
   };
 
   const totalWords = (books ?? []).reduce((s, b) => s + b.words, 0);
@@ -275,7 +267,7 @@ export default function Home() {
           <div>
             <h1 style={{ font: '600 var(--fs-display) var(--font-serif)', letterSpacing: '-0.012em', whiteSpace: 'nowrap' }}>Мои книги</h1>
             <p style={{ font: '400 var(--fs-md) var(--font-ui)', color: 'var(--ink-3)', marginTop: 6 }}>
-              {books == null ? '…' : `${books.length} ${plural(books.length, 'проект', 'проекта', 'проектов')} · ${totalWords.toLocaleString('ru')} ${plural(totalWords, 'слово', 'слова', 'слов')}`}
+              {books == null ? (booksError ? null : '…') : `${books.length} ${plural(books.length, 'проект', 'проекта', 'проектов')} · ${totalWords.toLocaleString('ru')} ${plural(totalWords, 'слово', 'слова', 'слов')}`}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -300,8 +292,14 @@ export default function Home() {
           />
         )}
 
-        {(err ?? booksError) && (
-          <ErrorBanner message={err ?? toUserMessage(booksError)} style={{ marginBottom: 16 }} />
+        {(err || (booksError && books)) && (
+          <ErrorBanner message={err ?? toUserMessage(booksError, 'Список книг не обновился: показан сохранённый на устройстве.')} style={{ marginBottom: 16 }} />
+        )}
+
+        {books == null && booksError && (
+          <SectionEmptyState title="Книги не загрузились." description="Они на месте, в вашем аккаунте. Проверьте интернет и попробуйте ещё раз.">
+            <button className="btn btn--primary" onClick={() => void refetchBooks()}>Повторить</button>
+          </SectionEmptyState>
         )}
 
         {books == null && !booksError && <Skeleton lines={3} height={64} gap={14} />}
@@ -342,7 +340,7 @@ export default function Home() {
             {seriesGroups.map(([sid, arr]) => (
               <section key={sid}>
                 <BookGroupHeading count={arr.length}>
-                  Серия «<SeriesNameEdit name={seriesTitle(sid)} onRename={(t) => void renameSeries(sid, t)} />»
+                  Серия <SeriesNameEdit name={seriesTitle(sid)} onRename={(t) => renameSeries(sid, t)} />
                 </BookGroupHeading>
                 <div style={GRID_STYLE}>
                   {arr.map((b) => (

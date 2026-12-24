@@ -23,6 +23,7 @@ vi.mock('../components/Chrome', () => ({ Sidebar: () => null, WithMode: ({ child
 vi.mock('../components/TimelineEventCard', () => ({
   TimelineEventCard: ({ event }: { event: { title: string } }) => <textarea defaultValue={event.title} />,
 }));
+vi.mock('../components/BookLoadError', () => ({ BookLoadError: () => <p>Ошибка загрузки</p> }));
 vi.mock('../components/TimelineFilters', () => ({ TimelineFilters: () => null }));
 vi.mock('../components/UpgradePrompt', () => ({ UpgradePrompt: () => null }));
 

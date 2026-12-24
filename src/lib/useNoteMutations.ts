@@ -4,6 +4,7 @@ import { arrayMove } from '@dnd-kit/sortable';
 import type { DragEndEvent } from '@dnd-kit/core';
 import type { Note, NoteKind } from './notes';
 import { QUERY_KEYS } from './queries';
+import { toUserMessage } from './errors';
 import { newClientUuid } from './offlineStore';
 import { notesMutations } from './offlineAdapters';
 import { useMutationEnv } from './useMutationEnv';
@@ -15,7 +16,7 @@ interface UseNoteMutationsOptions {
   setError: (msg: string) => void;
 }
 
-const message = (e: unknown, fallback = 'Неизвестная ошибка') => (e instanceof Error ? e.message : fallback);
+const NOT_SAVED = 'Заметка не сохранилась. Попробуйте ещё раз.';
 
 /** Мутации заметок: правило «сеть или outbox» — в offlineMutations, здесь только намерения. */
 export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsOptions) {
@@ -51,7 +52,7 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
       });
       return row;
     } catch (e) {
-      setError(message(e));
+      setError(toUserMessage(e, NOT_SAVED));
     } finally {
       addingRef.current = false;
       setIsSaving(false);
@@ -79,7 +80,7 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
       }, { seen });
       return row ?? queryClient.getQueryData<Note[]>(QUERY_KEYS.notes(env.bookId))?.find((n) => n.id === id);
     } catch (e) {
-      setError(message(e));
+      setError(toUserMessage(e, NOT_SAVED));
     } finally {
       updatingRef.current.delete(id);
       setIsSaving(false);
@@ -89,7 +90,7 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
   const onDelete = useCallback((id: string) => {
     if (!env) return;
     notesMutations.remove(env, id).catch((e: unknown) => {
-      setError(message(e, 'Не удалось удалить заметку'));
+      setError(toUserMessage(e, 'Не удалось удалить заметку. Попробуйте ещё раз.'));
     });
   }, [env, setError]);
 
@@ -103,7 +104,7 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
     try {
       await notesMutations.reorder(env, reordered, notes);
     } catch (e) {
-      setError(message(e));
+      setError(toUserMessage(e));
     }
   }, [env, setError]);
 

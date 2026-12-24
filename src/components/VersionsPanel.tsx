@@ -10,6 +10,7 @@ import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from './ErrorBanner';
 import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 import type { RestoreHold } from '../lib/useChapterAutosave';
+import { toUserMessage } from '../lib/errors';
 
 interface VersionsPanelProps {
   chapterId: string;
@@ -80,7 +81,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
       setLabelInput('');
       setShowLabelForm(false);
     } catch (e) {
-      setVersionError(e instanceof Error ? e.message : 'Не удалось сохранить версию');
+      setVersionError(toUserMessage(e, 'Не удалось сохранить версию. Попробуйте ещё раз.'));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -94,13 +95,9 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
 
   async function handleDeleteConfirm() {
     if (!deletingId) return;
-    const id = deletingId;
+    // Сбой показывает само окно подтверждения: в начале длинного списка его было не видно.
+    await remove(deletingId);
     setDeletingId(null);
-    try {
-      await remove(id);
-    } catch (e) {
-      setVersionError(e instanceof Error ? e.message : 'Не удалось удалить версию');
-    }
   }
 
   // isPending, а не isLoading: пока кэш читается с устройства, «копий нет» писать рано.
@@ -287,7 +284,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
       <ConfirmDialog
         open={deletingId !== null}
         message="Снимок будет удалён без возможности восстановления."
-        onConfirm={() => void handleDeleteConfirm()}
+        onConfirm={handleDeleteConfirm}
         onCancel={() => setDeletingId(null)}
       />
     </>
@@ -360,13 +357,10 @@ function VersionCard({ version, isPro, withSeconds, onOpen, onDelete }: {
       {isPro && onDelete && (
         <div className="vc-actions">
           <button
+            className="vc-del tap-area"
             title="Удалить"
             aria-label="Удалить версию"
             onClick={(e) => void onDelete(version.id, e)}
-            style={{
-              background: 'none', border: 'none', color: 'var(--ink-4)',
-              cursor: 'pointer', fontSize: 'var(--fs-ui)', padding: '0 2px', lineHeight: 1, flexShrink: 0,
-            }}
           >
             ×
           </button>

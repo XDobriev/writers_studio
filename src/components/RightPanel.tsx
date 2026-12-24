@@ -13,7 +13,7 @@ import { mentionedLocationIds } from '../lib/locationMentions';
 import { htmlToText } from '../lib/htmlUtils';
 import { TYPE_GLYPHS } from '../lib/locations';
 import { DemoCastContext } from '../lib/demoCast';
-import { getCharacterColor, removePovCharacter, setChapterMember, setPovCharacter } from '../lib/pov';
+import { characterFill, getCharacterColor, removePovCharacter, setChapterMember, setPovCharacter } from '../lib/pov';
 import type { ChapterMemberRow } from '../lib/crossrefs';
 import { onTablistKeyDown } from '../lib/tablistKeys';
 import { ROLE_LABELS, displayQuote, type Character } from '../lib/characters';
@@ -36,7 +36,7 @@ function ChapterCharacterName({ member }: { member: ChapterMemberRow }) {
   const initials = name.trim().split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase();
   return (
     <>
-      <span aria-hidden="true" className="rp-member-av" style={{ background: getCharacterColor(member.characters?.position ?? 0) }}>
+      <span aria-hidden="true" className="rp-member-av" style={{ background: characterFill(getCharacterColor(member.characters?.position ?? 0)) }}>
         {member.characters?.avatar_url
           ? <img src={member.characters.avatar_url} alt="" loading="lazy" decoding="async" className="rp-member-img" />
           : initials}

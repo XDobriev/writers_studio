@@ -7,6 +7,7 @@ import type { StampPatch, StampType } from './mapStamps';
 import { mapBackgroundPath, removeMapBackgroundFile, updateBook } from './books';
 import { supabase, ensureAuthReady } from './supabase';
 import { QUERY_KEYS } from './queries';
+import { toUserMessage } from './errors';
 import { connectionsMutations, locationsMutations, stampsMutations } from './offlineAdapters';
 import type { MutationEnv } from './offlineMutations';
 import type { SeenText } from './longText';
@@ -37,7 +38,7 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
   const lastLocTapRef = useRef<TapMark>(null);
   const lastStampTapRef = useRef<TapMark>(null);
   const creatingConnRef = useRef(false);
-  const fail = useCallback((e: unknown) => setError(e instanceof Error ? e.message : 'Неизвестная ошибка'), [setError]);
+  const fail = useCallback((e: unknown) => setError(toUserMessage(e)), [setError]);
 
   // ── Location ─────────────────────────────────────────────────────────────
 
@@ -157,7 +158,7 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
       const { data: { publicUrl } } = supabase.storage.from('map-backgrounds').getPublicUrl(path);
       await updateBook(bookId, { map_bg_url: `${publicUrl}?t=${Date.now()}` });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-    } catch (e) { setError(e instanceof Error ? e.message : 'Неизвестная ошибка'); }
+    } catch (e) { setError(toUserMessage(e)); }
   }, [bookId, userId, queryClient, setError]);
 
   const onTemplateChange = useCallback(async (templateId: string) => {
@@ -165,7 +166,7 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
     try {
       await updateBook(bookId, { map_template: templateId });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-    } catch (e) { setError(e instanceof Error ? e.message : 'Неизвестная ошибка'); }
+    } catch (e) { setError(toUserMessage(e)); }
   }, [bookId, queryClient, setError]);
 
   const onRemoveBg = useCallback(async () => {
@@ -174,7 +175,7 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
       await updateBook(bookId, { map_bg_url: null });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
       if (userId) removeMapBackgroundFile(userId, bookId);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Неизвестная ошибка'); }
+    } catch (e) { setError(toUserMessage(e)); }
   }, [bookId, userId, queryClient, setError]);
 
   return {

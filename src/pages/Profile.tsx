@@ -7,8 +7,10 @@ import { useUserDisplay } from '../lib/useUserDisplay';
 import { updateProfile, uploadAvatar, deleteAvatar, isTrialActive, type Profile } from '../lib/profiles';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { SectionEmptyState } from '../components/SectionEmptyState';
 import { Icon } from '../components/Icon';
 import { UpgradeModal } from '../components/UpgradeModal';
+import { toUserMessage } from '../lib/errors';
 
 const PLAN_LABEL: Record<string, string> = {
   free: 'Free',
@@ -21,7 +23,7 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { data: profile } = useProfile(user?.id);
+  const { data: profile, isError: loadFailed, refetch } = useProfile(user?.id);
   const { displayName, initials, avatarUrl, plan, planLoaded } = useUserDisplay();
   const queryClient = useQueryClient();
   const { error, setError, clearError } = useErrorState();
@@ -59,7 +61,7 @@ export default function ProfilePage() {
       setSavedFlash(true);
     },
     onError: (err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Не удалось сохранить имя');
+      setError(toUserMessage(err, 'Не удалось сохранить имя. Попробуйте ещё раз.'));
     },
   });
 
@@ -73,7 +75,7 @@ export default function ProfilePage() {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(user.id) });
     },
     onError: (err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить аватар');
+      setError(toUserMessage(err, 'Не удалось загрузить аватар. Попробуйте ещё раз.'));
     },
   });
 
@@ -87,7 +89,7 @@ export default function ProfilePage() {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(user.id) });
     },
     onError: (err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Не удалось удалить аватар');
+      setError(toUserMessage(err, 'Не удалось удалить аватар. Попробуйте ещё раз.'));
     },
   });
 
@@ -133,20 +135,37 @@ export default function ProfilePage() {
       ? `VK ID: ${user?.user_metadata?.vk_id ?? ''}`
       : (user?.email ?? '—');
 
+  const top = (
+    <div className="profile-top">
+      <button
+        type="button"
+        className="profile-back"
+        onClick={() => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/books'))}
+      >
+        <Icon name="arrows" size={14} />
+        Назад
+      </button>
+      <h1 className="profile-title">Профиль</h1>
+    </div>
+  );
+
+  if (!profileLoaded && loadFailed) {
+    return (
+      <div className="as profile-page">
+        <div className="profile-wrap">
+          {top}
+          <SectionEmptyState title="Профиль не загрузился." description="Имя, фото и тариф на месте. Проверьте интернет и попробуйте ещё раз.">
+            <button type="button" className="btn btn--primary" onClick={() => void refetch()}>Повторить</button>
+          </SectionEmptyState>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="as profile-page">
       <div className="profile-wrap">
-        <div className="profile-top">
-          <button
-            type="button"
-            className="profile-back"
-            onClick={() => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/books'))}
-          >
-            <Icon name="arrows" size={14} />
-            Назад
-          </button>
-          <h1 className="profile-title">Профиль</h1>
-        </div>
+        {top}
 
         {error && (
           <ErrorBanner message={error} onDismiss={clearError} style={{ marginBottom: 20 }} />

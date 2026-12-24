@@ -12,6 +12,7 @@ import { CollaboratorsModal } from '../components/CollaboratorsModal';
 import { useAuth } from '../lib/auth';
 import { isBookOwner } from '../lib/collaborators';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { BookLoadError } from '../components/BookLoadError';
 import { uploadBookCover } from '../lib/books';
 import { useBookMutations } from '../lib/useBookMutations';
 import { READING_WPM, type Chapter, type ChapterActions } from '../lib/chapters';
@@ -61,7 +62,7 @@ export default function Dashboard() {
   useOfflineBookPreload(id, chapters);
   // Сбой фонового обновления не повод прятать дашборд: ошибка — только когда показать нечего
   const error = ((book ? null : bookError) ?? (chapters ? null : chaptersError)
-    ?? (characters ? null : charsError) ?? (snapshots ? null : snapsError))?.message ?? null;
+    ?? (characters ? null : charsError) ?? (snapshots ? null : snapsError)) ?? null;
 
   const [editOpen, setEditOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
@@ -126,12 +127,8 @@ export default function Dashboard() {
 
   const handleUploadCover = async (file: File): Promise<string | null> => {
     if (!book?.user_id) return null;
-    try {
-      return await uploadBookCover(book.user_id, file);
-    } catch (err) {
-      console.error('Cover upload error:', err);
-      return null;
-    }
+    // Сбой показывает окно книги рядом с обложкой: здесь не перехватываем.
+    return uploadBookCover(book.user_id, file);
   };
 
   const stats = useMemo(() => {
@@ -237,14 +234,7 @@ export default function Dashboard() {
 
   if (isBookNotFound(bookError)) return <BookNotFound />;
 
-  if (error) {
-    return (
-      <div className="as page-fill--error" style={{ gap: 16 }}>
-        <div style={{ color: 'var(--danger)', fontSize: 'var(--fs-md)' }}>Ошибка загрузки: {error}</div>
-        <Link to="/books" className="btn btn--ghost" style={{ textDecoration: 'none', alignSelf: 'flex-start' }}>← К полке</Link>
-      </div>
-    );
-  }
+  if (error) return <BookLoadError error={error} backTo="/books" backLabel="К полке" />;
 
   if (!book || !chapters || !characters) {
     return (
@@ -441,7 +431,7 @@ export default function Dashboard() {
               </div>
               {recentChapters.length === 0 ? (
                 <div style={{ padding: '24px 0', color: 'var(--ink-3)', fontSize: 'var(--fs-ui)', textAlign: 'center' }}>
-                  В книге ещё нет глав. <Link to={navTo('/editor')} style={{ color: 'var(--accent)' }}>Открыть редактор →</Link>
+                  В книге ещё нет глав. <Link to={navTo('/editor')} className="tap-area" style={{ color: 'var(--accent)' }}>Открыть редактор →</Link>
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

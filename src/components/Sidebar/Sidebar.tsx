@@ -23,6 +23,7 @@ import { useProfile } from '../../lib/queries';
 import { useAuth } from '../../lib/auth';
 import { isBookOwner } from '../../lib/collaborators';
 import { DELETE_CHAPTER_CONFIRM } from '../../lib/deletedChapters';
+import { toUserMessage } from '../../lib/errors';
 
 const SB_STATUS_LABEL: Record<ChapterStatus, string> = {
   draft: 'Черновик',
@@ -129,7 +130,7 @@ export function Sidebar({
       setShareToken(token);
       copyShareLink(token);
     } catch (e) {
-      setShareError(e instanceof Error ? e.message : 'Не удалось создать ссылку');
+      setShareError(toUserMessage(e, 'Не удалось создать ссылку. Попробуйте ещё раз.'));
     } finally {
       setSharing(false);
     }
@@ -149,7 +150,7 @@ export function Sidebar({
       setShareToken(null);
       setCopied(false);
     } catch (e) {
-      setShareError(e instanceof Error ? e.message : 'Не удалось отозвать доступ');
+      setShareError(toUserMessage(e, 'Не удалось отозвать доступ. Попробуйте ещё раз.'));
     } finally {
       setSharing(false);
       setRevoking(false);

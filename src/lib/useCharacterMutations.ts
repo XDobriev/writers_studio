@@ -10,6 +10,7 @@ import { newClientUuid } from './offlineStore';
 import { charactersAdapter, charactersMutations } from './offlineAdapters';
 import { seenBefore, type SeenText } from './longText';
 import { useMutationEnv } from './useMutationEnv';
+import { toUserMessage } from './errors';
 
 interface UseCharacterMutationsOptions {
   bookId: string | undefined;
@@ -57,7 +58,7 @@ export function useCharacterMutations({
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterCharactersAll() }),
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterMembersAll() }),
       ]))
-      .catch((e: unknown) => onError(e instanceof Error ? `Упоминания в главах не обновились: ${e.message}` : 'Упоминания в главах не обновились'));
+      .catch((e: unknown) => onError(`Упоминания в главах не обновились. ${toUserMessage(e)}`));
   }, [queryClient, onError]);
 
   const onCreate = useCallback(async () => {
@@ -100,35 +101,32 @@ export function useCharacterMutations({
         onPlanLimit();
         return;
       }
-      onError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+      onError(toUserMessage(e));
     } finally {
       creatingRef.current = false;
     }
   }, [env, userId, characters, hasNextPage, queryClient, onCreated, onError, onPlanLimit, invalidateDerived]);
 
+  /** Сбой бросает: его показывает окно подтверждения. */
   const onDeleteConfirmed = useCallback(async (characterId: string) => {
     if (!characters || !env) return;
     cancelSave(characterId);
-    try {
-      // Страницу не укорачиваем до 49 при hasNextPage: ещё не загруженные персонажи стали бы недоступны.
-      const { offline } = await charactersMutations.remove(env, characterId, { paginated: hasNextPage });
-      const remaining = characters.filter((c) => c.id !== characterId);
-      queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(env.bookId), (prev) =>
-        prev ? prev.filter((r) => r.char_a_id !== characterId && r.char_b_id !== characterId) : prev,
-      );
-      if (!offline) {
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.relationshipEvents(env.bookId) });
-        invalidateDerived(env.bookId);
-        const previous = namesOf(characterId);
-        // Пустой черновик ни с кем не делил имя — пересчитывать нечего.
-        if (previous.name || previous.aliases.length > 0) resyncMentions(env.bookId, characterId, previous);
-      }
-      previousNamesRef.current.delete(characterId);
-      onDeleted(remaining, characterId);
-    } catch (e) {
-      onError(e instanceof Error ? e.message : 'Неизвестная ошибка');
+    // Страницу не укорачиваем до 49 при hasNextPage: ещё не загруженные персонажи стали бы недоступны.
+    const { offline } = await charactersMutations.remove(env, characterId, { paginated: hasNextPage });
+    const remaining = characters.filter((c) => c.id !== characterId);
+    queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(env.bookId), (prev) =>
+      prev ? prev.filter((r) => r.char_a_id !== characterId && r.char_b_id !== characterId) : prev,
+    );
+    if (!offline) {
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.relationshipEvents(env.bookId) });
+      invalidateDerived(env.bookId);
+      const previous = namesOf(characterId);
+      // Пустой черновик ни с кем не делил имя — пересчитывать нечего.
+      if (previous.name || previous.aliases.length > 0) resyncMentions(env.bookId, characterId, previous);
     }
-  }, [characters, env, queryClient, cancelSave, onDeleted, onError, invalidateDerived, hasNextPage, namesOf, resyncMentions]);
+    previousNamesRef.current.delete(characterId);
+    onDeleted(remaining, characterId);
+  }, [characters, env, queryClient, cancelSave, onDeleted, invalidateDerived, hasNextPage, namesOf, resyncMentions]);
 
   /**
    * Оптимистичный патч кэша на каждый ввод; запись уйдёт позже через `onUpdate` (debounce).
