@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import type { Book } from '../lib/supabase';
 import { LogoMark } from '../components/LogoMark';
 import { usePageMeta } from '../lib/usePageMeta';
+import { useResponsive } from '../lib/useResponsive';
 
 interface Chapter {
   id: string;
@@ -22,6 +23,8 @@ export default function ShareBook() {
   const [book, setBook] = useState<Book | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const { isMobile } = useResponsive();
 
   // Расшаренная рукопись не должна попасть в поисковую выдачу, даже если ссылка утекла.
   // path без токена: canonical не должен раскрывать доступ к книге.
@@ -40,7 +43,9 @@ export default function ShareBook() {
       const { data, error } = await supabase.rpc('get_shared_book', { p_token });
 
       if (cancelled) return;
-      if (error || !data) { setState(error ? 'error' : 'not_found'); return; }
+      // 22P02: в ссылке не uuid — её обрезали при копировании, повторять незачем
+      if (error && error.code !== '22P02') { setState('error'); return; }
+      if (error || !data) { setState('not_found'); return; }
 
       const { book: bookData, chapters: chapData } = data as unknown as { book: Book; chapters: Chapter[] };
       setBook(bookData);
@@ -52,7 +57,13 @@ export default function ShareBook() {
 
     load(token);
     return () => { cancelled = true; };
-  }, [token]);
+  }, [token, attempt]);
+
+  // С начала: иначе «Следующая» под текстом открывала бы новую главу на её последних строках.
+  function openChapter(id: string) {
+    setActiveId(id);
+    window.scrollTo({ top: 0, behavior: 'instant' }); // в CSS включена плавная: тысячи пикселей листались бы на глазах
+  }
 
   if (state === 'loading') {
     return (
@@ -79,6 +90,10 @@ export default function ShareBook() {
       <div className="as" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 0, background: 'var(--bg-deep)' }}>
         <div style={{ font: '300 6rem/1 var(--font-serif)', color: 'var(--ink-4)' }}>!</div>
         <div style={{ font: '400 1rem var(--font-serif)', color: 'var(--ink-2)', marginTop: 16 }}>Не удалось загрузить книгу</div>
+        <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginTop: 8 }}>Проверьте интернет и попробуйте ещё раз.</div>
+        <button type="button" className="btn btn--primary" style={{ marginTop: 20 }} onClick={() => { setState('loading'); setAttempt(a => a + 1); }}>
+          Повторить
+        </button>
         <Link to="/" style={{ marginTop: 24, font: '400 0.8125rem var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'underline' }}>
           На главную
         </Link>
@@ -94,7 +109,7 @@ export default function ShareBook() {
       {/* Header */}
       <header style={{ borderBottom: '1px solid var(--border-soft)', background: 'var(--bg)', position: 'sticky', top: 0, zIndex: 'var(--z-dropdown)' }}>
         <div style={{ maxWidth: 760, margin: '0 auto', padding: '0 24px', display: 'flex', alignItems: 'center', gap: 12, height: 48 }}>
-          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, padding: '12px 0', margin: '-12px 0' }}>
+          <Link to="/" className="tap-area" aria-label="Авторская студия" style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, padding: '12px 0', margin: '-12px 0' }}>
             <LogoMark size={16} />
           </Link>
           <div style={{ width: 1, height: 16, background: 'var(--border-soft)', flexShrink: 0 }} />
@@ -103,18 +118,31 @@ export default function ShareBook() {
               {book?.title}
             </div>
             {meta && (
-              <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', marginTop: 1 }}>{meta}</div>
+              <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{meta}</div>
             )}
           </div>
-          <Link to="/" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', whiteSpace: 'nowrap', textDecoration: 'none', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: '4px 10px' }}>
+          <Link to="/" className="tap-area" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', whiteSpace: 'nowrap', textDecoration: 'none', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: '4px 10px' }}>
             Открыть студию
           </Link>
         </div>
       </header>
 
-      <div style={{ flex: 1, display: 'flex', maxWidth: 1040, margin: '0 auto', width: '100%', padding: '0 24px 48px', gap: 32 }}>
-        {/* Chapter list */}
-        {chapters.length > 1 && (
+      <div style={{ flex: 1, display: 'flex', flexDirection: isMobile ? 'column' : 'row', maxWidth: 1040, margin: '0 auto', width: '100%', padding: isMobile ? '0 16px 48px' : '0 24px 48px', gap: isMobile ? 0 : 32 }}>
+        {/* Chapter list: на телефоне колонка глав оставляла тексту 40–95 px, поэтому там выпадающий список */}
+        {chapters.length > 1 && (isMobile ? (
+          <nav aria-label="Главы книги" style={{ paddingTop: 16 }}>
+            <select
+              className="input"
+              aria-label="Глава"
+              value={activeId ?? ''}
+              onChange={e => openChapter(e.target.value)}
+            >
+              {chapters.map((c, i) => (
+                <option key={c.id} value={c.id}>{i + 1}. {c.title || 'Без названия'}</option>
+              ))}
+            </select>
+          </nav>
+        ) : (
           <nav aria-label="Главы книги" style={{ flexShrink: 0, width: 200, paddingTop: 32 }}>
             <div style={{ position: 'sticky', top: 72, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', padding: '0 8px 8px' }}>
@@ -125,7 +153,7 @@ export default function ShareBook() {
                   key={c.id}
                   type="button"
                   aria-current={activeId === c.id ? true : undefined}
-                  onClick={() => setActiveId(c.id)}
+                  onClick={() => openChapter(c.id)}
                   style={{
                     display: 'flex', alignItems: 'baseline', gap: 8, padding: '5px 8px',
                     background: activeId === c.id ? 'var(--surface)' : 'transparent',
@@ -146,10 +174,10 @@ export default function ShareBook() {
               ))}
             </div>
           </nav>
-        )}
+        ))}
 
         {/* Content */}
-        <main style={{ flex: 1, minWidth: 0, paddingTop: 40 }}>
+        <main style={{ flex: 1, minWidth: 0, paddingTop: isMobile ? 24 : 40 }}>
           {chapters.length === 0 ? (
             <div style={{ font: '400 0.875rem var(--font-ui)', color: 'var(--ink-4)', textAlign: 'center', paddingTop: 64 }}>
               В этой книге пока нет глав.
@@ -161,7 +189,7 @@ export default function ShareBook() {
               </h1>
               <div
                 className="tiptap"
-                style={{ font: '400 var(--fs-title)/1.75 var(--font-serif)', color: 'var(--ink)', maxWidth: 640 }}
+                style={{ font: '400 var(--fs-title)/1.75 var(--font-serif)', color: 'var(--ink)', maxWidth: 640, overflowWrap: 'anywhere' }}
                 dangerouslySetInnerHTML={{ __html: sanitizeChapterHtml(active.content) }}
               />
               <div style={{ display: 'flex', gap: 8, marginTop: 40, paddingTop: 24, borderTop: '1px solid var(--border-soft)' }}>
@@ -171,7 +199,7 @@ export default function ShareBook() {
                     className="btn btn--ghost"
                     onClick={() => {
                       const idx = chapters.findIndex(c => c.id === activeId);
-                      if (idx > 0) setActiveId(chapters[idx - 1].id);
+                      if (idx > 0) openChapter(chapters[idx - 1].id);
                     }}
                   >
                     ← Предыдущая
@@ -184,7 +212,7 @@ export default function ShareBook() {
                     style={{ marginLeft: 'auto' }}
                     onClick={() => {
                       const idx = chapters.findIndex(c => c.id === activeId);
-                      if (idx < chapters.length - 1) setActiveId(chapters[idx + 1].id);
+                      if (idx < chapters.length - 1) openChapter(chapters[idx + 1].id);
                     }}
                   >
                     Следующая →
@@ -200,7 +228,7 @@ export default function ShareBook() {
       <footer style={{ borderTop: '1px solid var(--border-soft)', padding: '16px 24px', textAlign: 'center' }}>
         <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)' }}>
           Создано в{' '}
-          <Link to="/" style={{ color: 'var(--ink-3)', textDecoration: 'underline' }}>Авторской студии</Link>
+          <Link to="/" className="tap-area" style={{ color: 'var(--ink-3)', textDecoration: 'underline' }}>Авторской студии</Link>
         </span>
       </footer>
     </div>

@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+// Главы на странице общей ссылки: на телефоне список не отнимает ширину у текста,
+// а выбранная глава открывается с начала, а не там, где была прокрутка прошлой.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import ShareBook from './ShareBook';
+
+const layout = vi.hoisted(() => ({ isMobile: true }));
+vi.mock('../lib/useResponsive', () => ({ useResponsive: () => layout }));
+vi.mock('../lib/supabase', () => ({
+  supabase: {
+    rpc: vi.fn(async () => ({
+      data: {
+        book: { title: 'Книга' },
+        chapters: [
+          { id: 'c1', title: 'Первая', position: 0, content: '<p>Начало</p>', words: 1 },
+          { id: 'c2', title: '', position: 1, content: '<p>Продолжение</p>', words: 1 },
+        ],
+      },
+      error: null,
+    })),
+  },
+}));
+vi.mock('../lib/usePageMeta', () => ({ usePageMeta: () => {} }));
+
+let root: Root;
+async function render(isMobile: boolean) {
+  layout.isMobile = isMobile;
+  const container = document.body.appendChild(document.createElement('div'));
+  root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/share/t']}>
+        <Routes><Route path="/share/:token" element={<ShareBook />} /></Routes>
+      </MemoryRouter>,
+    );
+  });
+  return container;
+}
+
+const scrollTo = vi.fn();
+beforeEach(() => { scrollTo.mockClear(); vi.stubGlobal('scrollTo', scrollTo); });
+afterEach(() => { vi.unstubAllGlobals(); act(() => root.unmount()); document.body.innerHTML = ''; });
+
+describe('главы на странице общей ссылки', () => {
+  it('на телефоне выбираются из списка над текстом', async () => {
+    const container = await render(true);
+    const select = container.querySelector<HTMLSelectElement>('nav select')!;
+    expect(container.querySelector('nav button')).toBeNull();
+    expect([...select.options].map(o => o.textContent)).toEqual(['1. Первая', '2. Без названия']);
+
+    act(() => { select.value = 'c2'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(container.querySelector('.tiptap')!.textContent).toBe('Продолжение');
+  });
+
+  it('на компьютере остаются колонкой кнопок', async () => {
+    const container = await render(false);
+    expect(container.querySelector('nav select')).toBeNull();
+    expect(container.querySelectorAll('nav button')).toHaveLength(2);
+  });
+
+  it('логотип в шапке назван для программ чтения с экрана, мелкие ссылки удобно нажать пальцем', async () => {
+    const container = await render(true);
+    const links = [...container.querySelectorAll<HTMLAnchorElement>('a[href="/"]')];
+    expect(links.map((a) => a.getAttribute('aria-label') ?? a.textContent)).toEqual(['Авторская студия', 'Открыть студию', 'Авторской студии']);
+    expect(links.every((a) => a.classList.contains('tap-area'))).toBe(true);
+  });
+
+  it('открываются с начала: из списка и кнопками под текстом', async () => {
+    const container = await render(false);
+    const button = (text: string) => [...container.querySelectorAll('button')].find(b => b.textContent!.includes(text))!;
+    for (const [name, text] of [['Следующая', 'Продолжение'], ['Предыдущая', 'Начало'], ['Без названия', 'Продолжение']]) {
+      scrollTo.mockClear();
+      act(() => button(name).click());
+      expect(container.querySelector('.tiptap')!.textContent).toBe(text);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+    }
+  });
+});

@@ -20,6 +20,7 @@ vi.mock('../lib/supabase', () => ({
   },
 }));
 vi.mock('../lib/usePageMeta', () => ({ usePageMeta: () => {} }));
+vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 
 afterEach(() => { document.body.innerHTML = ''; });
 
