@@ -6,7 +6,7 @@ import { useMatch } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { startAutoTrial } from '../lib/profiles';
 import { applyTrial, canAutoStartTrial, startsAutoTrial } from '../lib/proTrial';
-import { useBook, useBooks, useProfile } from '../lib/queries';
+import { QUERY_KEYS, useBook, useBooks, useProfile } from '../lib/queries';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 
 export function AutoTrial() {
@@ -35,7 +35,7 @@ export function AutoTrial() {
       .then((trial) => {
         if (trial) applyTrial(queryClient, userId, trial);
         // Проба могла включиться на другом устройстве: перечитываем профиль.
-        else void queryClient.invalidateQueries({ queryKey: ['profile', userId] });
+        else void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(userId) });
       })
       .catch(() => { /* спросим снова после следующей правки или захода */ })
       .finally(() => { busy.current = false; });

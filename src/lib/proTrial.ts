@@ -6,7 +6,7 @@ import { QUERY_KEYS } from './queries';
 import type { Book } from './supabase';
 
 /** Тот же порог проверяет RPC start_auto_trial. */
-export const AUTO_TRIAL_WORDS = 500;
+const AUTO_TRIAL_WORDS = 500;
 const ENDED_NOTICE_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
