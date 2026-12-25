@@ -4,6 +4,11 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
 
 type Call = unknown[];
 const calls: Call[] = [];
+/** Адрес последнего просмотра: его шлёт hit, а при входе на страницу с токеном и уходе с неё — init. */
+const lastSentUrl = () => {
+  const arg = calls[calls.length - 1][2];
+  return typeof arg === 'string' ? arg : (arg as { url: string }).url;
+};
 
 beforeAll(() => {
   vi.stubEnv('PROD', true);
@@ -33,26 +38,24 @@ describe('Метрика: просмотры страниц в SPA', async () =>
   it('токен публичной ссылки маскируется', () => {
     history.pushState({}, '', '/share/abc123secret');
     trackPageView();
-    const last = calls[calls.length - 1];
-    expect(last[2]).toBe('https://avtorstudio.com/share/[token]');
+    expect(lastSentUrl()).toBe('https://avtorstudio.com/share/[token]');
     expect(JSON.stringify(calls)).not.toContain('abc123secret');
   });
 
   it('токен приглашения маскируется', () => {
     history.pushState({}, '', '/invite/inv123secret');
     trackPageView();
-    const last = calls[calls.length - 1];
-    expect(last[2]).toBe('https://avtorstudio.com/invite/[token]');
+    expect(lastSentUrl()).toBe('https://avtorstudio.com/invite/[token]');
     expect(JSON.stringify(calls)).not.toContain('inv123secret');
   });
 
   it('временный Telegram state не попадает в hit и referer', () => {
     history.pushState({}, '', '/login?plan=pro&tg_state=secret-login-state');
     trackPageView();
-    expect(calls[calls.length - 1][2]).toBe('https://avtorstudio.com/login?plan=pro');
+    expect(lastSentUrl()).toBe('https://avtorstudio.com/login?plan=pro');
     history.pushState({}, '', '/books');
     trackPageView();
-    expect(calls[calls.length - 1][3]).toEqual({ referer: 'https://avtorstudio.com/login?plan=pro' });
+    expect(calls[calls.length - 1][2]).toMatchObject({ referrer: 'https://avtorstudio.com/login?plan=pro' });
     expect(JSON.stringify(calls)).not.toContain('secret-login-state');
   });
 
@@ -67,7 +70,7 @@ describe('Метрика: просмотры страниц в SPA', async () =>
   ])('лишнее из адреса не уходит: %s', (from, to) => {
     history.pushState({}, '', from);
     trackPageView();
-    expect(calls[calls.length - 1][2]).toBe(`https://avtorstudio.com${to}`);
+    expect(lastSentUrl()).toBe(`https://avtorstudio.com${to}`);
     history.pushState({}, '', '/books');
     trackPageView();
     expect(JSON.stringify(calls)).not.toContain('SECRET');
@@ -86,6 +89,63 @@ describe('Метрика: просмотры страниц в SPA', async () =>
     expect(calls[calls.length - 1][2]).toBe('https://avtorstudio.com/login?plan=pro&tab=signup');
     expect(location.search).toBe('?plan=pro&tg_state=secret-tab-state');
     expect(JSON.stringify(calls)).not.toContain('secret-tab-state');
+  });
+
+  // Вебвизор и карта кликов берут location.href сами, очистка адреса на них не действует.
+  it('на странице с токеном запись останавливается, просмотр остаётся', async () => {
+    vi.resetModules();
+    history.pushState({}, '', '/login');
+    const fresh = await import('./analytics');
+    calls.length = 0;
+    fresh.initAnalyticsIfConsented();
+    expect(calls[0][2]).toMatchObject({ webvisor: true, clickmap: true, accurateTrackBounce: true, trackLinks: true });
+
+    history.pushState({}, '', '/share/SECRET');
+    fresh.trackPageView();
+    expect(calls[1]).toEqual([109723861, 'destruct']);
+    expect(calls[2][2]).toMatchObject({
+      webvisor: false, clickmap: false, accurateTrackBounce: false, trackLinks: false,
+      url: 'https://avtorstudio.com/share/[token]', referrer: 'https://avtorstudio.com/login',
+    });
+    history.pushState({}, '', '/books');
+    fresh.trackPageView();
+    expect(calls.slice(3).map((c) => c[1])).toEqual(['destruct', 'init']);
+    expect(calls[4][2]).toMatchObject({ webvisor: true, clickmap: true, referrer: 'https://avtorstudio.com/share/[token]' });
+    history.pushState({}, '', '/books/b1/editor?chapter=c1');
+    fresh.trackPageView();
+    expect(calls.slice(5).map((c) => c.slice(1, 3))).toEqual([['hit', 'https://avtorstudio.com/books/b1/editor']]);
+    expect(JSON.stringify(calls)).not.toContain('SECRET');
+  });
+
+  // Остановка Вебвизора отправляет накопленное с адресом новой страницы, поэтому на входе он уже не нужен.
+  it('пришли по приглашению: запись не включается и на странице входа', async () => {
+    vi.resetModules();
+    history.pushState({}, '', '/invite/SECRET');
+    const fresh = await import('./analytics');
+    localStorage.removeItem('cookie_consent_v1');
+    fresh.initAnalyticsIfConsented();
+    history.pushState({}, '', '/login');
+    fresh.trackPageView();
+    calls.length = 0;
+    fresh.setConsent('accepted');
+    history.pushState({}, '', '/invite/SECRET');
+    fresh.trackPageView();
+    history.pushState({}, '', '/books/b1');
+    fresh.trackPageView();
+    expect(calls.map((c) => c[1])).toEqual(['init', 'hit', 'hit']);
+    expect(calls[0][2]).toMatchObject({ webvisor: false, clickmap: false });
+    expect(JSON.stringify(calls)).not.toContain('SECRET');
+  });
+
+  it.each(['/share/SECRET', '/unsubscribe?token=SECRET', '/login#access_token=SECRET'])('открыли сразу адрес с токеном: %s', async (path) => {
+    vi.resetModules();
+    history.pushState({}, '', path);
+    const fresh = await import('./analytics');
+    calls.length = 0;
+    fresh.initAnalyticsIfConsented();
+    expect(calls).toHaveLength(1);
+    expect(calls[0][2]).toMatchObject({ webvisor: false, clickmap: false, accurateTrackBounce: false, trackLinks: false });
+    expect(JSON.stringify(calls)).not.toContain('SECRET');
   });
 
   it('цель кнопки: после согласия уходит reachGoal с её именем', () => {
