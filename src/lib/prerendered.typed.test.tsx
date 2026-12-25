@@ -35,12 +35,12 @@ afterEach(() => { act(() => root.unmount()); document.body.replaceChildren(); })
 
 it('ответы и курсор на месте после появления страницы', async () => {
   host.innerHTML = PRERENDER;
-  settlePrerender(host, document.documentElement);
-  const layer = document.getElementById('prerender')!;
-  layer.querySelector<HTMLInputElement>('#name')!.value = 'Марта';
-  const gap = layer.querySelector<HTMLTextAreaElement>('#gap')!;
+  field('name').value = 'Марта';
+  const gap = field('gap');
   gap.value = 'Шутит';
   gap.focus();
+  settlePrerender(host, document.documentElement);
+  expect(document.activeElement).toBe(gap);
 
   await mount();
   expect(document.getElementById('prerender')).toBeNull();

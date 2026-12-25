@@ -30,8 +30,11 @@ export function settlePrerender(root: HTMLElement, html: Element): void {
   if (!kept) return;
   layer = root.ownerDocument.createElement('div');
   layer.id = 'prerender';
+  // Перенос узла снимает с него фокус, а в поле уже могут печатать.
+  const active = root.ownerDocument.activeElement as HTMLElement | null;
   layer.append(...root.childNodes);
   root.before(layer);
+  if (active && layer.contains(active)) active.focus({ preventScroll: true });
   // Не display:none: страница под слоем должна мерить свои размеры по-настоящему.
   covered = root;
   root.style.cssText = 'position:absolute;top:0;left:0;width:100%;visibility:hidden';
