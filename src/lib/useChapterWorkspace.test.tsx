@@ -35,7 +35,7 @@ const onEdit = vi.fn();
 vi.mock('./useChapterSession', () => ({
   useChapterSession: (_a: unknown, opts: typeof sessionOpts) => {
     Object.assign(sessionOpts, opts);
-    return { content: '<p>t</p>', ready: true, onEdit, skipSwitchSnapshot: () => () => {} };
+    return { content: '<p>t</p>', ready: true, onEdit, onSeed: vi.fn(), skipSwitchSnapshot: () => () => {} };
   },
 }));
 
@@ -216,6 +216,30 @@ describe('useChapterWorkspace', () => {
     expect(p.get('chapter')).toBe('c2');
     expect(p.get('draft')).toBeNull();
   });
+
+  it.each([['end', ['вторая', 'третья'], 'первая вставка'], ['start', [], null]] as const)(
+    'после вставки (%s) глава показывает вставленный текст, один раз',
+    async (position, tail, shown) => {
+      structure.insertDraftToChapter.mockResolvedValue({ id: 'c2' });
+      const scrolled: (string | null)[] = [];
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.textContent); };
+      const sheet = document.createElement('div');
+      sheet.className = 'ProseMirror';
+      sheet.innerHTML = ['прежнее', 'первая вставка', ...tail].map((t) => `<p>${t}</p>`).join('');
+      document.body.append(sheet);
+      try {
+        mount('/books/b1/editor?draft=d1', undefined, [{ ...draft('d1'), content: '<p>первая вставка</p><p>вторая</p><p>третья</p>' }]);
+        await act(async () => { await ws.draftActions.onInsertDraftIntoChapter('d1', 'c2', position); });
+        act(() => { ws.contentSeeded(); });
+        act(() => { ws.contentSeeded(); });
+        expect(scrolled).toEqual(shown ? [shown] : []);
+      } finally {
+        Element.prototype.scrollIntoView = original;
+        sheet.remove();
+      }
+    },
+  );
 
   // L-26: редактор засеян старым текстом и без повторного посева записал бы его поверх вставки.
   it('пока сцена вставляется в открытую главу, редактор снят, потом берёт текст заново', async () => {
