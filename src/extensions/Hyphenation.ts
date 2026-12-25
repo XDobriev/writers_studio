@@ -7,8 +7,10 @@ import Hypher from 'hypher';
 import russian from 'hyphenation.ru';
 import type { Character } from '../lib/characters';
 import type { Location } from '../lib/locations';
+import type { Article } from '../lib/encyclopedia';
 import { findCharacterMatches, CHARACTER_HIGHLIGHT_KEY } from './CharacterHighlight';
 import { findLocationMatches } from './LocationHighlight';
+import { findArticleMatches } from './ArticleHighlight';
 
 export interface ExclusionRange {
   from: number;
@@ -19,6 +21,8 @@ export interface HyphenationOptions {
   getCharacters?: () => Character[];
   /** Места карты: их названия, как имена героев, не переносятся. */
   getLocations?: () => Location[];
+  /** Статьи энциклопедии: найденное слово тоже не переносится. */
+  getArticles?: () => Article[];
   getExclusions?: (doc: PmNode, state?: EditorState) => ExclusionRange[];
 }
 
@@ -54,6 +58,15 @@ export function collectExclusions(
   if (options?.getLocations) {
     try {
       for (const m of findLocationMatches(doc, options.getLocations())) ranges.push({ from: m.pmFrom, to: m.pmTo });
+    } catch {
+      // Игнорируем ошибки доступа
+    }
+  }
+
+  // 1в. Из статей энциклопедии
+  if (options?.getArticles) {
+    try {
+      for (const m of findArticleMatches(doc, options.getArticles())) ranges.push({ from: m.pmFrom, to: m.pmTo });
     } catch {
       // Игнорируем ошибки доступа
     }
@@ -199,6 +212,7 @@ export const Hyphenation = Extension.create<HyphenationOptions>({
     return {
       getCharacters: undefined,
       getLocations: undefined,
+      getArticles: undefined,
       getExclusions: undefined,
     };
   },

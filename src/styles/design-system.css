@@ -4542,6 +4542,19 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   text-decoration-thickness: 1px;
 }
 .focus-mode .loc-mention-first, .focus-mode .loc-mention { text-decoration: none; }
+/* Статьи энциклопедии: сплошная линия цветом чернил листа, тише героев и мест */
+.enc-mention-first {
+  cursor: pointer;
+  text-decoration: underline solid color-mix(in oklch, var(--paper-ink) 35%, transparent);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.enc-mention-first:hover, .enc-mention:hover {
+  text-decoration: underline solid var(--paper-ink-2);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.focus-mode :is(.enc-mention-first, .enc-mention) { cursor: var(--cursor-text); text-decoration: none; }
 .loc-card {
   width: 256px; padding: 12px 14px;
   background: var(--surface-2); border: 1px solid var(--border);

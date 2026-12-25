@@ -4,15 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { DemoCastContext } from '../lib/demoCast';
 import { TYPE_GLYPHS, TYPE_LABELS } from '../lib/locations';
 import type { LocationHoverState } from '../lib/useLocationHover';
-
-const CARD_W = 286;
-
-function cardPosition(x: number, y: number): { left: number; top: number } {
-  const top = Math.max(8, y - 56);
-  if (x + 14 + CARD_W <= window.innerWidth - 8) return { left: x + 14, top };
-  if (x - 14 - CARD_W >= 8) return { left: x - 14 - CARD_W, top };
-  return { left: Math.max(8, window.innerWidth - CARD_W - 8), top: y + 20 };
-}
+import { mentionCardPosition } from '../lib/useMentionHover';
 
 interface Props {
   state: LocationHoverState;
@@ -26,7 +18,7 @@ export function LocationHoverCard({ state, bookId, onMouseEnter, onMouseLeave }:
   const navigate = useNavigate();
   const demo = useContext(DemoCastContext);
   const { location, x, y } = state;
-  const { left, top } = cardPosition(x, y);
+  const { left, top } = mentionCardPosition(x, y);
   const snippet = location.role || location.description;
   return createPortal(
     <div
