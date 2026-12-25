@@ -7,7 +7,7 @@ import { isBookSearchShortcut } from '../lib/shortcuts';
 
 const BookSearchDialog = lazy(() => import('./BookSearchDialog'));
 
-const SECTIONS = new Set([undefined, 'editor', 'outline', 'corkboard', 'map', 'timeline', 'characters', 'notes', 'export']);
+const SECTIONS = new Set([undefined, 'editor', 'outline', 'corkboard', 'map', 'timeline', 'encyclopedia', 'characters', 'notes', 'export']);
 
 export default function BookSearchHost() {
   const { session, isOfflineSession } = useAuth();

@@ -1,0 +1,84 @@
+/* Раздел «Энциклопедия» (src/pages/Encyclopedia.tsx): список статей и открытая статья.
+   Карточка в тексте главы и подсветка — в design-system.css: редактор этот файл не грузит. */
+.en-heading { min-width: 0; font: 500 var(--fs-ui) var(--font-ui); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.en-body { display: grid; grid-template-columns: 288px minmax(0, 1fr); flex: 1; min-height: 0; }
+.en-body--single { grid-template-columns: minmax(0, 1fr); }
+
+.en-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border-soft); }
+.en-body--single .en-list { border-right: 0; }
+.en-head { flex-shrink: 0; max-height: 50%; overflow-y: auto; padding: 14px 14px 12px; border-bottom: 1px solid var(--border-soft); }
+.en-find {
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px;
+  border: 1px solid var(--border-input); border-radius: var(--r-2); background: var(--surface); color: var(--ink-3);
+}
+.en-find:focus-within { border-color: var(--accent); }
+.en-find input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: none; color: var(--ink); font: 400 var(--fs-ui) var(--font-ui); }
+.en-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.en-chips .chip { max-width: 100%; height: 26px; padding: 0 10px; }
+.en-link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; cursor: pointer;
+  color: var(--accent); font: 400 var(--fs-sm)/1.5 var(--font-ui); text-align: left; overflow-wrap: anywhere;
+}
+.en-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-1); }
+.en-head .en-link { margin-top: 10px; }
+.en-rename { margin-top: 10px; }
+.en-rename__act { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.en-hint { margin: 6px 0 0; color: var(--ink-3); font: 400 var(--fs-sm)/1.6 var(--font-ui); }
+
+.en-rows { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 6px 8px 20px; list-style: none; }
+.en-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; padding: 8px 10px;
+  background: none; border: 0; border-radius: var(--r-6); cursor: pointer; text-align: left;
+}
+.en-row:hover { background: var(--surface); }
+.en-row--on, .en-row--on:hover { background: var(--surface-2); }
+.en-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.en-row__name { min-width: 0; color: var(--ink); font: 500 var(--fs-lg)/1.35 var(--font-serif); overflow-wrap: anywhere; }
+.en-row__kind { flex-shrink: 0; max-width: 45%; color: var(--ink-3); font: 400 var(--fs-meta) var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.en-none { padding: 32px 14px; text-align: center; color: var(--ink-2); font: 400 var(--fs-ui) var(--font-ui); }
+.en-none p { margin: 0 0 12px; }
+
+.en-scroll { min-width: 0; min-height: 0; overflow-y: auto; }
+.en-art { box-sizing: border-box; max-width: 680px; margin: 0 auto; padding: 32px 36px 60px; }
+/* Поля статьи выглядят как текст: рамка проявляется при наведении и фокусе. */
+.en-field {
+  box-sizing: border-box; display: block; width: 100%; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; outline: none;
+  color: inherit; font: inherit; letter-spacing: inherit; resize: none; overflow: hidden;
+  box-shadow: 0 1px 0 transparent; transition: box-shadow var(--dur-hover);
+}
+.en-field::placeholder { color: var(--ink-4); opacity: 1; }
+.en-field:not([readonly]):hover { box-shadow: 0 1px 0 var(--border-strong); }
+.en-field:not([readonly]):focus { box-shadow: 0 1px 0 var(--accent); }
+.en-kindline { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.en-kind { flex: 1; min-width: 0; height: 28px; color: var(--ink-2); font: 500 var(--fs-ui) var(--font-ui); text-overflow: ellipsis; }
+.en-kind::placeholder { font-weight: 400; }
+.en-saved { flex-shrink: 0; color: var(--ink-3); font: 400 var(--fs-sm) var(--font-ui); }
+.en-saved--error { color: var(--danger); }
+.en-title { margin: 8px 0 14px; color: var(--ink); font: 600 var(--fs-display)/1.2 var(--font-serif); letter-spacing: -0.012em; }
+.en-alias { display: flex; align-items: baseline; gap: 12px; padding-bottom: 18px; border-bottom: 1px solid var(--border-soft); color: var(--ink-2); font: 400 var(--fs-ui)/1.6 var(--font-ui); }
+.en-alias > span { flex-shrink: 0; color: var(--ink-3); font-size: var(--fs-sm); }
+.en-text { margin-top: 20px; color: var(--ink); font: 400 var(--fs-title)/1.7 var(--font-serif); }
+.en-lower { display: flex; gap: 10px; margin: 24px 0 30px; color: var(--ink-2); font: 400 var(--fs-ui)/1.5 var(--font-ui); cursor: pointer; }
+.en-lower .as-checkbox { margin: 2px 0 0; border-color: var(--border-input); }
+.en-lower small { display: block; margin-top: 2px; max-width: 58ch; color: var(--ink-3); font-size: var(--fs-sm); }
+.en-ch h2 { margin: 0 0 6px; color: var(--ink); font: 600 var(--fs-title)/1.4 var(--font-serif); }
+.en-ch h2 span { margin-left: 8px; color: var(--ink-3); font: 400 var(--fs-sm) var(--font-ui); }
+.en-q { display: block; padding: 12px 0; border-top: 1px solid var(--border-soft); color: inherit; text-decoration: none; }
+.en-q__ch { display: block; margin-bottom: 3px; color: var(--ink-3); font: 400 var(--fs-sm) var(--font-ui); }
+.en-q__t { color: var(--ink-2); font: 400 var(--fs-lg)/1.55 var(--font-serif); overflow-wrap: anywhere; }
+.en-q__t b { color: var(--ink); font-weight: 600; }
+.en-q:hover .en-q__t { color: var(--ink); }
+.en-q:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.en-more { padding: 10px 0; }
+
+@media (max-width: 768px) {
+  .en-find { height: 44px; }
+  .en-find input { font-size: 16px; } /* мельче 16 px iPhone увеличивает страницу при фокусе */
+  .en-chips .chip { height: 36px; padding: 0 13px; }
+  .en-link, .en-kind { min-height: 44px; }
+  .en-rename .btn { min-height: 44px; }
+  .en-row { min-height: 48px; align-items: center; }
+  .en-art { padding: 16px 18px 40px; }
+  .en-title { font-size: var(--fs-display-sm); }
+  .en-lower { min-height: 44px; }
+}

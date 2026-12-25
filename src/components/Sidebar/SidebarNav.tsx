@@ -14,6 +14,7 @@ export function SidebarNav({ bookId }: SidebarNavProps) {
     ['book',   'Манускрипт', bookId ? `/books/${bookId}/editor` : null],
     ['char',   'Персонажи',  bookId ? `/books/${bookId}/characters` : null],
     ['clock',  'Хронология', bookId ? `/books/${bookId}/timeline` : null],
+    ['encyclopedia', 'Энциклопедия', bookId ? `/books/${bookId}/encyclopedia` : null],
     ['note',   'Заметки',    bookId ? `/books/${bookId}/notes` : null],
     ['tree',   'Структура',  bookId ? `/books/${bookId}/outline` : null],
     ['map',    'Карта мира', bookId ? `/books/${bookId}/map` : null],

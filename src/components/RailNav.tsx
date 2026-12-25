@@ -5,7 +5,7 @@ import { LogoMark } from './LogoMark';
 import { SettingsModal } from './SettingsModal';
 import { useUserDisplay } from '../lib/useUserDisplay';
 
-type RailKey = 'editor' | 'characters' | 'map' | 'timeline' | 'notes' | 'dashboard' | 'outline';
+type RailKey = 'editor' | 'characters' | 'map' | 'timeline' | 'encyclopedia' | 'notes' | 'dashboard' | 'outline';
 
 interface RailNavProps {
   active?: RailKey;
@@ -27,6 +27,7 @@ export function RailNav({ active = 'editor', bookId, style }: RailNavProps) {
     ['editor',     'book',   'Манускрипт', 'editor'],
     ['characters', 'char',   'Персонажи',  'characters'],
     ['timeline',   'clock',  'Хронология', 'timeline'],
+    ['encyclopedia', 'encyclopedia', 'Энциклопедия', 'encyclopedia'],
     ['notes',      'note',   'Заметки',    'notes'],
     ['outline',    'tree',   'Структура',  'outline'],
     ['map',        'map',    'Карта мира', 'map'],
