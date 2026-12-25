@@ -111,7 +111,7 @@ export default function Home() {
     }
   }, []);
   const [showUpgrade, setShowUpgrade] = useState(false);
-  const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import' | 'characters'>('books');
+  const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import' | 'archive' | 'characters'>('books');
   const [showImport, setShowImport] = useState(false);
   const [showFork, setShowFork] = useState(false);
   const [cloningSample, setCloningSample] = useState(false);
@@ -247,10 +247,10 @@ export default function Home() {
     }
   };
 
-  const handleImportNeedsPro = useCallback(() => {
+  const handleImportNeedsPro = useCallback((feature: 'import' | 'archive' = 'import') => {
     setShowImport(false);
     dropPendingFile();
-    setUpgradeFeature('import');
+    setUpgradeFeature(feature);
     setShowUpgrade(true);
   }, [dropPendingFile]);
 
@@ -497,7 +497,7 @@ export default function Home() {
           void clearPendingManuscript();
         }}
         userId={user?.id}
-        isPro={limits.canExportRich}
+        limits={limits}
         cover={COVERS[(books?.length ?? 0) % COVERS.length]}
         onNeedUpgrade={handleImportNeedsPro}
       />

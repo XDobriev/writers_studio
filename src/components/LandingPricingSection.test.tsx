@@ -165,7 +165,7 @@ it('в тарифах названы все форматы экспорта: Mar
   await act(async () => {
     root.render(createElement(MemoryRouter, null, createElement(LandingPricing)));
   });
-  expect(host.textContent).toContain('Экспорт: TXT, HTML и Markdown');
+  expect(host.textContent).toContain('Экспорт: TXT, HTML, Markdown и полный архив');
   expect(host.textContent).toContain('DOCX и PDF');
   act(() => root.unmount());
 });

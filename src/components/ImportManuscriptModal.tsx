@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useManuscriptImport } from '../lib/useManuscriptImport';
+import { isArchiveFileName } from '../lib/bookArchive';
 import { IMPORT_ACCEPT } from '../lib/importManuscript';
 import { getChapterParagraphPreviews, type SplitMode } from '../lib/importSplit';
 import { plural } from '../lib/i18n';
+import type { PlanLimits } from '../lib/profiles';
+import { ArchiveRestore } from './ArchiveRestore';
 import { Dialog } from './Dialog';
 import { ErrorBanner } from './ErrorBanner';
 
@@ -15,15 +18,17 @@ const MODE_LABELS: Record<SplitMode, string> = {
 /**
  * Импорт рукописи в новую книгу: выбор файла → предпросмотр глав (название книги,
  * способ разбивки, склейка соседних глав, разрезка) → «Создать книгу». Логика — useManuscriptImport.
+ * ZIP — полный архив книги: его восстанавливает ArchiveRestore.
  */
-export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, onNeedUpgrade, initialFile, onCreated }: {
+export function ImportManuscriptModal({ isOpen, onClose, userId, limits, cover, onNeedUpgrade, initialFile, onCreated }: {
   isOpen: boolean;
   onClose: () => void;
   userId: string | undefined;
-  isPro: boolean;
+  limits: PlanLimits;
   /** Цвет обложки новой книги. */
   cover: string;
-  onNeedUpgrade: () => void;
+  /** Без аргумента — формат рукописи только для Pro. */
+  onNeedUpgrade: (feature?: 'archive') => void;
   /** Рукопись, уже выбранная до входа (калькулятор авторских листов): читается сразу при открытии. */
   initialFile?: File | null;
   onCreated?: () => void;
@@ -31,12 +36,15 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, o
   const panelRef = useRef<HTMLDivElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [expandedSplitIndex, setExpandedSplitIndex] = useState<number | null>(null);
-  const imp = useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCreated });
+  const imp = useManuscriptImport({ userId, isPro: limits.canExportRich, cover, onNeedUpgrade, onCreated });
   const { state, reset, loadFile } = imp;
+  const [archiveFile, setArchiveFile] = useState<File | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const busy = state.kind === 'parsing' || state.kind === 'creating';
 
   const close = () => {
-    if (state.kind === 'creating') return;
+    if (state.kind === 'creating' || restoring) return;
+    setArchiveFile(null);
     setExpandedSplitIndex(null);
     reset();
     onClose();
@@ -52,12 +60,31 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, o
     if (isOpen) panelRef.current?.focus();
   }, [isOpen, state.kind]);
 
+  const takeFile = (file: File | undefined) => {
+    if (!file) return;
+    if (isArchiveFileName(file.name)) setArchiveFile(file);
+    else void imp.loadFile(file);
+  };
+
   const onDrop = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
     setIsDragOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file) void imp.loadFile(file);
+    takeFile(e.dataTransfer.files[0]);
   };
+
+  if (archiveFile) {
+    return (
+      <Dialog open={isOpen} onClose={close} label="Восстановление из архива" width={560} panelRef={panelRef}>
+        <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)' }}>Восстановление из архива</h2>
+        <ArchiveRestore
+          file={archiveFile} userId={userId} limits={limits} onBusy={setRestoring}
+          onReset={() => setArchiveFile(null)}
+          onClose={() => { setArchiveFile(null); onClose(); }}
+          onNeedUpgrade={() => { setArchiveFile(null); onNeedUpgrade('archive'); }}
+        />
+      </Dialog>
+    );
+  }
 
   const totalWords = imp.chapters.reduce((s, c) => s + c.words, 0);
 
@@ -76,18 +103,19 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, isPro, cover, o
         >
           <input
             type="file"
-            accept={IMPORT_ACCEPT}
+            accept={`${IMPORT_ACCEPT},.zip`}
             className="import-drop__input"
             aria-label="Выбрать файл рукописи"
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
-              if (file) void imp.loadFile(file);
+              takeFile(file);
             }}
           />
           <span className="import-drop__title">Перетащите файл сюда или нажмите, чтобы выбрать</span>
           <span className="import-drop__hint">DOCX, TXT, Markdown — бесплатно · FB2, EPUB — Pro · до 20 МБ</span>
           <span className="import-drop__hint">Главы найдём по заголовкам или строкам «Глава 1», перед созданием покажем список</span>
+          <span className="import-drop__hint">Полный архив книги из студии (ZIP) восстановится со всем содержимым</span>
         </label>
       )}
 
