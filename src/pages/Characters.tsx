@@ -543,7 +543,7 @@ export default function Characters() {
         onClose={() => setSbOpen(false)}
         book={book}
         subtitle={`персонажи · ${filtered.length}`}
-      />
+      ><></></MobileSidebarDrawer>
     </WithMode>
 
     {mutationError && (

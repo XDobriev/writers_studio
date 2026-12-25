@@ -308,7 +308,7 @@ export default function Encyclopedia() {
           onClose={() => setShowUpgrade(false)}
           onTrialActivated={() => { void createNow(); }}
         />
-        <MobileSidebarDrawer open={sidebarOpen} onClose={() => setSidebarOpen(false)} book={book} subtitle={subtitle} />
+        <MobileSidebarDrawer open={sidebarOpen} onClose={() => setSidebarOpen(false)} book={book} subtitle={subtitle}><></></MobileSidebarDrawer>
       </WithMode>
       {error && (
         <div
