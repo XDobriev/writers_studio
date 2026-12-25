@@ -37,6 +37,26 @@ it('блок про мир книги ведёт на страницу связ�
   expect(link?.closest('[aria-hidden="true"]')).toBeNull();
 });
 
+it('в блоке отношений выбор главы меняет роли обоих героев, и блок доступен программам чтения', () => {
+  mount(LandingFeatures);
+  const block = host.querySelector('.lnd-rel')!;
+  expect(block.closest('[aria-hidden="true"]')).toBeNull();
+  const roles = () => [...block.querySelectorAll('dd')].map((d) => d.textContent);
+  expect(roles()).toEqual(['Проводник', 'Заказчица']);
+  act(() => { [...block.querySelectorAll('button')].find((b) => b.textContent === 'Глава 5')!.click(); });
+  expect(roles()).toEqual(['Спутник', 'Попутчица']);
+  expect(block.textContent).toContain('Тайна.');
+  expect(block.querySelector('[aria-pressed="true"]')!.textContent).toBe('Глава 5');
+});
+
+it('лендинг называет серии, офлайн и соавторов вместе с их границами', () => {
+  mount(LandingFeatures);
+  const text = host.querySelector('.lnd-also')!.textContent!;
+  expect(text).toContain('Вторая книга доступна на Pro');
+  expect(text).toContain('которую вы уже открывали на этом устройстве');
+  expect(text).toContain('до трёх соавторов');
+});
+
 it('первый шаг ведёт на страницу переноса из Word', () => {
   mount(LandingProcess);
   expect(host.querySelector('a[href="/import-docx"]')?.textContent).toContain('Word');

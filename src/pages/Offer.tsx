@@ -2,8 +2,7 @@ import { Link } from 'react-router-dom';
 import { LogoMark } from '../components/LogoMark';
 import { usePageMeta } from '../lib/usePageMeta';
 import { breadcrumbJsonLd, useJsonLd } from '../lib/useJsonLd';
-import { LIFETIME_PRICE, PRO_PRICES, formatRub, isGrandfatheringActive, proPrice } from '../lib/pricing';
-import { plural } from '../lib/i18n';
+import { LIFETIME_PRICE, LIFETIME_SLOTS_TOTAL, PRO_PRICES, formatRub, isGrandfatheringActive, lifetimeSlotsLeft, proPrice } from '../lib/pricing';
 import { useLifetimeSlots } from '../lib/useLifetimeSlots';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -22,6 +21,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function Offer() {
   const early = isGrandfatheringActive();
   const lifetimeSlots = useLifetimeSlots();
+  const slotsLeft = lifetimeSlotsLeft(lifetimeSlots);
   const proMonthly = proPrice('monthly', early);
   const proAnnual = proPrice('annual', early);
 
@@ -88,14 +88,11 @@ export default function Offer() {
             <strong>Lifetime — {formatRub(LIFETIME_PRICE)}, единоразово.</strong><br />
             Включает всё из тарифа Pro плюс все будущие обновления Pro без дополнительной оплаты.
             Предложение ограничено количеством мест по цене раннего доступа.{' '}
-            {lifetimeSlots === null ? (
-              <>Актуальное число свободных мест указано на странице <Link to="/#pricing" style={{ color: 'var(--accent)' }}>тарифов</Link>.</>
-            ) : lifetimeSlots === 0 ? (
+            Всего {LIFETIME_SLOTS_TOTAL} мест.{' '}
+            {lifetimeSlots === 0 ? (
               <strong data-testid="lifetime-slots">Места закончились.</strong>
-            ) : (
-              <strong data-testid="lifetime-slots">
-                Сейчас осталось {lifetimeSlots} {plural(lifetimeSlots, 'место', 'места', 'мест')}.
-              </strong>
+            ) : slotsLeft && (
+              <strong data-testid="lifetime-slots">Сейчас осталось {slotsLeft}.</strong>
             )}
           </p>
           <p>

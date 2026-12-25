@@ -1,3 +1,5 @@
+import { plural } from './i18n';
+
 export type BillingInterval = 'monthly' | 'annual';
 
 /** Боевые цены. Должны совпадать с create-payment-url/index.ts и офертой /offer. */
@@ -7,6 +9,15 @@ export const PRO_PRICES: Record<'base' | 'grandfathered', Record<BillingInterval
 };
 
 export const LIFETIME_PRICE = 4990;
+export const LIFETIME_SLOTS_TOTAL = 50;
+
+/**
+ * «20 мест» — подпись остатка Lifetime. Пока мест больше двадцати, остаток не показываем: «осталось 50 из 50»
+ * говорит только о том, что никто ещё не купил. `null` — показывать нечего.
+ */
+export function lifetimeSlotsLeft(slots: number | null): string | null {
+  return slots !== null && slots > 0 && slots <= 20 ? `${slots} ${plural(slots, 'место', 'места', 'мест')}` : null;
+}
 
 /** Ранняя цена для новых покупателей. Зеркалит Secret GRANDFATHERING_ENDS_AT. */
 const GRANDFATHERING_ENDS_AT = '2026-09-01';

@@ -23,6 +23,7 @@ export const routes = [
       'src/pages/Landing.tsx',
       'src/components/LandingHeroEditor.tsx',
       'src/components/LandingFeaturesSection.tsx',
+      'src/components/LandingRelations.tsx',
       'src/components/LandingProcessSection.tsx',
       'src/components/LandingPricingSection.tsx',
       'src/lib/pricing.ts',
@@ -39,6 +40,7 @@ export const routes = [
   { loc: '/privacy', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Privacy.tsx', 'src/components/LegalPage.tsx'] },
   { loc: '/consent', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Consent.tsx', 'src/components/LegalPage.tsx'] },
   { loc: '/changelog', changefreq: 'weekly', priority: '0.4', sources: ['src/pages/Changelog.tsx'] },
+  { loc: '/roadmap', changefreq: 'monthly', priority: '0.4', sources: ['src/pages/Roadmap.tsx'] },
 ];
 
 function git(args, cwd) {

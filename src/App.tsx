@@ -61,6 +61,7 @@ const Privacy    = lazy(() => import('./pages/Privacy'));
 const Consent    = lazy(() => import('./pages/Consent'));
 const Terms      = lazy(() => import('./pages/Terms'));
 const Changelog  = lazy(() => import('./pages/Changelog'));
+const Roadmap  = lazy(() => import('./pages/Roadmap'));
 const Offer      = lazy(() => import('./pages/Offer'));
 const ImportDocxPage = lazy(() => import('./pages/ImportDocxPage'));
 const AuthorSheetPage = lazy(() => import('./pages/AuthorSheetPage'));
@@ -154,6 +155,7 @@ function AnimatedRoutes() {
       <Route path="/consent" element={<PageMotion><Consent /></PageMotion>} />
       <Route path="/terms" element={<PageMotion><Terms /></PageMotion>} />
       <Route path="/changelog" element={<PageMotion><Changelog /></PageMotion>} />
+      <Route path="/roadmap" element={<PageMotion><Roadmap /></PageMotion>} />
       <Route path="/offer" element={<PageMotion><Offer /></PageMotion>} />
       <Route path="/import-docx" element={<PageMotion><ImportDocxPage /></PageMotion>} />
       <Route path="/avtorskiy-list" element={<PageMotion><AuthorSheetPage /></PageMotion>} />

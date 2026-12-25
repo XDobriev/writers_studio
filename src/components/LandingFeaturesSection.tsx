@@ -6,6 +6,7 @@ import {
   featTextVariantsRev, featMockVariantsRev,
   revealVariants,
 } from '../lib/motion';
+import { LandingRelations } from './LandingRelations';
 import { SectionLabel } from './LandingSectionLabel';
 import { useMediaQuery } from '../lib/useResponsive';
 
@@ -602,10 +603,12 @@ function FeatureRowFull({ headline, body, mock }: { headline: string; body: stri
   );
 }
 
-function FeatureRow({ headline, body, link, mock, reverse, noBrowserChrome, mockHeight, largeHeadline }: {
+function FeatureRow({ headline, body, link, mock, live, reverse, noBrowserChrome, mockHeight, largeHeadline }: {
   headline: string; body: string;
   link?: { to: string; label: string };
   mock: ReactNode; reverse?: boolean;
+  /** Блок справа рабочий, а не нарисованный: виден программам чтения с экрана и подстраивает высоту. */
+  live?: boolean;
   noBrowserChrome?: boolean;
   mockHeight?: number;
   largeHeadline?: boolean;
@@ -622,8 +625,8 @@ function FeatureRow({ headline, body, link, mock, reverse, noBrowserChrome, mock
         <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480 }}>{body}</p>
         {link && <Link to={link.to} className="lnd-more-link">{link.label}</Link>}
       </motion.div>
-      <motion.div variants={reverse ? featMockVariantsRev : featMockVariants} aria-hidden="true">
-        {noBrowserChrome
+      <motion.div variants={reverse ? featMockVariantsRev : featMockVariants} aria-hidden={live ? undefined : 'true'}>
+        {live ? <div data-theme="dark">{mock}</div> : noBrowserChrome
           ? (
             <div data-theme="dark">
               <div className="lnd-browser-mock" style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', boxShadow: '0 0 0 1px var(--border), 0 24px 72px oklch(0 0 0 / 0.55)', height: mockHeight ?? 380 }}>
@@ -659,7 +662,6 @@ export function LandingFeatures() {
         <FeatureRow
           headline="Весь мир книги — рядом с главой."
           body="Всё что нужно автору длинной формы — без выхода из проекта. События хронологии привязываются к главам, локации живут на карте мира. Свяжите персонажа с главой — он автоматически появится в её обзоре."
-          link={{ to: '/svyazi-personazhey', label: 'Как вести связи героев по главам' }}
           mock={<MockWorld />}
           noBrowserChrome
           mockHeight={480}
@@ -667,6 +669,27 @@ export function LandingFeatures() {
         />
         <FeatureRow
           reverse
+          live
+          headline="Отношения героев меняются по главам."
+          body="В третьей главе они союзники, в девятой уже враги. Выберите главу, и граф покажет, кем герои были друг другу в этот момент. У каждой стороны своя роль, а тайную связь можно пометить."
+          link={{ to: '/svyazi-personazhey', label: 'Как вести связи героев по главам' }}
+          mock={<LandingRelations />}
+        />
+        <dl className="lnd-also">
+          <div>
+            <dt>Второй том не с нуля</dt>
+            <dd>Перенесите в новую книгу героев со связями, карту, заметки и хронологию. Первый том не изменится. Вторая книга доступна на Pro.</dd>
+          </div>
+          <div>
+            <dt>Пишите без интернета</dt>
+            <dd>Книга, которую вы уже открывали на этом устройстве, доступна и без сети. Правки отправятся, когда связь вернётся.</dd>
+          </div>
+          <div>
+            <dt>Пишите вместе</dt>
+            <dd>Пригласите до трёх соавторов по почте или ссылке.</dd>
+          </div>
+        </dl>
+        <FeatureRow
           headline="Серия дней без упрёков."
           body="Серия показывает, сколько дней вы писали подряд. Пропустили день — счёт начнётся заново, но всё написанное и карта активности останутся. Жизнь случается, и чувство вины не помогает закончить книгу."
           mock={<MockDashboard />}

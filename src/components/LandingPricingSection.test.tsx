@@ -129,6 +129,14 @@ describe('тарифы лендинга', () => {
     expect(url).toBe('/');
   });
 
+  it('Lifetime молчит об остатке, пока мест больше двадцати', async () => {
+    slots = 21;
+    await renderPricing();
+    expect(host.textContent).toContain('Купить Lifetime');
+    expect(host.textContent).toContain('Только первые 50 покупателей');
+    expect(host.textContent).not.toContain('Осталось');
+  });
+
   it('Lifetime показывает остаток мест, когда он известен', async () => {
     await renderPricing();
 

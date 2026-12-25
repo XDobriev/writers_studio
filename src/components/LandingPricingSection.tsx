@@ -10,11 +10,10 @@ import { RecurringConsent } from './RecurringConsent';
 import { useAuth } from '../lib/auth';
 import { trackGoal } from '../lib/analytics';
 import { checkCheckoutPlan, PENDING_CONSENT_KEY, isRecurringPlan, startCheckout } from '../lib/checkout';
-import { plural } from '../lib/i18n';
 import type { BillingInterval } from '../lib/pricing';
 import {
-  LIFETIME_PRICE, PRO_PRICES, formatRub,
-  isGrandfatheringActive, planKeyFor, proPrice,
+  LIFETIME_PRICE, LIFETIME_SLOTS_TOTAL, PRO_PRICES, formatRub,
+  isGrandfatheringActive, lifetimeSlotsLeft, planKeyFor, proPrice,
 } from '../lib/pricing';
 
 type PlanKey = 'pro' | 'pro_annual' | 'lifetime' | null;
@@ -90,10 +89,7 @@ export function LandingPricing() {
     }
   };
 
-  // Пока число не пришло (или запрос не удался), остаток не показываем вовсе: «Осталось …» выглядит сломанным.
-  const slotsText = lifetimeSlots !== null
-    ? `${lifetimeSlots} ${plural(lifetimeSlots, 'место', 'места', 'мест')}`
-    : null;
+  const slotsText = lifetimeSlotsLeft(lifetimeSlots);
 
   const tiers = [
     {
@@ -141,7 +137,7 @@ export function LandingPricing() {
         ['Приоритетная поддержка', true],
         ['Имя в титрах первых авторов', true],
         ['Закрытое сообщество авторов', true],
-        [`Только первые 50 покупателей`, true],
+        [`Только первые ${LIFETIME_SLOTS_TOTAL} покупателей`, true],
       ] as [string, boolean][],
       cta: 'Купить Lifetime', accent: false, tag: slotsText ? `Осталось ${slotsText}` : null, planKey: 'lifetime' as PlanKey,
     },

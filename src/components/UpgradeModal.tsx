@@ -5,12 +5,11 @@ import { useAuth } from '../lib/auth';
 import { useProfile } from '../lib/queries';
 import { useFeatureFlag } from '../lib/useFeatureFlag';
 import { toUserMessage } from '../lib/errors';
-import { plural } from '../lib/i18n';
 import { Dialog } from './Dialog';
 import { BillingIntervalToggle } from './BillingIntervalToggle';
 import { RecurringConsent } from './RecurringConsent';
 import type { BillingInterval } from '../lib/pricing';
-import { LIFETIME_PRICE, formatRub, planKeyFor, proPrice } from '../lib/pricing';
+import { LIFETIME_PRICE, formatRub, lifetimeSlotsLeft, planKeyFor, proPrice } from '../lib/pricing';
 
 const PRO_FEATURES = [
   'Безлимитное количество книг',
@@ -99,6 +98,7 @@ export function UpgradeModal({ onClose, skipPro = false }: Props) {
     };
   }, []);
 
+  const slotsLeft = lifetimeSlotsLeft(lifetimeSlots);
   const showLifetime = !slotsError && lifetimeSlots !== null && lifetimeSlots > 0;
 
   return (
@@ -263,14 +263,14 @@ export function UpgradeModal({ onClose, skipPro = false }: Props) {
                 <span style={{ font: '600 var(--fs-md) var(--font-ui)', color: 'var(--ink)' }}>Lifetime</span>
                 <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)', marginLeft: 8 }}>один раз · навсегда</span>
               </div>
-              <span style={{
+              {slotsLeft && <span style={{
                 font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.08em',
                 color: 'var(--accent)', background: 'var(--accent-soft)',
                 border: '1px solid color-mix(in oklch, var(--accent) 30%, transparent)',
                 borderRadius: 5, padding: '2px 7px',
               }}>
-                {lifetimeSlots} {plural(lifetimeSlots ?? 0, 'место', 'места', 'мест')}
-              </span>
+                {slotsLeft}
+              </span>}
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 10 }}>
               <span style={{ font: '700 var(--fs-headline) var(--font-ui)', color: 'var(--ink)', letterSpacing: '-0.03em' }}>{formatRub(LIFETIME_PRICE)}</span>

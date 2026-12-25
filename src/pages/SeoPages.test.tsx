@@ -9,6 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 import ImportDocxPage from './ImportDocxPage';
 import CharacterLinksPage from './CharacterLinksPage';
 import Changelog from './Changelog';
+import Roadmap from './Roadmap';
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -93,6 +94,18 @@ describe('Поисковые страницы и метаданные (G-22)', (
   it('/changelog содержит ссылку на демо внизу страницы', () => {
     mount(createElement(Changelog));
     expect(host!.querySelector('a[href="/demo"]')).not.toBeNull();
+  });
+
+  it('/roadmap разделяет сделанное и планы, не обещает сроков и известна всем спискам страниц', () => {
+    mount(createElement(Roadmap));
+    expect([...host!.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['В работе', 'Дальше', 'Сделано']);
+    const plans = [...host!.querySelectorAll('dl')].map((d) => d.textContent).join(' ');
+    expect(plans).toContain('Полный архив книги');
+    expect(plans).not.toMatch(/20\d\d|январ|феврал|март/i);
+    expect(host!.querySelector('a[href="/changelog"]')).not.toBeNull();
+    for (const file of ['scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt', 'src/pages/Landing.tsx', 'src/pages/Changelog.tsx']) {
+      expect(readFileSync(resolve(process.cwd(), file), 'utf8'), file).toContain('/roadmap');
+    }
   });
 
   it('index.html содержит валидный JSON-LD с месячным периодом и годовой ценой Pro и пререндер новых страниц', () => {
