@@ -102,7 +102,7 @@
         try {
           var p = location.pathname.replace(/\/+$/, '') || '/';
           if (p === '/index.html') p = '/';
-          var prerendered = p === '/' || p === '/privacy' || p === '/consent' || p === '/terms' || p === '/offer' || p === '/changelog' || p === '/roadmap' || p === '/import-docx' || p === '/svyazi-personazhey' || p === '/avtorskiy-list' || p === '/anketa-personazha' || p === '/programmy-dlya-pisateley';
+          var prerendered = p === '/' || p === '/privacy' || p === '/consent' || p === '/terms' || p === '/offer' || p === '/changelog' || p === '/roadmap' || p === '/import-docx' || p === '/svyazi-personazhey' || p === '/avtorskiy-list' || p === '/anketa-personazha' || p === '/generator-imen' || p === '/programmy-dlya-pisateley';
           // Update canonical to current page for non-prerendered routes
           var c = document.querySelector('link[rel="canonical"]');
           if (c && !prerendered) c.href = location.origin + p;

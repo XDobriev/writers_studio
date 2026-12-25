@@ -66,6 +66,7 @@ const Offer      = lazy(() => import('./pages/Offer'));
 const ImportDocxPage = lazy(() => import('./pages/ImportDocxPage'));
 const AuthorSheetPage = lazy(() => import('./pages/AuthorSheetPage'));
 const CharacterSheetPage = lazy(() => import('./pages/CharacterSheetPage'));
+const NameGeneratorPage = lazy(() => import('./pages/NameGeneratorPage'));
 const WritingAppsPage = lazy(() => import('./pages/WritingAppsPage'));
 const CharacterLinksPage = lazy(() => import('./pages/CharacterLinksPage'));
 const ShareBook  = lazy(() => import('./pages/ShareBook'));
@@ -160,6 +161,7 @@ function AnimatedRoutes() {
       <Route path="/import-docx" element={<PageMotion><ImportDocxPage /></PageMotion>} />
       <Route path="/avtorskiy-list" element={<PageMotion><AuthorSheetPage /></PageMotion>} />
       <Route path="/anketa-personazha" element={<PageMotion><CharacterSheetPage /></PageMotion>} />
+      <Route path="/generator-imen" element={<PageMotion><NameGeneratorPage /></PageMotion>} />
       <Route path="/programmy-dlya-pisateley" element={<PageMotion><WritingAppsPage /></PageMotion>} />
       <Route path="/svyazi-personazhey" element={<PageMotion><CharacterLinksPage /></PageMotion>} />
       <Route path="/payment-success" element={<PageMotion><Guard><PaymentSuccess /></Guard></PageMotion>} />

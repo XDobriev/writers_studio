@@ -35,6 +35,7 @@ export const routes = [
   { loc: '/svyazi-personazhey', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/CharacterLinksPage.tsx'] },
   { loc: '/avtorskiy-list', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/AuthorSheetPage.tsx', 'src/components/AuthorSheetCalculator.tsx'] },
   { loc: '/anketa-personazha', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/CharacterSheetPage.tsx', 'src/components/CharacterQuestionnaire.tsx', 'src/data/characterQuestions.ts'] },
+  { loc: '/generator-imen', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/NameGeneratorPage.tsx', 'src/components/NameGenerator.tsx', 'src/data/nameParts.ts', 'src/lib/nameGenerator.ts'] },
   { loc: '/programmy-dlya-pisateley', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/WritingAppsPage.tsx', 'src/components/WritingAppsTable.tsx', 'src/data/writingApps.ts'] },
   { loc: '/terms', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Terms.tsx'] },
   { loc: '/privacy', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Privacy.tsx', 'src/components/LegalPage.tsx'] },
