@@ -2,12 +2,10 @@
 // Письмо транзакционное (по действию владельца), без согласия на рассылку и без List-Unsubscribe.
 import { clip, escapeHtml } from './crypto.ts';
 import { emailLayout } from './emailLayout.ts';
-import { isDeliverableEmail } from './email.ts';
+import { parseAddress } from './email.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SITE_URL = 'https://avtorstudio.com';
-// То же правило, что в create_book_invitation: «x<имя@почта>» — тот же ящик под новой строкой.
-const NOT_IN_ADDRESS = /[<>()[\],;:"\\]|\.$/;
 
 export type InviteRole = 'editor' | 'viewer';
 
@@ -31,10 +29,8 @@ export function parseInviteRequest(raw: string): InviteRequest {
   if (typeof bookId !== 'string' || !UUID_RE.test(bookId)) return { ok: false };
   if (role !== 'editor' && role !== 'viewer') return { ok: false };
   if (email === undefined || email === null || email === '') return { ok: true, bookId, email: null, role };
-  if (typeof email !== 'string') return { ok: false };
-  const normalized = email.trim().toLowerCase();
-  if (normalized.length > 254 || !isDeliverableEmail(normalized) || NOT_IN_ADDRESS.test(normalized)) return { ok: false };
-  return { ok: true, bookId, email: normalized, role };
+  const normalized = parseAddress(email);
+  return normalized ? { ok: true, bookId, email: normalized, role } : { ok: false };
 }
 
 /**

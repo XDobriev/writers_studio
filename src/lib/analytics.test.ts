@@ -60,6 +60,7 @@ describe('Метрика: просмотры страниц в SPA', async () =>
   it.each([
     ['/reset-password?token_hash=SECRET&type=recovery', '/reset-password'],
     ['/unsubscribe?token=SECRET', '/unsubscribe'],
+    ['/confirm-email?token=SECRET', '/confirm-email'],
     ['/payment-success?OutSum=399&InvId=SECRET&Shp_user_id=SECRET&SignatureValue=SECRET', '/payment-success'],
     ['/login?tab=signup&id=SECRET&hash=SECRET', '/login?tab=signup'],
     ['/reset-password#access_token=SECRET&type=recovery', '/reset-password'],

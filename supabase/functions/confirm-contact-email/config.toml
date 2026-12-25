@@ -1,0 +1,2 @@
+[functions.confirm-contact-email]
+verify_jwt = true

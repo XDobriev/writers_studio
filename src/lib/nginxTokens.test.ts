@@ -30,6 +30,7 @@ const WITH_TOKEN = [
   `/invite/${SECRET}/`,
   `/reset-password?token_hash=${SECRET}&type=recovery`,
   `/unsubscribe?token=${SECRET}`,
+  `/confirm-email?token=${SECRET}`,
   // Возврат из Telegram: по этим данным с подписью можно войти в аккаунт ещё 15 минут.
   `/login?tg_state=s&id=1&auth_date=2&hash=${SECRET}`,
   `/sb/auth/v1/verify?type=recovery&token=${SECRET}`,
