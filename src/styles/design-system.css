@@ -4020,7 +4020,6 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 /* Имя героя крупное и само служит заголовком: вместо яркой рамки фокуса — черта под строкой */
 .char-name { border: 0; border-bottom: 1px solid transparent; border-radius: 0; }
 .char-name:focus { outline: none; border-bottom-color: var(--border-input); }
-.char-name:read-only:focus { border-bottom-color: transparent; }
 .char-portrait {
   border-radius: var(--r-2);
   background: linear-gradient(160deg, var(--surface-2), var(--surface));
