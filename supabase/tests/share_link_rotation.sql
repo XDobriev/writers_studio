@@ -1,4 +1,4 @@
--- Проверка 20261222190000_rotate_share_link_on_member_removal.sql. Запускать в изолированном окружении.
+-- Проверка 20261222190000_rotate_share_link_on_member_removal.sql и 20261225160500_rotate_share_link_on_account_deletion.sql. Запускать в изолированном окружении.
 begin;
 
 create or replace function pg_temp.act(p_uid uuid) returns void
@@ -72,6 +72,19 @@ begin
   if (select share_token from public.books where id = bare) is not null then
     raise exception 'появилась ссылка, которую владелец не создавал';
   end if;
+
+  -- соавтор удалил аккаунт: ссылка тоже меняется
+  insert into public.book_collaborators (book_id, user_id, role) values (book, v, 'viewer');
+  select share_token into old_token from public.books where id = book;
+  delete from auth.users where id = v;
+  if exists (select 1 from public.book_collaborators where user_id = v) then raise exception 'соавтор остался после удаления аккаунта'; end if;
+  select share_token into t from public.books where id = book;
+  if t is null or t = old_token then raise exception 'ссылка не заменена после удаления аккаунта соавтора'; end if;
+
+  -- владелец удаляет аккаунт вместе с книгой, у которой есть соавтор
+  insert into public.book_collaborators (book_id, user_id, role) values (book, s, 'viewer');
+  delete from auth.users where id = o;
+  if exists (select 1 from public.books where id = book) then raise exception 'книга осталась после удаления владельца'; end if;
 end $$;
 
 rollback;

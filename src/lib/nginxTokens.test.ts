@@ -49,6 +49,12 @@ describe('nginx: токены в адресах', () => {
     expect(nginxMap('as_log_referer')(`https://avtorstudio.com${path}`)).toBe(`https://avtorstudio.com${path}`);
   });
 
+  it('error-лог входа не пишет строку запроса: в ней токен целиком', () => {
+    const auth = conf.match(/^ {4}location \^~ \/(?:sb\/)?auth\/ \{\n[\s\S]*?\n {4}\}/gm) ?? [];
+    expect(auth).toHaveLength(2);
+    for (const location of auth) expect(location).toMatch(/^ {8}error_log \/var\/log\/nginx\/error\.log crit;$/m);
+  });
+
   it('все серверы пишут лог в этом формате', () => {
     const servers = conf.match(/^server \{$/gm) ?? [];
     expect(conf.match(/^ {4}access_log \/var\/log\/nginx\/access\.log as_redacted;$/gm)).toHaveLength(servers.length);
