@@ -70,6 +70,7 @@ import { updateCharacter } from './characters';
 import { updateTimelineEvent } from './timeline';
 import { updateLocation } from './locations';
 import { updateNote } from './notes';
+import { updateArticle } from './encyclopedia';
 import { FOREIGN_TEXT_EVENT } from './foreignText';
 import { clearOfflineStore, listOfflineConflicts } from './offlineStore';
 
@@ -231,6 +232,14 @@ describe('чужой текст не затирается молча', () => {
     await updateLocation('l1', { description: 'С ноутбука.' }, { description: '' });
 
     expect(copies()[0].text).toContain('Локация «Порт»');
+  });
+
+  it('статья энциклопедии', async () => {
+    put('encyclopedia_articles', { id: 'a1', book_id: 'b1', title: 'Синяя папка', body: 'С телефона.', updated_at: 't0' });
+    await updateArticle('a1', { body: 'С ноутбука.' }, { body: 'Было.' });
+    expect(get('encyclopedia_articles', 'a1')?.body).toBe('С ноутбука.');
+    expect(copies()[0].text).toContain('Статья «Синяя папка» · Описание');
+    expect(copies()[0].text).toContain('С телефона.');
   });
 
   it('заметка: копия остаётся при той же главе', async () => {

@@ -14,6 +14,7 @@ export const LONG_TEXT_FIELDS = {
   timeline_events: { description: 'Описание' },
   locations: { description: 'Описание' },
   notes: { text: 'Текст' },
+  encyclopedia_articles: { body: 'Описание' },
 } as const;
 
 export type LongTextTable = keyof typeof LONG_TEXT_FIELDS;
