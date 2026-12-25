@@ -10,7 +10,9 @@ Do not force-add private context, credentials or handoff files to this public re
 
 Stop the first agent, then open the same checkout in the next client. Ask it to
 continue the current task from the common instructions and handoff. Chat history
-is not shared. Use a different worktree for concurrent work, with explicit scope.
+is not shared. One agent works in the checkout at a time: if another session is
+active or has uncommitted changes, do not switch branches or make a copy, ask the
+owner. Use a separate worktree only when the owner explicitly asks for one.
 
 `node scripts/agent-handoff.mjs show` reads the current branch's saved task and
 compares its Git facts with current files. `list` shows tasks on other branches.

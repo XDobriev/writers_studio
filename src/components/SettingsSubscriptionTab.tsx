@@ -9,7 +9,7 @@ import { RecurringConsent } from './RecurringConsent';
 import { planLimits } from '../lib/profiles';
 
 const PLAN_META: Record<Plan, { name: string; desc: string }> = {
-  free:     { name: 'Бесплатный план', desc: '1 книга · базовый редактор · без экспорта' },
+  free:     { name: 'Бесплатный план', desc: '1 книга · базовый редактор · экспорт в TXT, HTML и Markdown' },
   pro:      { name: 'Pro',             desc: 'Безлимит книг · все функции · экспорт' },
   lifetime: { name: 'Lifetime',        desc: 'Безлимит книг · все функции · навсегда' },
 };
