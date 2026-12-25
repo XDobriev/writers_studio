@@ -65,9 +65,9 @@ export async function inviteCollaborator(input: {
 export async function acceptInvitation(token: string): Promise<string> {
   const { data, error } = await supabase.rpc('accept_book_invitation', { p_token: token });
   if (error || typeof data !== 'string') {
-    // P0002 — токен неизвестен, просрочен, уже использован или выписан на другой адрес: причину не раскрываем.
+    // P0002 — токен неизвестен, просрочен, уже использован или это своя книга: причину не раскрываем.
     if (error?.code === 'P0002') {
-      throw new CollaboratorError('invalid_invitation', 'Приглашение недействительно: оно просрочено, уже использовано или выписано на другой адрес.');
+      throw new CollaboratorError('invalid_invitation', 'Приглашение недействительно: оно просрочено, уже использовано или ведёт в вашу собственную книгу.');
     }
     throw new CollaboratorError('unknown', 'Не удалось принять приглашение. Проверьте соединение и попробуйте ещё раз.');
   }
@@ -93,6 +93,13 @@ export async function listCollaborators(bookId: string): Promise<CollaboratorEnt
     createdAt: r.created_at,
     expiresAt: r.expires_at,
   }));
+}
+
+/** Как назвать соавтора в списке: у вошедших через Telegram и VK почта служебная, она ничего не говорит. */
+export function collaboratorLabel(email: string | null): string {
+  if (email?.endsWith('@telegram.local')) return 'Соавтор, вход через Telegram';
+  if (email?.endsWith('@vk.local')) return 'Соавтор, вход через VK';
+  return email ?? 'Соавтор';
 }
 
 export async function removeCollaborator(bookId: string, userId: string): Promise<void> {

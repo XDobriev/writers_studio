@@ -18,7 +18,7 @@ import type { TimelineEventPatch, TimelineEventType } from './timeline';
 import type { LocationPatch } from './locations';
 import type { ConnectionPatch } from './connections';
 import { clearAllDrafts, clearDraft, forgetDraftAside, forgetLostText, listDraftsAside, listLostTexts } from './chapterDrafts';
-import { forgetSpellcheckChoice } from './spellcheckSetting';
+import { adoptSpellcheckOwner, forgetSpellcheckChoice } from './spellcheckSetting';
 import { htmlToText } from './htmlUtils';
 import { longTextOf, mergeSeen, type SeenText } from './longText';
 import { containsWhole } from './textContainment';
@@ -2073,6 +2073,7 @@ export function ensureOfflineStoreOwner(userId: string): Promise<void> {
     if (prev !== userId) {
       await setMetaRaw('ownerUserId', userId);
     }
+    adoptSpellcheckOwner(userId);
     await restoreKeptEditsRaw();
   });
   ownerBarrier = check;

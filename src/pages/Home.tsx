@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Skeleton } from '../components/Skeleton';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { SectionEmptyState } from '../components/SectionEmptyState';
 import { toUserMessage } from '../lib/errors';
@@ -53,6 +52,20 @@ const GRID_STYLE = {
   gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
   gap: 24,
 } as const;
+
+/** Повторяет сетку и размер карточек книг, чтобы страница не перестраивалась после загрузки. */
+function ShelfSkeleton() {
+  return (
+    <div style={GRID_STYLE} aria-hidden="true" data-testid="shelf-skeleton">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="book-card" style={{ pointerEvents: 'none' }}>
+          <div className="skeleton" style={{ height: 180, borderRadius: 0, background: 'var(--surface-2)' }} />
+          <div className="skeleton" style={{ height: 88, borderRadius: 0 }} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Home() {
   const { user } = useAuth();
@@ -384,7 +397,7 @@ export default function Home() {
           </SectionEmptyState>
         )}
 
-        {books == null && !booksError && <Skeleton lines={3} height={64} gap={14} />}
+        {books == null && !booksError && <ShelfSkeleton />}
 
         {/* ─── Empty state ─── */}
         {books && books.length === 0 && sharedBooks.length === 0 && (

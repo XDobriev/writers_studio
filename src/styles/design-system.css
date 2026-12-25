@@ -1125,6 +1125,9 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 .status::-webkit-scrollbar { display: none; }
 .status > * { flex-shrink: 0; }
 .status-dot { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--ok); }
+/* Телефон: строка умещается без прокрутки вбок; серия есть в обзоре книги */
+@media (max-width: 479px) { .status { gap: 8px; } }
+@media (max-width: 429px) { .status__streak { display: none; } }
 .status-icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px;
@@ -1337,12 +1340,14 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
   position: fixed; inset: 0; z-index: var(--z-modal);
   background: var(--scrim);
   display: flex; align-items: center; justify-content: center;
-  padding: 16px;
+  /* --kb-* ставит useKeyboardInset, пока часть экрана закрыта клавиатурой телефона */
+  padding: calc(16px + var(--kb-top, 0px)) 16px calc(16px + var(--kb-bottom, 0px));
 }
+.dialog-scrim[data-keyboard] { padding: calc(8px + var(--kb-top, 0px)) 8px calc(8px + var(--kb-bottom, 0px)); }
 .dialog-scrim--top { z-index: var(--z-modal-top); }
 .dialog {
   width: var(--dialog-width, 400px); max-width: 100%;
-  max-height: calc(100dvh - 32px); overflow-y: auto;
+  max-height: 100%; overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-3);
@@ -1361,7 +1366,8 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 }
 .dialog__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 /* Просмотр версии: окно ниже экрана, чтобы за ним оставалась видна глава. */
-.version-dialog { max-height: 72dvh; }
+.version-dialog { max-height: min(72dvh, 100%); }
+.dialog__body :is(input, textarea, select) { scroll-margin: 32px 0 12px; }
 .dialog__title { margin: 0 0 4px; font: 600 var(--fs-lg)/1.35 var(--font-ui); color: var(--ink); }
 .dialog__desc { margin: 0; font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--ink-4); }
 .dialog__message { margin: 0; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1373,7 +1379,7 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 .save-hero__limit { margin: 0; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink-2); }
 
 /* Окно поиска по книге: высота постоянна, чтобы окно не прыгало при наборе; сверху — под клавиатурой телефона видно поле. */
-.book-search { align-self: flex-start; height: min(600px, calc(100dvh - 32px)); }
+.book-search { align-self: flex-start; height: min(600px, 100%); }
 .book-search__head { padding: 12px; }
 .book-search__head > .tb-btn { align-self: center; flex-shrink: 0; }
 .book-search__toggle--on { background: var(--surface-2); border-color: var(--border-strong); color: var(--ink); }
@@ -1490,6 +1496,13 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
     width: 100% !important;
     justify-content: center !important;
   }
+  /* С клавиатурой остаётся меньше половины экрана: место нужно полям, а не пояснениям */
+  [data-keyboard] .fork-modal-header.fork-modal-header { padding: 10px 16px !important; }
+  [data-keyboard] .fork-modal-header :is(p, button:not(.tb-btn)),
+  [data-keyboard] .fork-modal-footer-hint,
+  [data-keyboard] .fork-modal-footer-danger { display: none !important; }
+  [data-keyboard] .fork-modal-footer.fork-modal-footer { padding: 8px 16px !important; }
+  [data-keyboard] .fork-modal-footer-actions.fork-modal-footer-actions { flex-direction: row !important; }
   .onboarding-fork-modal .fork-modal-footer-danger,
   .book-passport-modal .fork-modal-footer-danger {
     margin-top: 4px;
@@ -1539,6 +1552,14 @@ html::-webkit-scrollbar-track, .as ::-webkit-scrollbar-track { background: trans
   padding: 8px 12px; line-height: 1.6;
   resize: none; overflow-y: auto;
   scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
+}
+/* iPhone и iPad увеличивают страницу при фокусе в поле, если шрифт мельче 16 px, и обратно не
+   возвращают (T-34). Условие верно только в Safari на iOS: на компьютере и Android размеры прежние.
+   !important — часть полей задаёт размер в style. Крупные поля (.field-large, название главы) не трогаем. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  textarea:not(.sheet-title, .field-large),
+  select { font-size: 16px !important; }
 }
 input[type="number"].input::-webkit-inner-spin-button,
 input[type="number"].input::-webkit-outer-spin-button {
@@ -3996,6 +4017,9 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .map-popup-select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 
 /* ── Портрет персонажа (CharacterHeroBlock) ── */
+/* Имя героя крупное и само служит заголовком: вместо яркой рамки фокуса — черта под строкой */
+.char-name { border: 0; border-bottom: 1px solid transparent; border-radius: 0; }
+.char-name:focus { outline: none; border-bottom-color: var(--border-input); }
 .char-portrait {
   border-radius: var(--r-2);
   background: linear-gradient(160deg, var(--surface-2), var(--surface));

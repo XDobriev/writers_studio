@@ -182,6 +182,21 @@ describe('offlineStore', () => {
     expect(isSpellcheckEnabled()).toBe(true);
   });
 
+  it('вышел и вошёл тот же человек: его ответ об орфографии возвращается, чужому — нет', async () => {
+    await ensureOfflineStoreOwner('user-A');
+    setSpellcheckEnabled(false);
+    await clearOfflineStore();
+    expect(isSpellcheckUndecided()).toBe(true);
+
+    await ensureOfflineStoreOwner('user-B');
+    expect(isSpellcheckUndecided()).toBe(true);
+    await clearOfflineStore();
+
+    await ensureOfflineStoreOwner('user-A');
+    expect(isSpellcheckUndecided()).toBe(false);
+    expect(isSpellcheckEnabled()).toBe(false);
+  });
+
   it('clearOfflineStore очищает и localStorage-черновики as-draft:*', async () => {
     writeDraft('ch-draft-1', '<p>Черновик</p>', 'v1');
     await clearOfflineStore();

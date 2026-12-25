@@ -31,6 +31,8 @@
 .rel-workspace .rel-row__body { min-width: 140px; font: 400 var(--fs-ui)/1.5 var(--font-ui); }
 .rel-workspace .rel-row__avatar { border: 0; cursor: pointer; }
 .rel-row__actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
+.rel-notice { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-2); background: var(--surface); }
+.rel-notice p { margin: 0; color: var(--ink); font: 400 var(--fs-ui)/1.5 var(--font-ui); }
 .rel-hint { color: var(--ink-3); font: 400 var(--fs-ui)/1.5 var(--font-ui); }
 .rel-toolbar {
   display: flex;

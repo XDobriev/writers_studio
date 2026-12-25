@@ -18,6 +18,11 @@ for (const [host, csp] of productionCsp()) {
     await expect(script).not.toHaveAttribute('data-onauth');
     await expect(script).toHaveAttribute('data-auth-url', /\/login\?tg_state=/);
     await expect(page.locator('iframe[id^="telegram-login-"]')).toBeAttached({ timeout: 30_000 });
+    // Нажимается вся нарисованная кнопка, а не только левая часть (B-64).
+    await expect.poll(async () => {
+      const [frame, button] = await Promise.all(['iframe[id^="telegram-login-"]', '.auth-oauth-wrap'].map((s) => page.locator(s).boundingBox()));
+      return Math.abs(frame!.width - button!.width) + Math.abs(frame!.height - button!.height);
+    }).toBeLessThan(2);
     const iframeSrc = await page.locator('iframe[id^="telegram-login-"]').getAttribute('src');
     const authUrl = await script.getAttribute('data-auth-url');
     expect(new URL(iframeSrc!).searchParams.get('return_to')).toBe(authUrl);

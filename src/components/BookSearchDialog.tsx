@@ -47,6 +47,14 @@ interface HitGroup {
 
 type DocCache = Map<string, { html: string; doc: PmNode }>;
 
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+
+/** Листают результаты: клавиатура больше не нужна, а места ей уходит полэкрана. */
+function hideKeyboard() {
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement && field.type === 'text') field.blur();
+}
+
 const titleOf = (source: SearchSource) => source.title.trim() || 'Без названия';
 const hitKey = (source: SearchSource, hit: SearchHit) =>
   `${source.kind}:${source.id}:${hit.field ?? ''}:${hit.from}:${hit.to}`;
@@ -393,6 +401,8 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
           value={query}
           onChange={(e) => change(e.target.value)}
           onFocus={(e) => e.target.select()}
+          // «Найти» на клавиатуре телефона: ищем и так на лету, а клавиатура закрывала результаты
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && isTouch()) e.currentTarget.blur(); }}
         />
         <button
           type="button"
@@ -472,7 +482,7 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
         )}
       </div>
 
-      <div className="dialog__body book-search__body">
+      <div className="dialog__body book-search__body" onTouchMove={hideKeyboard}>
         {groups?.map(({ source, hits }) => {
           if (left <= 0) return null;
           const shown = hits.slice(0, left);

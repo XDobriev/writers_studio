@@ -100,6 +100,32 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
+describe('клавиатура телефона', () => {
+  it('«Найти» и прокрутка результатов убирают её, на компьютере Enter фокус не трогает', async () => {
+    let touch = true;
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('coarse') && touch, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      await mount();
+      await open();
+      const input = document.querySelector<HTMLInputElement>('[aria-label="Что искать в книге"]')!;
+      const enter = () => act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+      input.focus();
+      await enter();
+      expect(document.activeElement).not.toBe(input);
+      input.focus();
+      await act(async () => { document.querySelector('.book-search__body')!.dispatchEvent(new Event('touchmove', { bubbles: true })); });
+      expect(document.activeElement).not.toBe(input);
+      touch = false;
+      input.focus();
+      await enter();
+      expect(document.activeElement).toBe(input);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+});
+
 describe('окно поиска по книге', () => {
   it('группирует совпадения по главам, затем свободные сцены, и считает все', async () => {
     await mount();

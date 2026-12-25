@@ -6,7 +6,6 @@ import { toastVariants } from '../lib/motion';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon';
 import { Sidebar, WithMode } from '../components/Chrome';
-import { Skeleton } from '../components/Skeleton';
 import { EditBookModal } from '../components/EditBookModal';
 import { CollaboratorsModal } from '../components/CollaboratorsModal';
 import { useAuth } from '../lib/auth';
@@ -38,6 +37,9 @@ const STATUS_DOT: Record<Chapter['status'], string> = {
   progress: 'var(--accent-2)',
   done: 'var(--ok)',
 };
+
+/** Сколько карточек статистики на обзоре книги — для заготовки страницы. */
+const STAT_CARDS = 5;
 
 const QUICK_ACTIONS: Array<{ title: string; dest: string; icon: 'tree' | 'char' | 'note' | 'clock'; path: string }> = [
   { title: 'Новая глава',    dest: 'Структура →',  icon: 'tree',  path: '/outline?create=true'    },
@@ -243,14 +245,19 @@ export default function Dashboard() {
         {!isMobile && (
           <div className="skeleton" style={{ height: '100%', borderRadius: 0 }} />
         )}
-        <div style={{ padding: '32px 40px', display: 'flex', flexDirection: 'column', gap: 20, background: 'var(--bg)', overflow: 'hidden' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 16 }}>
-            {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="skeleton" style={{ height: 116, borderRadius: 'var(--r-3)' }} />
-            ))}
+        {/* Те же шапка, отступы и сетка, что у готовой страницы: блоки не прыгают после загрузки. */}
+        <div style={{ display: 'flex', flexDirection: 'column', background: 'var(--bg)', overflow: 'hidden', minWidth: 0 }} aria-hidden="true">
+          <div className="tb"><div className="skeleton" style={{ height: 14, width: isMobile ? '45%' : 220 }} /></div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', padding: isMobile ? '20px 16px 40px' : '28px 32px 40px' }}>
+            {isMobile && <div className="skeleton" style={{ height: 28, width: '60%', marginBottom: 16 }} />}
+            <div className="skeleton" style={{ height: isMobile ? 142 : 90, borderRadius: 'var(--r-3)', marginBottom: 20 }} />
+            <div className="dash-stat-grid" style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: isMobile ? 10 : 16, marginBottom: 20 }}>
+              {Array.from({ length: STAT_CARDS }, (_, i) => (
+                <div key={i} className="skeleton" style={{ height: 148, borderRadius: 'var(--r-3)' }} />
+              ))}
+            </div>
+            <div className="skeleton" style={{ height: 200, borderRadius: 'var(--r-3)' }} />
           </div>
-          <div className="skeleton" style={{ height: 72, borderRadius: 'var(--r-3)' }} />
-          <Skeleton lines={4} height={18} widths={[60, 75, 50, 70]} />
         </div>
       </div>
     );
@@ -281,7 +288,7 @@ export default function Dashboard() {
               </button>
             )}
             <span style={{ font: '500 var(--fs-ui) var(--font-ui)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {(isMobile ? book.title : `Дэшборд · ${book.title}`) + (user && !isOwner ? ' · вы соавтор' : '')}
+              {isMobile ? 'Обзор книги' : `Дэшборд · ${book.title}` + (user && !isOwner ? ' · вы соавтор' : '')}
             </span>
             <div style={{ display: 'flex', gap: isMobile ? 4 : 8, alignItems: 'center', flexShrink: 0 }}>
               {isMobile ? (
@@ -307,9 +314,12 @@ export default function Dashboard() {
                   <Link to={navTo('/export')} className="btn btn--ghost" style={{ textDecoration: 'none' }}><Icon name="download" size={14} /> Экспорт</Link>
                 </>
               )}
-              <Link to={navTo('/editor')} className="btn btn--primary" style={{ textDecoration: 'none' }} aria-label={editorLabel}>
-                <Icon name="book" size={14} />{(!isMobile || book.words === 0) && editorLabel}
-              </Link>
+              {/* На телефоне в редактор ведёт кнопка под названием книги. */}
+              {!isMobile && (
+                <Link to={navTo('/editor')} className="btn btn--primary" style={{ textDecoration: 'none' }}>
+                  <Icon name="book" size={14} />{editorLabel}
+                </Link>
+              )}
             </div>
           </div>
 
@@ -320,6 +330,13 @@ export default function Dashboard() {
           )}
 
           <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: isMobile ? '20px 16px 40px' : '28px 32px 40px' }}>
+            {/* В шапке телефона рядом с кнопками названию не хватает места: оно стоит здесь целиком. */}
+            {isMobile && (
+              <div style={{ marginBottom: 16 }}>
+                <h1 style={{ margin: 0, font: '600 var(--fs-headline)/1.25 var(--font-serif)', color: 'var(--ink)', overflowWrap: 'anywhere' }}>{book.title}</h1>
+                {user && !isOwner && <div style={{ marginTop: 4, font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>вы соавтор</div>}
+              </div>
+            )}
             {isEmpty ? (
               <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-3)', padding: isMobile ? '24px 20px' : '28px 32px', marginBottom: 20 }}>
                 <div style={{ font: '500 var(--fs-lg) var(--font-ui)', color: 'var(--ink)', marginBottom: 6 }}>Книга создана. Пора начинать.</div>

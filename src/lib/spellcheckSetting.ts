@@ -9,6 +9,11 @@ type Choice = 'on' | 'off';
 // выбор всё равно должен действовать до перезагрузки вкладки.
 let inMemory: Choice | null = null;
 
+// Ответ вошедшего человека хранится и отдельно, под его id: выход стирает общий выбор, чтобы за
+// него не отвечал следующий, а сам он, вернувшись, второй раз на вопрос не отвечает.
+let owner: string | null = null;
+const ownKey = (userId: string) => `${STORAGE_KEY}:${userId}`;
+
 function readChoice(): Choice | null {
   if (inMemory) return inMemory;
   try {
@@ -32,15 +37,31 @@ export function setSpellcheckEnabled(enabled: boolean): void {
   inMemory = null;
   try {
     localStorage.setItem(STORAGE_KEY, choice);
+    if (owner) localStorage.setItem(ownKey(owner), choice);
   } catch {
     inMemory = choice;
   }
   window.dispatchEvent(new Event(SPELLCHECK_EVENT));
 }
 
+/** Вошёл этот человек: вернуть его прежний ответ, а данный до обновления — записать за ним. */
+export function adoptSpellcheckOwner(userId: string): void {
+  owner = userId;
+  try {
+    const current = localStorage.getItem(STORAGE_KEY);
+    const own = localStorage.getItem(ownKey(userId));
+    if (current) localStorage.setItem(ownKey(userId), current);
+    else if (own) {
+      localStorage.setItem(STORAGE_KEY, own);
+      window.dispatchEvent(new Event(SPELLCHECK_EVENT));
+    }
+  } catch { /* хранилище недоступно: спросим заново */ }
+}
+
 /** Выход из аккаунта или другой пользователь: согласие давал не он, спросим заново. */
 export function forgetSpellcheckChoice(): void {
   inMemory = null;
+  owner = null;
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* noop */ }
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(SPELLCHECK_EVENT));
 }

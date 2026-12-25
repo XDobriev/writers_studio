@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { countWords, getChapterContentOfflineAware, type ChapterMeta, type ChapterStatus } from './chapters';
 import type { DraftConvertPlacement, DraftInsertPosition, DraftScene } from './draftScenes';
+import { countBlocks, revealInsertedScene, type InsertedScene } from './revealInsertedScene';
 import type { ChapterType } from './chapterNumbering';
 import { lastChapterStorageKey } from './chapterMutations';
 import { listDeletedChapters } from './deletedChapters';
@@ -327,6 +328,11 @@ export function useChapterWorkspace({
     })
   ), [runMove, sendChapters, setError, sendScene, moveDraft, structure]);
 
+  const draftScenesRef = useRef(draftScenes);
+  draftScenesRef.current = draftScenes;
+  /** Куда прокрутить главу, когда редактор получит её текст со вставленной сценой. */
+  const insertedRef = useRef<InsertedScene | null>(null);
+
   const insertDraftIntoChapter = useCallback((
     sceneId: string,
     targetChapterId: string,
@@ -344,8 +350,13 @@ export function useChapterWorkspace({
         }
         if (!await sendScene(sceneId)) return;
         await moveDraft(sceneId, async () => {
+          const scene = draftScenesRef.current.find((d) => d.id === sceneId);
           const updated = await structure.insertDraftToChapter(sceneId, targetChapterId, position);
-          return updated ? targetChapterId : null;
+          if (!updated) return null;
+          insertedRef.current = scene && position === 'end'
+            ? { chapterId: targetChapterId, blocks: countBlocks(scene.content ?? '') }
+            : null;
+          return targetChapterId;
         });
       } finally {
         setInsertingInto(null);
@@ -379,7 +390,14 @@ export function useChapterWorkspace({
     onVersionCreated,
     onBeforeSwitch: () => { void flush(); },
   });
-  const { onEdit, skipSwitchSnapshot } = session;
+  const { onEdit, onSeed, skipSwitchSnapshot } = session;
+
+  const contentSeeded = useCallback(() => {
+    onSeed();
+    const inserted = insertedRef.current;
+    insertedRef.current = null;
+    if (inserted && inserted.chapterId === activeId) revealInsertedScene(inserted);
+  }, [onSeed, activeId]);
 
   const changeContent = useCallback((html: string) => {
     if (!activeChapter) return;
@@ -457,7 +475,7 @@ export function useChapterWorkspace({
     clearMissingChapterNotice,
     content: session.content,
     contentReady: session.ready && !(insertingInto && insertingInto === activeId),
-    contentSeeded: session.onSeed,
+    contentSeeded,
     onExternalText: session.onExternalText,
     draftSeeded,
     saveState: activeDraft ? autosave.draftSaveState : autosave.saveState,

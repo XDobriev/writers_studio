@@ -185,6 +185,7 @@ export default function Characters() {
     const next = new URLSearchParams(search);
     next.delete('create'); // prevent stale ?create=true being reintroduced after async creation
     next.delete('char');
+    next.delete('view'); // создали из «Связей»: новый герой начинается со сведений
     next.set('character', id);
     setSearch(next, { replace: false });
     setViewMode('detail');
@@ -495,6 +496,7 @@ export default function Characters() {
                     userId={user?.id}
                     readOnly={readOnly}
                     onSelectCharacter={selectCharacter}
+                    onCreateCharacter={readOnly ? undefined : handleCreate}
                     onNavigateChapter={(id) => navigate(`/books/${bookId}/editor?chapter=${id}`)}
                   />
                 )}
@@ -541,7 +543,7 @@ export default function Characters() {
         onClose={() => setSbOpen(false)}
         book={book}
         subtitle={`персонажи · ${filtered.length}`}
-      />
+      ><></></MobileSidebarDrawer>
     </WithMode>
 
     {mutationError && (
