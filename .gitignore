@@ -27,7 +27,6 @@ docs/content-drafts-posts.md
 docs/content-drafts-carousels.md
 docs/design-audit-2026-05-29.md
 docs/feature-research-2026-05-29.md
-docs/app-overview.md
 
 # QA / debug screenshots (root-level)
 qa_*.png
@@ -59,19 +58,12 @@ council-report-*.html
 council-transcript-*.md
 
 # AI-тулинг (скиллы, ревью, артефакты)
-.agents/skills/
 .impeccable/
 skills-lock.json
 CLAUDE.md
 
-# Референс-дизайн (не активный код)
-_design-source/
-
-# Брендинг (локальные ассеты, не в репо)
-brand/
-
-# Видео-пайплайн и генерации (Remotion, озвучка, рендеры, пресеты) — не в репо
-video/
+# Маркетинг, бренд и видео: своя локальная история, в публичный репозиторий не попадают
+/marketing/
 
 # Любое видео и аудио — не в репо
 *.mp4
@@ -98,9 +90,6 @@ docs/roadmap.md
 docs/product.md
 docs/features/payments.md
 
-# Скриншоты для роликов Veo
-_veo-screens/
-
 # Любые скриншоты в корне (QA, агенты)
 /*.png
 /*.jpg
@@ -110,11 +99,7 @@ _veo-screens/
 .qa/
 
 # Local assistant adapters and shared private context
+AGENTS.md
 GEMINI.md
-.agents/PROJECT.md
-.agents/HARNESS.md
-.agents/clients/
-.agents/runtime/
-.agents/mcp_config.json
-.agents/hooks.json
+/.agents/
 .agent/
