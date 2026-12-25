@@ -8,7 +8,8 @@
 // INSERT в cancellation_reasons отозван (20261022000100). Сбой записи причины отмену не откатывает.
 // Доступ сохраняется до plan_expires_at; billing-scheduler понижает отменённую сразу по истечении.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-import { SYSTEM_ADMIN_ID, bearer, corsHeaders, json } from '../_shared/http.ts';
+import { SYSTEM_ADMIN_ID, bearer, corsHeaders, json, runInBackground } from '../_shared/http.ts';
+import { sendServiceLetters } from '../_shared/sendServiceLetters.ts';
 
 const REASONS = new Set(['price', 'not_writing', 'missing_features', 'bugs', 'other_tool', 'other']);
 
@@ -83,6 +84,9 @@ Deno.serve(async (req) => {
     });
     if (reasonErr) console.error('[cancel-subscription] reason insert failed:', reasonErr.message);
   }
+
+  // Письмо «автопродление отключено» — один раз за период. Не ушло — повторит service-letters.
+  if (!isResume) runInBackground(sendServiceLetters(db, user.id));
 
   return json(200, { success: true, cancelled: !isResume, expires_at: profile.plan_expires_at }, cors);
 });
