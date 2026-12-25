@@ -281,6 +281,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
 
         <textarea
           ref={nameRef}
+          className="field-large"
           value={name}
           onChange={onNameChange}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}

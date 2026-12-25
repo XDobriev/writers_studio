@@ -124,7 +124,7 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
                 }}
                 onBlur={commitGoal}
                 style={{
-                  width: 52, font: 'inherit', fontSize: 'inherit', color: 'inherit',
+                  width: 'max(52px, calc(5ch + 12px))', font: 'inherit', fontSize: 'inherit', color: 'inherit',
                   background: 'var(--surface)', border: '1px solid var(--border-input)', borderRadius: 'var(--r-1)',
                   padding: '0 4px', outline: 'none', textAlign: 'right',
                 }}

@@ -552,4 +552,6 @@ One scale, shared by CSS and `src/lib/useResponsive.ts`: **480 / 640 / 768 / 102
 
 **The Touch Target Exception.** Rules that enlarge controls to 44×44px use `max-width: 768px`, inclusive: a tablet in portrait (exactly 768px) keeps the desktop layout but is operated by finger. Layout changes use `767px`. The e2e test `section-toolbar.spec.ts` checks both sides of this edge.
 
+**The iOS Field Rule.** iOS Safari zooms the page when a field with text below 16px gets focus, and does not zoom back. One rule in `design-system.css` (`@supports (-webkit-touch-callout: none)`, true only on iOS) sets every text field to 16px there; desktop and Android keep their sizes. A `textarea` whose text is meant to be larger gets the class `field-large`, otherwise the rule shrinks it to 16px.
+
 A component may use its own breakpoint only when its content dictates it, with a comment saying why (the export preview at `959px`; the editor's right panel at `1280px`: a full 680px sheet beside the 260/320px columns would need 1340px, but at 1280px the panel matters more than 60px of sheet; below 1280px it slides in from a toolbar button instead of squeezing the sheet further).

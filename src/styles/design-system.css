@@ -1539,6 +1539,14 @@ html::-webkit-scrollbar-track, .as ::-webkit-scrollbar-track { background: trans
   resize: none; overflow-y: auto;
   scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
 }
+/* iPhone и iPad увеличивают страницу при фокусе в поле, если шрифт мельче 16 px, и обратно не
+   возвращают (T-34). Условие верно только в Safari на iOS: на компьютере и Android размеры прежние.
+   !important — часть полей задаёт размер в style. Крупные поля (.field-large, название главы) не трогаем. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  textarea:not(.sheet-title, .field-large),
+  select { font-size: 16px !important; }
+}
 input[type="number"].input::-webkit-inner-spin-button,
 input[type="number"].input::-webkit-outer-spin-button {
   opacity: 0.4;
