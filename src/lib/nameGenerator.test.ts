@@ -68,11 +68,19 @@ describe('генератор имён', () => {
 
   it('вымышленные имена читаются вслух', () => {
     expect(isPronounceable('Эйнегар')).toBe(true);
-    for (const bad of ['Галлан', 'Мармар', 'Аэия', 'Тэрсдрик', 'Нейара', 'Хуйла']) expect(isPronounceable(bad), bad).toBe(false);
+    for (const bad of ['Галлан', 'Мармар', 'Аэия', 'Тэрсдрик', 'Нейара', 'Хуйла', 'Исрана', 'Исранель']) expect(isPronounceable(bad), bad).toBe(false);
     for (let seed = 1; seed < 40; seed++) {
       for (const name of make({ kind: 'fantasy', gender: seed % 2 ? 'male' : 'female' }, seed)) {
         expect(name.length).toBeLessThanOrEqual(8);
         expect(isPronounceable(name), name).toBe(true);
+      }
+    }
+  });
+
+  it('каждая часть фэнтезийного имени хоть где-то годится', () => {
+    for (const gender of ['male', 'female'] as const) {
+      for (const end of FANTASY[gender]) {
+        expect(FANTASY.start.some((start) => isPronounceable(start + end)), end).toBe(true);
       }
     }
   });
