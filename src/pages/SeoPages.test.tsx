@@ -93,6 +93,10 @@ describe('Поисковые страницы и метаданные (G-22)', (
 
   it('/changelog содержит ссылку на демо внизу страницы', () => {
     mount(createElement(Changelog));
+    // Дорожная карта обещает даты сделанного здесь.
+    for (const item of ['Полный архив', 'Замена по всей книге', 'Поиск по всей книге', 'Места с карты', 'Калькулятор авторских листов', 'Анкета персонажа', 'Семь дней Pro']) {
+      expect(host!.textContent, item).toContain(item);
+    }
     expect(host!.querySelector('a[href="/demo"]')).not.toBeNull();
   });
 
