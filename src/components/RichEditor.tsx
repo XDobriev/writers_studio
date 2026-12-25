@@ -23,7 +23,7 @@ import {
 import { LocationHighlight, LOCATION_HIGHLIGHT_KEY, findLocationDecorations, findLocationMatches } from '../extensions/LocationHighlight';
 import { ArticleHighlight, ARTICLE_HIGHLIGHT_KEY, findArticleDecorations, findArticleMatches } from '../extensions/ArticleHighlight';
 import { PlaceMentionsContext } from '../lib/placeMentions';
-import { ArticleMentionsContext } from '../lib/articleMentions';
+import { AddArticleContext, ArticleMentionsContext, articleTitleFromSelection } from '../lib/articleMentions';
 import type { Character } from '../lib/characters';
 import { DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
@@ -351,6 +351,8 @@ export function RichEditor({
   const bubbleStateRef = useRef<'hidden' | 'visible' | 'leaving'>('hidden');
   const bubbleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [bubbleState, setBubbleState] = useState<'hidden' | 'visible' | 'leaving'>('hidden');
+  const addArticle = useContext(AddArticleContext);
+  const [articleTitle, setArticleTitle] = useState<string | null>(null);
 
   useEffect(() => {
     if (!editor) return;
@@ -358,6 +360,7 @@ export function RichEditor({
       // Выделенной картинке форматирование не нужно: панель только закрыла бы строку над ней.
       const { selection } = editor.state;
       const hasSelection = !selection.empty && !(selection instanceof NodeSelection);
+      if (hasSelection) setArticleTitle(articleTitleFromSelection(editor.state.doc, selection.from, selection.to));
       const cur = bubbleStateRef.current;
       if (hasSelection && cur !== 'visible') {
         if (bubbleTimerRef.current) { clearTimeout(bubbleTimerRef.current); bubbleTimerRef.current = null; }
@@ -538,6 +541,24 @@ export function RichEditor({
                 );
               })}
             </div>
+            {addArticle && articleTitle && (
+              <>
+                <div className="bubble-sep" />
+                <button
+                  type="button"
+                  className="bubble-btn bubble-article"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => {
+                    const { from, to } = editor.state.selection;
+                    const start = editor.view.coordsAtPos(from);
+                    addArticle(articleTitle, { left: start.left, top: start.top, bottom: editor.view.coordsAtPos(to).bottom });
+                  }}
+                >
+                  <Icon name="encyclopedia" size={14} />
+                  В энциклопедию
+                </button>
+              </>
+            )}
           </div>
         </BubbleMenu>
       )}

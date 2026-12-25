@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { articleMatchSources, articleQuotes } from './articleMentions';
+import { Schema } from '@tiptap/pm/model';
+import { articleMatchSources, articleQuotes, articleTitleFromSelection, findMentionedArticle } from './articleMentions';
 import { findMentionedCharacters } from './characterMatching';
 import type { Article } from './encyclopedia';
 
@@ -82,5 +83,52 @@ describe('articleQuotes: где встречается', () => {
   });
   it('пустое название ничего не находит', () => {
     expect(articleQuotes([ch('1', 'А', 0, 'Текст.')], a(' '))).toEqual([]);
+  });
+});
+
+describe('articleTitleFromSelection: название из выделенного текста', () => {
+  const schema = new Schema({
+    nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'inline*' }, text: { group: 'inline' }, br: { group: 'inline', inline: true } },
+  });
+  const docOf = (...paragraphs: string[]) => schema.node('doc', null, paragraphs.map((t) => schema.node('paragraph', null, t ? [schema.text(t)] : [])));
+  const whole = (text: string) => articleTitleFromSelection(docOf(text), 1, 1 + text.length);
+
+  it.each([
+    [' приёмный день, ', 'Приёмный день'],
+    ['«Синяя папка».', 'Синяя папка'],
+    ['„совет“…', 'Совет'],
+    ['при\u00ADём\u00ADный\u00A0 день', 'Приёмный день'],
+    ['дело №5', 'Дело №5'],
+    ['С++ (язык)', 'С++ (язык)'],
+    ['жар-птица', 'Жар-птица'],
+  ])('«%s» — «%s»', (text, title) => {
+    expect(whole(text)).toBe(title);
+  });
+
+  it.each([['   '], ['«…»'], ['— '], ['а'.repeat(81)]])('«%s» — не название', (text) => {
+    expect(whole(text)).toBeNull();
+  });
+
+  it('ровно 80 знаков годится, обрамление не в счёт', () => {
+    expect(whole(` «${'а'.repeat(80)}» `)).toBe(`А${'а'.repeat(79)}`);
+  });
+
+  it('выделение из двух абзацев — не название', () => {
+    expect(articleTitleFromSelection(docOf('Синяя', 'папка'), 1, 12)).toBeNull();
+  });
+
+  it('перенос строки внутри абзаца не склеивает слова', () => {
+    const doc = schema.node('doc', null, [schema.node('paragraph', null, [schema.text('синяя'), schema.node('br'), schema.text('папка')])]);
+    expect(articleTitleFromSelection(doc, 1, 12)).toBe('Синяя папка');
+  });
+});
+
+describe('findMentionedArticle: выделенное уже описано', () => {
+  const book = [a('Синяя папка', { aliases: ['папка Лунина'] }), a('НИИ')];
+  it.each([['Синяя папка'], ['Синей папки'], ['Папку Лунина']])('«%s» — это «Синяя папка»', (phrase) => {
+    expect(findMentionedArticle(book, phrase)?.id).toBe('Синяя папка');
+  });
+  it.each([['Папка'], ['Синяя папка Веры'], ['Ни']])('«%s» — новая статья', (phrase) => {
+    expect(findMentionedArticle(book, phrase)).toBeUndefined();
   });
 });

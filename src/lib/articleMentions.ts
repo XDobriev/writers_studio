@@ -1,14 +1,34 @@
 import { createContext } from 'react';
+import type { Node as PmNode } from '@tiptap/pm/model';
 import { buildCharacterMatchers, characterRegExp, type MatchSource } from './characterMatching';
 import { articleWordForms } from './nameForms';
 import type { ChapterRef, ChapterText } from './locationMentions';
-import type { Article } from './encyclopedia';
+import { findArticleByTitle, type Article } from './encyclopedia';
 
 /**
  * Статьи книги для подсветки в тексте главы. Контекстом, как места карты (placeMentions.ts):
  * пустой список (по умолчанию, демо) — подсветки статей нет.
  */
 export const ArticleMentionsContext = createContext<Article[]>([]);
+
+/** Где на экране выделенный текст. */
+export interface TextAnchor { left: number; top: number; bottom: number }
+export type AddArticle = (title: string, anchor: TextAnchor) => void;
+
+/** Новая статья из выделенного текста; null (по умолчанию, демо, читатель) — кнопки в панели нет. */
+export const AddArticleContext = createContext<AddArticle | null>(null);
+
+const SELECTION_MAX = 80;
+const EDGES = '[\\s.,;:!?…«»„“”"\'‘’—–-]+';
+const EDGES_RE = new RegExp(`^${EDGES}|${EDGES}$`, 'g');
+
+/** Название статьи из выделенного в главе; null — выделено не название (пусто, длинно, два абзаца). */
+export function articleTitleFromSelection(doc: PmNode, from: number, to: number): string | null {
+  if (!doc.resolve(from).sameParent(doc.resolve(to))) return null;
+  const title = doc.textBetween(from, to, ' ', ' ').replace(/\u00AD/g, '').replace(/\s+/g, ' ').replace(EDGES_RE, '');
+  if (!title || title.length > SELECTION_MAX) return null;
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
 
 // «Папка» → «папка» находит слово в любом регистре; «НИИ» не трогаем: заглавные буквы — его написание.
 const lowerFirst = (title: string) =>
@@ -77,4 +97,15 @@ export function articleQuotes(chapters: ChapterText[], article: Article): Articl
       const found = pattern.exec(text);
       return found ? [{ id, title, position, ...quoteAt(text, found.index, found.index + found[0].length) }] : [];
     });
+}
+
+/** Статья, о которой выделенные слова: её название или другое имя в любой форме, целиком. */
+export function findMentionedArticle(articles: Article[], phrase: string): Article | undefined {
+  const exact = findArticleByTitle(articles, phrase);
+  if (exact) return exact;
+  const matchers = buildCharacterMatchers(articleMatchSources(articles));
+  return articles.find((a) => {
+    const body = matchers.get(a.id)?.body;
+    return !!body && characterRegExp(body).exec(phrase)?.[0] === phrase;
+  });
 }
