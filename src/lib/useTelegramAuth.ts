@@ -2,6 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth, translateAuthError } from './auth';
 import { createTelegramAuthUrl, hasTelegramCallback, takeTelegramCallback, telegramReturnTo } from './telegramCallback';
 
+/**
+ * Растягивает невидимую кнопку Telegram на всю нарисованную. Ширину iframe виджет задаёт сам
+ * (около 220 px) и сбрасывает нашу, поэтому на телефоне правая часть кнопки не нажималась.
+ */
+function fitToSlot(slot: HTMLElement, iframe: HTMLElement): void {
+  const { offsetWidth, offsetHeight } = iframe;
+  if (!offsetWidth || !offsetHeight) return;
+  iframe.style.transform = `scale(${slot.clientWidth / offsetWidth}, ${slot.clientHeight / offsetHeight})`;
+}
+
 const TG_BOT_USERNAME = import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined;
 
 export function useTelegramAuth(from?: string) {
@@ -59,19 +69,24 @@ export function useTelegramAuth(from?: string) {
     script.onload = restoreUrl;
     script.onerror = () => { restoreUrl(); setError('Не удалось загрузить Telegram. Попробуйте ещё раз.'); };
 
+    let resize: ResizeObserver | null = null;
     const observer = new MutationObserver(() => {
       const iframe = slot.querySelector('iframe');
-      if (iframe) {
-        iframe.style.width = '100%';
-        iframe.style.height = '42px';
-        observer.disconnect();
-      }
+      if (!iframe) return;
+      observer.disconnect();
+      iframe.style.display = 'block';
+      iframe.style.transformOrigin = '0 0';
+      // Виджет меняет размер iframe и после загрузки, а кнопка — вместе с экраном.
+      resize = new ResizeObserver(() => fitToSlot(slot, iframe));
+      resize.observe(iframe);
+      resize.observe(slot);
     });
     observer.observe(slot, { childList: true, subtree: true });
     slot.appendChild(script);
 
     return () => {
       observer.disconnect();
+      resize?.disconnect();
       slot.innerHTML = '';
       restoreUrl();
     };

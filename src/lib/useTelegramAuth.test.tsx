@@ -53,6 +53,31 @@ describe('useTelegramAuth', () => {
     expect(signIn).not.toHaveBeenCalled();
   });
 
+  // Виджет сам ставит iframe около 220 px: правая часть кнопки не нажималась (B-64).
+  it('растягивает кнопку Telegram на всю нарисованную и следит за размером', async () => {
+    const observed: Element[] = [];
+    let notify = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: () => void) { notify = cb; }
+      observe(el: Element) { observed.push(el); }
+      disconnect() {}
+    });
+    try {
+      mount();
+      const slot = api.tgSlotRef.current!;
+      const iframe = document.createElement('iframe');
+      Object.defineProperties(slot, { clientWidth: { value: 380 }, clientHeight: { value: 44 } });
+      Object.defineProperties(iframe, { offsetWidth: { value: 190 }, offsetHeight: { value: 22 } });
+      await act(async () => { slot.appendChild(iframe); });
+      expect(observed).toEqual([iframe, slot]);
+      notify();
+      expect(iframe.style.transform).toBe('scale(2, 2)');
+      expect(iframe.style.transformOrigin).toBe('0 0');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('submits callback once under StrictMode and clears busy', async () => {
     const data = callback();
     mount();

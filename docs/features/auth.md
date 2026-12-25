@@ -104,6 +104,11 @@ Supabase Auth добавляет ID провайдера в `app_metadata` по�
 валидация вынесена в `_shared/telegramAuth.ts` и строже проверяет форму payload.
 Для новых окружений домен сайта должен быть привязан к боту через BotFather.
 
+**Вся кнопка нажимается (B-64).** Видимая кнопка нарисована нами, а касание принимает лежащий
+поверх прозрачный iframe Telegram. Его ширину (около 220 px) задаёт сам виджет и наш `width: 100%`
+сбрасывает, поэтому `fitToSlot` в `useTelegramAuth` растягивает iframe через `transform: scale`.
+Без этого правая часть кнопки на телефоне молчала, и вход «иногда не работал».
+
 Проверено 03.11.2026: [официальная документация виджета](https://core.telegram.org/widgets/login-legacy),
 [исходный скрипт](https://telegram.org/js/telegram-widget.js?22),
 [Supabase verifyOtp](https://supabase.com/docs/reference/javascript/auth-verifyotp).
