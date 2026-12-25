@@ -2329,6 +2329,22 @@ select.input {
 }
 .trial-note__close:hover { color: var(--ink); }
 @media (max-width: 767px) { .trial-note { padding: 16px 52px 16px 16px; } .trial-note .btn { min-height: 44px; } }
+.trial-note__letters { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border-soft); }
+
+/* Согласие на письма о книге: карточка на полке и настройки. */
+.letters-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 12px; }
+.letters-form > div:not(.letters-form__actions) { width: 100%; max-width: 340px; }
+.letters-form__list { margin: 6px 0 0; padding-left: 18px; list-style: disc; font: 400 var(--fs-ui)/1.55 var(--font-ui); color: var(--ink-2); }
+.letters-form__agree { display: flex; align-items: flex-start; gap: 10px; font: 400 var(--fs-ui)/1.5 var(--font-ui); color: var(--ink-2); cursor: pointer; }
+.letters-form__agree input { flex-shrink: 0; margin: 3px 0 0; accent-color: var(--accent); }
+.letters-form__done { margin: 0; max-width: 68ch; font: 400 var(--fs-ui)/1.55 var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
+.letters-form__error { margin: 0; font: 400 var(--fs-sm)/1.5 var(--font-ui); color: var(--danger); }
+.letters-form__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.letters-form .btn, .letters-form__actions .btn { margin-top: 0; }
+.letters-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.letters-settings__title { margin: 0; font: 400 var(--fs-sm) var(--font-ui); color: var(--ink-3); }
+.letters-settings .letters-form { width: 100%; margin-top: 0; }
+@media (max-width: 767px) { .letters-form__agree { padding: 11px 0; } }
 
 /* ── Input hint text (below form fields) ── */
 .input-hint {

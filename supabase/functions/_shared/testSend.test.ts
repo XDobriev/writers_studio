@@ -13,7 +13,7 @@ const env: Record<string, string> = {
 async function run(
   entry: () => Promise<unknown>,
   body: object,
-  { email = 'author@example.test', token = 'unsub' as string | null, resendStatus = 200, resendHangs = false } = {},
+  { email = 'author@example.test', token = 'unsub' as string | null, contactEmail = null as string | null, resendStatus = 200, resendHangs = false } = {},
 ) {
   let handler!: (req: Request) => Promise<Response>;
   const sent: { to: string[]; subject: string; from: string; reply_to?: string; headers: Record<string, string> }[] = [];
@@ -30,7 +30,7 @@ async function run(
         return Response.json({ id: USER, email, user_metadata: { name: 'Анна' } });
       case '/rest/v1/profiles':
         if (init?.method && init.method !== 'GET') writes.push(init.method);
-        return Response.json({ unsubscribe_token: token });
+        return Response.json({ unsubscribe_token: token, contact_email: contactEmail });
       case '/rest/v1/books':
         return Response.json({ title: 'Моя книга' });
       case '/rest/v1/rpc/get_weekly_report_recipients':
@@ -79,6 +79,11 @@ describe.each([
     expect(r.sent[0].to).toEqual(['author@example.test']);
     expect(r.sent[0].headers['List-Unsubscribe']).toContain('token=unsub');
     expect(r.writes).toEqual([]);
+  });
+
+  it('вошедшему через Telegram уходит на подтверждённую почту', async () => {
+    const r = await run(entry, { test_user_id: USER }, { email: 'tg1@telegram.local', contactEmail: 'anna@example.test' });
+    expect(r.sent[0].to).toEqual(['anna@example.test']);
   });
 
   it.each([

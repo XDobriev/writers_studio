@@ -1006,14 +1006,18 @@ export type Database = {
           cancel_at_period_end: boolean
           checklist_dismissed_at: string | null
           created_at: string
+          contact_email: string | null
+          contact_email_pending: string | null
           display_name: string | null
           first_export_at: string | null
           grandfathered: boolean
           is_test: boolean
           last_billed_at: string | null
           last_billed_expiry: string | null
+          letters_answered_at: string | null
           marketing_consent: boolean
           marketing_consent_at: string | null
+          offers_consent: boolean
           onboarded_at: string | null
           pd_consent_at: string | null
           pd_consent_revision: string | null
@@ -1043,14 +1047,18 @@ export type Database = {
           cancel_at_period_end?: boolean
           checklist_dismissed_at?: string | null
           created_at?: string
+          contact_email?: string | null
+          contact_email_pending?: string | null
           display_name?: string | null
           first_export_at?: string | null
           grandfathered?: boolean
           is_test?: boolean
           last_billed_at?: string | null
           last_billed_expiry?: string | null
+          letters_answered_at?: string | null
           marketing_consent?: boolean
           marketing_consent_at?: string | null
+          offers_consent?: boolean
           onboarded_at?: string | null
           pd_consent_at?: string | null
           pd_consent_revision?: string | null
@@ -1080,14 +1088,18 @@ export type Database = {
           cancel_at_period_end?: boolean
           checklist_dismissed_at?: string | null
           created_at?: string
+          contact_email?: string | null
+          contact_email_pending?: string | null
           display_name?: string | null
           first_export_at?: string | null
           grandfathered?: boolean
           is_test?: boolean
           last_billed_at?: string | null
           last_billed_expiry?: string | null
+          letters_answered_at?: string | null
           marketing_consent?: boolean
           marketing_consent_at?: string | null
+          offers_consent?: boolean
           onboarded_at?: string | null
           pd_consent_at?: string | null
           pd_consent_revision?: string | null
@@ -1322,6 +1334,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      answer_letters: { Args: { p_consent: boolean }; Returns: undefined }
+      confirm_contact_email: { Args: { p_token: string }; Returns: boolean }
+      request_contact_email: { Args: { p_email: string; p_user: string }; Returns: string }
       accept_book_invitation: { Args: { p_token: string }; Returns: string }
       ack_book_storage_cleanup: {
         Args: { p_book: string; p_bucket: string; p_names: string[] }

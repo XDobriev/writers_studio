@@ -339,7 +339,7 @@ export default function Dashboard() {
             ) : (
               <>
               {continueChapter && <ContinueWriting bookId={id} chapter={continueChapter} />}
-              {isOwner && <TrialNotice />}
+              {isOwner && <TrialNotice books={book ? [book] : undefined} />}
               <div className="dash-stat-grid" style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: isMobile ? 10 : 16, marginBottom: 20 }}>
                 {statCards.map((s) => (
                   <div key={s.l} style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-3)', padding: '18px 20px' }}>

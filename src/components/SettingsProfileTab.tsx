@@ -6,7 +6,7 @@ import { updateDisplayName, type Profile } from '../lib/profiles';
 import { useProfile, QUERY_KEYS } from '../lib/queries';
 import { PasswordInput } from './PasswordInput';
 import { plural } from '../lib/i18n';
-import { setMarketingConsent } from '../lib/marketingConsent';
+import { SettingsLetters } from './SettingsLetters';
 import { toUserMessage } from '../lib/errors';
 
 const FL: CSSProperties = { font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 4 };
@@ -38,29 +38,12 @@ export function SettingsProfileTab() {
   const [passSaving, setPassSaving] = useState(false);
   const [passError, setPassError] = useState<string | null>(null);
   const [passSaved, setPassSaved] = useState(false);
-  const [consentSaving, setConsentSaving] = useState(false);
-  const [consentError, setConsentError] = useState<string | null>(null);
 
   // Согласие меняется и вне этой вкладки (отписка по ссылке), а кэш профиля живёт дольше перезагрузки.
   const userId = user?.id;
   useEffect(() => {
     if (userId) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(userId) });
   }, [userId, queryClient]);
-
-  const handleConsent = async(consent: boolean) => {
-    if (!user) return;
-    setConsentSaving(true); setConsentError(null);
-    try {
-      await setMarketingConsent(consent);
-      queryClient.setQueryData<Profile | null>(QUERY_KEYS.profile(user.id), (prev) =>
-        prev ? { ...prev, marketing_consent: consent } : prev,
-      );
-    } catch {
-      setConsentError('Не удалось сохранить');
-    } finally {
-      setConsentSaving(false);
-    }
-  };
 
   const profileLoaded = profile !== undefined;
   const savedDisplayName = profile?.display_name;
@@ -183,22 +166,7 @@ export function SettingsProfileTab() {
         </div>
       </div>
 
-      {/* У Telegram/VK синтетический адрес *.local — письма туда не доходят. */}
-      {!isTelegram && !isVk && (
-        <div style={FG}>
-          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1.5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={profile?.marketing_consent ?? false}
-              disabled={!profile || consentSaving}
-              onChange={(e) => void handleConsent(e.target.checked)}
-              style={{ marginTop: 3, accentColor: 'var(--accent)' }}
-            />
-            <span>Письма с советами по работе со студией и напоминаниями о книге</span>
-          </label>
-          {consentError && <span role="alert" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--danger)', marginTop: 6 }}>{consentError}</span>}
-        </div>
-      )}
+      <SettingsLetters profile={profile} />
 
       <button
         className="settings-signout-btn"

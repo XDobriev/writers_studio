@@ -40,6 +40,7 @@ function MaintenancePage() {
 // Все страницы — lazy: браузер скачает чанк только при переходе на маршрут
 const Auth          = lazy(() => import('./pages/Auth'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const ConfirmEmail = lazy(() => import('./pages/ConfirmEmail'));
 const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
 const Invite = lazy(() => import('./pages/Invite'));
 const Landing    = lazy(() => import('./pages/Landing'));
@@ -145,6 +146,7 @@ function AnimatedRoutes() {
       <Route path="/books/:id/notes" element={<PageMotion><Guard><Notes /></Guard></PageMotion>} />
       <Route path="/books/:id/export" element={<PageMotion><Guard><Export /></Guard></PageMotion>} />
 
+      <Route path="/confirm-email" element={<PageMotion><AnalyticsPrivate><ConfirmEmail /></AnalyticsPrivate></PageMotion>} />
       <Route path="/unsubscribe" element={<PageMotion><AnalyticsPrivate><Unsubscribe /></AnalyticsPrivate></PageMotion>} />
       <Route path="/share/:token" element={<PageMotion><AnalyticsPrivate><ShareBook /></AnalyticsPrivate></PageMotion>} />
       <Route path="/invite/:token" element={<PageMotion><Guard><Invite /></Guard></PageMotion>} />
