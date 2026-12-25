@@ -54,6 +54,7 @@ const MapScreen  = lazy(() => import('./pages/Map'));
 const Timeline   = lazy(() => import('./pages/Timeline'));
 const Encyclopedia = lazy(() => import('./pages/Encyclopedia'));
 const Characters = lazy(() => import('./pages/Characters'));
+const FoundHeroes = lazy(() => import('./pages/FoundHeroes'));
 const Export     = lazy(() => import('./pages/Export'));
 const Notes      = lazy(() => import('./pages/Notes'));
 const Admin           = lazy(() => import('./pages/Admin'));
@@ -143,6 +144,7 @@ function AnimatedRoutes() {
       <Route path="/books/:id/timeline" element={<PageMotion><Guard><Timeline /></Guard></PageMotion>} />
       <Route path="/books/:id/encyclopedia" element={<PageMotion><Guard><Encyclopedia /></Guard></PageMotion>} />
       <Route path="/books/:id/characters" element={<PageMotion><Guard><Characters /></Guard></PageMotion>} />
+      <Route path="/books/:id/found-heroes" element={<PageMotion><Guard><FoundHeroes /></Guard></PageMotion>} />
       <Route path="/books/:id/focus" element={<ToEditor />} />
       <Route path="/books/:id/split" element={<ToEditor />} />
       <Route path="/books/:id/notes" element={<PageMotion><Guard><Notes /></Guard></PageMotion>} />

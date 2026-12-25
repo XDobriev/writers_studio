@@ -1,15 +1,15 @@
 # Замысел книги
 
-> **Скрыто из UI (2026-09-21):** ссылка в `SidebarNav` и маршрут `/books/:id/plan` в
-> `App.tsx` убраны — идея документа-замысла признана недоработанной. Код (`Plan.tsx`,
-> `bookPlans.ts`, `usePlanOutline.ts`, `PlanOutline.tsx`) и таблица `book_plans` в БД
-> не тронуты, чтобы можно было вернуть фичу без миграции.
+> **Функции в приложении нет.** 2026-09-21 ссылка и маршрут `/books/:id/plan` убраны:
+> идея документа-замысла признана недоработанной. 2026-11-07 удалён и код (коммит
+> `ae724eb`: `Plan.tsx`, `bookPlans.ts`, `usePlanOutline.ts`, `PlanOutline.tsx`).
+> Осталась только таблица `book_plans` в БД. Ниже — как было устроено, на случай
+> возврата к идее.
 
 Страница `/books/:id/plan` — до-письменный слой: замысел, принципы, поактовый план,
 арки, задел на будущие книги. Отличается от Timeline (внутримировая хронология) и
 Outline/Corkboard (структура глав по ходу письма).
 
-Дизайн-спек: [2026-07-15-book-plan-design.md](../superpowers/specs/2026-07-15-book-plan-design.md).
 Реализовано 2026-07-15 (R9 v1).
 
 ## Главное решение: документ, а не поля
@@ -79,13 +79,13 @@ RLS: одна ALL-политика — `USING (auth.uid() = user_id)`, `WITH CHE
 не должно оставлять пустых записей. `ensureBookPlan` — upsert по `book_id`, поэтому
 гонка двух вкладок не падает на конфликте.
 
-## Код
+## Код (удалён, есть в истории Git до `ae724eb`)
 
-- [src/pages/Plan.tsx](../../src/pages/Plan.tsx) — страница (композиция).
-- [src/lib/bookPlans.ts](../../src/lib/bookPlans.ts) — `getBookPlan`, `ensureBookPlan`, `updateBookPlan`.
-- [src/lib/usePlanOutline.ts](../../src/lib/usePlanOutline.ts) — извлечение заголовков + прыжок к разделу.
-- [src/components/PlanOutline.tsx](../../src/components/PlanOutline.tsx) — рендер оглавления.
-- `useBookPlan` в [src/lib/queries.ts](../../src/lib/queries.ts).
+- `src/pages/Plan.tsx` — страница (композиция).
+- `src/lib/bookPlans.ts` — `getBookPlan`, `ensureBookPlan`, `updateBookPlan`.
+- `src/lib/usePlanOutline.ts` — извлечение заголовков + прыжок к разделу.
+- `src/components/PlanOutline.tsx` — рендер оглавления.
+- `useBookPlan` в `src/lib/queries.ts`.
 
 ## Отложено
 

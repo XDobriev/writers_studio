@@ -74,6 +74,14 @@ describe('Поисковые страницы и метаданные (G-22)', (
     expect(host!.textContent).toContain('Историю по главам вы ведёте уже в своей книге');
   });
 
+  it('/svyazi-personazhey даёт сравнить главы: выбор главы меняет роли обоих героев', () => {
+    mount(createElement(CharacterLinksPage));
+    const roles = () => [...host!.querySelectorAll('.lnd-rel dd')].map((d) => d.textContent);
+    expect(roles()).toEqual(['Проводник', 'Заказчица']);
+    act(() => { [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Глава 6')!.click(); });
+    expect(roles()).toEqual(['Единственный свидетель', 'Попутчица']);
+  });
+
   it('/svyazi-personazhey предупреждает, что для второго тома нужен платный тариф', () => {
     mount(createElement(CharacterLinksPage));
     expect(host!.textContent).toContain('для второго тома нужен Pro или Lifetime');

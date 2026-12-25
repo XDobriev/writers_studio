@@ -109,6 +109,8 @@ export function computeActivityData(
       lastMonth = m;
     }
   }
+  // Первый месяц в сетке бывает обрезан до недели-двух: его подпись наехала бы на следующую.
+  if (monthLabels.length > 1 && monthLabels[1].col - monthLabels[0].col < 3) monthLabels.shift();
 
   const cumulativeLine: Array<{ date: string; words: number }> = [];
   let lastKnownWords = 0;
