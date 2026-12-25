@@ -277,6 +277,7 @@ describe('cancel-subscription', () => {
     'PATCH /rest/v1/profiles': noContent,
     'POST /rest/v1/admin_audit_log': noContent,
     'POST /rest/v1/cancellation_reasons': noContent,
+    'POST /rest/v1/rpc/claim_service_letters': () => Response.json([]),
   });
   const patch = (calls: Call[]) => calls.find((c) => c.key === 'PATCH /rest/v1/profiles');
 
@@ -294,6 +295,25 @@ describe('cancel-subscription', () => {
     expect((await handler(request('?resume=true'))).status).toBe(200);
     expect(patch(calls)?.body).toEqual({ cancel_at_period_end: false });
     expect(keys()).not.toContain('POST /rest/v1/cancellation_reasons');
+    expect(keys()).not.toContain('POST /rest/v1/rpc/claim_service_letters');
+  });
+
+  it('после отмены этому автору уходит письмо, сбой почты отмену не ломает', async () => {
+    const background: Promise<unknown>[] = [];
+    vi.stubGlobal('EdgeRuntime', { waitUntil: (p: Promise<unknown>) => { background.push(p); } });
+    const { handler, bodies } = await load(entry, {
+      ...profile('pro'),
+      'POST /rest/v1/rpc/claim_service_letters': () => Response.json([
+        { user_id: USER, letter: 'renewal_cancelled', ends_at: '2027-01-20T09:00:00Z', email: 'author@example.test', variant: null },
+      ]),
+      'POST /emails': () => Response.json({}, { status: 500 }),
+      'POST /rest/v1/rpc/release_service_letter': noContent,
+    }, { RESEND_API_KEY: 'resend-key' });
+    expect((await handler(request())).status).toBe(200);
+    await Promise.all(background);
+    expect(bodies('POST /rest/v1/rpc/claim_service_letters')).toEqual([{ p_cancelled_by: USER }]);
+    expect(bodies('POST /emails')).toEqual([expect.objectContaining({ to: ['author@example.test'] })]);
+    expect(bodies('POST /rest/v1/rpc/release_service_letter')).toHaveLength(1);
   });
 
   it.each([['lifetime', 'mandate'], ['pro', null]])('тариф %s с мандатом %s: профиль не меняется', async (plan, mandate) => {
