@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   createCharacter: vi.fn(),
   deleteCharacter: vi.fn(),
   createTimelineEvent: vi.fn(),
+  createArticle: vi.fn(),
+  deleteArticle: vi.fn(),
   startProTrial: vi.fn(),
   profile: { plan: 'free', trial_used: false } as Record<string, unknown>,
   book: { id: 'b1', user_id: 'u1' } as Record<string, unknown> | undefined,
@@ -29,6 +31,9 @@ vi.mock('../lib/characters', () => ({
 }));
 vi.mock('../lib/timeline', () => ({
   createTimelineEvent: mocks.createTimelineEvent, updateTimelineEvent: vi.fn(), deleteTimelineEvent: vi.fn(), reorderTimelineEvents: vi.fn(),
+}));
+vi.mock('../lib/encyclopedia', () => ({
+  createArticle: mocks.createArticle, updateArticle: vi.fn(), deleteArticle: mocks.deleteArticle, fetchArticles: vi.fn(),
 }));
 vi.mock('../lib/queries', async (orig) => ({
   ...(await orig<typeof import('../lib/queries')>()),
@@ -47,7 +52,7 @@ import { OfflineBookCard } from './OfflineBookCard';
 import { useGlobalOfflineSync } from '../lib/offlineSync';
 import { OFFLINE_OUTBOX_EVENT, clearOfflineStore, listOutboxItems } from '../lib/offlineStore';
 import { QUERY_KEYS } from '../lib/queries';
-import { offlineCharacters, offlineTimeline } from '../lib/offlineEntities';
+import { offlineArticles, offlineCharacters, offlineTimeline } from '../lib/offlineEntities';
 
 const planLimit = () => Object.assign(new Error('[characters] plan_limit'), { code: 'P0001' });
 
@@ -125,7 +130,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   await clearOfflineStore();
-  for (const fn of [mocks.createCharacter, mocks.deleteCharacter, mocks.createTimelineEvent, mocks.startProTrial]) fn.mockReset();
+  for (const fn of [mocks.createCharacter, mocks.deleteCharacter, mocks.createTimelineEvent, mocks.createArticle, mocks.deleteArticle, mocks.startProTrial]) fn.mockReset();
   mocks.profile = { plan: 'free', trial_used: false };
   mocks.book = { id: 'b1', user_id: 'u1' };
   mocks.ownerPlan = null;
@@ -162,6 +167,26 @@ describe('OfflineBanner: запись сверх лимита', () => {
     expect(frames).not.toContain('Синхронизация');
     expect(frames).not.toContain('ждёт сети');
     expect(mocks.deleteCharacter).not.toHaveBeenCalled();
+  });
+
+  it('статья сверх лимита: своё название, свой текст лимита, удаление без сервера', async () => {
+    await offlineArticles.queueCreate('b1', {
+      id: 'a1', title: 'Папка', aliases: [], category: null, body: '', match_lowercase: true,
+    });
+    mocks.createArticle.mockRejectedValue(planLimit());
+    await mount();
+    expect(text()).toContain('Статья «Папка» не отправлена: лимит бесплатного тарифа');
+
+    await click('Расширить лимит');
+    expect(text()).toContain('11-я статья — попробуйте Pro бесплатно');
+    await click('Отмена');
+
+    await click('Удалить');
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    act(() => [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Удалить')!.click());
+    await tick();
+    expect(await listOutboxItems()).toHaveLength(0);
+    expect(mocks.deleteArticle).not.toHaveBeenCalled();
   });
 
   it('«Удалить» не трогает сервер, если запись уже отправила другая вкладка', async () => {

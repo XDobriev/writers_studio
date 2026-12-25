@@ -6,7 +6,7 @@ import {
   withNewIds, writeArchive, type ArchiveRow, type ArchiveRows, type ArchiveTable, type BookArchive,
 } from './bookArchive';
 
-const limits = (maxCharacters: number, maxTimelineEvents: number) => ({ maxBooks: 1, maxCharacters, maxTimelineEvents, canExportRich: false });
+const limits = (maxCharacters: number, maxTimelineEvents: number, maxArticles = Infinity) => ({ maxBooks: 1, maxCharacters, maxTimelineEvents, maxArticles, canExportRich: false });
 const FREE = limits(3, 10);
 const PRO = limits(Infinity, Infinity);
 

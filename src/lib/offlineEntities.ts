@@ -1,5 +1,5 @@
 // Офлайн-сущность: единое место правил «записать в сеть сразу или поставить в outbox»
-// для глав, сцен, заметок, персонажей и событий хронологии.
+// для глав, сцен, заметок, персонажей, событий хронологии и статей энциклопедии.
 //
 // Вызывающий код (хуки и страницы) выражает намерение: «поставь создание в очередь»,
 // «эта сущность ещё ждёт отправки?», «наложи очередь на ответ сервера». Ключи outbox,
@@ -11,6 +11,7 @@ import type { DraftScene } from './draftScenes';
 import type { Note } from './notes';
 import type { Character } from './characters';
 import type { TimelineEvent } from './timeline';
+import type { Article } from './encyclopedia';
 import {
   getOutboxItem,
   hasOutboxItemSync,
@@ -21,7 +22,7 @@ import {
   type TextAuthor,
 } from './offlineStore';
 
-export type OfflineEntityName = 'chapter' | 'draft' | 'note' | 'character' | 'timeline';
+export type OfflineEntityName = 'chapter' | 'draft' | 'note' | 'character' | 'timeline' | 'article';
 
 type ItemOf<K extends OutboxItem['kind']> = Extract<OutboxItem, { kind: K }>;
 type ServiceFields = 'id' | 'kind' | 'entityId' | 'bookId' | 'queuedAt' | 'rev';
@@ -32,6 +33,7 @@ interface EntityShapes {
   note: { payload: ItemOf<'note_create'>['payload']; update: Omit<ItemOf<'note_update'>, ServiceFields> };
   character: { payload: ItemOf<'character_create'>['payload']; update: Omit<ItemOf<'character_update'>, ServiceFields> };
   timeline: { payload: ItemOf<'timeline_create'>['payload']; update: Omit<ItemOf<'timeline_update'>, ServiceFields> };
+  article: { payload: ItemOf<'article_create'>['payload']; update: Omit<ItemOf<'article_update'>, ServiceFields> };
 }
 
 type CreatePayload<E extends OfflineEntityName> = EntityShapes[E]['payload'];
@@ -222,6 +224,17 @@ export const offlineCharacters = defineOfflineEntity<'character', Character>('ch
 export const offlineTimeline = defineOfflineEntity<'timeline', TimelineEvent>('timeline', {
   pendingPlacement: 'append',
   sort: (a, b) => a.position - b.position,
+  toRow: (p, { bookId, userId, createdAt }) => ({
+    ...p,
+    book_id: bookId,
+    user_id: userId,
+    created_at: createdAt,
+    updated_at: createdAt,
+  }),
+});
+
+export const offlineArticles = defineOfflineEntity<'article', Article>('article', {
+  pendingPlacement: 'append',
   toRow: (p, { bookId, userId, createdAt }) => ({
     ...p,
     book_id: bookId,

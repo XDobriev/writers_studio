@@ -12,7 +12,7 @@ import {
   useOfflinePendingCount,
   useOfflineStorageLost,
 } from '../lib/offlineStore';
-import { charactersMutations, timelineMutations } from '../lib/offlineAdapters';
+import { articlesMutations, charactersMutations, timelineMutations } from '../lib/offlineAdapters';
 import { trackPlanLimit, usePlanLimitRejections, useSendingCount, type RejectedCreate } from '../lib/planLimitRejections';
 import { QUERY_KEYS, useBook } from '../lib/queries';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
@@ -44,6 +44,21 @@ type LimitDialog = 'delete' | 'upgrade';
 const nameOf = (item: RejectedCreate) =>
   item.kind === 'character_create' ? item.payload.name || 'Без имени' : item.payload.title || 'Без названия';
 
+const LIMITED = {
+  character_create: {
+    what: (name: string) => `Персонаж «${name}» не отправлен`,
+    where: 'в картотеке', feature: 'characters', mutations: charactersMutations, key: QUERY_KEYS.characters,
+  },
+  timeline_create: {
+    what: (name: string) => `Событие «${name}» не отправлено`,
+    where: 'в хронологии', feature: 'timeline', mutations: timelineMutations, key: QUERY_KEYS.timelineEvents,
+  },
+  article_create: {
+    what: (name: string) => `Статья «${name}» не отправлена`,
+    where: 'в энциклопедии', feature: 'encyclopedia', mutations: articlesMutations, key: QUERY_KEYS.articles,
+  },
+} as const;
+
 function PlanLimitNotice({ item, more, onOpen, onHide }: {
   item: RejectedCreate;
   more: number;
@@ -52,9 +67,7 @@ function PlanLimitNotice({ item, more, onOpen, onHide }: {
 }) {
   // Пока книга не загружена, неизвестно, своя ли она: соавтору покупку не предлагаем.
   const { data: book } = useBook(item.bookId);
-  const what = item.kind === 'character_create'
-    ? `Персонаж «${nameOf(item)}» не отправлен`
-    : `Событие «${nameOf(item)}» не отправлено`;
+  const what = LIMITED[item.kind].what(nameOf(item));
 
   return (
     <div
@@ -111,21 +124,18 @@ function ForeignTextNotice({ bookId, onHide }: { bookId: string; onHide: () => v
 function PlanLimitDialogs({ item, dialog, onClose }: { item: RejectedCreate; dialog: LimitDialog | null; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { ownerPlan } = useBookEntitlements(item.bookId);
-  const isCharacter = item.kind === 'character_create';
+  const { where, feature, mutations, key } = LIMITED[item.kind];
   const [gone, setGone] = useState(false);
 
   const remove = async () => {
     // Другая вкладка могла уже отправить запись: тогда удалять нечего, тем более на сервере.
     const queued = (await listOutboxItems(item.bookId)).some((q) => q.id === item.id && q.kind === item.kind);
     if (queued) {
-      await (isCharacter ? charactersMutations : timelineMutations)
-        .remove({ queryClient, bookId: item.bookId }, item.entityId);
+      await mutations.remove({ queryClient, bookId: item.bookId }, item.entityId);
     } else {
       trackPlanLimit(item);
       window.dispatchEvent(new CustomEvent(OFFLINE_OUTBOX_EVENT));
-      void queryClient.invalidateQueries({
-        queryKey: isCharacter ? QUERY_KEYS.characters(item.bookId) : QUERY_KEYS.timelineEvents(item.bookId),
-      });
+      void queryClient.invalidateQueries({ queryKey: key(item.bookId) });
       setGone(true);
     }
     onClose();
@@ -143,7 +153,7 @@ function PlanLimitDialogs({ item, dialog, onClose }: { item: RejectedCreate; dia
         <Dialog open={gone} onClose={() => setGone(false)} layer="top" label="Записи нет в очереди" width={360}>
           <p className="dialog__message">
             Записи «{nameOf(item)}» уже нет в очереди: её отправила или удалила другая вкладка.
-            Если она есть {isCharacter ? 'в картотеке' : 'в хронологии'}, удалите её там.
+            Если она есть {where}, удалите её там.
           </p>
           <div className="dialog__actions">
             <button type="button" className="btn btn--ghost" onClick={() => setGone(false)}>Понятно</button>
@@ -152,7 +162,7 @@ function PlanLimitDialogs({ item, dialog, onClose }: { item: RejectedCreate; dia
       </div>
       <UpgradePrompt
         open={dialog === 'upgrade'}
-        feature={isCharacter ? 'characters' : 'timeline'}
+        feature={feature}
         ownerPlan={ownerPlan}
         onClose={onClose}
       />
@@ -186,7 +196,7 @@ export function OfflineBanner() {
     return () => window.removeEventListener(FOREIGN_TEXT_EVENT, onKept);
   }, [queryClient]);
 
-  // Заметки, персонажи и события ждут сети только в очереди: без хранилища закрытие вкладки
+  // Заметки, персонажи, события и статьи ждут сети только в очереди: без хранилища закрытие вкладки
   // их теряет (L-32). Главы и сцены в открытом редакторе спрашивает ещё и автосохранение.
   useEffect(() => {
     if (pendingCount === 0) return;

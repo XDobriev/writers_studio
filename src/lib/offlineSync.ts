@@ -1,6 +1,6 @@
 // Глобальная фоновая синхронизация outbox:
 // 1. Для книг вне активного редактора (Editor) синхронизирует все операции
-//    (главы, сцены, заметки, персонажи, события хронологии).
+//    (главы, сцены, заметки, персонажи, события хронологии, статьи энциклопедии).
 // 2. Для заметок, персонажей, хронологии и офлайн-удалений синхронизирует всегда
 //    (useChapterAutosave ими не управляет).
 // Порядок выполнения соблюдает FK:
@@ -28,6 +28,7 @@ import { createCharacter, deleteCharacter, updateCharacter, type Character } fro
 import { readCharacterNames, syncCharacterAcrossAllChapters } from './crossrefs';
 import { captureException } from './monitoring';
 import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent, type TimelineEvent } from './timeline';
+import { createArticle, deleteArticle, updateArticle, type Article } from './encyclopedia';
 import { updateLocation, type Location } from './locations';
 import { updateConnection } from './connections';
 import { QUERY_KEYS } from './queries';
@@ -75,17 +76,20 @@ const SYNC_PRIORITY: Record<OutboxItem['kind'], number> = {
   draft_create: 2,
   note_create: 3,
   timeline_create: 3,
+  article_create: 3,
   chapter_update: 4,
   draft_update: 4,
   note_update: 4,
   character_update: 4,
   timeline_update: 4,
+  article_update: 4,
   location_update: 4,
   connection_update: 4,
   chapter_copy: 4,
   draft_copy: 4,
   note_delete: 5,
   timeline_delete: 5,
+  article_delete: 5,
   draft_delete: 5,
   character_delete: 5,
   chapter_delete: 5,
@@ -125,6 +129,7 @@ const LOST_SOURCES = {
   note: { table: 'notes', kind: 'note' },
   character: { table: 'characters', kind: 'character' },
   timeline: { table: 'timeline_events', kind: 'event' },
+  article: { table: 'encyclopedia_articles', kind: 'article' },
   location: { table: 'locations', kind: 'location' },
 } as const;
 
@@ -135,7 +140,7 @@ const textToHtml = (s: string) =>
 /** Длинный текст записи, которую некуда отправить. null — откладывать нечего. */
 function lostTextOf(item: OutboxItem, cachedTitle?: string): Parameters<typeof keepLostText>[0] | null {
   const entity = entityOf(item);
-  if (entity !== 'note' && entity !== 'character' && entity !== 'timeline' && entity !== 'location') return null;
+  if (entity !== 'note' && entity !== 'character' && entity !== 'timeline' && entity !== 'article' && entity !== 'location') return null;
   const source = 'payload' in item ? item.payload : 'patch' in item ? item.patch : null;
   if (!source) return null;
   const { table, kind } = LOST_SOURCES[entity];
@@ -447,6 +452,25 @@ const REPLAY: ReplayTable = {
     return 'sent';
   },
 
+  async article_create(item, { userId }) {
+    await sendOrDrop(item,
+      () => withCreateInFlight(item.id, () => createArticle(item.bookId, userId, item.payload)),
+      '23503',
+      null,
+    );
+    return 'sent';
+  },
+  async article_update(item, { queryClient }) {
+    await sendOrDrop(item, () => updateArticle(item.entityId, item.patch, item.seen), 'PGRST116', null, () =>
+      queryClient.getQueryData<Article[]>(QUERY_KEYS.articles(item.bookId))
+        ?.find((a) => a.id === item.entityId)?.title);
+    return 'sent';
+  },
+  async article_delete(item) {
+    await deleteArticle(item.entityId);
+    return 'sent';
+  },
+
   async location_update(item, { queryClient }) {
     await sendOrDrop(item, () => updateLocation(item.entityId, item.patch, item.seen), 'PGRST116', null, () =>
       queryClient.getQueryData<Location[]>(QUERY_KEYS.locations(item.bookId))
@@ -472,6 +496,7 @@ const AFTER_SYNC: Record<SyncedName, (qc: QueryClient, bookId: string) => void> 
     invalidateCharacterDerived(qc, b);
   },
   timeline: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.timelineEvents(b) }); },
+  article: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.articles(b) }); },
   location: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.locations(b) }); },
   connection: (qc, b) => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.connections(b) }); },
 };

@@ -43,11 +43,12 @@ const KIND_WORD: Record<LostText['kind'], string> = {
   character: 'персонажа',
   event: 'события',
   location: 'места',
+  article: 'статьи',
 };
 
 function what({ kind, title }: LostText): string {
   // Имя персонажа, события или места бывает неизвестно (правили только описание), но оно у них есть.
-  if (!title && (kind === 'character' || kind === 'event' || kind === 'location')) return KIND_WORD[kind];
+  if (!title && (kind === 'character' || kind === 'event' || kind === 'location' || kind === 'article')) return KIND_WORD[kind];
   return `${KIND_WORD[kind]} «${title || 'Без названия'}»`;
 }
 
