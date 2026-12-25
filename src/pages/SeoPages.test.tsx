@@ -102,7 +102,7 @@ describe('Поисковые страницы и метаданные (G-22)', (
   it('/changelog содержит ссылку на демо внизу страницы', () => {
     mount(createElement(Changelog));
     // Дорожная карта обещает даты сделанного здесь.
-    for (const item of ['Полный архив', 'Замена по всей книге', 'Поиск по всей книге', 'Места с карты', 'Калькулятор авторских листов', 'Анкета персонажа', 'Семь дней Pro']) {
+    for (const item of ['Энциклопедия книги', 'Полный архив', 'Замена по всей книге', 'Поиск по всей книге', 'Места с карты', 'Калькулятор авторских листов', 'Анкета персонажа', 'Семь дней Pro']) {
       expect(host!.textContent, item).toContain(item);
     }
     expect(host!.querySelector('a[href="/demo"]')).not.toBeNull();
@@ -110,10 +110,10 @@ describe('Поисковые страницы и метаданные (G-22)', (
 
   it('/roadmap разделяет сделанное и планы, не обещает сроков и известна всем спискам страниц', () => {
     mount(createElement(Roadmap));
-    expect([...host!.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['В работе', 'Сделано']);
-    const plans = [...host!.querySelectorAll('dl')].map((d) => d.textContent).join(' ');
-    expect(plans).toContain('Энциклопедия книги');
-    expect(plans).not.toMatch(/20\d\d|январ|феврал|март/i);
+    expect([...host!.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Что дальше', 'Сделано']);
+    const [plans, done] = [...host!.querySelectorAll('section')].map((s) => s.textContent!);
+    expect(done).toContain('Энциклопедия книги');
+    expect(plans).not.toMatch(/энциклопеди|20\d\d|январ|феврал|март/i);
     expect(host!.querySelector('a[href="/changelog"]')).not.toBeNull();
     for (const file of ['scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt', 'src/pages/Landing.tsx', 'src/pages/Changelog.tsx']) {
       expect(readFileSync(resolve(process.cwd(), file), 'utf8'), file).toContain('/roadmap');

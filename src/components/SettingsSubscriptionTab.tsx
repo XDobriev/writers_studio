@@ -149,8 +149,9 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                       <li>Всё написанное останется: книги можно читать, править и скачивать в TXT, HTML и Markdown.</li>
                       <li>
                         Сверх бесплатного лимита ({free.maxBooks} {plural(free.maxBooks, 'книга', 'книги', 'книг')},{' '}
-                        {free.maxCharacters} {plural(free.maxCharacters, 'герой', 'героя', 'героев')} и{' '}
-                        {free.maxTimelineEvents} {plural(free.maxTimelineEvents, 'событие', 'события', 'событий')}) новое не создаётся.
+                        {free.maxCharacters} {plural(free.maxCharacters, 'герой', 'героя', 'героев')},{' '}
+                        {free.maxTimelineEvents} {plural(free.maxTimelineEvents, 'событие', 'события', 'событий')} и{' '}
+                        {free.maxArticles} {plural(free.maxArticles, 'статья', 'статьи', 'статей')} энциклопедии) новое не создаётся.
                       </li>
                       <li>У главы хранятся 10 последних автокопий, более старые удаляются. DOCX, EPUB, FB2 и PDF — только на Pro.</li>
                     </ul>
