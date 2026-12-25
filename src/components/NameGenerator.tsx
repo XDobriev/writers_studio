@@ -1,10 +1,11 @@
 // Генератор имён на публичной странице. Описание: docs/features/name-generator.md.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { trackGoal } from '../lib/analytics';
 import { EMPTY_SHEET, isStarted } from '../lib/characterSheet';
 import { clashes, generateNames, parseTaken, seededRandom, type NameGender, type NameKind } from '../lib/nameGenerator';
 import { loadPendingHero, savePendingHero, type HeroDraft } from '../lib/pendingHero';
+import { useSettled } from '../lib/useSettled';
 import { newClientUuid } from '../lib/uuid';
 import { ConfirmDialog } from './ConfirmDialog';
 import '../styles/author-sheet.css';
@@ -33,7 +34,8 @@ export function NameGenerator() {
 
   const { kind, gender, surname } = options;
   const city = kind === 'city';
-  const taken = city ? [] : parseTaken(heroes);
+  const settledHeroes = useSettled(heroes);
+  const taken = city ? [] : parseTaken(settledHeroes);
   const similar = names.some((name) => clashes(name, taken));
 
   const show = (next: typeof options, busy: readonly string[], keep: readonly string[] = []) => {
@@ -55,15 +57,16 @@ export function NameGenerator() {
     setOptions(next);
     show(next, next.kind === 'city' ? [] : parseTaken(heroes));
   };
-  const changeHeroes = (text: string) => {
-    setHeroes(text);
-    const busy = parseTaken(text);
-    // Меняются только имена, которые спутаются с героями: остальные человек уже читает.
-    show(options, busy, names.filter((name) => !clashes(name, busy)));
+  // Меняются только имена, которые спутаются с героями: остальные человек уже читает.
+  const dropSimilar = useRef(() => {});
+  dropSimilar.current = () => {
+    if (similar) show(options, taken, names.filter((name) => !clashes(name, taken)));
   };
+  // Ждём паузу в наборе: на «Ин» пропали бы «Нина» и «Яна», хотя героя зовут Иней.
+  useEffect(() => dropSimilar.current(), [settledHeroes]);
   const more = () => {
     trackGoal('names_more');
-    show(options, taken);
+    show(options, city ? [] : parseTaken(heroes));
   };
 
   const copy = async () => {
@@ -98,8 +101,9 @@ export function NameGenerator() {
   };
 
   return (
-    <div>
-      <section className="asheet ngen ym-hide-content ym-disable-keys" aria-label="Генератор имён">
+    // Вопрос о замене анкеты называет героя: от Вебвизора закрыт и он.
+    <div className="ym-hide-content ym-disable-keys">
+      <section className="asheet ngen" aria-label="Генератор имён">
         <div className="asheet__bar ngen__bar">
           <div className="ngen__group" role="group" aria-label="Какие имена">
             {KINDS.map(([id, label]) => (
@@ -127,7 +131,7 @@ export function NameGenerator() {
             <label htmlFor="ngen-heroes">Кто уже есть в книге</label>
             <input
               id="ngen-heroes" className="input" autoComplete="off" maxLength={500} placeholder="Например: Иней, Лето"
-              aria-describedby="ngen-heroes-hint" value={heroes} onChange={(e) => changeHeroes(e.target.value)}
+              aria-describedby="ngen-heroes-hint" value={heroes} onChange={(e) => setHeroes(e.target.value)}
             />
             <p className="asheet__muted" id="ngen-heroes-hint" role="status">
               {similar

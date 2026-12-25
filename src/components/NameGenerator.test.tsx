@@ -32,6 +32,8 @@ async function type(value: string) {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+/** Пауза в наборе, после которой герои учитываются. */
+const pause = () => act(async () => { await new Promise((r) => setTimeout(r, 700)); });
 async function mount() {
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -82,10 +84,22 @@ describe('окно генератора имён', () => {
     const first = names();
     const letter = first[0][0];
     await type(first[0]);
+    await pause();
     expect(names()).toHaveLength(12);
     expect(names().some((n) => n[0] === letter)).toBe(false);
     expect(names().filter((n) => first.includes(n)).length).toBeGreaterThan(5);
     expect(host.textContent).toContain('Похожие имена и те же первые буквы убраны');
+  });
+
+  it('недописанное имя героя список не трогает', async () => {
+    const first = names();
+    const name = await pickFirst();
+    await type(first[0].slice(0, 2));
+    expect(names()).toEqual(first);
+    await type('Щукарь');
+    await pause();
+    expect(names()).toEqual(first);
+    expect(button(name)!.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('у городов нет пола, героев и анкеты, есть копирование', async () => {
@@ -122,6 +136,7 @@ describe('окно генератора имён', () => {
     await click('Заполнить анкету');
     expect(save).not.toHaveBeenCalled();
     expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('В анкете уже есть Марта');
+    expect(document.querySelector('[role="alertdialog"]')!.closest('.ym-hide-content')).not.toBeNull();
     await click('Отмена');
     expect(save).not.toHaveBeenCalled();
     await click('Заполнить анкету');
