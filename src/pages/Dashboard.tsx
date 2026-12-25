@@ -6,7 +6,6 @@ import { toastVariants } from '../lib/motion';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon';
 import { Sidebar, WithMode } from '../components/Chrome';
-import { Skeleton } from '../components/Skeleton';
 import { EditBookModal } from '../components/EditBookModal';
 import { CollaboratorsModal } from '../components/CollaboratorsModal';
 import { useAuth } from '../lib/auth';
@@ -38,6 +37,9 @@ const STATUS_DOT: Record<Chapter['status'], string> = {
   progress: 'var(--accent-2)',
   done: 'var(--ok)',
 };
+
+/** Сколько карточек статистики на обзоре книги — для заготовки страницы. */
+const STAT_CARDS = 5;
 
 const QUICK_ACTIONS: Array<{ title: string; dest: string; icon: 'tree' | 'char' | 'note' | 'clock'; path: string }> = [
   { title: 'Новая глава',    dest: 'Структура →',  icon: 'tree',  path: '/outline?create=true'    },
@@ -243,14 +245,18 @@ export default function Dashboard() {
         {!isMobile && (
           <div className="skeleton" style={{ height: '100%', borderRadius: 0 }} />
         )}
-        <div style={{ padding: '32px 40px', display: 'flex', flexDirection: 'column', gap: 20, background: 'var(--bg)', overflow: 'hidden' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 16 }}>
-            {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="skeleton" style={{ height: 116, borderRadius: 'var(--r-3)' }} />
-            ))}
+        {/* Те же шапка, отступы и сетка, что у готовой страницы: блоки не прыгают после загрузки. */}
+        <div style={{ display: 'flex', flexDirection: 'column', background: 'var(--bg)', overflow: 'hidden', minWidth: 0 }} aria-hidden="true">
+          <div className="tb"><div className="skeleton" style={{ height: 14, width: isMobile ? '45%' : 220 }} /></div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', padding: isMobile ? '20px 16px 40px' : '28px 32px 40px' }}>
+            <div className="skeleton" style={{ height: isMobile ? 142 : 90, borderRadius: 'var(--r-3)', marginBottom: 20 }} />
+            <div className="dash-stat-grid" style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: isMobile ? 10 : 16, marginBottom: 20 }}>
+              {Array.from({ length: STAT_CARDS }, (_, i) => (
+                <div key={i} className="skeleton" style={{ height: 148, borderRadius: 'var(--r-3)' }} />
+              ))}
+            </div>
+            <div className="skeleton" style={{ height: 200, borderRadius: 'var(--r-3)' }} />
           </div>
-          <div className="skeleton" style={{ height: 72, borderRadius: 'var(--r-3)' }} />
-          <Skeleton lines={4} height={18} widths={[60, 75, 50, 70]} />
         </div>
       </div>
     );
