@@ -1,5 +1,6 @@
 // Поисковая страница «Связи персонажей и история отношений по главам» (G-22).
 import { Link } from 'react-router-dom';
+import { LandingRelations } from '../components/LandingRelations';
 import { LogoMark } from '../components/LogoMark';
 import { usePageMeta } from '../lib/usePageMeta';
 import { breadcrumbJsonLd, useJsonLd } from '../lib/useJsonLd';
@@ -41,6 +42,16 @@ export default function CharacterLinksPage() {
           ярлыка на всю книгу Авторская студия хранит историю отношений по главам и показывает актуальную картину
           рядом с текстом.
         </p>
+
+        <section style={{ marginBottom: 40 }}>
+          <h2 style={{ font: '600 var(--fs-title)/1.25 var(--font-serif)', color: 'var(--ink)', marginBottom: 12 }}>
+            Сравните три главы
+          </h2>
+          <p style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', marginBottom: 16 }}>
+            Иней и Лето — герои учебной книги. Выберите главу и посмотрите, кем они стали друг для друга.
+          </p>
+          <LandingRelations />
+        </section>
 
         <section style={{ marginBottom: 32 }}>
           <h2 style={{ font: '600 var(--fs-title)/1.25 var(--font-serif)', color: 'var(--ink)', marginBottom: 12 }}>
