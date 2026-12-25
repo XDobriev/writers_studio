@@ -393,26 +393,28 @@ function LandingFooter() {
               «Корна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.»{' '}
               <span style={{ fontStyle: 'normal', fontSize: 'var(--fs-meta)', color: 'var(--ink-3)' }}>— из учебной книги «Город, которого нет»</span>
             </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '9px 24px', marginTop: 20 }}>
+              <Link to="/login?tab=signup" className="lnd-foot-link" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none' }}>Начать писать бесплатно</Link>
+              <Link to="/login" className="lnd-foot-link" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none' }}>Войти</Link>
+            </div>
           </div>
           {([
             ['Продукт', [
               { label: 'Возможности', href: '#features' },
               { label: 'Импорт из Word', href: '/import-docx' },
               { label: 'Связи персонажей', href: '/svyazi-personazhey' },
-              { label: 'Анкета персонажа', href: '/anketa-personazha' },
-              { label: 'Генератор имён', href: '/generator-imen' },
-              { label: 'Программы для писателей', href: '/programmy-dlya-pisateley' },
-              { label: 'Калькулятор авторских листов', href: '/avtorskiy-list' },
               { label: 'Цены', href: '#pricing' },
               { label: 'Вопросы', href: '#faq' },
-              { label: 'История изменений', href: '/changelog' },
-              { label: 'Дорожная карта', href: '/roadmap' },
             ]],
             ['Авторам', [
-              { label: 'Войти', href: '/login' },
-              { label: 'Начать писать бесплатно', href: '/login?tab=signup' },
+              { label: 'Анкета персонажа', href: '/anketa-personazha' },
+              { label: 'Генератор имён', href: '/generator-imen' },
+              { label: 'Калькулятор авторских листов', href: '/avtorskiy-list' },
+              { label: 'Программы для писателей', href: '/programmy-dlya-pisateley' },
             ]],
-            ['Сообщество', [
+            ['Новости и общение', [
+              { label: 'История изменений', href: '/changelog' },
+              { label: 'Дорожная карта', href: '/roadmap' },
               { label: 'Telegram', href: 'https://t.me/avtorstudio_app', icon: <TgIcon /> },
               { label: 'ВКонтакте', href: 'https://vk.com/avtorstudio_app', icon: <VkIcon /> },
             ]],
