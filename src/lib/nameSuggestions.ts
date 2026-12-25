@@ -74,7 +74,7 @@ async function hideMentionsAsync(
   return maskRanges(text, ranges);
 }
 
-function snippetAt(text: string, index: number, length: number): string {
+export function snippetAt(text: string, index: number, length: number): string {
   const lineStart = text.lastIndexOf('\n', index) + 1;
   const newline = text.indexOf('\n', index);
   const lineEnd = newline < 0 ? text.length : newline;

@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import type { Character } from './characters';
 import { htmlToText } from './htmlUtils';
-import { buildCharacterMatchers, findMentionedCharacters } from './characterMatching';
+import { buildCharacterMatchers, findMentionedCharacters, type MatchSource } from './characterMatching';
 
 export interface ChapterCharacterRow {
   id: string;
@@ -61,15 +61,32 @@ export async function syncCharacterAcrossAllChapters(
   previous: Pick<Character, 'name' | 'aliases'>,
 ): Promise<void> {
   const characters = await listMatchableCharacters(bookId);
-  const before = buildCharacterMatchers([
+  await syncChanged(bookId, characters, new Set([characterId]), [
     ...characters.filter((c) => c.id !== characterId),
     { id: characterId, name: previous.name, aliases: previous.aliases },
   ]);
+}
+
+/** То же для только что созданных: один проход на всех, тёзки прежних героев тоже пересчитываются. */
+export async function syncNewCharacters(bookId: string, ids: readonly string[]): Promise<void> {
+  const created = new Set(ids);
+  const characters = await listMatchableCharacters(bookId);
+  await syncChanged(bookId, characters, created, characters.filter((c) => !created.has(c.id)));
+}
+
+/** Пересчитывает `changed` и тех, чей шаблон поиска отличается от прежнего состава `previous`. */
+async function syncChanged(
+  bookId: string,
+  characters: MatchableCharacter[],
+  changed: ReadonlySet<string>,
+  previous: MatchSource[],
+): Promise<void> {
+  const before = buildCharacterMatchers(previous);
   const after = buildCharacterMatchers(characters);
 
   for (const { id } of characters) {
     const body = after.get(id)?.body ?? null;
-    if (id !== characterId && body === (before.get(id)?.body ?? null)) continue;
+    if (!changed.has(id) && body === (before.get(id)?.body ?? null)) continue;
     const { error } = await supabase.rpc('sync_character_chapters_by_pattern', {
       p_character_id: id,
       p_book_id: bookId,

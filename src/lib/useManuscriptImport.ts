@@ -217,7 +217,7 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCre
         author: state.parsed.author,
       });
       const { htmls, skipped } = await uploadImportedImages(userId, book.id, chapters.map((c) => c.html), state.parsed.images);
-      const created = await createChaptersBulk(
+      await createChaptersBulk(
         book.id,
         userId,
         chapters.map((c, i) => ({ title: c.title, content: htmls[i], words: c.words })),
@@ -226,12 +226,11 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCre
       // Импортированный текст — точка отсчёта статистики, а не «написано сегодня».
       // Некритично: при ошибке книга уже создана, страдает только тепловая карта.
       await updateBook(book.id, { imported_words: words }).catch(() => undefined);
-      const created0 = created[0];
       queryClient.setQueryData<Book[]>(QUERY_KEYS.books(userId), (prev) => [{ ...book!, words, imported_words: words }, ...(prev ?? [])]);
       void flushPersistedQueryCache();
       saveImportNotice(book.id, skipped);
       onCreated?.();
-      navigate(`/books/${book.id}/editor${created0 ? `?chapter=${created0.id}` : ''}`);
+      navigate(`/books/${book.id}/found-heroes`);
     } catch (e) {
       // Атомарность: книга без глав никому не нужна и съедает лимит Free.
       if (book) await deleteBook(book.id).catch(() => undefined);
