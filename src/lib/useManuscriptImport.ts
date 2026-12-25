@@ -61,7 +61,8 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCre
   userId: string | undefined;
   isPro: boolean;
   cover: string;
-  onNeedUpgrade: () => void;
+  /** Формат только для Pro. Файл отдаём: после включения Pro импорт продолжится с ним. */
+  onNeedUpgrade: (file: File) => void;
   onCreated?: () => void;
 }) {
   const navigate = useNavigate();
@@ -79,7 +80,7 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCre
     }
     const format = detectImportFormat(file.name);
     if (format && PRO_IMPORT_FORMATS.includes(format) && !isPro) {
-      onNeedUpgrade();
+      onNeedUpgrade(file);
       return;
     }
     const id = ++runId.current;

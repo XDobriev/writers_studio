@@ -29,16 +29,16 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
   trialAhead?: boolean;
   /** Цвет обложки новой книги. */
   cover: string;
-  /** Без аргумента — формат рукописи только для Pro. */
-  onNeedUpgrade: (feature?: 'archive') => void;
-  /** Рукопись, уже выбранная до входа (калькулятор авторских листов): читается сразу при открытии. */
+  /** import — формат рукописи только для Pro, file — выбранная рукопись. */
+  onNeedUpgrade: (feature: 'import' | 'archive', file?: File) => void;
+  /** Рукопись, выбранная раньше (в калькуляторе до входа или до включения Pro): читается сразу при открытии. */
   initialFile?: File | null;
   onCreated?: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [expandedSplitIndex, setExpandedSplitIndex] = useState<number | null>(null);
-  const imp = useManuscriptImport({ userId, isPro: limits.canExportRich, cover, onNeedUpgrade, onCreated });
+  const imp = useManuscriptImport({ userId, isPro: limits.canExportRich, cover, onNeedUpgrade: (file) => onNeedUpgrade('import', file), onCreated });
   const { state, reset, loadFile } = imp;
   const [archiveFile, setArchiveFile] = useState<File | null>(null);
   const [restoring, setRestoring] = useState(false);

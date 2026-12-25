@@ -135,6 +135,9 @@ export default function Home() {
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import' | 'archive' | 'characters'>('books');
   const [showImport, setShowImport] = useState(false);
+  // FB2 и EPUB только на Pro. Файл ждёт ответа в окне Pro (locked), а после включения пробы импорт продолжается с ним (resumed).
+  const [lockedImport, setLockedImport] = useState<{ file: File; fromCalculator: boolean } | null>(null);
+  const [resumedImport, setResumedImport] = useState<typeof lockedImport>(null);
   const [showFork, setShowFork] = useState(false);
   const [cloningSample, setCloningSample] = useState(false);
   const [forkSeriesTransfer, setForkSeriesTransfer] = useState<SeriesTransferState>(INITIAL_SERIES_TRANSFER);
@@ -270,12 +273,21 @@ export default function Home() {
     }
   };
 
-  const handleImportNeedsPro = useCallback((feature: 'import' | 'archive' = 'import') => {
+  const handleImportNeedsPro = (feature: 'import' | 'archive', file?: File) => {
     setShowImport(false);
+    setResumedImport(null);
+    setLockedImport(file ? { file, fromCalculator: Boolean(pendingFile) } : null);
     dropPendingFile();
     setUpgradeFeature(feature);
     setShowUpgrade(true);
-  }, [dropPendingFile]);
+  };
+
+  /** Проба включена: возвращаемся к импорту с тем же файлом. */
+  const resumeImport = () => {
+    if (!lockedImport) return;
+    setResumedImport(lockedImport);
+    setShowImport(true);
+  };
 
   // Создать продолжение серии: открывает развилку с предзаполненной серией
   const handleCreateSequel = (source: Book) => {
@@ -509,15 +521,20 @@ export default function Home() {
         onUploadCover={handleUploadCoverForFork}
       />
 
-      <UpgradePrompt open={showUpgrade} feature={upgradeFeature} onClose={() => setShowUpgrade(false)} />
+      <UpgradePrompt
+        open={showUpgrade}
+        feature={upgradeFeature}
+        onTrialActivated={resumeImport}
+        onClose={() => { setShowUpgrade(false); setLockedImport(null); }}
+      />
 
       <ImportManuscriptModal
         isOpen={showImport}
-        onClose={() => { setShowImport(false); dropPendingFile(); }}
-        initialFile={pendingFile}
+        onClose={() => { setShowImport(false); setResumedImport(null); dropPendingFile(); }}
+        initialFile={resumedImport?.file ?? pendingFile}
         trialAhead={canAutoStartTrial(profile)}
         onCreated={() => {
-          if (pendingFile) trackGoal('calc_book_created');
+          if (pendingFile || resumedImport?.fromCalculator) trackGoal('calc_book_created');
           void clearPendingManuscript();
         }}
         userId={user?.id}
