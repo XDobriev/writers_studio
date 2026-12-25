@@ -83,6 +83,12 @@ begin
     raise exception 'setup';
   end if;
 
+  -- домен буквами Unicode и невидимые знаки: почта доставит в тот же ящик
+  if pg_temp.try(book_a, 'victim@ｅxample.test') <> 'invalid email' or pg_temp.try(book_a, 'victim@example。test') <> 'invalid email'
+     or pg_temp.try(book_a, U&'vic\200Btim@example.test') <> 'invalid email' then
+    raise exception 'unicode spelling bypasses the limit';
+  end if;
+
   -- через сутки адрес освобождается, а старые записи удалены
   execute 'reset role';
   update private.invitation_sends set created_at = now() - interval '25 hours';
