@@ -18,6 +18,14 @@ describe('computeActivityData', () => {
     expect(d.monthLabels.length).toBeGreaterThan(0);
   });
 
+  it('подписи месяцев не наезжают друг на друга в любой день года', () => {
+    for (let i = 0; i < 366; i++) {
+      const cols = computeActivityData([], new Date(2026, 0, 1 + i)).monthLabels.map((l) => l.col);
+      cols.slice(1).forEach((col, k) => expect(col - cols[k]).toBeGreaterThanOrEqual(3));
+      expect(cols.length).toBeGreaterThanOrEqual(11);
+    }
+  });
+
   it('дельта дня = разница кумулятивных снапшотов, streak считает подряд активные дни', () => {
     const d = computeActivityData(
       [{ date: yesterdayStr, words: 100 }, { date: todayStr, words: 250 }],
