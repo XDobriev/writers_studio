@@ -12,6 +12,7 @@ export function useCharacterNavigation({
   isFetchingNextPage = false,
   isFetchNextPageError = false,
   fetchNextPage,
+  deletingId,
 }: {
   isMobile: boolean;
   characters: Character[] | undefined;
@@ -20,6 +21,8 @@ export function useCharacterNavigation({
   isFetchingNextPage?: boolean;
   isFetchNextPageError?: boolean;
   fetchNextPage?: () => unknown;
+  /** Герой в окне удаления: пока запрос идёт, в списке его нет, но при сбое он вернётся. */
+  deletingId?: string;
 }) {
   const [search, setSearch] = useSearchParams();
   const activeId = search.get('character') || search.get('char');
@@ -42,7 +45,7 @@ export function useCharacterNavigation({
     if (viewMode === 'grid') return;
     if (!characters || characters.length === 0) return;
     // Guard: activeId=null is a transient state between setViewMode and URL update — skip
-    if (!activeId) return;
+    if (!activeId || activeId === deletingId) return;
     const exists = characters.some((c) => c.id === activeId);
     // Персонаж может быть на ещё не загруженной странице (список грузится по 50) —
     // сначала догружаем, подменяем первым только если его действительно нет.
@@ -56,7 +59,7 @@ export function useCharacterNavigation({
       next.set('character', first.id);
       setSearch(next, { replace: true });
     }
-  }, [isMobile, viewMode, characters, filtered, activeId, search, setSearch, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+  }, [isMobile, viewMode, characters, filtered, activeId, search, setSearch, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage, deletingId]);
 
   const selectCharacter = useCallback((id: string) => {
     const next = new URLSearchParams(search);
