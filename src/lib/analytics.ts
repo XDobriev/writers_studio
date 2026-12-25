@@ -7,6 +7,8 @@
 // не пишутся); порталы с текстом рукописи (hover-карточка персонажа, подсказки орфографии)
 // помечены теми же классами. Отключать Вебвизор по маршруту в SPA ненадёжно: он
 // инициализируется один раз и пишет всю сессию, включая переходы после входа.
+// Исключение — адрес с токеном: Вебвизор, карта кликов и события счётчика берут location.href сами,
+// мимо pageUrl(), поэтому на таких страницах остаются только просмотры и цели (startCounter).
 
 import { applySourceConsent } from './signupSource';
 
@@ -23,6 +25,13 @@ declare global {
 }
 
 let started = false;
+/** Счётчик запущен с Вебвизором и картой кликов. */
+let recording = false;
+/**
+ * Открыли ссылку-приглашение: после входа приложение вернёт на неё же. Останавливать запись в этот момент
+ * поздно: Вебвизор отправляет накопленное уже с новым адресом. Поэтому до перезагрузки она не включается.
+ */
+let cameByInvite = false;
 let lastUrl: string | null = null;
 
 // Параметры, которые нужны отчётам: рекламные метки, цели по адресу и раздел демо.
@@ -40,8 +49,24 @@ function pageUrl(): string {
   return url.href;
 }
 
+// В адресе есть то, чего счётчику видеть нельзя. Параметры внутри книги (?chapter=…) — не токены:
+// без входа по ним ничего не открыть, запись на этих страницах остаётся.
+function hasToken(): boolean {
+  const { pathname, search, hash } = location;
+  if (/^\/(share|invite)\//.test(pathname) || hash.includes('=')) return true;
+  return !pathname.startsWith('/books/') && [...new URLSearchParams(search).keys()].some((name) => !REPORTED_PARAM.test(name));
+}
+
+const mayRecord = () => !cameByInvite && !hasToken();
+
 // init считает только первую страницу; переходы внутри SPA Метрика сама не видит.
 export function trackPageView(): void {
+  // Пришли на страницу с токеном или ушли с неё: запись включается и выключается только перезапуском.
+  if (started && window.ym && recording !== mayRecord()) {
+    window.ym(COUNTER_ID, 'destruct');
+    startCounter(window.ym);
+    return;
+  }
   sendHit(pageUrl());
 }
 
@@ -95,6 +120,7 @@ function stopAnalytics(): void {
 }
 
 export function initAnalyticsIfConsented(): void {
+  cameByInvite = location.pathname.startsWith('/invite/');
   if (getConsent() === 'accepted') startAnalytics();
 }
 
@@ -123,14 +149,21 @@ function startAnalytics(): void {
   script.src = `https://mc.yandex.ru/metrika/tag.js?id=${COUNTER_ID}`;
   document.head.appendChild(script);
 
+  startCounter(ym);
+}
+
+function startCounter(ym: YmFn): void {
+  const referrer = lastUrl ?? document.referrer;
+  lastUrl = pageUrl();
+  recording = mayRecord();
   ym(COUNTER_ID, 'init', {
     ssr: true,
-    webvisor: true,
-    clickmap: true,
+    webvisor: recording,
+    clickmap: recording,
     ecommerce: 'dataLayer',
-    referrer: document.referrer,
-    url: lastUrl = pageUrl(),
-    accurateTrackBounce: true,
-    trackLinks: true,
+    referrer,
+    url: lastUrl,
+    accurateTrackBounce: recording,
+    trackLinks: recording,
   });
 }
