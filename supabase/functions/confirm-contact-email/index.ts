@@ -30,6 +30,13 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await admin.auth.getUser(token);
   if (userError || !user) return json(401, { error: 'invalid token' }, cors);
 
+  // Прежний ожидающий адрес: request_contact_email его заменит, а письмо может не уйти.
+  const { data: before, error: beforeError } = await admin.from('profiles').select('contact_email_pending').eq('user_id', user.id).maybeSingle();
+  if (beforeError) {
+    console.error('[confirm-contact-email] profile read failed:', beforeError.code, beforeError.message);
+    return json(500, { error: 'db error' }, cors);
+  }
+
   const { data: confirmToken, error: rpcError } = await admin.rpc('request_contact_email', { p_user: user.id, p_email: email });
   if (rpcError || typeof confirmToken !== 'string') {
     const msg = rpcError?.message ?? '';
@@ -43,6 +50,11 @@ Deno.serve(async (req) => {
   const sent = await sendEmail({ to: email, ...contactEmailLetter(confirmLink(confirmToken)) });
   if (!sent.ok) {
     console.error('[confirm-contact-email] send failed:', sent.error);
+    // Иначе настройки ждали бы письма, которого не было, а ссылка на прежний адрес перестала бы действовать.
+    const { error: restoreError } = await admin.from('profiles')
+      .update({ contact_email_pending: before?.contact_email_pending ?? null })
+      .eq('user_id', user.id).eq('contact_email_pending', email);
+    if (restoreError) console.error('[confirm-contact-email] restore failed:', restoreError.code, restoreError.message);
     return json(502, { error: 'send_failed' }, cors);
   }
 

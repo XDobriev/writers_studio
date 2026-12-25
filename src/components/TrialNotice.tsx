@@ -27,6 +27,9 @@ export function TrialNotice({ books }: { books: readonly Book[] | undefined }) {
   const withLetters = letters === 'done' || letters === 'edit' || (letters === 'ask' && shouldAskLetters(profile, books, user.id));
   if (!notice && !withLetters) return null;
 
+  const asking = withLetters && letters === 'ask';
+  // Крестик на вопросе — отказ от писем, и подпись говорит об этом прямо.
+  const closeLabel = asking ? 'Закрыть и не получать письма' : notice ? 'Скрыть сообщение о пробной неделе' : 'Закрыть';
   const active = notice?.kind === 'active';
   const until = notice && new Date(notice.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 
@@ -44,7 +47,8 @@ export function TrialNotice({ books }: { books: readonly Book[] | undefined }) {
       <button
         type="button"
         className="trial-note__close"
-        aria-label={notice ? 'Скрыть сообщение о пробной неделе' : 'Скрыть вопрос о письмах'}
+        aria-label={closeLabel}
+        title={asking ? closeLabel : undefined}
         onClick={close}
       >
         <Icon name="close" size={16} />

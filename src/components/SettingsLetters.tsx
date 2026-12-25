@@ -80,7 +80,7 @@ export function SettingsLetters({ profile }: { profile: Profile | null | undefin
         />
       )}
       {errorText}
-      {(address || pending) && (
+      {(address || pending || profile.marketing_consent) && (
         <div className="letters-form__actions">
           {address && !changing && <button type="button" className="btn" onClick={() => setChanging(true)}>Сменить адрес</button>}
           <button type="button" className="btn btn--ghost" disabled={saving} onClick={() => void answer(false)}>Не присылать письма</button>

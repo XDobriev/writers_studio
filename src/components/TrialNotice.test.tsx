@@ -111,7 +111,7 @@ it('проба давно закончилась: вопрос приходит 
   state.profile = profileEndingIn(-60);
   render(BOOKS);
   expect(titles()).toEqual(['Присылать письма о вашей книге?']);
-  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Скрыть вопрос о письмах"]')!.click());
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Закрыть и не получать письма"]')!.click());
   expect(host.innerHTML).toBe('');
   expect(rpc).toHaveBeenCalledWith('answer_letters', { p_consent: false });
 });

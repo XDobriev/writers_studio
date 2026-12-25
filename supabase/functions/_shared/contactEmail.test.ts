@@ -8,17 +8,19 @@ const env: Record<string, string> = {
 };
 const TOKEN = 'b2'.repeat(32);
 
-async function run(body: unknown, { rpcError = null as string | null, resendStatus = 200, auth = 'Bearer user-jwt' } = {}) {
+async function run(body: unknown, { rpcError = null as string | null, resendStatus = 200, auth = 'Bearer user-jwt', pending = null as string | null } = {}) {
   let handler!: (req: Request) => Promise<Response>;
-  const calls: { path: string; auth: string | null; body: Record<string, unknown> }[] = [];
+  const calls: { path: string; query: string; auth: string | null; body: Record<string, unknown> }[] = [];
   vi.stubGlobal('Deno', { env: { get: (n: string) => env[n] }, serve: (h: typeof handler) => { handler = h; } });
   vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
-    const path = new URL(input).pathname;
+    const { pathname: path, search: query } = new URL(input);
     if (path === '/auth/v1/user') return Response.json({ id: 'u1', email: 'tg-1@telegram.local' });
-    calls.push({ path, auth: new Headers(init?.headers).get('Authorization'), body: JSON.parse(String(init?.body)) });
+    if (path === '/rest/v1/profiles' && (init?.method ?? 'GET') === 'GET') return Response.json([{ contact_email_pending: pending }]);
+    calls.push({ path, query, auth: new Headers(init?.headers).get('Authorization'), body: JSON.parse(String(init?.body)) });
     if (path === '/rest/v1/rpc/request_contact_email') {
       return rpcError ? Response.json({ code: 'P0001', message: rpcError }, { status: 400 }) : Response.json(TOKEN);
     }
+    if (path === '/rest/v1/profiles') return new Response(null, { status: 204 });
     if (path === '/rest/v1/rpc/answer_letters') return new Response(null, { status: 204 });
     if (path === '/emails') return Response.json({}, { status: resendStatus });
     throw new Error('Unexpected fetch: ' + path);
@@ -44,11 +46,14 @@ it('отправляет письмо, затем пишет согласие о
   expect(r.calls[2]).toMatchObject({ auth: 'Bearer user-jwt', body: { p_consent: true } });
 });
 
-it('письмо не ушло — согласие не пишется', async () => {
+it.each([null, 'old@mail.ru'])('письмо не ушло — согласие не пишется, прежний ожидающий адрес (%s) возвращается', async (pending) => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  const r = await run({ email: 'anna@mail.ru' }, { resendStatus: 500 });
+  const r = await run({ email: 'anna@mail.ru' }, { resendStatus: 500, pending });
   expect(r.status).toBe(502);
-  expect(r.calls.some((c) => c.path.endsWith('answer_letters'))).toBe(false);
+  expect(r.calls.map((c) => c.path)).toEqual(['/rest/v1/rpc/request_contact_email', '/emails', '/rest/v1/profiles']);
+  expect(r.calls[2]).toMatchObject({ auth: 'Bearer service', body: { contact_email_pending: pending } });
+  // Только если за это время не ввели другой адрес.
+  expect(decodeURIComponent(r.calls[2].query)).toBe('?user_id=eq.u1&contact_email_pending=eq.anna@mail.ru');
 });
 
 it.each([['rate_limit', 429], ['recipient_limit', 429], ['not_needed', 409], ['invalid email', 400]])('отказ базы %s → %i, письма нет', async (rpcError, status) => {

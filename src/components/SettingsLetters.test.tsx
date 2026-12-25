@@ -31,6 +31,13 @@ it('Telegram без адреса: предлагает указать почту
   expect(buttons()).toEqual(['Присылать']);
 });
 
+it('срок подтверждения вышел: согласие ещё есть, и его можно отозвать', async () => {
+  render({});
+  expect(buttons()).toEqual(['Присылать', 'Не присылать письма']);
+  await act(async () => Array.from(host.querySelectorAll('button')).at(-1)!.click());
+  expect(rpc).toHaveBeenCalledWith('answer_letters', { p_consent: false });
+});
+
 it('адрес ждёт подтверждения: называет его и отправляет ещё раз', () => {
   render({ contact_email_pending: 'anna@mail.ru' });
   expect(host.textContent).toContain('Ждём подтверждения: anna@mail.ru');
