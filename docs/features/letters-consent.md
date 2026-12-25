@@ -33,15 +33,19 @@
 3. `confirm_contact_email` переносит адрес в `contact_email`. Действует только последняя ссылка, 7 дней.
 
 - `request_contact_email` доступна только `service_role`: получив токен сам, автор подтвердил бы чужой адрес.
-- Лимиты: 5 писем в сутки с аккаунта и 2 на один ящик со всех аккаунтов.
+- Лимиты: 5 писем в сутки с аккаунта и 2 на один ящик со всех аккаунтов. Адреса не из ASCII отклоняются: почта сводит
+  `ｇmail.com` к `gmail.com`, и лимит на ящик обходился бы.
 - Неподтверждённый адрес стирается через 7 дней (`contact-email-cleanup`, ежедневно 03:40 UTC).
 - Куда писать, решает `letters_address`: почта входа, а для `*.local` — `contact_email`.
+- Как обращаться, решает `letters_name`: имя из профиля, затем из аккаунта (у Telegram и VK это `first_name`), затем начало адреса.
 - Письма об оплате сюда не ходят: у них `billing_email`.
 
 ## Выкладка
 
 Миграция `20261225120000_letters_consent.sql` → `confirm-contact-email` и три рассылки (`retention-email`, `weekly-report`,
 `founder-letter`: общий `testSend.ts`) → клиент. Клиент читает новые колонки профиля: без миграции профиль не загрузится.
+`20261225160000_letters_name_ascii_addresses.sql` (обращение по имени, адреса только ASCII) → три рассылки, `confirm-contact-email`
+и `invite-collaborator`. Клиент от неё не зависит.
 
 Проверки: `supabase/tests/letters_consent.sql`, `src/components/TrialNotice.test.tsx`,
 `src/components/SettingsLetters.test.tsx`, `src/lib/marketingConsent.test.ts`, `src/pages/ConfirmEmail.test.tsx`,
