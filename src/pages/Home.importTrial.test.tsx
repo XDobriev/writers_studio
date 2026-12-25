@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// G-25: автор с FB2 включает пробу прямо в окне импорта, и импорт продолжается с тем же файлом.
+// G-25: автор с FB2 или архивом книги включает пробу прямо в окне импорта, и импорт продолжается с тем же файлом.
 // Полка, окно импорта, окно Pro и разбор файла настоящие, подменён только сервер.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -15,6 +15,7 @@ const server = vi.hoisted(() => ({
   heroShown: false,
   goal: vi.fn(),
   startProTrial: vi.fn(),
+  restoreArchive: vi.fn(),
 }));
 
 vi.mock('../lib/supabase', () => ({ supabase: {}, storagePathFromPublicUrl: vi.fn() }));
@@ -38,6 +39,7 @@ vi.mock('../lib/books', async (orig) => ({
 }));
 vi.mock('../lib/chapters', async (orig) => ({ ...(await orig<typeof import('../lib/chapters')>()), createChaptersBulk: async () => [{ id: 'c1' }] }));
 vi.mock('../lib/chapterImages', () => ({ uploadImportedImages: async (_u: string, _b: string, htmls: string[]) => ({ htmls, skipped: 0 }) }));
+vi.mock('../lib/bookArchiveRestore', async (orig) => ({ ...(await orig<typeof import('../lib/bookArchiveRestore')>()), restoreArchive: server.restoreArchive }));
 vi.mock('../lib/pendingManuscript', () => ({
   loadPendingManuscript: async () => server.pendingFile,
   clearPendingManuscript: async () => { server.pendingFile = null; },
@@ -60,6 +62,9 @@ vi.mock('../components/SaveHeroModal', () => ({
   SaveHeroModal: (p: { draft: object | null }) => { if (p.draft) server.heroShown = true; return null; },
 }));
 
+import JSZip from 'jszip';
+import { ARCHIVE_DATA_FILE, ARCHIVE_TABLES, readBook, writeArchive, type ArchiveRows } from '../lib/bookArchive';
+import { planLimits } from '../lib/profiles';
 import { QUERY_KEYS } from '../lib/queries';
 import Home from './Home';
 
@@ -70,6 +75,17 @@ const fb2 = () => new File([`<?xml version="1.0" encoding="utf-8"?>
 <section><title><p>Приезд</p></title><p>Шёл дождь.</p></section>
 <section><title><p>Отъезд</p></title><p>Дождь кончился.</p></section>
 </body></FictionBook>`], 'Дождь.fb2');
+
+/** Героев больше, чем помещается на Free. */
+async function zip(): Promise<File> {
+  const rows = {
+    ...Object.fromEntries(ARCHIVE_TABLES.map((t) => [t, []])),
+    chapters: [{ id: 'c1', title: 'Первая', content: '<p>Начало</p>', words: 1 }],
+    characters: Array.from({ length: 5 }, (_, i) => ({ id: `h${i}`, name: `Герой ${i + 1}` })),
+  } as unknown as ArchiveRows;
+  const file = new JSZip().file(ARCHIVE_DATA_FILE, writeArchive({ book: readBook({ title: 'Равновесие' }), rows }, new Date(0)));
+  return new File([await file.generateAsync({ type: 'arraybuffer' })], 'Равновесие.zip');
+}
 
 const free = { user_id: 'u', plan: 'free', plan_expires_at: null, trial_started_at: null, trial_ends_at: null, trial_used: false };
 const trial = () => ({
@@ -84,10 +100,10 @@ const Where = () => { path = useLocation().pathname; return null; };
 let root: Root;
 let client: QueryClient;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
-/** Разбор FB2 подгружается отдельным модулем: ждём предпросмотр, а не заданное время. */
-async function previewTitle(): Promise<string | undefined> {
-  for (let i = 0; i < 100 && !document.querySelector('#import-title'); i++) await settle();
-  return document.querySelector<HTMLInputElement>('#import-title')?.value;
+/** Разбор файла подгружается отдельным модулем: ждём предпросмотр, а не заданное время. */
+async function previewTitle(field = '#import-title'): Promise<string | undefined> {
+  for (let i = 0; i < 100 && !document.querySelector(field); i++) await settle();
+  return document.querySelector<HTMLInputElement>(field)?.value;
 }
 const dialog = (label: string) => document.querySelector(`[role="dialog"][aria-label="${label}"]`);
 const click = async (label: string) => {
@@ -176,4 +192,22 @@ it('рукопись из калькулятора: импорт продолж�
   await click('Создать книгу');
   expect(path).toBe('/books/b1/found-heroes');
   expect(server.goal).toHaveBeenCalledWith('calc_book_created');
+});
+
+it('архив книги после включения пробы открывается сам и восстанавливается целиком', async () => {
+  server.restoreArchive.mockResolvedValue({ book: { id: 'b2', title: 'Равновесие' }, skippedImages: 0 });
+  await mount();
+  await pickFile(await zip());
+  expect(await previewTitle('#archive-title')).toBe('Равновесие');
+  expect(document.body.textContent).toContain('Не войдут: 2 героя');
+
+  await click('Включить Pro');
+  expect(document.body.textContent).not.toContain('выберите архив ещё раз');
+  await click('Включить 7 дней Pro бесплатно');
+  expect(await previewTitle('#archive-title')).toBe('Равновесие');
+  expect(document.body.textContent).not.toContain('Не войдут');
+
+  await click('Восстановить книгу');
+  expect(server.restoreArchive).toHaveBeenCalledWith(expect.objectContaining({ limits: planLimits(true) }));
+  expect(path).toBe('/books/b2');
 });

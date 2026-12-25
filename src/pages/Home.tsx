@@ -135,7 +135,7 @@ export default function Home() {
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import' | 'archive' | 'characters'>('books');
   const [showImport, setShowImport] = useState(false);
-  // FB2 и EPUB только на Pro. Файл ждёт ответа в окне Pro (locked), а после включения пробы импорт продолжается с ним (resumed).
+  // FB2, EPUB и большой архив книги — только на Pro. Файл ждёт ответа в окне Pro (locked), а после включения пробы импорт продолжается с ним (resumed).
   const [lockedImport, setLockedImport] = useState<{ file: File; fromCalculator: boolean } | null>(null);
   const [resumedImport, setResumedImport] = useState<typeof lockedImport>(null);
   const [showFork, setShowFork] = useState(false);
@@ -273,10 +273,10 @@ export default function Home() {
     }
   };
 
-  const handleImportNeedsPro = (feature: 'import' | 'archive', file?: File) => {
+  const handleImportNeedsPro = (feature: 'import' | 'archive', file: File) => {
     setShowImport(false);
     setResumedImport(null);
-    setLockedImport(file ? { file, fromCalculator: Boolean(pendingFile) } : null);
+    setLockedImport({ file, fromCalculator: Boolean(pendingFile) });
     dropPendingFile();
     setUpgradeFeature(feature);
     setShowUpgrade(true);

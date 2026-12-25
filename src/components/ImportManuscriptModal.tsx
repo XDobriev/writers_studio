@@ -29,9 +29,9 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
   trialAhead?: boolean;
   /** Цвет обложки новой книги. */
   cover: string;
-  /** import — формат рукописи только для Pro, file — выбранная рукопись. */
-  onNeedUpgrade: (feature: 'import' | 'archive', file?: File) => void;
-  /** Рукопись, выбранная раньше (в калькуляторе до входа или до включения Pro): читается сразу при открытии. */
+  /** import — формат рукописи только для Pro, archive — архив не помещается на Free; file — что было выбрано. */
+  onNeedUpgrade: (feature: 'import' | 'archive', file: File) => void;
+  /** Файл, выбранный раньше (в калькуляторе до входа или до включения Pro): читается сразу при открытии. */
   initialFile?: File | null;
   onCreated?: () => void;
 }) {
@@ -52,8 +52,14 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
     onClose();
   };
 
+  const takeFile = (file: File | undefined) => {
+    if (!file) return;
+    if (isArchiveFileName(file.name)) setArchiveFile(file);
+    else void loadFile(file);
+  };
+
   useEffect(() => {
-    if (isOpen && initialFile) void loadFile(initialFile);
+    if (isOpen && initialFile) takeFile(initialFile);
     // loadFile меняется вместе с тарифом: повторный разбор сбросил бы правки глав в окне.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialFile]);
@@ -61,12 +67,6 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
   useEffect(() => {
     if (isOpen) panelRef.current?.focus();
   }, [isOpen, state.kind, archiveFile]);
-
-  const takeFile = (file: File | undefined) => {
-    if (!file) return;
-    if (isArchiveFileName(file.name)) setArchiveFile(file);
-    else void imp.loadFile(file);
-  };
 
   const onDrop = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
@@ -82,7 +82,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
           file={archiveFile} userId={userId} limits={limits} trialAhead={trialAhead} onBusy={setRestoring}
           onReset={() => setArchiveFile(null)}
           onClose={() => { setArchiveFile(null); onClose(); }}
-          onNeedUpgrade={() => { setArchiveFile(null); onNeedUpgrade('archive'); }}
+          onNeedUpgrade={() => { setArchiveFile(null); onNeedUpgrade('archive', archiveFile); }}
         />
       </Dialog>
     );
