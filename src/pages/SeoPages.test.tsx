@@ -104,7 +104,7 @@ describe('Поисковые страницы и метаданные (G-22)', (
     mount(createElement(Roadmap));
     expect([...host!.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['В работе', 'Сделано']);
     const plans = [...host!.querySelectorAll('dl')].map((d) => d.textContent).join(' ');
-    expect(plans).toContain('Энциклопедия мира');
+    expect(plans).toContain('Энциклопедия книги');
     expect(plans).not.toMatch(/20\d\d|январ|феврал|март/i);
     expect(host!.querySelector('a[href="/changelog"]')).not.toBeNull();
     for (const file of ['scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt', 'src/pages/Landing.tsx', 'src/pages/Changelog.tsx']) {
