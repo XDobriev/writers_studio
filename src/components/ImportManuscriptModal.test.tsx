@@ -4,9 +4,12 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ImportManuscriptModal } from './ImportManuscriptModal';
+import { planLimits } from '../lib/profiles';
 import type { useManuscriptImport } from '../lib/useManuscriptImport';
 
 type MockImp = ReturnType<typeof useManuscriptImport>;
+
+vi.mock('../lib/supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
 
 let mockImpState: Partial<MockImp> = {};
 
@@ -25,7 +28,7 @@ function mount(props?: { isOpen?: boolean; onClose?: () => void; initialFile?: F
         isOpen: props?.isOpen ?? true,
         onClose: props?.onClose ?? vi.fn(),
         userId: 'test-user-id',
-        isPro: true,
+        limits: planLimits(true),
         cover: '#1a1a22',
         onNeedUpgrade: vi.fn(),
         initialFile: props?.initialFile,
