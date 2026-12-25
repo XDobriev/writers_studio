@@ -246,6 +246,22 @@ describe('свободная сцена: автосохранение в уст�
     expect(qc.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes('b1'))!.map((d) => d.content)).toContain(PHONE);
   });
 
+  it('выход из аккаунта, пока создаётся сцена, не ставит в очередь её удаление', async () => {
+    await upsertOutboxItem({
+      id: 'draft:s2', kind: 'draft_create', entityId: 's2', bookId: 'b1',
+      payload: { id: 's2', title: 'Новая', content: '<p>Набрано</p>', words: 1, position: 1 }, queuedAt: 1,
+    });
+    loadScenes();
+    let wiping: Promise<void> | undefined;
+    server.during = { table: 'draft_scenes', op: 'insert', run: () => { wiping = clearOfflineStore(); } };
+    mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    await act(async () => { await wiping; });
+    expect(wiping).toBeDefined();
+    expect(rows().get('s2')?.content).toBe('<p>Набрано</p>');
+    expect(await listOutboxItems('b1')).toEqual([]);
+  });
+
   it('список перечитан под открытым редактором: отсчёт идёт от показанного текста', async () => {
     loadScenes();
     mount();

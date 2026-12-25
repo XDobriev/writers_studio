@@ -18,7 +18,7 @@ import { listMatchableCharacters, syncBacklinks } from './crossrefs';
 import type { DraftScene } from './draftScenes';
 import { offlineChapters, offlineDrafts, offlineTimeline } from './offlineEntities';
 import { isOfflineNow } from './offlineMutations';
-import { getOutboxItem, putCachedChapterContent, watchOfflineWipe } from './offlineStore';
+import { getOutboxItem, newClientUuid, putCachedChapterContent, watchOfflineWipe, type TextAuthor } from './offlineStore';
 import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import { updateTimelineEvent, type TimelineEvent, type TimelineEventPatch } from './timeline';
 import { isNetworkFailure } from './useOnlineStatus';
@@ -68,6 +68,14 @@ function upsertDraftSceneCache(queryClient: QueryClient, bookId: string, scene: 
   });
 }
 
+/**
+ * Текст прочитан при открытии окна, а очередь у вкладок общая: набранное после этого в другой
+ * вкладке замена не видела, и оно должно уйти в копию, а не пропасть (L-36).
+ */
+function replaceAuthor(source: SearchSource, onCopy: () => void): TextAuthor {
+  return { writer: newClientUuid(), seen: source.html, title: titleOf(source), onCopy };
+}
+
 async function queueChapterOffline(
   queryClient: QueryClient,
   bookId: string,
@@ -76,6 +84,7 @@ async function queueChapterOffline(
   words: number,
   baseUpdatedAt: string,
   baseContent: string | null,
+  onCopy: () => void,
 ) {
   queryClient.setQueryData(QUERY_KEYS.chapterContent(source.id), {
     id: source.id,
@@ -97,7 +106,7 @@ async function queueChapterOffline(
     patch: { content: nextHtml, words },
     baseUpdatedAt,
     baseContent,
-  });
+  }, replaceAuthor(source, onCopy));
   await notifyBookAutosaveQueued(bookId, 'chapter', source.id, {
     content: nextHtml,
     words,
@@ -114,6 +123,7 @@ async function queueDraftOffline(
   words: number,
   baseUpdatedAt: string | null,
   baseContent: string | null,
+  onCopy: () => void,
 ) {
   queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId), (prev) =>
     prev?.map((d) => (d.id === source.id ? { ...d, content: nextHtml, words } : d)),
@@ -122,7 +132,7 @@ async function queueDraftOffline(
     patch: { content: nextHtml, words },
     baseUpdatedAt,
     baseContent,
-  });
+  }, replaceAuthor(source, onCopy));
   await notifyBookAutosaveQueued(bookId, 'draft', source.id, {
     content: nextHtml,
     words,
@@ -167,6 +177,8 @@ export async function replaceBookMatches({
     failedTitles: [],
   };
   const savedChapters: { id: string; content: string }[] = [];
+  const chapterCopied = () => { result.conflicts += 1; };
+  const draftCopied = () => { result.draftConflicts += 1; };
 
   for (const { source, doc, hits } of targets) {
     if (wiped()) break;
@@ -210,7 +222,7 @@ export async function replaceBookMatches({
       // и замена с прежней базой приняла бы наш же текст за чужой.
       const alreadyQueued = !offlineNow && await offlineChapters.isQueued(source.id);
       if (offlineNow || alreadyQueued) {
-        await queueChapterOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
+        await queueChapterOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent, chapterCopied);
         result.chaptersUpdated += 1;
         result.replacedHits += effectiveHits.length;
         if (offlineNow) result.queuedOffline += 1;
@@ -270,7 +282,7 @@ export async function replaceBookMatches({
         if (wiped()) break;
         const nowOffline = isOfflineNow({ isOfflineSession });
         if (nowOffline || isNetworkFailure(err)) {
-          await queueChapterOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
+          await queueChapterOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent, chapterCopied);
           result.chaptersUpdated += 1;
           result.replacedHits += effectiveHits.length;
           if (nowOffline) result.queuedOffline += 1;
@@ -303,7 +315,7 @@ export async function replaceBookMatches({
       const offlineNow = isOfflineNow({ isOfflineSession });
       const alreadyQueued = !offlineNow && await offlineDrafts.isQueued(source.id);
       if (offlineNow || alreadyQueued) {
-        await queueDraftOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
+        await queueDraftOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent, draftCopied);
         result.draftsUpdated += 1;
         result.replacedHits += effectiveHits.length;
         if (offlineNow) result.queuedOffline += 1;
@@ -348,7 +360,7 @@ export async function replaceBookMatches({
         if (wiped()) break;
         const nowOffline = isOfflineNow({ isOfflineSession });
         if (nowOffline || isNetworkFailure(err)) {
-          await queueDraftOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent);
+          await queueDraftOffline(queryClient, bookId, source, nextHtml, words, baseUpdatedAt, knownServerContent, draftCopied);
           result.draftsUpdated += 1;
           result.replacedHits += effectiveHits.length;
           if (nowOffline) result.queuedOffline += 1;

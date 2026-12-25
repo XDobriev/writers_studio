@@ -1331,6 +1331,19 @@ export function replaceOutboxItem(item: OutboxItem, by?: TextAuthor): Promise<vo
   }).then(() => { if (copied) by?.onCopy?.(); });
 }
 
+/**
+ * Правка главы без текста (название, статус) дошла до сервера. Свою запись снять, а если в ней
+ * неотправленный текст другой вкладки, оставить его в очереди: он ещё не отправлен и не вытеснен.
+ */
+export function completeMetaPatch(id: string, by: TextAuthor, sent: ChapterPatch): Promise<void> {
+  return mutateOutboxKey(id, (existing) => {
+    if (!existing || isDeleteKind(existing.kind)) return null;
+    if (existing.kind !== 'chapter_update' || !holdsUnseenText(existing, by)) return { delete: true };
+    const left = Object.entries(existing.patch).filter(([key, value]) => sent[key as keyof ChapterPatch] !== value);
+    return { put: { ...existing, patch: Object.fromEntries(left) } };
+  });
+}
+
 /** Атомарно трансформирует существующую запись в outbox (если она не удалена и предикат вернул новое значение). */
 function patchOutboxItemIfExists(
   id: string,

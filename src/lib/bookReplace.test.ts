@@ -383,6 +383,51 @@ describe('replaceBookMatches (F-16)', () => {
     expect(chItem?.kind === 'chapter_update' && chItem.baseUpdatedAt).toBe(UNKNOWN_BASE);
   });
 
+  it('без сети: набранное в другой вкладке после открытия окна уходит в копию, а не стирается', async () => {
+    online = false;
+    const seen = '<p>Иней здесь.</p>';
+    const typed = '<p>Иней здесь. И дописано в другой вкладке.</p>';
+    const doc = htmlToDoc(seen);
+    await upsertOutboxItem({
+      id: 'chapter:c1', kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
+      patch: { content: typed }, baseUpdatedAt: T1, baseContent: seen, queuedAt: 1,
+    }, { writer: 'tab-a' });
+    await upsertOutboxItem({
+      id: 'draft:d1', kind: 'draft_update', entityId: 'd1', bookId: 'b1',
+      patch: { content: typed }, baseUpdatedAt: T1, baseContent: seen, queuedAt: 1,
+    }, { writer: 'tab-a' });
+
+    const res = await replaceBookMatches({
+      bookId: 'b1', userId: 'u1', queryClient: client, replacement: 'Рута',
+      targets: [
+        { source: { kind: 'chapter', id: 'c1', title: 'Глава 1', html: seen, updatedAt: T1 }, doc, hits: findHits(doc, 'Иней') },
+        { source: { kind: 'draft', id: 'd1', title: 'Набросок', html: seen, updatedAt: T1 }, doc, hits: findHits(doc, 'Иней') },
+      ],
+    });
+
+    const outbox = await listOutboxItems('b1');
+    expect(outbox.find((i) => i.kind === 'chapter_copy')).toMatchObject({ entityId: 'c1', payload: { content: typed } });
+    expect(outbox.find((i) => i.kind === 'draft_copy')).toMatchObject({ entityId: 'd1', payload: { content: typed, title: 'Набросок' } });
+    expect(outbox.find((i) => i.kind === 'chapter_update')).toMatchObject({ patch: { content: '<p>Рута здесь.</p>' } });
+    expect(res).toMatchObject({ conflicts: 1, draftConflicts: 1, queuedOffline: 2 });
+  });
+
+  it('без сети: свой неотправленный текст, который окно прочитало, копией не становится', async () => {
+    online = false;
+    const html = '<p>Иней здесь.</p>';
+    const doc = htmlToDoc(html);
+    await upsertOutboxItem({
+      id: 'chapter:c1', kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
+      patch: { content: html }, baseUpdatedAt: T1, baseContent: '<p>Было.</p>', queuedAt: 1,
+    }, { writer: 'editor' });
+    const res = await replaceBookMatches({
+      bookId: 'b1', userId: 'u1', queryClient: client, replacement: 'Рута',
+      targets: [{ source: { kind: 'chapter', id: 'c1', title: 'Глава 1', html, updatedAt: T1 }, doc, hits: findHits(doc, 'Иней') }],
+    });
+    expect((await listOutboxItems('b1')).map((i) => i.kind)).toEqual(['chapter_update']);
+    expect(res.conflicts).toBe(0);
+  });
+
   it('при ошибке сервера на одной главе продолжает остальные и называет несохранённую', async () => {
     const d1 = htmlToDoc('<p>Иней 1.</p>');
     const d2 = htmlToDoc('<p>Иней 2.</p>');

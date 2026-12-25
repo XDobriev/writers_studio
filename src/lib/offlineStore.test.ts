@@ -11,6 +11,7 @@ import {
   buildOfflineBackupSnapshot,
   clearBookOfflineConflicts,
   clearOfflineStore,
+  completeMetaPatch,
   completeOutboxItem,
   deleteCachedChapterContent,
   detachOutboxNotesFromChapter,
@@ -459,6 +460,54 @@ describe('offlineStore', () => {
       } finally {
         window.removeEventListener(OFFLINE_OUTBOX_EVENT, listener);
       }
+    });
+  });
+
+  describe('текст другой вкладки в общей записи (L-36)', () => {
+    const put = (content: string, writer: string, more: { seen?: string; wrote?: string } = {}) => upsertOutboxItem({
+      id: 'chapter:c1', kind: 'chapter_update', entityId: 'c1', bookId: 'book-1',
+      patch: { content }, baseUpdatedAt: 't1', baseContent: '<p>Начало</p>', queuedAt: 1,
+    }, { writer, ...more });
+    const texts = async () => (await listOutboxItems('book-1')).map((item) => [
+      item.kind, item.kind === 'chapter_copy' ? item.payload.content : item.kind === 'chapter_update' ? item.patch.content : undefined,
+    ]).sort();
+
+    it('невиденный текст при перезаписи уходит в копию, виденный — нет', async () => {
+      await put('<p>Начало. Первая</p>', 'a');
+      await put('<p>Начало. Вторая</p>', 'b');
+      expect(await texts()).toEqual([['chapter_copy', '<p>Начало. Первая</p>'], ['chapter_update', '<p>Начало. Вторая</p>']]);
+      await put('<p>Заново</p>', 'c', { seen: '<p>Начало. Вторая</p>' });
+      expect(await texts()).toEqual([['chapter_copy', '<p>Начало. Первая</p>'], ['chapter_update', '<p>Заново</p>']]);
+    });
+
+    it('своя копия убирается, когда записан текст, содержащий её целиком', async () => {
+      await put('<p>Начало. Первая</p>', 'a');
+      await put('<p>Начало. Вторая</p>', 'b');
+      await put('<p>Начало. Первая дальше</p>', 'a');
+      expect(await texts()).toEqual([['chapter_copy', '<p>Начало. Вторая</p>'], ['chapter_update', '<p>Начало. Первая дальше</p>']]);
+    });
+
+    it('повторная запись без набора не возвращает прежний текст поверх чужого', async () => {
+      await put('<p>Начало. Первая</p>', 'a');
+      await put('<p>Начало. Вторая</p>', 'b');
+      await put('<p>Начало. Первая</p>', 'a', { wrote: '<p>Начало. Первая</p>' });
+      expect((await texts()).at(-1)).toEqual(['chapter_update', '<p>Начало. Вторая</p>']);
+    });
+
+    it('снятие записи после отправки сохраняет невиденный текст копией', async () => {
+      await put('<p>Начало. Первая</p>', 'a');
+      await removeOutboxItem('chapter:c1', { writer: 'b' }, '<p>Начало. Вторая</p>');
+      expect(await texts()).toEqual([['chapter_copy', '<p>Начало. Первая</p>']]);
+    });
+
+    it('после отправки одного названия чужой текст остаётся в очереди без названия, своя запись снимается', async () => {
+      await put('<p>Начало. Первая</p>', 'a');
+      await offlineChapters.queueUpdate('book-1', 'c1', { patch: { title: 'Новое' }, baseUpdatedAt: 't1' });
+      await completeMetaPatch('chapter:c1', { writer: 'b' }, { title: 'Новое' });
+      expect(await getOutboxItem('chapter:c1')).toMatchObject({ patch: { content: '<p>Начало. Первая</p>' }, writer: 'a' });
+      expect((await getOutboxItem('chapter:c1') as { patch: object }).patch).not.toHaveProperty('title');
+      await completeMetaPatch('chapter:c1', { writer: 'a' }, { title: 'Новое' });
+      expect(await listOutboxItems('book-1')).toEqual([]);
     });
   });
 

@@ -36,6 +36,7 @@ import {
   keepEditForNextLaunch,
   listOutboxItems,
   putCachedChapterContent,
+  completeMetaPatch,
   removeOutboxItem,
   replaceOutboxItem,
   upsertOutboxItem,
@@ -453,8 +454,10 @@ export function useChapterAutosave({
     const { id, patch } = flight;
     const b = ctxRef.current.bookId ?? '';
     const uId = ctxRef.current.userId;
-    // До первого await: цепочка правок, чей патч уходит.
+    // До первого await: цепочка правок, чей патч уходит, и то, что показывает редактор.
     const by = textAuthor(offlineChapters.key(id));
+    const typedHere = typedRef.current.has(id);
+    const shown = shownTextRef.current.get(id);
     const queued = await getOutboxItem(offlineChapters.key(id));
     if (flight.cancelled) return false;
     const queuedCreate = queued?.kind === 'chapter_create' ? queued.payload : null;
@@ -468,7 +471,11 @@ export function useChapterAutosave({
     const sentContent = sentContentRef.current.get(id)
       ?? (queued?.kind === 'chapter_update' && (queued.patch.content === patch.content || !holdsUnseenText(queued, by))
         ? queued.sentContent ?? null : null);
-    if (patch.content !== undefined) sentContentRef.current.set(id, patch.content);
+    // Уходит текст другой вкладки, а редактор здесь показывает прежний: точку отсчёта он не двигает,
+    // иначе следующая буква перезапишет отправленное без копии (то же у сцен, sendDraftOne).
+    const writtenContent = patch.content ?? queuedCreate?.content;
+    const behind = !typedHere && shown !== undefined && writtenContent !== undefined && shown !== writtenContent;
+    if (patch.content !== undefined && !behind) sentContentRef.current.set(id, patch.content);
 
     const result = await sendChapterPatch({
       id,
@@ -525,10 +532,14 @@ export function useChapterAutosave({
     const { meta } = result;
     // Правка без текста пишется без условия: чужой текст мог лечь раньше неё, поэтому
     // точку отсчёта двигают только запись текста и создание главы.
-    const writtenContent = patch.content ?? queuedCreate?.content;
     if (writtenContent !== undefined) {
-      baseRef.current.set(id, meta.updated_at);
-      knownContentRef.current.set(id, writtenContent);
+      if (!behind) {
+        baseRef.current.set(id, meta.updated_at);
+        knownContentRef.current.set(id, writtenContent);
+      } else if (!baseRef.current.has(id)) {
+        // У главы, созданной без сети, отсчёта ещё нет: с заведомо старым запись сверится с сервером.
+        baseRef.current.set(id, UNKNOWN_BASE);
+      }
       sentContentRef.current.delete(id);
       queryClient.setQueryData<ContentCache>(QUERY_KEYS.chapterContent(id), (prev) =>
         prev ? { ...prev, updatedAt: meta.updated_at } : prev,
@@ -564,7 +575,9 @@ export function useChapterAutosave({
         cachedAt: Date.now(),
       });
     }
-    if (!pendingForChapter) {
+    if (!pendingForChapter && writtenContent === undefined) {
+      void completeMetaPatch(offlineChapters.key(id), by, patch);
+    } else if (!pendingForChapter) {
       void removeOutboxItem(offlineChapters.key(id), by, writtenContent, Boolean(queuedCreate));
     } else {
       void replaceOutboxItem({
@@ -1605,11 +1618,12 @@ export function useChapterAutosave({
       for (const timer of draftTimers.values()) clearTimeout(timer);
       draftTimers.clear();
       // Отменённое создание значит «главу удалили» (см. onFlightEnd). Выход — не удаление.
-      const creating = chapterQueue.liveInFlight();
-      if (creating) creating.createBookId = undefined;
       for (const queue of [chapterQueue, draftQueue]) {
         const flying = queue.liveInFlight();
-        if (flying) flying.cancelled = true;
+        if (flying) {
+          flying.createBookId = undefined;
+          flying.cancelled = true;
+        }
         queue.dropAll();
       }
     });
