@@ -362,7 +362,7 @@ export default function Home() {
           />
         )}
 
-        <TrialNotice />
+        <TrialNotice books={books} />
 
         {(err || (booksError && books)) && (
           <ErrorBanner message={err ?? toUserMessage(booksError, 'Список книг не обновился: показан сохранённый на устройстве.')} style={{ marginBottom: 16 }} />

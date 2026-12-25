@@ -7,7 +7,7 @@ _Зафиксировано: 2026-10-24 (roadmap G-1). Сверено с код�
 1. **Транзакционные** (сброс пароля, смена email, оплата, предупреждение о списании, отмена, истёк план) — шлём всем, согласие не нужно: письмо — часть услуги.
 2. **Приветствие** — шлём всем при регистрации (один раз, без рекламы: только «как начать»).
 3. **Маркетинговые** (онбординг 2–7, retention, недельный отчёт, письмо основателя, письма про первую книгу/главу) — **только при `profiles.marketing_consent = true`**, в каждом — ссылка «отписаться».
-4. Адреса `*.local` (Telegram/VK) и без подтверждённого email письма не получают (`isDeliverableEmail`, `_shared/email.ts`).
+4. Вошедшим через Telegram/VK (`*.local`) маркетинговые письма идут на подтверждённую `profiles.contact_email` ([letters-consent.md](features/letters-consent.md)). Без неё и без подтверждённого email письма не уходят (`isDeliverableEmail`, `_shared/email.ts`).
 5. Тестовые аккаунты (`profiles.is_test`) маркетинговых писем не получают.
 6. Платёжные письма: тексты **только описываются здесь**, не меняются.
 
@@ -22,7 +22,7 @@ _Зафиксировано: 2026-10-24 (roadmap G-1). Сверено с код�
 | Auth-письма Supabase (подтверждение, сброс пароля, magic link, смена email) | SMTP на Resend (проверено 25.10.2026: письмо сброса пароля доставлено); HTML-шаблоны готовы — `docs/email-templates/SETUP.md`; шаблон и русская тема сброса пароля применены (проверено 04.12.2026); остальные три шаблона и их темы тоже на русском (Management API, 04.12.2026); срок ссылок `mailer_otp_exp` = 3600 с | `docs/email-templates/*.html` |
 | Cron | `billing-scheduler` 06:00 UTC, `retention-email` 07:00 UTC, `weekly-report` воскресенье 15:00 UTC (pg_cron) | `20261022000900_cron_billing_retention.sql`, `20261206231000_weekly_report_founder_letter.sql` |
 | Чек Робокассы (РобоЧеки СМЗ) | отдельное письмо от Робокассы, не наше; приходит только на реальные платежи | `docs/features/payments.md` |
-| Согласие на рассылку | `profiles.marketing_consent` (+ `marketing_consent_at`): галочка регистрации по email и переключатель в настройках профиля; у Telegram/VK писем нет (`*.local`) | `20261204093556_marketing_consent.sql`, `src/lib/marketingConsent.ts` |
+| Согласие на рассылку | `profiles.marketing_consent` (+ `marketing_consent_at`): галочка регистрации по email, вопрос после 500 слов или импорта и настройки. Письма с предложениями (#17) — только при `profiles.offers_consent`: [letters-consent.md](features/letters-consent.md) | `20261204093556_marketing_consent.sql`, `src/lib/marketingConsent.ts` |
 | Отписка | ссылка в письме о возвращении → `/unsubscribe` (по кнопке), RPC `unsubscribe_marketing`; заголовки `List-Unsubscribe` и `List-Unsubscribe-Post` → функция `email-unsubscribe` (POST отписывает, GET ведёт на страницу) | `src/pages/Unsubscribe.tsx` |
 
 Проверки доставки 6 декабря 2026 года. Auth-SMTP переведён на отправителя `studio@avtorstudio.com`. Письма через Resend (сброс пароля, retention, недельный отчёт, письмо основателя) в Gmail попали во «Входящие»: SPF, DKIM (`avtorstudio.com`) и DMARC — PASS. В Яндексе retention-письмо легло в «Рассылки», `spf=pass`, `dkim=pass`. Заголовки `List-Unsubscribe` и `List-Unsubscribe-Post` есть и подписаны DKIM. Запрос one-click (`POST` с `List-Unsubscribe=One-Click`) отключает согласие. Но сами почтовые клиенты на него не выходят: Gmail кнопку не показывает (у отправителя пока мало писем и репутации), а «Отключить рассылку» в Яндексе скрывает письма у себя и наш адрес не вызывает. Поэтому отписка по ссылке в тексте письма обязательна.
