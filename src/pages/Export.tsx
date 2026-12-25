@@ -23,9 +23,11 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { BookLoadError } from '../components/BookLoadError';
 import { ToggleRow } from '../components/ToggleRow';
 import { Icon } from '../components/Icon';
+import { BookArchiveCard } from '../components/BookArchiveCard';
 import { BookExportPreview } from '../components/BookExportPreview';
 import { isImageUrl } from '../components/CoverPicker';
 import { listChapters } from '../lib/chapters';
+import { isBookOwner } from '../lib/collaborators';
 import { listAllCharacters } from '../lib/characters';
 import { generateMapPngBuffer } from '../lib/mapExport';
 import { plural } from '../lib/i18n';
@@ -619,6 +621,8 @@ export default function Export() {
             )}
 
             {error && <ErrorBanner message={error} onDismiss={clearError} size="sm" style={{ marginBottom: 8 }} />}
+
+            {isBookOwner(book, user?.id) && <BookArchiveCard book={book} />}
           </div>
 
           {/* Right Column: Interactive Book Preview */}

@@ -101,7 +101,7 @@ export function LandingPricing() {
         ['Хронология · до 10 событий', true],
         ['Карта мира · заметки', true],
         ['Сводка · карта активности · серия дней', true],
-        ['Экспорт: TXT, HTML и Markdown', true],
+        ['Экспорт: TXT, HTML, Markdown и полный архив', true],
         ['Экспорт EPUB, FB2 (для читалок), DOCX и PDF', false],
         ['Безлимит персонажей и хронологии', false],
       ] as [string, boolean][],

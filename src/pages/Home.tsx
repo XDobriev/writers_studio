@@ -29,6 +29,8 @@ import { getPlanLimits } from '../lib/profiles';
 import { TrialNotice } from '../components/TrialNotice';
 import { UpgradePrompt } from '../components/UpgradePrompt';
 import { ImportManuscriptModal } from '../components/ImportManuscriptModal';
+import { canAutoStartTrial } from '../lib/proTrial';
+import { cleanUnfinishedRestores } from '../lib/unfinishedRestore';
 import { clearPendingManuscript, loadPendingManuscript } from '../lib/pendingManuscript';
 import { clearPendingHero, loadPendingHero, savePendingHero, type HeroDraft } from '../lib/pendingHero';
 import { SaveHeroModal } from '../components/SaveHeroModal';
@@ -110,8 +112,15 @@ export default function Home() {
       setShowFork(true);
     }
   }, []);
+  // Восстановление из архива оборвалось в прошлый раз: недоделанной книге на полке не место.
+  useEffect(() => {
+    if (!userId) return;
+    void cleanUnfinishedRestores(userId).then((changed) => {
+      if (changed) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.books(userId) });
+    });
+  }, [userId, queryClient]);
   const [showUpgrade, setShowUpgrade] = useState(false);
-  const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import' | 'characters'>('books');
+  const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import' | 'archive' | 'characters'>('books');
   const [showImport, setShowImport] = useState(false);
   const [showFork, setShowFork] = useState(false);
   const [cloningSample, setCloningSample] = useState(false);
@@ -248,10 +257,10 @@ export default function Home() {
     }
   };
 
-  const handleImportNeedsPro = useCallback(() => {
+  const handleImportNeedsPro = useCallback((feature: 'import' | 'archive' = 'import') => {
     setShowImport(false);
     dropPendingFile();
-    setUpgradeFeature('import');
+    setUpgradeFeature(feature);
     setShowUpgrade(true);
   }, [dropPendingFile]);
 
@@ -493,12 +502,13 @@ export default function Home() {
         isOpen={showImport}
         onClose={() => { setShowImport(false); dropPendingFile(); }}
         initialFile={pendingFile}
+        trialAhead={canAutoStartTrial(profile)}
         onCreated={() => {
           if (pendingFile) trackGoal('calc_book_created');
           void clearPendingManuscript();
         }}
         userId={user?.id}
-        isPro={limits.canExportRich}
+        limits={limits}
         cover={COVERS[(books?.length ?? 0) % COVERS.length]}
         onNeedUpgrade={handleImportNeedsPro}
       />

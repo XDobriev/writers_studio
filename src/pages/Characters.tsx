@@ -108,6 +108,7 @@ export default function Characters() {
     isFetchingNextPage: isFetchingCharacters,
     isFetchNextPageError: isFetchNextPageError || !!charsQueryError,
     fetchNextPage,
+    deletingId: charToDelete?.id,
   });
 
   const viewParam = search.get('view');

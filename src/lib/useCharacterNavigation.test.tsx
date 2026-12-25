@@ -19,6 +19,13 @@ it('выход в список удаляет оба имени параметр
   expect(params.has('character')).toBe(false);
   expect(params.has('char')).toBe(false);
 });
+it('герой, которого удаляют, не подменяется другим, пока окно удаления открыто', () => {
+  const characters = [{ id: 'a' }] as Character[];
+  act(() => root.render(<Harness isMobile={false} characters={characters} filtered={characters} deletingId="missing" />));
+  expect(setSearch).not.toHaveBeenCalled();
+  act(() => root.render(<Harness isMobile={false} characters={characters} filtered={characters} />));
+  expect((setSearch.mock.calls[0][0] as URLSearchParams).get('character')).toBe('a');
+});
 it('ошибка следующей страницы останавливает автоматические повторные запросы', () => {
   const fetchNextPage = vi.fn();
   const characters = [{ id: 'a' }] as Character[];
