@@ -18,8 +18,8 @@ import { cleanAge } from '../lib/characterSheet';
 const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 const AGE_STYLE = {
-  display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6,
-  font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)',
+  display: 'inline-flex', alignItems: 'center', gap: 10, marginLeft: 8,
+  font: '400 var(--fs-md) var(--font-ui)', color: 'var(--ink-2)',
 } as const;
 
 export function CharacterHeroBlock({ character, bookId, onChange, onError, isMobile = false, readOnly = false }: {
@@ -47,6 +47,14 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   const quoteRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previousAliasPropsRef = useRef({ id: character.id, aliases: character.aliases ?? [] });
+
+  // Нового героя могли создать из открытой карточки: блок уже стоит, autoFocus не сработает.
+  const shownIdRef = useRef(character.id);
+  useEffect(() => {
+    if (shownIdRef.current === character.id) return;
+    shownIdRef.current = character.id;
+    if (!readOnly && !character.name) nameRef.current?.focus();
+  }, [character.id, character.name, readOnly]);
 
   const autoResize = (el: HTMLTextAreaElement) => {
     el.style.height = 'auto';
@@ -251,7 +259,30 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
       </div>
 
       <div style={{ flex: 1, minWidth: 0, width: isMobile ? '100%' : undefined }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'center' : 'flex-start', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        <textarea
+          ref={nameRef}
+          className="field-large char-name"
+          value={name}
+          onChange={onNameChange}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+          placeholder="Имя персонажа"
+          aria-label="Имя персонажа"
+          maxLength={100}
+          rows={1}
+          readOnly={readOnly}
+          autoFocus={!readOnly && !character.name}
+          style={{
+            display: 'block', width: '100%',
+            fontFamily: 'var(--font-serif)', fontWeight: 600,
+            fontSize: isMobile ? 'var(--fs-display-sm)' : 'clamp(var(--fs-display-sm), 4vw, var(--fs-display))',
+            lineHeight: 1.15, letterSpacing: '-0.018em',
+            marginBottom: 12, background: 'transparent',
+            color: 'var(--ink)', padding: '4px 0', resize: 'none', overflow: 'hidden',
+            overflowWrap: 'anywhere', textAlign: isMobile ? 'center' : 'left',
+          }}
+        />
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'center' : 'flex-start', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
           {readOnly ? <span className="chip chip--accent">{ROLE_LABELS[character.role]}</span> : (['protagonist', 'secondary', 'minor'] as const).map((r) => (
             <button
               key={r}
@@ -273,34 +304,11 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
                   const digits = cleanAge(e.target.value);
                   onChange({ age: digits ? Number(digits) : null });
                 }}
-                style={{ width: 72, height: 28, font: '500 var(--fs-sm) var(--font-mono)' }}
+                style={{ width: 88 }}
               />
             </label>
           )}
         </div>
-
-        <textarea
-          ref={nameRef}
-          className="field-large"
-          value={name}
-          onChange={onNameChange}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
-          placeholder="Имя персонажа"
-          aria-label="Имя персонажа"
-          maxLength={100}
-          rows={1}
-          readOnly={readOnly}
-          autoFocus={!readOnly && !character.name}
-          style={{
-            display: 'block', width: '100%',
-            fontFamily: 'var(--font-serif)', fontWeight: 600,
-            fontSize: isMobile ? 'var(--fs-display-sm)' : 'clamp(var(--fs-display-sm), 4vw, var(--fs-display))',
-            lineHeight: 1.15, letterSpacing: '-0.018em',
-            marginBottom: 6, background: 'transparent', border: 'none',
-            color: 'var(--ink)', padding: '4px 0', resize: 'none', overflow: 'hidden',
-            overflowWrap: 'anywhere', textAlign: isMobile ? 'center' : 'left',
-          }}
-        />
 
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-10)', padding: '10px 14px', marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 10, marginBottom: 6 }}>

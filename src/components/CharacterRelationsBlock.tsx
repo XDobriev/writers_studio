@@ -258,7 +258,7 @@ export type RelationshipWorkspaceDraft = {
   history: RelationshipHistoryDraft | null;
 };
 
-export function CharacterRelationsBlock({ activeId, characters, relationships, events, chapters, chapterId, draft: externalDraft, onDraftChange, onChapterChange, onCreate, onDelete, onLabelChange, onSaveEvent, onDeleteEvent, onSelectCharacter, onNavigateChapter, previousCharacter, onBack, readOnly = false }: {
+export function CharacterRelationsBlock({ activeId, characters, relationships, events, chapters, chapterId, draft: externalDraft, onDraftChange, onChapterChange, onCreate, onDelete, onLabelChange, onSaveEvent, onDeleteEvent, onSelectCharacter, onNavigateChapter, previousCharacter, onBack, readOnly = false, onCreateCharacter }: {
   activeId: string; characters: Character[]; relationships: CharacterRelationship[];
   events: RelationshipEvent[]; chapters: RelationshipChapter[]; chapterId: string; onChapterChange: (id: string) => void;
   draft?: RelationshipWorkspaceDraft; onDraftChange?: Dispatch<SetStateAction<RelationshipWorkspaceDraft>>;
@@ -266,7 +266,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
   onDelete: (id: string) => Promise<boolean>; onLabelChange: (id: string, state: RelationshipState) => Promise<boolean>;
   onSaveEvent: (relationshipId: string, input: RelationshipEventInput, id?: string) => Promise<void>;
   onDeleteEvent: (id: string) => Promise<void>; onSelectCharacter: (id: string) => void; onNavigateChapter: (id: string) => void;
-  previousCharacter?: string; onBack?: () => void; readOnly?: boolean;
+  previousCharacter?: string; onBack?: () => void; readOnly?: boolean; onCreateCharacter?: () => void;
 }) {
   const charMap = useMemo(() => new Map(characters.map((c) => [c.id, c])), [characters]);
   const states = useMemo(() => relationships.map((r) => resolveRelationship(r, events, chapters, chapterId)), [relationships, events, chapters, chapterId]);
@@ -285,9 +285,11 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
   const [selectedId, setSelectedId] = useState<string | null>(draft.history?.relationshipId ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Нажали «Добавить связь», а связывать не с кем: причина стоит под кнопкой.
+  const [noPartner, setNoPartner] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const draftRelationshipId = draft.history?.relationshipId;
-  useEffect(() => { setSelectedId(null); }, [activeId]);
+  useEffect(() => { setSelectedId(null); setNoPartner(false); }, [activeId]);
   // Сохранение и отмена очищают черновик — открытая история при этом не закрывается.
   useEffect(() => {
     if (draftRelationshipId) setSelectedId(draftRelationshipId);
@@ -301,10 +303,17 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
       {onBack && <button type="button" className="btn btn--ghost btn--sm rel-back" onClick={onBack}>← {previousCharacter || 'Предыдущий персонаж'}</button>}
       <div className="rel-block__title-group">
         <h3>Связи персонажа</h3>
-        {!readOnly && <button className="btn btn--ghost btn--sm rel-add-btn" disabled={adding || !!draft.history || candidates.length === 0} onClick={() => {
+        {!readOnly && <button className="btn btn--ghost btn--sm rel-add-btn" disabled={adding || !!draft.history} onClick={() => {
+          if (candidates.length === 0) { setNoPartner(true); return; }
           setSelectedId(null); setDraft((prev) => ({ ...prev, creation: { sourceId: activeId, toId: candidates[0]?.id ?? '', value: { label_a: '', label_b: '', is_secret: false } } })); setError('');
         }}><Icon name="plus" size={12} /> Добавить связь</button>}
       </div>
+      {noPartner && candidates.length === 0 && <div className="rel-notice" role="status">
+        <p>{characters.length < 2
+          ? 'Связь соединяет двух персонажей, а в книге пока один.'
+          : 'Этот герой уже связан со всеми персонажами книги. Изменить отношения можно в истории связи.'}</p>
+        {onCreateCharacter && <button type="button" className="btn btn--sm" onClick={onCreateCharacter}><Icon name="plus" size={12} /> Создать ещё одного персонажа</button>}
+      </div>}
       <p className="rel-hint">Отношения к концу выбранной главы</p>
     </div>
     <div className="rel-toolbar">
@@ -370,7 +379,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
       <div className="rel-form__actions"><button type="submit" className="btn btn--primary btn--sm">{busy ? 'Сохранение…' : 'Добавить'}</button>
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setDraft((prev) => ({ ...prev, creation: null })); setError(''); }}>Отмена</button></div>
     </fieldset></form>}
-    {myRels.length === 0 ? <div className="rel-empty">{readOnly ? 'Связей пока нет.' : characters.length < 2 ? 'Создайте ещё одного персонажа, чтобы добавить связь.' : 'Связей пока нет. Добавьте первую — она появится в списке и на графе.'}</div>
+    {myRels.length === 0 ? !(noPartner && candidates.length === 0) && <div className="rel-empty">{readOnly ? 'Связей пока нет.' : characters.length < 2 ? 'Создайте ещё одного персонажа, чтобы добавить связь.' : 'Связей пока нет. Добавьте первую — она появится в списке и на графе.'}</div>
       : view === 'graph' ? <>
         <CharacterRelationshipGraph key={activeId} activeId={activeId} characters={characters} relationships={states} disabled={!!draft.history || adding} onSelectCharacter={onSelectCharacter} onSelectRelationship={setSelectedId} />
       </> : <div className="rel-list">{myRels.map((rel) => {
@@ -413,6 +422,7 @@ export function CharacterRelationshipsSection({
   readOnly = false,
   onSelectCharacter,
   onNavigateChapter,
+  onCreateCharacter,
 }: {
   bookId: string;
   activeId: string;
@@ -421,6 +431,7 @@ export function CharacterRelationshipsSection({
   readOnly?: boolean;
   onSelectCharacter: (id: string) => void;
   onNavigateChapter: (chapterId: string) => void;
+  onCreateCharacter?: () => void;
 }) {
   const [search] = useSearchParams();
   const rels = useCharacterRelationships({
@@ -490,6 +501,7 @@ export function CharacterRelationshipsSection({
           onNavigateChapter={onNavigateChapter}
           previousCharacter={rels.previousCharacter}
           onBack={onBack}
+          onCreateCharacter={onCreateCharacter}
         />
       )}
     </>

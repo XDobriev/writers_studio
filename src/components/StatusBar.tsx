@@ -141,13 +141,15 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGoalInput(String(goalWords)); setEditingGoal(true); } }}
               style={{ cursor: 'pointer', borderBottom: '1px dashed var(--border)', display: 'inline-flex', alignItems: 'center', alignSelf: 'stretch', padding: '0 2px' }}
             >
-              сегодня · {todayWords?.toLocaleString('ru') ?? '—'}/{goalWords.toLocaleString('ru')} {plural(goalWords, 'слово', 'слова', 'слов')}
+              {isNarrow
+                ? `сегодня ${todayWords?.toLocaleString('ru') ?? '—'}/${goalWords.toLocaleString('ru')}`
+                : `сегодня · ${todayWords?.toLocaleString('ru') ?? '—'}/${goalWords.toLocaleString('ru')} ${plural(goalWords, 'слово', 'слова', 'слов')}`}
             </span>
           )}
           {streak !== undefined && streak > 0 && (
             <>
-              <span style={{ color: 'var(--ink-4)' }}>·</span>
-              <span style={{ color: 'var(--accent-2)' }}>серия {streak} {pluralDays(streak)}</span>
+              {!isNarrow && <span style={{ color: 'var(--ink-4)' }}>·</span>}
+              <span className="status__streak" style={{ color: 'var(--accent-2)' }}>серия {streak} {pluralDays(streak)}</span>
             </>
           )}
         </>

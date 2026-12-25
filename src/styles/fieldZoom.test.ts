@@ -16,6 +16,6 @@ describe('поля ввода на iPhone', () => {
   it('крупные поля правило не уменьшает', () => {
     expect(rule?.[1]).toContain('textarea:not(.sheet-title, .field-large)');
     const hero = readFileSync(resolve(__dirname, '../components/CharacterHeroBlock.tsx'), 'utf8');
-    expect(hero).toMatch(/ref=\{nameRef\}\s+className="field-large"/);
+    expect(hero).toMatch(/ref=\{nameRef\}\s+className="field-large\b/);
   });
 });

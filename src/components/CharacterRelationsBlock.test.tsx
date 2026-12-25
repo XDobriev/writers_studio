@@ -50,6 +50,25 @@ describe('связи только для чтения', () => {
   });
 });
 
+describe('связывать не с кем', () => {
+  it('единственный герой: кнопка объясняет причину и предлагает создать второго', async () => {
+    const onCreateCharacter = vi.fn();
+    await mount({ characters: characters.slice(0, 1), relationships: [], events: [], onCreateCharacter });
+    expect(button('Добавить связь').disabled).toBe(false);
+    await act(async () => button('Добавить связь').click());
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('[role="status"]')!.textContent).toContain('в книге пока один');
+    await act(async () => button('Создать ещё одного персонажа').click());
+    expect(onCreateCharacter).toHaveBeenCalledOnce();
+  });
+
+  it('все уже связаны: причина другая', async () => {
+    await mount();
+    await act(async () => button('Добавить связь').click());
+    expect(el.querySelector('[role="status"]')!.textContent).toContain('уже связан со всеми');
+  });
+});
+
 describe('отношения по главам', () => {
   it('новая связь сохраняет исходного героя при переходе к другому', async () => {
     const props = await mount({ characters: [...characters, { id: 'c', name: 'Мария', position: 2 } as Character] });

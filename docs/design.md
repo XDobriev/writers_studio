@@ -554,4 +554,8 @@ One scale, shared by CSS and `src/lib/useResponsive.ts`: **480 / 640 / 768 / 102
 
 **The iOS Field Rule.** iOS Safari zooms the page when a field with text below 16px gets focus, and does not zoom back. One rule in `design-system.css` (`@supports (-webkit-touch-callout: none)`, true only on iOS) sets every text field to 16px there; desktop and Android keep their sizes. A `textarea` whose text is meant to be larger gets the class `field-large`, otherwise the rule shrinks it to 16px.
 
+**The Keyboard Rule.** The on-screen keyboard changes neither `dvh` nor the size of a `position: fixed` layer, so a full-height dialog keeps its buttons under it. `Dialog` handles this (`src/lib/useKeyboardInset.ts`): while the keyboard is open, `.dialog-scrim` pads itself to the visible part and gets `data-keyboard`; a dialog with a long header or footer hides the explanations there (`.fork-modal-*`). Size a dialog with `100%`, never `100dvh`.
+
+**The First Minute Rule.** Review a screen in the state a new author sees, not only with data: just created and empty, exactly one item, nothing to choose from, on a phone with the keyboard open. A disabled button does not explain itself: if the reason is not visible next to it, keep it enabled and answer the tap (as «Добавить связь» does).
+
 A component may use its own breakpoint only when its content dictates it, with a comment saying why (the export preview at `959px`; the editor's right panel at `1280px`: a full 680px sheet beside the 260/320px columns would need 1340px, but at 1280px the panel matters more than 60px of sheet; below 1280px it slides in from a toolbar button instead of squeezing the sheet further).

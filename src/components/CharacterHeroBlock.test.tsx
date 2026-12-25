@@ -339,7 +339,25 @@ describe('CharacterHeroBlock — длинное имя персонажа (B-27)
   });
 });
 
+describe('CharacterHeroBlock — новый герой из открытой карточки', () => {
+  it('курсор сразу в имени; у героя с именем фокус не отбирается', async () => {
+    const { rerender } = await mount({ id: 'a', name: 'Марта' });
+    const name = el!.querySelector('textarea[aria-label="Имя персонажа"]');
+    await rerender({ ...baseChar, id: 'b', name: 'Анна' });
+    expect(document.activeElement).not.toBe(name);
+    await rerender({ ...baseChar, id: 'c', name: '' });
+    expect(document.activeElement).toBe(name);
+  });
+});
+
 describe('CharacterHeroBlock — возраст', () => {
+  it('имя стоит раньше роли и возраста', async () => {
+    await mount({ name: '', age: null });
+    const labels = [...el!.querySelectorAll('textarea, .chip, label')].map((n) => n.getAttribute('aria-label') ?? n.textContent!.trim());
+    expect(labels[0]).toBe('Имя персонажа');
+    expect(labels.indexOf('Возраст')).toBeGreaterThan(0);
+  });
+
   it('сохраняется числом, а пустое поле снимает возраст', async () => {
     const { onChange } = await mount({ name: 'Марта', age: 25 });
     const input = [...el!.querySelectorAll('label')].find((l) => l.textContent?.includes('Возраст'))!.querySelector('input')!;

@@ -2,6 +2,7 @@ import { useRef, type CSSProperties, type ReactNode, type RefObject } from 'reac
 import { AnimatePresence, motion } from 'framer-motion';
 import { overlayVariants, modalPanelVariants } from '../lib/motion';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
+import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { trapTab, useModalFocus } from '../lib/useModalFocus';
 
 // Общая оболочка диалога: подложка, панель, анимация, Esc, ловушка фокуса
@@ -36,6 +37,7 @@ export function Dialog({
 }: DialogProps) {
   const ownPanelRef = useRef<HTMLDivElement>(null);
   const panelRef = externalPanelRef ?? ownPanelRef;
+  const scrimRef = useRef<HTMLDivElement>(null);
   // Выделение текста, отпущенное за краем панели, не должно закрывать окно:
   // подложка закрывает, только если и нажатие началось на ней.
   const pressedInPanel = useRef(false);
@@ -43,11 +45,13 @@ export function Dialog({
   openRef.current = open;
   useEscapeToClose(open, onClose);
   useModalFocus(open, panelRef, initialFocusRef);
+  useKeyboardInset(open, scrimRef);
 
   return (
     <AnimatePresence>
       {open && (
         <motion.div
+          ref={scrimRef}
           role="presentation"
           className={'dialog-scrim' + (layer === 'top' ? ' dialog-scrim--top' : '')}
           variants={overlayVariants}
