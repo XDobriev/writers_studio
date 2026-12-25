@@ -65,15 +65,20 @@ describe('Invite', () => {
     expect(host.querySelector('[data-testid="where"]')?.textContent).toBe('/books/book-9');
   });
 
-  it('недействительное приглашение: видно, под каким аккаунтом вошли, и можно сменить его', async () => {
+  it('до принятия видно, в каком аккаунте появится книга, и его можно сменить', async () => {
+    mount();
+    expect(host.textContent).toContain('Вы вошли как Марта, me@example.com');
+    await act(async () => { [...host.querySelectorAll('button')].find((b) => b.textContent === 'Войти под другим аккаунтом')!.click(); });
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(acceptInvitation).not.toHaveBeenCalled();
+  });
+
+  it('недействительное приглашение: сообщение без кнопки повтора', async () => {
     acceptInvitation.mockRejectedValue(new CollaboratorError('invalid_invitation', 'Приглашение недействительно: тест'));
     mount();
     await act(async () => { button().click(); });
     expect(host.textContent).toContain('Приглашение недействительно: тест');
-    expect(host.textContent).toContain('Вы вошли как Марта, me@example.com');
     expect(button()).toBeUndefined();
-    await act(async () => { host.querySelector('button')!.click(); });
-    expect(signOut).toHaveBeenCalledOnce();
   });
 
   it('сбой сети: можно повторить', async () => {

@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CollaboratorError, acceptInvitation, inviteCollaborator, isBookOwner,
-  listCollaborators, listMyCollaborations, removeCollaborator, revokeInvitation, roleInBook,
-} from './collaborators';
+  listCollaborators, listMyCollaborations, removeCollaborator, revokeInvitation, roleInBook, collaboratorLabel } from './collaborators';
 
 const invoke = vi.fn();
 const rpc = vi.fn();
@@ -114,5 +113,13 @@ describe('роли пользователя', () => {
     expect(roleInBook(book, 'me', undefined)).toBeNull();
     expect(roleInBook(null, 'me', {})).toBeNull();
     expect(roleInBook(book, null, {})).toBeNull();
+  });
+});
+
+describe('collaboratorLabel', () => {
+  it('служебную почту Telegram и VK владельцу не показывает', () => {
+    expect(collaboratorLabel('tg-1@telegram.local')).toBe('Соавтор, вход через Telegram');
+    expect(collaboratorLabel('vk-1@vk.local')).toBe('Соавтор, вход через VK');
+    expect(collaboratorLabel('a@b.ru')).toBe('a@b.ru');
   });
 });

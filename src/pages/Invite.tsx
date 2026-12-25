@@ -40,7 +40,7 @@ export default function Invite() {
     }
   };
 
-  // Письмо часто открывают на устройстве, где вошли под другим аккаунтом: показываем, под каким.
+  // Книга появится в том аккаунте, под которым вошли: показываем его до нажатия и даём сменить.
   const mail = user?.email && !user.email.endsWith('.local') ? user.email : null;
   const account = mail && displayName && displayName !== mail ? `${displayName}, ${mail}` : mail ?? displayName;
 
@@ -58,17 +58,15 @@ export default function Invite() {
       {account && (
         <p style={{ margin: 0, maxWidth: 440, font: '400 var(--fs-ui)/1.6 var(--font-ui)', color: 'var(--ink-2)', overflowWrap: 'anywhere' }}>
           Вы вошли как <b style={{ color: 'var(--ink)' }}>{account}</b>.{' '}
-          {state === 'invalid' && 'Приглашение из письма принимает только аккаунт с тем адресом, на который оно пришло. Если письмо пришло на другую почту, войдите под ней.'}
+          {state === 'invalid' ? 'Попросите у автора новое приглашение.' : 'Книга появится в этом аккаунте.'}
         </p>
-      )}
-      {state === 'invalid' && (
-        <button className="btn btn--primary" onClick={() => void signOut()} disabled={signingOut}>Войти под другим аккаунтом</button>
       )}
       {(state === 'idle' || state === 'busy' || state === 'error') && (
         <button className="btn btn--primary" onClick={() => void accept()} disabled={state === 'busy'}>
           {state === 'error' ? 'Повторить' : 'Принять приглашение'}
         </button>
       )}
+      <button className="btn btn--ghost" onClick={() => void signOut()} disabled={signingOut || state === 'busy'}>Войти под другим аккаунтом</button>
       <Link to="/books" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)' }}>Мои книги</Link>
     </main>
   );

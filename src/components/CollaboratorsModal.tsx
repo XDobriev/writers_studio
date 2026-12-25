@@ -6,7 +6,7 @@ import { ErrorBanner } from './ErrorBanner';
 import { Icon } from './Icon';
 import { QUERY_KEYS, useBook, useBookCollaborators } from '../lib/queries';
 import {
-  ROLE_LABELS, inviteCollaborator, removeCollaborator, revokeInvitation,
+  ROLE_LABELS, collaboratorLabel, inviteCollaborator, removeCollaborator, revokeInvitation,
   type CollaboratorEntry,
 } from '../lib/collaborators';
 import { toUserMessage } from '../lib/errors';
@@ -197,7 +197,7 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
             {members.map((m) => (
               <Row
                 key={m.userId}
-                title={m.email ?? 'Соавтор'}
+                title={collaboratorLabel(m.email)}
                 meta={`${ROLE_LABELS[m.role]} · с ${fmtDate(m.createdAt)}`}
                 actionLabel="Убрать"
                 onAction={() => setRemoving(m)}
@@ -223,7 +223,7 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
       <ConfirmDialog
         open={!!removing}
         message={removing?.kind === 'member'
-          ? `Убрать ${removing.email ?? 'соавтора'} из книги? Написанное им останется в книге, доступ он потеряет.${hasShareLink ? ' Ссылка для чтения заменится: прежняя перестанет открываться.' : ''}`
+          ? `Убрать ${removing.email && !removing.email.endsWith('.local') ? removing.email : 'соавтора'} из книги? Написанное им останется в книге, доступ он потеряет.${hasShareLink ? ' Ссылка для чтения заменится: прежняя перестанет открываться.' : ''}`
           : 'Отозвать приглашение? Ссылка перестанет работать.'}
         confirmLabel={removing?.kind === 'member' ? 'Убрать' : 'Отозвать'}
         onConfirm={confirmRemove}

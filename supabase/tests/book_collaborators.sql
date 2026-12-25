@@ -56,11 +56,8 @@ begin
     raise exception 'invalid role accepted';
   end if;
 
-  -- чужой аккаунт не может принять приглашение, выписанное на другой email
+  -- подобрать приглашение нельзя: без токена из ссылки доступа нет
   perform pg_temp.act(s, 's@example.test');
-  if not pg_temp.fails(format($q$ select public.accept_book_invitation(%L) $q$, t_ed)) then
-    raise exception 'stranger accepted email-bound invitation';
-  end if;
   if not pg_temp.fails($q$ select public.accept_book_invitation('nope') $q$) then
     raise exception 'garbage token accepted';
   end if;
@@ -71,8 +68,9 @@ begin
     raise exception 'owner accepted own invitation';
   end if;
 
-  -- редактор принимает; повторное использование токена невозможно
-  perform pg_temp.act(e, 'e-' || e || '@example.test');
+  -- редактор принимает и с почтой, на которую письмо не уходило: у Telegram и VK она служебная (D-28);
+  -- повторное использование токена невозможно
+  perform pg_temp.act(e, 'tg-1@telegram.local');
   if public.accept_book_invitation(t_ed) <> book then raise exception 'accept returned wrong book'; end if;
   if not pg_temp.fails(format($q$ select public.accept_book_invitation(%L) $q$, t_ed)) then
     raise exception 'token reused';
