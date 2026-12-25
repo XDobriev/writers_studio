@@ -335,7 +335,7 @@ export default function MapScreen() {
       <ConfirmDialog
         open={!!confirmDeleteId}
         message="Удалить локацию? Действие нельзя отменить."
-        onConfirm={() => { if (confirmDeleteId) { void onDeleteConfirmed(confirmDeleteId); setConfirmDeleteId(null); } }}
+        onConfirm={async () => { await onDeleteConfirmed(confirmDeleteId!); setConfirmDeleteId(null); }}
         onCancel={() => setConfirmDeleteId(null)}
       />
 

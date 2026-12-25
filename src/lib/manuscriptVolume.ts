@@ -1,4 +1,4 @@
-import { PRO_IMPORT_FORMATS, parseManuscript } from './importManuscript';
+import { PRO_IMPORT_FORMATS, readManuscript } from './importManuscript';
 import { analyzeSplits, splitManuscript } from './importSplit';
 import { sanitizeChapterHtml } from './sanitizeChapter';
 import { countChars, countWords } from './textCount';
@@ -28,13 +28,15 @@ const yieldToMain = () => new Promise<void>((r) => setTimeout(r, 0));
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 
 export async function measureManuscript(file: File): Promise<MeasuredManuscript> {
-  const parsed = await parseManuscript(await file.arrayBuffer(), file.name);
+  const parsed = await readManuscript(file);
   await yieldToMain();
   const { defaultMode } = analyzeSplits(parsed.units, parsed.title);
   await yieldToMain();
   // Главе без названия студия подставляет своё («Глава 1»). В объём входят только названия из файла.
   const source = flat(parsed.units.map((u) => `${u.title ?? ''} ${u.html.replace(/<[^>]+>/g, ' ')}`).join(' '));
   const split = splitManuscript(parsed.units, defaultMode, parsed.title);
+  // Например, EPUB из одних картинок или DOCX с пустыми строками.
+  if (!split.length) throw new Error('В файле не найден текст.');
   await yieldToMain();
   const chapters = split.map((c) => ({
     title: c.title,

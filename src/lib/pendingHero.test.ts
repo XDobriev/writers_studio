@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_SHEET } from './characterSheet';
-import { clearPendingHero, loadPendingHero, savePendingHero, type HeroDraft } from './pendingHero';
+import { clearPendingHero, dropExpiredHero, loadPendingHero, savePendingHero, type HeroDraft } from './pendingHero';
 import { loadPendingManuscript, savePendingManuscript } from './pendingManuscript';
 
 const draft: HeroDraft = {
@@ -31,9 +31,27 @@ describe('черновик анкеты', () => {
     expect(await loadPendingHero()).toBeNull();
   });
 
+  it('просроченный стирается при любом открытии сайта, свежий остаётся', async () => {
+    const now = Date.now();
+    await savePendingHero(draft);
+    await dropExpiredHero();
+    expect(await loadPendingHero()).not.toBeNull();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 7 * DAY + 60_000);
+    await dropExpiredHero();
+    vi.mocked(Date.now).mockReturnValue(now);
+    expect(await loadPendingHero()).toBeNull();
+  });
+
+  it('проверка срока не заводит базу тому, кто анкету не открывал', async () => {
+    await new Promise((done) => { indexedDB.deleteDatabase('avtorstudio-pending-hero').onsuccess = done; });
+    await dropExpiredHero();
+    expect((await indexedDB.databases()).map((base) => base.name)).not.toContain('avtorstudio-pending-hero');
+  });
+
   it('без хранилища сообщает об этом и не падает', async () => {
     vi.stubGlobal('indexedDB', undefined);
     expect(await savePendingHero(draft)).toBe(false);
     expect(await loadPendingHero()).toBeNull();
+    await expect(dropExpiredHero()).resolves.toBeUndefined();
   });
 });

@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 type Query = { data: unknown; error: Error | null };
 const query = vi.hoisted(() => ({ locations: {} as Query, connections: {} as Query }));
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u' } }), translateAuthError: (m: string) => m }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 vi.mock('../lib/queries', () => ({
   useBook: () => ({ data: { id: 'b', user_id: 'u', title: 'Книга', map_bg_url: null, map_template: null } }),
@@ -19,8 +19,11 @@ vi.mock('../lib/queries', () => ({
   useStamps: () => ({ data: [] }),
 }));
 vi.mock('../lib/useLocationChapters', () => ({ useLocationChapters: () => ({ byLocation: new Map(), isPending: false }) }));
-vi.mock('../lib/useMapMutations', () => ({ useMapMutations: () => ({}) }));
-vi.mock('../components/WorldMap', () => ({ WorldMap: () => <textarea aria-label="Описание места" /> }));
+const removeLocation = vi.hoisted(() => vi.fn());
+vi.mock('../lib/useMapMutations', () => ({ useMapMutations: () => ({ onDeleteConfirmed: removeLocation }) }));
+vi.mock('../components/WorldMap', () => ({
+  WorldMap: (p: { onDelete: (id: string) => void }) => <><textarea aria-label="Описание места" /><button onClick={() => p.onDelete('l1')}>УДАЛИТЬ МЕСТО</button></>,
+}));
 vi.mock('../components/Chrome', () => ({ WithMode: ({ children }: { children: ReactNode }) => children, Sidebar: () => null }));
 vi.mock('../components/BookLoadError', () => ({ BookLoadError: () => <p>Ошибка загрузки</p> }));
 vi.mock('../components/MapStyleModal', () => ({ MapStyleModal: () => null }));
@@ -52,6 +55,20 @@ it.each(['locations', 'connections'] as const)('%s: обновление сор�
   render();
   expect(host.textContent).not.toContain('Ошибка загрузки');
   expect(host.querySelector('textarea')).toBe(field);
+});
+
+it('место не удалилось — окно остаётся и называет причину, после удачи закрывается', async () => {
+  removeLocation.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValueOnce(undefined);
+  render();
+  act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'УДАЛИТЬ МЕСТО')!.click());
+  const confirm = () => document.querySelector('[role="alertdialog"]');
+  const yes = () => act(async () => { [...confirm()!.querySelectorAll('button')].at(-1)!.click(); });
+  await yes();
+  expect(removeLocation).toHaveBeenCalledWith('l1');
+  expect(confirm()?.querySelector('[role="alert"]')).toBeTruthy();
+  await yes();
+  expect(removeLocation).toHaveBeenCalledTimes(2);
+  await vi.waitFor(() => expect(confirm()).toBeNull());
 });
 
 it.each(['locations', 'connections'] as const)('%s: данных нет — показывает ошибку', (name) => {

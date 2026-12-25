@@ -222,7 +222,7 @@ export const CharacterHighlight = Extension.create<CharacterHighlightOptions>({
           decorations: (state) => CHARACTER_HIGHLIGHT_KEY.getState(state),
 
           handleClick: (_view, _pos, event) => {
-            // Открывать нечего (Split, без панели справа) — клик по метке остаётся обычным кликом в текст.
+            // Открывать нечего (обработчика нет) — клик по метке остаётся обычным кликом в текст.
             if (!onMentionClick) return false;
             const target = event.target as HTMLElement | null;
             const mention = target?.closest<HTMLElement>('.char-mention-first, .char-mention-subsequent');

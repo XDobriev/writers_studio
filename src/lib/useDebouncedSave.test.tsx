@@ -32,6 +32,23 @@ describe('useDebouncedSave и выход из аккаунта', () => {
     expect(hasUnsavedInMemory()).toBe(false);
   });
 
+  it('снятую перед удалением правку можно вернуть, без возврата она не уходит', async () => {
+    const onFlush = vi.fn(async () => {});
+    let api!: ReturnType<typeof useDebouncedSave<{ description: string }>>;
+    function Harness() { api = useDebouncedSave<{ description: string }>(onFlush); return null; }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(createElement(Harness)); });
+    api.scheduleSave('l1', { description: 'правка' });
+    const restore = api.cancel('l1');
+    await act(async () => { await api.flush(); });
+    expect(onFlush).not.toHaveBeenCalled();
+    restore!();
+    await act(async () => { await api.flush(); });
+    expect(onFlush).toHaveBeenCalledExactlyOnceWith('l1', { description: 'правка' });
+    expect(api.cancel('l1')).toBeUndefined();
+    await act(async () => { root.unmount(); });
+  });
+
   it('запрос, упавший после очистки, не возвращает патч в очередь', async () => {
     let reject!: (e: Error) => void;
     const onFlush = vi.fn(() => new Promise<void>((_ok, fail) => { reject = fail; }));

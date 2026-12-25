@@ -35,7 +35,7 @@ begin
   -- Вошедшему по почте второй адрес не нужен, кривые адреса отклоняются.
   begin perform public.request_contact_email(mail, 'x@example.test'); raise exception 'accepted for mail account';
   exception when sqlstate 'P0001' then if sqlerrm <> 'not_needed' then raise; end if; end;
-  foreach c in array array['', 'a', 'a@b', 'x<a@b.ru>', 'a@b.ru,c@d.ru', 'tg-1@telegram.local', 'a@b.ru.'] loop
+  foreach c in array array['', 'a', 'a@b', 'x<a@b.ru>', 'a@b.ru,c@d.ru', 'tg-1@telegram.local', 'a@b.ru.', 'a@ｇmail.com', 'a@gmail。com', U&'a\200B@b.ru', 'a@почта.рф'] loop
     begin perform public.request_contact_email(tg, c); raise exception 'accepted %', c;
     exception when invalid_parameter_value then null; end;
   end loop;
@@ -63,14 +63,21 @@ begin
   reset role;
 
   select * into r from public.get_inactive_users_for_retention() where user_id = tg;
-  if r.email is distinct from 'second@example.test' or r.display_name <> 'second' then raise exception 'wrong recipient %', r; end if;
+  if r.email is distinct from 'second@example.test' or r.display_name <> 'Аня' then raise exception 'wrong recipient %', r; end if;
+  -- Имя из профиля важнее имени из Telegram, во всех трёх письмах.
+  update public.profiles set display_name = ' Анна Корн ' where user_id = tg;
+  select display_name into c from public.get_inactive_users_for_retention() where user_id = tg;
+  if c is distinct from 'Анна Корн' then raise exception 'retention name %', c; end if;
+  select display_name into c from public.get_founder_letter_candidates() where user_id = tg;
+  if c is distinct from 'Анна Корн' then raise exception 'founder name %', c; end if;
+  if public.letters_name('', '{"name":" "}', 'second@example.test') <> 'second' then raise exception 'empty name is used'; end if;
   select email into c from public.get_founder_letter_candidates() where user_id = tg;
   if c is distinct from 'second@example.test' then raise exception 'founder letter address %', c; end if;
   insert into public.writing_snapshots (book_id, user_id, date, words, written_words)
     select id, tg, (timezone('Europe/Moscow', now()))::date, 10, 10 from public.books where user_id = tg
     on conflict (book_id, date) do update set written_words = excluded.written_words;
-  select email into c from public.get_weekly_report_recipients() where user_id = tg;
-  if c is distinct from 'second@example.test' then raise exception 'weekly report address %', c; end if;
+  select * into r from public.get_weekly_report_recipients() where user_id = tg;
+  if r.email is distinct from 'second@example.test' or r.display_name <> 'Анна Корн' then raise exception 'weekly report recipient %', r; end if;
 
   -- Новый адрес до подтверждения не вытесняет прежний.
   tok := public.request_contact_email(tg, 'third@example.test');

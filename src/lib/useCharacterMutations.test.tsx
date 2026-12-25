@@ -49,6 +49,25 @@ it('удаление на неполном списке не превращае�
   act(() => root.unmount()); client.clear();
 });
 
+it('сбой удаления возвращает правку, которую ещё не успели записать', async () => {
+  vi.mocked(syncCharacterAcrossAllChapters).mockResolvedValue(undefined);
+  deleteCharacter.mockRejectedValueOnce(Object.assign(new Error('нет прав'), { code: '42501' }));
+  const client = new QueryClient();
+  const characters = [{ id: 'c', name: 'Мира', aliases: [] as string[] } as Character];
+  client.setQueryData(['characters', 'book'], { pages: [characters], pageParams: [0] });
+  const restoreEdit = vi.fn();
+  const cancelSave = vi.fn(() => restoreEdit);
+  let api!: ReturnType<typeof useCharacterMutations>;
+  function Harness() { api = useCharacterMutations({ bookId: 'book', userId: 'user', characters, cancelSave, onError: vi.fn(), onCreated: vi.fn(), onDeleted: vi.fn() }); return null; }
+  const root = createRoot(document.createElement('div'));
+  act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Harness))));
+  await act(async () => { await expect(api.onDeleteConfirmed('c')).rejects.toThrow('нет прав'); });
+  expect(restoreEdit).toHaveBeenCalledOnce();
+  await act(async () => { await api.onDeleteConfirmed('c'); });
+  expect(restoreEdit).toHaveBeenCalledOnce();
+  act(() => root.unmount()); client.clear();
+});
+
 it('запоздавший список не отменяет локальное удаление псевдонима', async () => {
   const client = new QueryClient();
   const character = { id: 'c', name: 'Мира', aliases: ['Лис', 'Ворон'] } as Character;

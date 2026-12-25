@@ -37,7 +37,11 @@ function hasBlockChild(el: Element): boolean {
 /** Инлайн-содержимое: переименование b/i/del, разворачивание span/font/code и ссылок не на http(s). */
 function cleanInline(doc: Document, nodes: Iterable<Node>, into: Node) {
   for (const n of Array.from(nodes)) {
-    if (n.nodeType === Node.TEXT_NODE) { into.appendChild(doc.createTextNode(n.textContent ?? '')); continue; }
+    if (n.nodeType === Node.TEXT_NODE) {
+      // Перенос строки внутри абзаца — оформление файла (XHTML, FB2): на экране это один пробел, и знаков в нём столько же.
+      into.appendChild(doc.createTextNode((n.textContent ?? '').replace(/[ \t\f]*[\r\n][ \t\r\n\f]*/g, ' ')));
+      continue;
+    }
     if (n.nodeType !== Node.ELEMENT_NODE) continue;
     const el = n as Element;
     let tag = tagOf(el);

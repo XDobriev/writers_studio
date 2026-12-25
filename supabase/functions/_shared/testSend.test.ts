@@ -54,6 +54,20 @@ async function run(
   return { status: res.status, body: await res.json(), sent, writes };
 }
 
+it('обращение: имя из профиля, иначе из аккаунта (у Telegram и VK это first_name), иначе начало адреса', async () => {
+  const { testRecipient } = await import('./testSend.ts');
+  const name = async (display_name: string | null, user_metadata: object) => {
+    const db = {
+      auth: { admin: { getUserById: async () => ({ data: { user: { email: 'tg-1@telegram.local', user_metadata } }, error: null }) } },
+      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { unsubscribe_token: 't', contact_email: 'anna@example.test', display_name } }) }) }) }),
+    };
+    return (await testRecipient(db as never, USER) as { name: string }).name;
+  };
+  expect(await name(' Анна Корн ', { first_name: 'Аня' })).toBe('Анна Корн');
+  expect(await name(null, { first_name: 'Аня' })).toBe('Аня');
+  expect(await name('', { name: ' ' })).toBe('anna');
+});
+
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
 afterEach(() => {
   vi.restoreAllMocks();

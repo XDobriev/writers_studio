@@ -1,11 +1,12 @@
 // Герой из анкеты /anketa-personazha становится карточкой в книге.
 import { getBook, getBookContentCounts, updateBook } from './books';
+import { createChapter } from './chapters';
 import { cleanAge, type HeroSheet } from './characterSheet';
 import { createCharacter, type Character, type CharacterPatch } from './characters';
 import { isBookNotFound } from './errors';
 import { createBookFromLiteraryForm } from './onboardingTemplates';
 import type { HeroDraft } from './pendingHero';
-import type { Book } from './supabase';
+import { supabase, type Book } from './supabase';
 
 export type HeroTarget = { bookId: string } | { title: string; cover: string };
 
@@ -19,11 +20,23 @@ function heroPatch({ name, age, ...sheet }: HeroSheet): CharacterPatch {
 async function newBook(userId: string, id: string, title: string, cover: string): Promise<Book> {
   try {
     const existing = await getBook(id);
+    // Ответ потерялся на самой книге: до первой главы дело не дошло.
+    const { count, error } = await supabase.from('chapters').select('id', { count: 'exact', head: true }).eq('book_id', id);
+    if (error) throw error;
+    if (count === 0) await createChapter(id, userId, { title: 'Глава 1', content: '' });
     return existing.title === title ? existing : await updateBook(id, { title });
   } catch (e) {
     if (!isBookNotFound(e)) throw e;
   }
   return createBookFromLiteraryForm(userId, { id, title, formId: 'novel', targetWords: 70_000, genres: [], cover });
+}
+
+/** Есть ли место на бесплатном тарифе. Героя, которого успела создать прошлая попытка, сервер примет и сверх лимита. */
+export async function hasRoomForHero(bookId: string, heroId: string, max: number): Promise<boolean> {
+  if ((await getBookContentCounts(bookId)).characters < max) return true;
+  const { data, error } = await supabase.from('characters').select('id').eq('id', heroId).eq('book_id', bookId).maybeSingle();
+  if (error) throw error;
+  return data !== null;
 }
 
 /** `book` — новая книга, которой ещё нет на полке. */

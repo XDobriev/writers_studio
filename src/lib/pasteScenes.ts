@@ -3,28 +3,26 @@
 import { Fragment, Slice, type ResolvedPos } from '@tiptap/pm/model';
 
 /**
- * Абзацы вставляемого текста, где пустой абзац — смена сцены. `null` — оставить обычную вставку:
- * пустых строк нет или они стоят между всеми абзацами, то есть это оформление источника.
+ * Абзацы вставляемого текста, где пустой абзац — смена сцены. `null` — оставить обычную вставку: сцены ничем не отделены.
+ * Пустые строки, которые стоят между всеми абзацами, — оформление источника; тогда сцену отделяет промежуток больше обычного.
  */
 function sceneBlocks(text: string): string[] | null {
-  const blocks: string[] = [];
-  let paragraphs = 0;
-  let breaks = 0;
-  let blank = false;
+  const paragraphs: string[] = [];
+  /** Сколько пустых строк перед каждым абзацем, кроме первого. */
+  const gaps: number[] = [];
+  let blank = 0;
   for (const line of text.split(/\r\n?|\n/)) {
     if (!line.trim()) {
-      blank = true;
+      blank++;
       continue;
     }
-    if (blank && paragraphs) {
-      blocks.push('');
-      breaks++;
-    }
-    blocks.push(line);
-    paragraphs++;
-    blank = false;
+    if (paragraphs.length) gaps.push(blank);
+    paragraphs.push(line);
+    blank = 0;
   }
-  if (!breaks || breaks === paragraphs - 1) return null;
+  const usual = gaps.reduce((min, gap) => Math.min(min, gap), Infinity);
+  if (!gaps.some((gap) => gap > usual)) return null;
+  const blocks = paragraphs.flatMap((line, i) => (i && gaps[i - 1] > usual ? ['', line] : [line]));
   // Перевод строки в начале и в конце значит то же, что и при обычной вставке.
   if (/^[\r\n]/.test(text)) blocks.unshift('');
   if (/[\r\n]$/.test(text)) blocks.push('');

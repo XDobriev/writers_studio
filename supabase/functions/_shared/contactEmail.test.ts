@@ -74,6 +74,7 @@ it('без входа и с кривым телом до базы не дохо�
 it('адрес приводится к одному виду, в письме нет ничего от пользователя', () => {
   expect(parseAddress(' A@B.ru ')).toBe('a@b.ru');
   expect(parseAddress(`${'a'.repeat(250)}@b.ru`)).toBeNull();
+  for (const odd of ['a@ｇmail.com', 'a@gmail。com', 'a\u200B@b.ru']) expect(parseAddress(odd)).toBeNull();
   const m = contactEmailLetter(confirmLink(TOKEN));
   expect(m.plaintext).toContain(`https://avtorstudio.com/confirm-email?token=${TOKEN}`);
   expect(m.plaintext).toContain('предложения по тарифам');

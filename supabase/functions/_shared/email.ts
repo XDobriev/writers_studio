@@ -13,7 +13,8 @@ export function isDeliverableEmail(email: string | null | undefined): email is s
 }
 
 // То же правило, что в RPC create_book_invitation и request_contact_email: «x<имя@почта>» — тот же ящик под новой строкой.
-const NOT_IN_ADDRESS = /[<>()[\],;:"\\]|\.$/;
+// Не-ASCII: почта сводит «ｇmail.com» к gmail.com, и лимит писем на один ящик обходился бы.
+const NOT_IN_ADDRESS = /[<>()[\],;:"\\]|[^\x21-\x7e]|\.$/;
 
 /** Адрес, который ввёл человек: в нижнем регистре; null — письмо туда отправлять нельзя. */
 export function parseAddress(value: unknown): string | null {

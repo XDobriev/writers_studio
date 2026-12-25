@@ -37,6 +37,8 @@ import { captureTelegramCallback } from './lib/telegramCallback';
 import { registerServiceWorker } from './lib/swRegister';
 import { listenForInstallPrompt } from './lib/installPrompt';
 import { settlePrerender } from './lib/prerendered';
+import { dropExpiredHero } from './lib/pendingHero';
+import { dropExpiredManuscript } from './lib/pendingManuscript';
 import { keepSelectPickerKeys } from './lib/selectPickerKeys';
 
 // Первым из слушателей window: клавиши из открытого списка не должны доходить до остальных.
@@ -80,3 +82,8 @@ createRoot(rootEl).render(
     </MotionConfig>
   </StrictMode>,
 );
+
+// Рукопись из калькулятора и герой из анкеты ждут входа в этом браузере ограниченный срок. Человек мог
+// не вернуться ни на полку, ни на ту страницу, поэтому срок проверяется при любом открытии сайта.
+void dropExpiredManuscript();
+void dropExpiredHero();

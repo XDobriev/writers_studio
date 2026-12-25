@@ -18,3 +18,4 @@ const store = pendingStore<HeroDraft>('avtorstudio-pending-hero', 'hero', 7 * 24
 export const savePendingHero = store.save;
 export const loadPendingHero = store.load;
 export const clearPendingHero = store.clear;
+export const dropExpiredHero = store.dropExpired;

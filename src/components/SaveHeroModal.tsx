@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { getBookContentCounts } from '../lib/books';
 import { toUserMessage } from '../lib/errors';
-import { saveHeroToBook } from '../lib/heroToBook';
+import { hasRoomForHero, saveHeroToBook } from '../lib/heroToBook';
 import type { HeroDraft } from '../lib/pendingHero';
 import { isPlanLimitError, type PlanLimits } from '../lib/profiles';
 import type { Character } from '../lib/characters';
@@ -45,16 +44,17 @@ export function SaveHeroModal({ draft, userId, books, limits, cover, onClose, on
   const heroName = useRef('');
   if (draft) heroName.current = draft.sheet.name.trim();
   const maxCharacters = limits.maxCharacters;
+  const heroId = draft?.heroId;
 
   useEffect(() => {
-    if (!open || target === NEW_BOOK || !Number.isFinite(maxCharacters)) return;
+    if (!heroId || target === NEW_BOOK || !Number.isFinite(maxCharacters)) return;
     let left = false;
-    // Не узнали число героев — решит сервер при сохранении.
-    getBookContentCounts(target).then(({ characters }) => {
-      if (!left && characters >= maxCharacters) setFullBooks((prev) => [...prev, target]);
+    // Не узнали, есть ли место, — решит сервер при сохранении.
+    hasRoomForHero(target, heroId, maxCharacters).then((room) => {
+      if (!left && !room) setFullBooks((prev) => [...prev, target]);
     }).catch(() => undefined);
     return () => { left = true; };
-  }, [open, target, maxCharacters]);
+  }, [heroId, target, maxCharacters]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

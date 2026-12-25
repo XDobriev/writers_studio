@@ -14,7 +14,7 @@ import {
   DOC_UNSUPPORTED_ERROR,
   detectImportFormat,
   isLegacyWordFileName,
-  parseManuscript,
+  readManuscript,
   PRO_IMPORT_FORMATS,
   type ParsedManuscript,
 } from './importManuscript';
@@ -85,8 +85,7 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCre
     const id = ++runId.current;
     setState({ kind: 'parsing', fileName: file.name });
     try {
-      const data = await file.arrayBuffer();
-      const parsed = await parseManuscript(data, file.name);
+      const parsed = await readManuscript(file);
       await yieldToMain();
       const { options, defaultMode } = analyzeSplits(parsed.units, parsed.title);
       if (id !== runId.current) return;

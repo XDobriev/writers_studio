@@ -35,6 +35,13 @@ export function markLettersAnswered(userId: string): void {
   try { localStorage.setItem(answeredKey(userId), '1'); } catch { /* приватный режим */ }
 }
 
+/** Ответили в другой вкладке: вопрос на экране устарел, и отказ в нём отозвал бы только что данное согласие. */
+export function onLettersAnsweredElsewhere(userId: string, listener: () => void): () => void {
+  const onStorage = (e: StorageEvent) => { if (e.key === answeredKey(userId)) listener(); };
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
+}
+
 /** «Не нужно»: вопрос не вернётся, даже если ответ не дошёл до сервера. */
 export function declineLetters(userId: string): void {
   markLettersAnswered(userId);

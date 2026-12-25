@@ -196,7 +196,8 @@ export default function Home() {
 
   // Отказ анкету не стирает: она остаётся на странице, а окно ждёт новой просьбы.
   const postponeHero = () => {
-    if (pendingHero) void savePendingHero({ ...pendingHero, saveRequested: false });
+    // Анкету могли дописать в другой вкладке: снимаем просьбу с того, что лежит в хранилище сейчас.
+    void loadPendingHero().then((draft) => { if (draft) void savePendingHero({ ...draft, saveRequested: false }); });
     setPendingHero(null);
   };
 

@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { useAuth } from '../lib/auth';
-import { declineLetters, shouldAskLetters } from '../lib/marketingConsent';
+import { declineLetters, onLettersAnsweredElsewhere, shouldAskLetters } from '../lib/marketingConsent';
 import { dismissTrialNotice, isTrialNoticeDismissed, trialNotice } from '../lib/proTrial';
 import { useProfile } from '../lib/queries';
 import type { Book } from '../lib/supabase';
@@ -19,6 +19,9 @@ export function TrialNotice({ books }: { books: readonly Book[] | undefined }) {
   const [letters, setLetters] = useState<'ask' | 'done' | 'edit' | 'closed'>('ask');
   const [plansOpen, setPlansOpen] = useState(false);
   const card = useRef<HTMLElement>(null);
+  const [, recheck] = useReducer((n: number) => n + 1, 0);
+  const userId = user?.id;
+  useEffect(() => (userId ? onLettersAnsweredElsewhere(userId, recheck) : undefined), [userId]);
 
   if (!user) return null;
   const trial = trialNotice(profile);
