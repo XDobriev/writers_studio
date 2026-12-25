@@ -7,10 +7,9 @@ import { EMPTY_SHEET } from '../lib/characterSheet';
 import { planLimits } from '../lib/profiles';
 import type { Book } from '../lib/supabase';
 
-const { saveHero, counts } = vi.hoisted(() => ({ saveHero: vi.fn(), counts: vi.fn() }));
+const { saveHero, room } = vi.hoisted(() => ({ saveHero: vi.fn(), room: vi.fn() }));
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
-vi.mock('../lib/heroToBook', () => ({ saveHeroToBook: saveHero }));
-vi.mock('../lib/books', () => ({ getBookContentCounts: counts }));
+vi.mock('../lib/heroToBook', () => ({ saveHeroToBook: saveHero, hasRoomForHero: room }));
 
 import { SaveHeroModal } from './SaveHeroModal';
 
@@ -43,7 +42,7 @@ async function title(value: string) {
 
 beforeEach(() => {
   saveHero.mockReset().mockResolvedValue({ hero: { id: 'h', book_id: 'b' }, book: null });
-  counts.mockReset().mockResolvedValue({ characters: 1 });
+  room.mockReset().mockResolvedValue(true);
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -79,11 +78,11 @@ describe('куда сохранить героя', () => {
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(document.querySelector('input')).not.toBeNull();
-    expect(counts).not.toHaveBeenCalled();
+    expect(room).not.toHaveBeenCalled();
   });
 
   it('о трёх занятых местах говорит заранее и не даёт сохранить', async () => {
-    counts.mockResolvedValue({ characters: 3 });
+    room.mockResolvedValue(false);
     await mount({ books: [book('b1', 'Роман')] });
     expect(text()).toContain('уже 3 героя');
     expect(button('Сохранить героя')).toBeUndefined();
@@ -93,7 +92,7 @@ describe('куда сохранить героя', () => {
   });
 
   it('лимит, о котором узнали только от сервера, показан так же', async () => {
-    counts.mockRejectedValue(new Error('Failed to fetch'));
+    room.mockRejectedValue(new Error('Failed to fetch'));
     saveHero.mockRejectedValueOnce(planLimit);
     await mount({ books: [book('b1', 'Роман')] });
     await click('Сохранить героя');

@@ -287,7 +287,7 @@ describe('CharacterHighlight: handleClick', () => {
     span.remove();
   });
 
-  it('без обработчика клик по метке не перехватывается (Split: карточки героя справа нет)', () => {
+  it('без обработчика клик по метке не перехватывается', () => {
     const ext = CharacterHighlight.configure({ getCharacters: () => [anna] });
     const plugins = (CharacterHighlight.config.addProseMirrorPlugins as (this: unknown) => unknown[]).call({ options: ext.options }) as any[];
     const span = document.createElement('span');

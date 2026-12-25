@@ -45,6 +45,31 @@ export function isPrerenderKept(): boolean {
   return kept;
 }
 
+// Набирать в поле можно ещё до React, а у страницы под слоем поле своё и пустое. Списки и переключатели не трогаем:
+// в разметке пререндера нет их выбранного значения, и отличить выбор читателя не по чему.
+type Field = HTMLInputElement | HTMLTextAreaElement;
+const fields = (el: Element) => [...el.querySelectorAll<Field>('input, textarea')]
+  .filter((f) => !['file', 'checkbox', 'radio'].includes(f.type));
+
+function keepTyped(from: Element, to: Element): void {
+  const old = fields(from);
+  const own = fields(to);
+  if (old.length !== own.length) return;
+  const focused = old.findIndex((f) => f === f.ownerDocument.activeElement);
+  const typed = old.map((f) => (f.value === f.defaultValue ? null : f.value));
+  if (focused < 0 && typed.every((v) => v === null)) return;
+  // После коммита React: внутри него правки нескольких полей затёрли бы друг друга.
+  queueMicrotask(() => {
+    own.forEach((field, i) => {
+      if (typed[i] === null) return;
+      // Сеттер прототипа: присвоенное напрямую React за набор не считает.
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, typed[i]);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    own[focused]?.focus({ preventScroll: true });
+  });
+}
+
 // Страница (или сообщение вместо неё) смонтирована: слой убираем до отрисовки кадра. Возврат на «/»
 // внутри сессии (например, из /login) входит как обычно.
 export function releasePrerender(): void {
@@ -52,6 +77,7 @@ export function releasePrerender(): void {
   // Позицию могли восстановить без единого события.
   if (layer && window.scrollY > 0) showAll();
   watch(false);
+  if (layer && covered) keepTyped(layer, covered);
   layer?.remove();
   covered?.removeAttribute('style');
   layer = null;

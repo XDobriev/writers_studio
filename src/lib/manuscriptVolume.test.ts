@@ -30,6 +30,18 @@ describe('объём рукописи из файла', () => {
     expect(m.chapters[0].html).not.toMatch(/<img[^>]*onerror/i);
   });
 
+  it('файл без текста отклоняется, а не роняет страницу', async () => {
+    const empty = '<FictionBook><body><section><p> </p></section></body></FictionBook>';
+    await expect(measureManuscript(file(empty, 'a.fb2'))).rejects.toThrow('не найден текст');
+  });
+
+  it('переносы строк и отступы внутри абзаца знаками не считаются', async () => {
+    const fb2 = '<FictionBook><body><section><p>Снег\n        шёл\n   <emphasis>всю</emphasis>\n ночь.</p></section></body></FictionBook>';
+    const m = await measureManuscript(file(fb2, 'a.fb2'));
+    expect(m.chars).toBe('Снег шёл всю ночь.'.length);
+    expect(m.chapters[0].html).toContain('Снег шёл <em>всю</em> ночь.');
+  });
+
   it('старый .doc отклоняется с понятной причиной', async () => {
     await expect(measureManuscript(file('x', 'a.doc'))).rejects.toThrow(/\.doc/);
   });

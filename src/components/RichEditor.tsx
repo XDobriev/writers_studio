@@ -150,7 +150,7 @@ export function RichEditor({
     () => CharacterHighlight.configure({
       getCharacters: () => charsRef.current,
       getEnabled: () => highlightEnabledRef.current,
-      // Без обработчика (Split, Focus) расширение не перехватывает клик по метке.
+      // Без обработчика расширение не перехватывает клик по метке.
       onMentionClick: onMentionClickRef.current ? (id) => onMentionClickRef.current?.(id) : undefined,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

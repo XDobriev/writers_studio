@@ -1,10 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_SHEET } from './characterSheet';
 
-const { books, createForm, createCharacter, counts } = vi.hoisted(() => ({
+const { books, createForm, createCharacter, counts, createChapter, rows } = vi.hoisted(() => ({
+  createChapter: vi.fn(), rows: { chapters: 1, hero: null as { id: string } | null },
   books: new Map<string, { id: string; title: string }>(), createForm: vi.fn(), createCharacter: vi.fn(), counts: vi.fn(),
 }));
-vi.mock('./supabase', () => ({ supabase: {} }));
+vi.mock('./supabase', () => {
+  const query = {
+    select: () => query,
+    eq: () => query,
+    maybeSingle: async () => ({ data: rows.hero, error: null }),
+    then: (done: (r: object) => void) => done({ count: rows.chapters, error: null }),
+  };
+  return { supabase: { from: () => query } };
+});
+vi.mock('./chapters', () => ({ createChapter }));
 vi.mock('./books', () => ({
   getBook: async (id: string) => {
     const book = books.get(id);
@@ -17,7 +27,7 @@ vi.mock('./books', () => ({
 vi.mock('./onboardingTemplates', () => ({ createBookFromLiteraryForm: createForm }));
 vi.mock('./characters', () => ({ createCharacter }));
 
-import { saveHeroToBook } from './heroToBook';
+import { hasRoomForHero, saveHeroToBook } from './heroToBook';
 
 const draft = {
   sheet: { ...EMPTY_SHEET, name: ' Марта ', age: '25', role: 'secondary' as const, gap: 'Шутит о побеге. ' },
@@ -26,6 +36,8 @@ const draft = {
 
 beforeEach(() => {
   books.clear();
+  Object.assign(rows, { chapters: 1, hero: null });
+  createChapter.mockReset();
   counts.mockReset().mockResolvedValue({ characters: 2 });
   createForm.mockReset().mockImplementation(async (_user: string, o: { id: string; title: string }) => {
     const book = { id: o.id, title: o.title };
@@ -63,6 +75,24 @@ describe('герой из анкеты в книгу', () => {
     expect(createForm).toHaveBeenCalledOnce();
     expect(book).toEqual({ id: 'book-new', title: 'Маяк на краю' });
     expect(createCharacter.mock.calls.map((c) => c[2].id)).toEqual(['hero-1', 'hero-1']);
+  });
+
+  it('книга без глав после потерянного ответа получает первую главу, книга с главой второй не получает', async () => {
+    books.set('book-new', { id: 'book-new', title: 'Маяк' });
+    const target = { title: 'Маяк', cover: 'c' };
+    await saveHeroToBook({ userId: 'u', draft, target });
+    expect(createChapter).not.toHaveBeenCalled();
+    rows.chapters = 0;
+    await saveHeroToBook({ userId: 'u', draft, target });
+    expect(createChapter).toHaveBeenCalledExactlyOnceWith('book-new', 'u', { title: 'Глава 1', content: '' });
+  });
+
+  it('место в книге: уже созданный этой анкетой герой лимит не занимает', async () => {
+    expect(await hasRoomForHero('mine', 'hero-1', 3)).toBe(true);
+    counts.mockResolvedValue({ characters: 3 });
+    expect(await hasRoomForHero('mine', 'hero-1', 3)).toBe(false);
+    rows.hero = { id: 'hero-1' };
+    expect(await hasRoomForHero('mine', 'hero-1', 3)).toBe(true);
   });
 
   it('сбой проверки книги не создаёт новую наугад', async () => {

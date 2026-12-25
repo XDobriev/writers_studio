@@ -46,7 +46,7 @@ describe('клик по имени героя в тексте', () => {
     expect(open).toHaveBeenCalledWith('h1');
   });
 
-  it('без обработчика (Split) остаётся обычным кликом в текст', async () => {
+  it('без обработчика остаётся обычным кликом в текст', async () => {
     expect(await altClickName()).toBe(false);
   });
 });

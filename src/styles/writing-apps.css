@@ -45,6 +45,10 @@
   .wapps__scene .asheet__cast { border-left: 0; border-top: 1px solid var(--border); }
   .wapps-best { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 700px) {
+  /* Глава здесь короткая и кнопки «Раскрыть» нет: обрезать её нельзя. */
+  .wapps__scene .asheet__paper { max-height: none; }
+}
 @media (max-width: 480px) {
   .wapps__bar, .wapps__chapters { padding: 12px; }
   .wapps-scene__act .btn { width: 100%; justify-content: center; }

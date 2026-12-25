@@ -35,6 +35,8 @@ export async function measureManuscript(file: File): Promise<MeasuredManuscript>
   // Главе без названия студия подставляет своё («Глава 1»). В объём входят только названия из файла.
   const source = flat(parsed.units.map((u) => `${u.title ?? ''} ${u.html.replace(/<[^>]+>/g, ' ')}`).join(' '));
   const split = splitManuscript(parsed.units, defaultMode, parsed.title);
+  // Например, EPUB из одних картинок или DOCX с пустыми строками.
+  if (!split.length) throw new Error('В файле не найден текст.');
   await yieldToMain();
   const chapters = split.map((c) => ({
     title: c.title,

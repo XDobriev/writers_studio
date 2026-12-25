@@ -55,7 +55,7 @@ import { offlineChapters, offlineDrafts } from './offlineEntities';
 import { isNavigatorOffline } from './useOnlineStatus';
 
 
-// Единое автосохранение глав для Editor / Focus / Split.
+// Единое автосохранение глав редактора.
 //
 // Инварианты (каждый закрывает сценарий потери текста):
 // - очередь патчей по id главы: смена главы не выбрасывает незаписанный патч старой;
