@@ -30,7 +30,7 @@ vi.mock('./supabase', () => {
   };
 });
 
-import { syncBacklinks, syncCharacterAcrossAllChapters } from './crossrefs';
+import { syncBacklinks, syncCharacterAcrossAllChapters, syncNewCharacters } from './crossrefs';
 
 const row = (id: string, name: string, aliases: string[] = []) => ({ id, user_id: 'u', name, aliases });
 
@@ -126,5 +126,14 @@ describe('syncCharacterAcrossAllChapters', () => {
     await syncCharacterAcrossAllChapters('book', 'a', { name: 'Анна', aliases: [] });
 
     expect(calls()).toEqual([['sync_character_chapters_by_pattern', 'a', '']]);
+  });
+});
+
+describe('syncNewCharacters', () => {
+  it('пересчитывает новых и прежнего тёзку, остальных не трогает', async () => {
+    db.characters = [row('vet', 'Мира Ветрова'), row('anna', 'Анна'), row('sok', 'Мира Соколова'), row('lev', 'Лев')];
+    await syncNewCharacters('book', ['sok', 'lev']);
+
+    expect(db.rpc.mock.calls.map(([, args]) => args.p_character_id).sort()).toEqual(['lev', 'sok', 'vet']);
   });
 });
