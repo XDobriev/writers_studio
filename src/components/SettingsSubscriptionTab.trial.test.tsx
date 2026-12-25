@@ -64,7 +64,7 @@ it('во время пробы называет, что останется и ч
   const text = container.textContent!;
   expect(text).toContain(HEADING);
   expect(text).toContain('можно читать, править и скачивать в TXT, HTML и Markdown');
-  expect(text).toContain('1 книга, 3 героя и 10 событий');
+  expect(text).toContain('1 книга, 3 героя, 10 событий и 10 статей энциклопедии');
   expect(text).toContain('10 последних автокопий');
 });
 

@@ -18,7 +18,7 @@ begin
   foreach t in array array[
     'chapters', 'characters', 'chapter_characters', 'character_relations', 'character_relationships',
     'character_relationship_events', 'timeline_events', 'locations', 'location_connections',
-    'map_stamps', 'notes', 'draft_scenes'
+    'map_stamps', 'notes', 'draft_scenes', 'encyclopedia_articles'
   ] loop
     execute format('select count(*) from public.%I where book_id = $1 and ($2 is null or user_id = $2)', t)
       into n using p_book, p_uid;
@@ -83,6 +83,7 @@ begin
   insert into public.location_connections (book_id, user_id, from_id, to_id) values (book, e, l1, l2);
   insert into public.map_stamps (book_id, user_id, type, x, y) values (book, e, 'tree', 0.5, 0.5);
   insert into public.notes (book_id, user_id, kind, text) values (book, e, 'idea', 'Заметка соавтора');
+  insert into public.encyclopedia_articles (book_id, user_id, title) values (book, e, 'Статья соавтора');
   insert into public.draft_scenes (book_id, user_id, title, updated_at) values (book, e, 'Сцена соавтора', old_date);
   insert into public.chapter_versions (chapter_id, user_id, content, trigger) values (e_ch, e, 'черновик', 'manual');
   insert into public.chapter_versions (chapter_id, user_id, content, trigger) values (o_ch, e, 'правка', 'manual');

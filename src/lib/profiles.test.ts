@@ -180,7 +180,7 @@ describe('effectivePlan / getPlanLimits', () => {
   });
 
   it('лимиты Free совпадают с серверными триггерами', () => {
-    expect(getPlanLimits(null)).toEqual({ maxBooks: 1, maxCharacters: 3, maxTimelineEvents: 10, canExportRich: false });
+    expect(getPlanLimits(null)).toEqual({ maxBooks: 1, maxCharacters: 3, maxTimelineEvents: 10, maxArticles: 10, canExportRich: false });
     expect(getPlanLimits(p('lifetime', null)).maxBooks).toBe(Infinity);
   });
 });

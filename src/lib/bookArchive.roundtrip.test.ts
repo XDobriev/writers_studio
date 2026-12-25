@@ -141,6 +141,10 @@ beforeEach(() => {
     map_stamps: Array.from({ length: 1203 }, (_, i) => ({ ...own, id: `s${i}`, type: 'cave', size: 2, x: i / 1203, y: 0.5 })),
     notes: [{ ...own, id: 'n1', chapter_id: 'c1', kind: 'custom', text: 'Заметка', custom_color: '#fff', custom_label: 'Моя', position: 0, created_at: '2026-01-02T03:04:05Z' }],
     timeline_events: [{ ...own, id: 't1', chapter_id: 'c1', title: 'Обвал', description: 'D', type: 'world', era: 'До', position: 0 }],
+    encyclopedia_articles: [
+      { ...own, id: 'a1', title: 'Синяя папка', aliases: ['папка Лунина', 'папка'], category: 'Улики', body: 'Картонная.\n\nЗавязки оторваны.', match_lowercase: true, created_at: '1' },
+      { ...own, id: 'a2', title: 'Совет', aliases: [], category: null, body: '', match_lowercase: false, created_at: '2' },
+    ],
   };
 });
 

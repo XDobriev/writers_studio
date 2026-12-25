@@ -23,9 +23,17 @@ const net = {
   updateCharacter: vi.fn(),
   updateLocation: vi.fn(),
   updateConnection: vi.fn(),
+  createArticle: vi.fn(),
+  updateArticle: vi.fn(),
+  deleteArticle: vi.fn(),
 };
 vi.mock('./locations', () => ({ updateLocation: (...a: unknown[]) => net.updateLocation(...a) }));
 vi.mock('./connections', () => ({ updateConnection: (...a: unknown[]) => net.updateConnection(...a) }));
+vi.mock('./encyclopedia', () => ({
+  createArticle: (...a: unknown[]) => net.createArticle(...a),
+  updateArticle: (...a: unknown[]) => net.updateArticle(...a),
+  deleteArticle: (...a: unknown[]) => net.deleteArticle(...a),
+}));
 vi.mock('./notes', () => ({
   createNote: (...a: unknown[]) => net.createNote(...a),
   updateNote: (...a: unknown[]) => net.updateNote(...a),
@@ -53,9 +61,9 @@ vi.mock('./chapters', async (orig) => ({
 import { registerActiveAutosaveBook, replayOutboxItem } from './offlineSync';
 import {
   clearOfflineStore, ensureOfflineStoreOwner, getCachedChapterContent, keepEditForNextLaunch, listOutboxItems,
-  upsertOutboxItem,
+  outboxPlainText, upsertOutboxItem,
 } from './offlineStore';
-import { offlineChapters, offlineCharacters, offlineNotes, offlineTimeline } from './offlineEntities';
+import { offlineArticles, offlineChapters, offlineCharacters, offlineNotes, offlineTimeline } from './offlineEntities';
 import { listLostTexts } from './chapterDrafts';
 import { htmlToText } from './htmlUtils';
 import { QUERY_KEYS } from './queries';
@@ -161,6 +169,52 @@ describe('replayOutboxItem', () => {
   });
 });
 
+describe('статья энциклопедии в очереди', () => {
+  const article = { id: 'a1', title: 'Папка', aliases: [], category: null, body: '', match_lowercase: true };
+
+  it('создание и правки уходят одной записью со всеми полями', async () => {
+    await offlineArticles.queueCreate('b1', article);
+    await offlineArticles.queueUpdate('b1', 'a1', { patch: { title: 'Синяя папка', aliases: ['дело'], category: 'Улики' } });
+    await offlineArticles.queueUpdate('b1', 'a1', { patch: { body: 'Картонная.', match_lowercase: false } });
+    const items = await listOutboxItems('b1');
+    expect(items).toHaveLength(1);
+    net.createArticle.mockResolvedValue({});
+
+    await expect(replayOutboxItem(items[0], ctx())).resolves.toBe('article');
+    expect(net.createArticle).toHaveBeenCalledWith('b1', 'u1', {
+      id: 'a1', title: 'Синяя папка', aliases: ['дело'], category: 'Улики', body: 'Картонная.', match_lowercase: false,
+    });
+    expect(await listOutboxItems('b1')).toEqual([]);
+  });
+
+  it('созданная и удалённая до отправки не оставляет следа', async () => {
+    await offlineArticles.queueCreate('b1', article);
+    await offlineArticles.queueDelete('b1', 'a1');
+    expect(await listOutboxItems('b1')).toEqual([]);
+  });
+
+  it('две правки склеиваются, точка отсчёта остаётся от первой', async () => {
+    await offlineArticles.queueUpdate('b1', 'a1', { patch: { body: 'Раз' }, seen: { body: 'Было' } });
+    await offlineArticles.queueUpdate('b1', 'a1', { patch: { body: 'Два' }, seen: { body: 'Раз' } });
+    const [item] = await listOutboxItems('b1');
+    net.updateArticle.mockResolvedValue({});
+    await replayOutboxItem(item, ctx());
+    expect(net.updateArticle).toHaveBeenCalledWith('a1', { body: 'Два' }, { body: 'Было' });
+  });
+
+  it('удаление доходит до сервера', async () => {
+    await offlineArticles.queueDelete('b1', 'a1');
+    const [item] = await listOutboxItems('b1');
+    await expect(replayOutboxItem(item, ctx())).resolves.toBe('article');
+    expect(net.deleteArticle).toHaveBeenCalledWith('a1');
+  });
+
+  it('набранное можно забрать текстом: описание и категория на месте', async () => {
+    await offlineArticles.queueCreate('b1', { ...article, category: 'Улики', body: 'Картонная.' });
+    expect(outboxPlainText(await listOutboxItems('b1'))).toBe('Папка\n\nУлики\n\nКартонная.');
+  });
+});
+
 describe('книга стала недоступна', () => {
   const noBook = () => bookRow.mockResolvedValue({ data: null, error: null });
   const queueNote = async (text = 'Текст') => {
@@ -201,6 +255,14 @@ describe('книга стала недоступна', () => {
       QUERY_KEYS.timelineEvents('b1'),
       [{ id: 'e1', title: 'Битва' }],
       'Битва',
+    ],
+    [
+      'статьи',
+      () => offlineArticles.queueUpdate('b1', 'a1', { patch: { body: 'Картонная' } }),
+      net.updateArticle,
+      QUERY_KEYS.articles('b1'),
+      [{ id: 'a1', title: 'Папка' }],
+      'Папка',
     ],
   ])('имя %s берётся из кэша, если правили только описание', async (_what, queue, send, key, cached, name) => {
     noBook();
@@ -283,6 +345,7 @@ describe('правка, отложенная при уходе со страни
   it.each([
     ['character_update', net.updateCharacter, { appearance: 'рыжая' }, { appearance: '' }, 'character'],
     ['location_update', net.updateLocation, { description: 'в тумане' }, { description: '' }, 'location'],
+    ['article_update', net.updateArticle, { body: 'картонная' }, { body: '' }, 'article'],
   ])('%s после запуска уходит с точкой отсчёта', async (kind, request, patch, seen, entity) => {
     kept(kind, 'x1', patch, seen);
     await ensureOfflineStoreOwner('u1');

@@ -17,6 +17,7 @@ import { listRelationships, type CharacterRelationship } from './relationships';
 import { fetchNotes, type Note } from './notes';
 import { listLocations, type Location } from './locations';
 import { listTimelineEvents, type TimelineEvent } from './timeline';
+import { fetchArticles, type Article } from './encyclopedia';
 import { listConnections, type LocationConnection } from './connections';
 import { listStamps, type MapStamp } from './mapStamps';
 import { listVersions, type ChapterVersionMeta } from './versions';
@@ -34,7 +35,7 @@ import {
 import { listBookPovEntries, type PovEntry } from './pov';
 import { listDraftScenes, type DraftScene } from './draftScenes';
 import { listOutboxWithKeptDeletes, useOutboxBookItems } from './offlineStore';
-import { offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
+import { offlineArticles, offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
 import { DemoCastContext } from './demoCast';
 
 const CHARACTERS_PAGE_SIZE = 50;
@@ -59,6 +60,7 @@ export const QUERY_KEYS = {
   writingSnapshots: (bookId: string) => ['writing-snapshots', bookId] as const,
   locations: (bookId: string) => ['locations', bookId] as const,
   timelineEvents: (bookId: string) => ['timeline-events', bookId] as const,
+  articles: (bookId: string) => ['encyclopedia-articles', bookId] as const,
   connections: (bookId: string) => ['connections', bookId] as const,
   stamps: (bookId: string) => ['stamps', bookId] as const,
   chapterVersions: (chapterId: string) => ['chapter-versions', chapterId] as const,
@@ -98,6 +100,7 @@ const BOOK_SCOPED_ROOTS: ReadonlySet<unknown> = new Set([
   QUERY_KEYS.writingSnapshots(''),
   QUERY_KEYS.locations(''),
   QUERY_KEYS.timelineEvents(''),
+  QUERY_KEYS.articles(''),
   QUERY_KEYS.connections(''),
   QUERY_KEYS.stamps(''),
   QUERY_KEYS.chapterPovMap(''),
@@ -350,6 +353,26 @@ export function useTimelineEvents(bookId: string | undefined) {
   const data = useMemo(() => {
     if (!query.data || !bookId) return query.data;
     return offlineTimeline.overlay(bookId, query.data, outbox);
+  }, [query.data, bookId, outbox]);
+  return { ...query, data };
+}
+
+async function fetchArticlesWithOfflineOverlay(bookId: string): Promise<Article[]> {
+  const outbox = await listOutboxWithKeptDeletes(bookId, 'article_delete');
+  return offlineArticles.overlay(bookId, await fetchArticles(bookId), outbox);
+}
+
+/** Статьи энциклопедии; неотправленные правки наложены так же, как у хронологии. */
+export function useArticles(bookId: string | undefined) {
+  const query = useQuery<Article[]>({ ...makeQuery(
+    bookId ? QUERY_KEYS.articles(bookId) : ['encyclopedia-articles', null],
+    () => fetchArticlesWithOfflineOverlay(bookId!),
+    2 * 60_000,
+  ), refetchOnMount: 'always' });
+  const outbox = useOutboxBookItems(bookId);
+  const data = useMemo(() => {
+    if (!query.data || !bookId) return query.data;
+    return offlineArticles.overlay(bookId, query.data, outbox);
   }, [query.data, bookId, outbox]);
   return { ...query, data };
 }

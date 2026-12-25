@@ -14,6 +14,7 @@ const net = vi.hoisted(() => ({
   createLocation: vi.fn(), updateLocation: vi.fn(), deleteLocation: vi.fn(),
   createStamp: vi.fn(), updateStamp: vi.fn(), deleteStamp: vi.fn(),
   createConnection: vi.fn(), updateConnection: vi.fn(), deleteConnection: vi.fn(),
+  createArticle: vi.fn(), updateArticle: vi.fn(), deleteArticle: vi.fn(),
 }));
 
 vi.mock('./supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
@@ -22,6 +23,11 @@ vi.mock('./notes', () => ({
   updateNote: (...a: unknown[]) => net.updateNote(...a),
   deleteNote: (...a: unknown[]) => net.deleteNote(...a),
   reorderNotes: (...a: unknown[]) => net.reorderNotes(...a),
+}));
+vi.mock('./encyclopedia', () => ({
+  createArticle: (...a: unknown[]) => net.createArticle(...a),
+  updateArticle: (...a: unknown[]) => net.updateArticle(...a),
+  deleteArticle: (...a: unknown[]) => net.deleteArticle(...a),
 }));
 vi.mock('./timeline', async (orig) => ({
   ...(await orig<typeof import('./timeline')>()),
@@ -62,6 +68,7 @@ vi.mock('./connections', () => ({
 }));
 
 import {
+  articlesAdapter, articlesMutations,
   chaptersAdapter, chaptersMutations, charactersAdapter, charactersMutations, connectionsAdapter, connectionsMutations,
   draftsAdapter, draftsMutations, locationsAdapter, locationsMutations, notesAdapter, notesMutations,
   stampsAdapter, stampsMutations, timelineAdapter, timelineMutations,
@@ -74,7 +81,7 @@ import {
   listOutboxItems,
   resetOfflineStoreLaunchForTest,
 } from './offlineStore';
-import { offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
+import { offlineArticles, offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
 import { DbError } from './repository';
 
 const BOOK = 'b1';
@@ -114,6 +121,15 @@ interface OfflineEntityCase extends EntityCase {
 const base = { book_id: BOOK, user_id: USER, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
 
 const cases: OfflineEntityCase[] = [
+  {
+    name: 'articles', adapter: articlesAdapter, mutations: articlesMutations,
+    offline: { key: offlineArticles.key, kinds: { create: 'article_create', update: 'article_update', delete: 'article_delete' } },
+    field: 'title', values: ['Первая', 'Вторая'],
+    row: (id) => ({ ...base, id, title: 'Статья', aliases: [], category: null, body: '', match_lowercase: true }),
+    payload: (id) => ({ id, title: 'Статья', aliases: ['Другое'], category: 'Улики', body: 'Описание', match_lowercase: false }),
+    net: { create: net.createArticle, update: net.updateArticle, remove: net.deleteArticle },
+    confirms: true,
+  },
   {
     name: 'timeline', adapter: timelineAdapter, mutations: timelineMutations,
     offline: { key: offlineTimeline.key, kinds: { create: 'timeline_create', update: 'timeline_update', delete: 'timeline_delete' } },

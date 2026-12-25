@@ -22,7 +22,7 @@ vi.mock('../lib/useManuscriptImport', () => ({
 }));
 import { ImportManuscriptModal } from './ImportManuscriptModal';
 
-const archive = (heroes: number, events: number) => ({
+const archive = (heroes: number, events: number, articles = 0) => ({
   ...parseArchive(writeArchive({
     book: readBook({ title: 'Равновесие' }),
     rows: {
@@ -30,6 +30,7 @@ const archive = (heroes: number, events: number) => ({
       chapters: [{ id: 'c1', words: 1200 }, { id: 'c2', words: 34 }],
       characters: Array.from({ length: heroes }, (_, i) => ({ id: `h${i}`, name: `Герой ${i + 1}` })),
       timeline_events: Array.from({ length: events }, (_, i) => ({ id: `t${i}` })),
+      encyclopedia_articles: Array.from({ length: articles }, (_, i) => ({ id: `a${i}`, title: `Статья ${i}` })),
     } as unknown as ArchiveRows,
   }, new Date(0))),
   images: new Map(),
@@ -104,6 +105,22 @@ describe('восстановление из архива', () => {
     await click('Включить Pro');
     expect(onNeedUpgrade).toHaveBeenCalledExactlyOnceWith('archive');
     expect(m.restore).not.toHaveBeenCalled();
+  });
+
+  it('статьи энциклопедии названы в содержимом и в том, что не войдёт', async () => {
+    m.open.mockResolvedValue(archive(5, 12, 13));
+    await pick('Книга.zip');
+    expect(document.querySelector('[aria-label="Что в архиве"]')!.textContent).toContain('13 статей энциклопедии');
+    const note = document.querySelector('[role="note"]')!.textContent!;
+    expect(note).toContain('помещаются 3 героя, 10 событий и 10 статей энциклопедии');
+    expect(note).toContain('Не войдут: 2 героя с отношениями, 2 события и 3 статьи.');
+  });
+
+  it('лишние только статьи: о них тоже сказано до начала', async () => {
+    m.open.mockResolvedValue(archive(1, 0, 11));
+    await pick('Книга.zip');
+    expect(document.querySelector('[role="note"]')!.textContent).toContain('Не войдут: 1 статья.');
+    expect(button('Восстановить без них')).toBeTruthy();
   });
 
   it('проба ещё впереди: предупреждает, что она включится уже после отсечения героев', async () => {

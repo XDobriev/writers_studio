@@ -359,7 +359,7 @@ describe('OnboardingForkModal', () => {
     await act(async () => { submit.click(); });
 
     const text = document.querySelector('[role="dialog"]')?.textContent;
-    expect(text).toContain('до 3 персонажей и 10 событий');
+    expect(text).toContain('до 3 персонажей, 10 событий и 10 статей энциклопедии');
     expect(text).not.toContain('одна своя книга');
   });
 

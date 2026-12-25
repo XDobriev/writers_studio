@@ -6,6 +6,7 @@ export interface PlanLimits {
   maxBooks: number;
   maxCharacters: number;
   maxTimelineEvents: number;
+  maxArticles: number;
   canExportRich: boolean;
 }
 
@@ -85,9 +86,9 @@ export function getPlanLimits(profile: PlanFields | null | undefined, now: Date 
 /** Те же лимиты, когда известен только факт оплаты (тариф владельца чужой книги). */
 export function planLimits(isPaid: boolean): PlanLimits {
   if (!isPaid) {
-    return { maxBooks: 1, maxCharacters: 3, maxTimelineEvents: 10, canExportRich: false };
+    return { maxBooks: 1, maxCharacters: 3, maxTimelineEvents: 10, maxArticles: 10, canExportRich: false };
   }
-  return { maxBooks: Infinity, maxCharacters: Infinity, maxTimelineEvents: Infinity, canExportRich: true };
+  return { maxBooks: Infinity, maxCharacters: Infinity, maxTimelineEvents: Infinity, maxArticles: Infinity, canExportRich: true };
 }
 
 /** Ошибка серверного лимита Free: RAISE 'plan_limit' USING ERRCODE 'P0001' (PostgrestError или DbError). */

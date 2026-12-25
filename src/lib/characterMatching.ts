@@ -22,6 +22,11 @@ export interface MatchSource {
   aliases?: string[] | null;
   /** Свои формы слова вместо правил для имён героя (названия мест): ищутся только целые формы. */
   wordForms?: (word: string) => string[];
+  /**
+   * Нарицательное название (статья энциклопедии): склоняются и короткие слова, заглавная буква решает
+   * всегда (звания и порядковые слова — не исключение), знаки между словами — как в названии («Дело №5»).
+   */
+  common?: boolean;
 }
 
 export interface CharacterMatcher {
@@ -112,8 +117,15 @@ function anyForm(forms: string[], capital: boolean): string {
   return `(?:${[...forms].sort((a, b) => b.length - a.length).map((f) => textPattern(f, capital)).join('|')})`;
 }
 
-function singleWord(word: string, onlyExact: boolean, wordForms?: MatchSource['wordForms']): Alternative | null {
+type WordRules = Pick<MatchSource, 'wordForms' | 'common'>;
+
+const startsWithCapital = (word: string) => word[0] !== word[0].toLowerCase();
+
+function singleWord(word: string, onlyExact: boolean, { wordForms, common }: WordRules): Alternative | null {
   if (word.length < 2) return null;
+  if (common && wordForms) {
+    return { pattern: anyForm(onlyExact ? [normalizeName(word)] : wordForms(word), startsWithCapital(word)), weight: word.length };
+  }
   if (onlyExact || word.length < LONG_WORD) return exact(word);
   if (wordForms) return { pattern: anyForm(wordForms(word), needsCapital(word)), weight: word.length };
   // Звание ищется по своим падежам: основа «стар…» цепляла бы «старый», «стараясь», «старт» (B-41).
@@ -124,16 +136,19 @@ function singleWord(word: string, onlyExact: boolean, wordForms?: MatchSource['w
   return { pattern: `${textPattern(stem, needsCapital(word))}${tailClass(word)}{0,4}`, weight: word.length };
 }
 
+/** Знаки между словами названия («№», «+», тире) для класса символов. */
+const gapSigns = (gap: string) => [...new Set(gap.replace(/[\s«»"()]/g, ''))].map((c) => `\\u{${c.codePointAt(0)!.toString(16)}}`).join('');
+
 /** Имя из нескольких слов целиком, каждое слово в любом падеже. */
-function phrase(term: string, words: string[], wordForms?: MatchSource['wordForms']): Alternative {
+function phrase(term: string, words: string[], { wordForms, common }: WordRules): Alternative {
   let pattern = '';
   let rest = term;
   words.forEach((word, i) => {
     const at = rest.indexOf(word);
-    if (i > 0) pattern += rest.slice(0, at).includes('.') ? '\\.?\\s*' : '[\\s«»"()]+';
+    if (i > 0) pattern += rest.slice(0, at).includes('.') ? '\\.?\\s*' : `[\\s«»"()${common ? gapSigns(rest.slice(0, at)) : ''}]+`;
     rest = rest.slice(at + word.length);
     const forms = wordForms ? wordForms(word) : nameWordForms(word, { surname: i > 0 });
-    pattern += anyForm(forms, needsCapital(word) && !isNumber(word));
+    pattern += anyForm(forms, common ? startsWithCapital(word) : needsCapital(word) && !isNumber(word));
   });
   return { pattern, weight: words.join(' ').length };
 }
@@ -174,16 +189,17 @@ export function baseWords(character: Pick<MatchSource, 'name' | 'aliases'>): str
   ].filter(needsCapital);
 }
 
-function termsOf({ id, name, aliases, wordForms }: MatchSource): Terms {
+function termsOf({ id, name, aliases, wordForms, common }: MatchSource): Terms {
+  const rules = { wordForms, common };
   const { nameWords, others, bases } = cardWords({ name, aliases });
   const explicit: Alternative[] = [];
   const singles: RegExp[] = [];
   const add = (term: string, words: string[], onlyExact: boolean) => {
     if (words.length > 1) {
-      explicit.push(phrase(term, words, wordForms));
+      explicit.push(phrase(term, words, rules));
       return;
     }
-    const alternative = words.length === 1 ? singleWord(words[0], onlyExact, wordForms) : null;
+    const alternative = words.length === 1 ? singleWord(words[0], onlyExact, rules) : null;
     if (!alternative) return;
     explicit.push(alternative);
     singles.push(characterRegExp(alternative.pattern));

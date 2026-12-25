@@ -1,4 +1,4 @@
-// Правка персонажа, события, локации или заметки не затирает молча текст с другого устройства.
+// Правка персонажа, события, локации, заметки или статьи не затирает молча текст с другого устройства.
 // Если в длинном поле на сервере не то, что форма показывала до правки (`seen`), чужой вариант
 // сначала сохраняется заметкой «Копия», и только потом пишется свой. Копия не записалась —
 // свой текст тоже не пишется и остаётся в очереди повтора.
@@ -28,6 +28,7 @@ type ServerRow = Record<string, unknown> & { id: string; book_id: string; update
 function entityName(table: LongTextTable, row: ServerRow): string {
   if (table === 'notes') return 'Заметка';
   if (table === 'timeline_events') return `Событие «${row.title || 'Без названия'}»`;
+  if (table === 'encyclopedia_articles') return `Статья «${row.title || 'Без названия'}»`;
   if (table === 'locations') return `Локация «${row.name || 'Без названия'}»`;
   return `Персонаж «${row.name || 'Без имени'}»`;
 }

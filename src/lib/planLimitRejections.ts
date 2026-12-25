@@ -5,7 +5,10 @@ import { useEffect, useReducer, useState } from 'react';
 import { OFFLINE_OUTBOX_EVENT, hasOutboxItemSync, listOutboxItems, type OutboxItem } from './offlineStore';
 import { isPlanLimitError } from './profiles';
 
-export type RejectedCreate = Extract<OutboxItem, { kind: 'character_create' | 'timeline_create' }>;
+export type RejectedCreate = Extract<OutboxItem, { kind: 'character_create' | 'timeline_create' | 'article_create' }>;
+
+const isLimited = (item: OutboxItem): item is RejectedCreate =>
+  item.kind === 'character_create' || item.kind === 'timeline_create' || item.kind === 'article_create';
 
 // Свой, а не OFFLINE_OUTBOX_EVENT: тот запускает отправку, и отказ зациклился бы.
 const EVENT = 'as-plan-limit-rejection';
@@ -17,7 +20,7 @@ const rejected = new Map<string, RejectedCreate>();
  */
 export function trackPlanLimit(item: OutboxItem, err?: unknown): boolean {
   let added = false;
-  if ((item.kind === 'character_create' || item.kind === 'timeline_create') && isPlanLimitError(err)) {
+  if (isLimited(item) && isPlanLimitError(err)) {
     added = !rejected.has(item.id);
     rejected.set(item.id, item);
   } else if (!rejected.delete(item.id)) {

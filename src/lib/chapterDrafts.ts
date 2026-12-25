@@ -98,10 +98,10 @@ const LOST_PREFIX = `${PREFIX}lost:`;
 export const LOST_TEXT_EVENT = 'as-lost-text';
 
 export interface LostText {
-  /** id главы, свободной сцены, заметки, персонажа или события. */
+  /** id главы, свободной сцены, заметки, персонажа, события, места или статьи. */
   id: string;
   bookId: string;
-  kind: 'chapter' | 'scene' | 'note' | 'character' | 'event' | 'location';
+  kind: 'chapter' | 'scene' | 'note' | 'character' | 'event' | 'location' | 'article';
   title: string;
   content: string;
   savedAt: number;

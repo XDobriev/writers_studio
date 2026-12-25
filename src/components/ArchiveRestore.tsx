@@ -26,6 +26,7 @@ function contents({ rows }: BookArchive): string[] {
     [rows.character_relationships.length, count(rows.character_relationships.length, 'связь между героями', 'связи между героями', 'связей между героями')],
     [rows.locations.length, count(rows.locations.length, 'место на карте', 'места на карте', 'мест на карте')],
     [rows.timeline_events.length, count(rows.timeline_events.length, 'событие хронологии', 'события хронологии', 'событий хронологии')],
+    [rows.encyclopedia_articles.length, count(rows.encyclopedia_articles.length, 'статья энциклопедии', 'статьи энциклопедии', 'статей энциклопедии')],
     [rows.notes.length, count(rows.notes.length, 'заметка', 'заметки', 'заметок')],
   ];
   return parts.filter(([n]) => n > 0).map(([, label]) => label);
@@ -92,10 +93,12 @@ export function ArchiveRestore({ file, userId, limits, trialAhead, onBusy, onRes
   const kept = archive && fitToPlan(archive, limits);
   const lostHeroes = archive && kept ? archive.rows.characters.length - kept.rows.characters.length : 0;
   const lostEvents = archive && kept ? archive.rows.timeline_events.length - kept.rows.timeline_events.length : 0;
-  const lost = [
+  const lostArticles = archive && kept ? archive.rows.encyclopedia_articles.length - kept.rows.encyclopedia_articles.length : 0;
+  const lost = new Intl.ListFormat('ru').format([
     lostHeroes > 0 && `${count(lostHeroes, 'герой', 'героя', 'героев')} с отношениями`,
     lostEvents > 0 && count(lostEvents, 'событие', 'события', 'событий'),
-  ].filter(Boolean).join(' и ');
+    lostArticles > 0 && count(lostArticles, 'статья', 'статьи', 'статей'),
+  ].filter((part) => part !== false));
 
   return (
     <>
@@ -121,8 +124,9 @@ export function ArchiveRestore({ file, userId, limits, trialAhead, onBusy, onRes
           {lost && (
             <div className="archive-limits" role="note">
               <p>
-                На бесплатном тарифе в книге помещаются {count(limits.maxCharacters, 'герой', 'героя', 'героев')} и{' '}
-                {count(limits.maxTimelineEvents, 'событие', 'события', 'событий')}. Не войдут: {lost}.
+                На бесплатном тарифе в книге помещаются {count(limits.maxCharacters, 'герой', 'героя', 'героев')},{' '}
+                {count(limits.maxTimelineEvents, 'событие', 'события', 'событий')} и{' '}
+                {count(limits.maxArticles, 'статья', 'статьи', 'статей')} энциклопедии. Не войдут: {lost}.
                 {lostHeroes > 0 && ` Останутся: ${kept.rows.characters.map((c) => (c.name as string).trim() || 'без имени').join(', ')}.`}
               </p>
               <p>Главы, сцены, карта и заметки восстановятся целиком. Архив не изменится: с Pro его можно восстановить полностью.</p>

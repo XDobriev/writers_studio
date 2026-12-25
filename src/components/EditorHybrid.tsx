@@ -28,12 +28,17 @@ import { Skeleton } from './Skeleton';
 import { useWritingStats } from '../lib/useWritingStats';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useAuth } from '../lib/auth';
-import { useProfile, QUERY_KEYS, useAllCharacters, useLocations } from '../lib/queries';
+import { useProfile, QUERY_KEYS, useAllCharacters, useArticles, useLocations, useMyCollaborations } from '../lib/queries';
+import { roleInBook } from '../lib/collaborators';
 import { PlaceMentionsContext } from '../lib/placeMentions';
 import { useLocationHover } from '../lib/useLocationHover';
+import { AddArticleContext, ArticleMentionsContext, type TextAnchor } from '../lib/articleMentions';
+import { useMentionHover } from '../lib/useMentionHover';
 import { useCharacterHover } from '../lib/useCharacterHover';
 import { useAutoResize } from '../lib/useAutoResize';
 import { returnFocus, trapTab } from '../lib/useModalFocus';
+const ArticleHoverCard = lazy(() => import('./ArticleHoverCard').then(m => ({ default: m.ArticleHoverCard })));
+const NewArticlePopover = lazy(() => import('./NewArticlePopover').then(m => ({ default: m.NewArticlePopover })));
 const LocationHoverCard = lazy(() => import('./LocationHoverCard').then(m => ({ default: m.LocationHoverCard })));
 const CharacterHoverCard = lazy(() => import('./CharacterHoverCard').then(m => ({ default: m.CharacterHoverCard })));
 import { addWordToDictionary, type Profile } from '../lib/profiles';
@@ -587,6 +592,9 @@ export function EditorHybrid({
   // Места карты: подсветка названий в тексте и карточка по наведению. В демо карты нет.
   const { data: bookLocations } = useLocations(demo ? undefined : book?.id);
   const places = useMemo(() => bookLocations ?? [], [bookLocations]);
+  // Статьи энциклопедии: то же самое. В демо их нет.
+  const { data: bookArticles } = useArticles(demo ? undefined : book?.id);
+  const articles = useMemo(() => bookArticles ?? [], [bookArticles]);
   const [focusedChar, setFocusedChar] = useState<{ id: string; ts: number } | null>(null);
 
   const handleFocusCharacter = useCallback((charId: string) => {
@@ -606,9 +614,22 @@ export function EditorHybrid({
   );
 
   const placeHover = useLocationHover(focusMode || isPage ? null : editorDom, places);
+  const articleHover = useMentionHover(focusMode || isPage ? null : editorDom, articles, 'data-enc-id');
 
   const { user } = useAuth();
   const queryClient = useQueryClient();
+
+  // «В энциклопедию» над выделением: не в демо, не читателю и только когда статьи уже известны —
+  // иначе не проверить ни повтор, ни лимит.
+  const { data: collaborations } = useMyCollaborations(demo ? undefined : user?.id);
+  const role = roleInBook(book, user?.id, collaborations);
+  const canAddArticle = !demo && !!bookArticles && (role === 'owner' || role === 'editor');
+  const [newArticle, setNewArticle] = useState<{ title: string; anchor: TextAnchor } | null>(null);
+  const addArticle = useCallback((title: string, anchor: TextAnchor) => setNewArticle({ title, anchor }), []);
+  const closeNewArticle = useCallback(() => {
+    setNewArticle(null);
+    if (editor && !editor.isDestroyed) editor.commands.focus(null, { scrollIntoView: false });
+  }, [editor]);
   const { data: profile } = useProfile(user?.id);
   const userDictionary = withDemoDictionary(profile?.user_dictionary ?? [], demo || !!book?.is_sample);
 
@@ -664,6 +685,8 @@ export function EditorHybrid({
 
   return (
     <PlaceMentionsContext.Provider value={places}>
+    <ArticleMentionsContext.Provider value={articles}>
+    <AddArticleContext.Provider value={canAddArticle ? addArticle : null}>
     <div className="as" style={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--bg)', position: 'relative' }}>
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: cols, overflow: 'hidden' }}>
       {showLeft && (
@@ -993,6 +1016,29 @@ export function EditorHybrid({
         </>
       )}
 
+      {newArticle && book?.id && (
+        <Suspense fallback={null}>
+          <NewArticlePopover
+            bookId={book.id}
+            articles={articles}
+            title={newArticle.title}
+            anchor={newArticle.anchor}
+            onClose={closeNewArticle}
+          />
+        </Suspense>
+      )}
+
+      {articleHover.shown && book?.id && !newArticle && !hoveredChar && !placeHover.shown && (
+        <Suspense fallback={null}>
+          <ArticleHoverCard
+            state={articleHover.shown}
+            bookId={book.id}
+            onMouseEnter={articleHover.onCardEnter}
+            onMouseLeave={articleHover.onCardLeave}
+          />
+        </Suspense>
+      )}
+
       {placeHover.shown && book?.id && !hoveredChar && (
         <Suspense fallback={null}>
           <LocationHoverCard
@@ -1081,6 +1127,8 @@ export function EditorHybrid({
         )}
       </AnimatePresence>
     </div>
+    </AddArticleContext.Provider>
+    </ArticleMentionsContext.Provider>
     </PlaceMentionsContext.Provider>
   );
 }
