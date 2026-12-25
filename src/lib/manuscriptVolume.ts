@@ -1,4 +1,4 @@
-import { PRO_IMPORT_FORMATS, parseManuscript } from './importManuscript';
+import { PRO_IMPORT_FORMATS, readManuscript } from './importManuscript';
 import { analyzeSplits, splitManuscript } from './importSplit';
 import { sanitizeChapterHtml } from './sanitizeChapter';
 import { countChars, countWords } from './textCount';
@@ -28,7 +28,7 @@ const yieldToMain = () => new Promise<void>((r) => setTimeout(r, 0));
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 
 export async function measureManuscript(file: File): Promise<MeasuredManuscript> {
-  const parsed = await parseManuscript(await file.arrayBuffer(), file.name);
+  const parsed = await readManuscript(file);
   await yieldToMain();
   const { defaultMode } = analyzeSplits(parsed.units, parsed.title);
   await yieldToMain();

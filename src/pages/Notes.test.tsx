@@ -424,6 +424,15 @@ describe('Notes — действия с главами в сайдбаре и с
     expect(overlay()).toBeNull();
   });
 
+  it('смена одного только типа тоже не пропадает без вопроса', async () => {
+    await editFirstNote();
+    const other = [...container!.querySelectorAll<HTMLButtonElement>('.note-modal-panel .note-kind-chip')]
+      .find((chip) => chip.getAttribute('aria-pressed') !== 'true')!;
+    act(() => other.click());
+    act(() => overlay()!.click());
+    expect(question()?.textContent).toContain('Закрыть без сохранения?');
+  });
+
   it('без изменений окно закрывается сразу', async () => {
     await editFirstNote();
     act(() => overlay()!.click());

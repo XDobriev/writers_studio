@@ -69,12 +69,11 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
     }
   }, [env, fail]);
 
+  /** Сбой бросает: его показывает окно подтверждения. */
   const onDeleteConfirmed = useCallback(async (id: string) => {
     if (!env) return;
-    try {
-      await locationsMutations.remove(env, id);
-    } catch (e) { fail(e); }
-  }, [env, fail]);
+    await locationsMutations.remove(env, id);
+  }, [env]);
 
   // ── Stamp ─────────────────────────────────────────────────────────────────
 

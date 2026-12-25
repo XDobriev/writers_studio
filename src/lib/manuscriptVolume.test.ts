@@ -42,6 +42,14 @@ describe('объём рукописи из файла', () => {
     expect(m.chapters[0].html).toContain('Снег шёл <em>всю</em> ночь.');
   });
 
+  it('слишком большой файл отклоняется до чтения', async () => {
+    const big = file('x', 'a.txt');
+    Object.defineProperty(big, 'size', { value: 21 * 1024 * 1024 });
+    big.arrayBuffer = vi.fn();
+    await expect(measureManuscript(big)).rejects.toThrow('больше 20 МБ');
+    expect(big.arrayBuffer).not.toHaveBeenCalled();
+  });
+
   it('старый .doc отклоняется с понятной причиной', async () => {
     await expect(measureManuscript(file('x', 'a.doc'))).rejects.toThrow(/\.doc/);
   });

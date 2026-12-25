@@ -119,28 +119,6 @@ export function useDebouncedSave<P extends object>(
     }
   }, [drain]);
 
-  // Без id — сбросить всю очередь; с id — только патч этой сущности (удаление).
-  const cancel = useCallback((id?: string) => {
-    if (id !== undefined) {
-      forget(id);
-      queueRef.current.delete(id);
-      if (targetIdRef.current === id) targetIdRef.current = null;
-      syncMirror();
-      if (queueRef.current.size === 0 && timerRef.current) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-      return;
-    }
-    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
-    for (const kept of [...keptRef.current.keys()]) forget(kept);
-    queueRef.current.clear();
-    inFlightRef.current = null;
-    generationRef.current += 1;
-    pendingPatchRef.current = null;
-    targetIdRef.current = null;
-  }, [syncMirror, forget]);
-
   const scheduleSave = useCallback((id: string, patch: P, seen?: SeenText) => {
     // Смена сущности: незаписанный патч прежней отправляется сразу, а не ждёт таймер.
     const switched = targetIdRef.current !== null && targetIdRef.current !== id && queueRef.current.has(targetIdRef.current);
@@ -154,10 +132,35 @@ export function useDebouncedSave<P extends object>(
     timerRef.current = setTimeout(() => { void flush(); }, switched ? 0 : wait);
   }, [flush, delay, put, syncMirror]);
 
+  // Без id — сбросить всю очередь; с id — только патч этой сущности (удаление).
+  // Возвращает, как вернуть снятую правку, если удалить не вышло.
+  const cancel = useCallback((id?: string): (() => void) | undefined => {
+    if (id !== undefined) {
+      const entry = queueRef.current.get(id);
+      forget(id);
+      queueRef.current.delete(id);
+      if (targetIdRef.current === id) targetIdRef.current = null;
+      syncMirror();
+      if (queueRef.current.size === 0 && timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      return entry && (() => scheduleSave(id, entry.patch, entry.seen));
+    }
+    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+    for (const kept of [...keptRef.current.keys()]) forget(kept);
+    queueRef.current.clear();
+    inFlightRef.current = null;
+    generationRef.current += 1;
+    pendingPatchRef.current = null;
+    targetIdRef.current = null;
+    return undefined;
+  }, [syncMirror, forget, scheduleSave]);
+
   useEffect(() => {
     mountedRef.current = true;
     const unregisterProbe = registerUnsavedProbe(() => queueRef.current.size > 0 || loopRef.current !== null);
-    const unregisterClear = registerOfflineClearHook(() => cancel());
+    const unregisterClear = registerOfflineClearHook(() => { cancel(); });
     const onOnline = () => { failuresRef.current = 0; void flush(); };
     window.addEventListener('online', onOnline);
     // Перезагрузка и закрытие вкладки не ждут паузы набора: отправляем сразу и, пока правка
