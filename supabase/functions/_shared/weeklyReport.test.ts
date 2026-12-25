@@ -79,7 +79,10 @@ describe('founderLetterEmail', () => {
     expect(m.plaintext).toMatch(/^Анна, здравствуйте\./);
     expect(m.plaintext).toContain('— Хамзат, автор студии');
     expect(m.plaintext).toContain(`Отписаться от писем: ${UNSUB}`);
-    expect(m.html).not.toContain('background-color:#C45A3A;">\n<a');
+    expect(m.html).toContain(`<a href="${UNSUB}">Отписаться от писем</a>`);
+    // Личное письмо: только текст и одна ссылка.
+    expect(m.html).not.toMatch(/<img|<table|style=/);
+    expect(m.html.match(/<a /g)).toHaveLength(1);
   });
 
   it('отправитель и адрес для ответа по решениям email-map', () => {

@@ -21,9 +21,13 @@ import {
   findCharacterMatches,
 } from '../extensions/CharacterHighlight';
 import { LocationHighlight, LOCATION_HIGHLIGHT_KEY, findLocationDecorations, findLocationMatches } from '../extensions/LocationHighlight';
+import { ArticleHighlight, ARTICLE_HIGHLIGHT_KEY, findArticleDecorations, findArticleMatches } from '../extensions/ArticleHighlight';
 import { PlaceMentionsContext } from '../lib/placeMentions';
+import { AddArticleContext, ArticleMentionsContext, articleTitleFromSelection } from '../lib/articleMentions';
 import type { Character } from '../lib/characters';
 import { DecorationSet } from '@tiptap/pm/view';
+import type { Node as PmNode } from '@tiptap/pm/model';
+import type { Location } from '../lib/locations';
 import { replaceKeepingCursor } from '../lib/replaceKeepingCursor';
 import type { ExternalTextSource } from '../lib/chapterSignal';
 import { SearchHighlight } from '../extensions/SearchHighlight';
@@ -45,6 +49,10 @@ const EmDashRules = Extension.create({
     return [textInputRule({ find: /- $/, replace: '— ' })];
   },
 });
+
+/** Имена героев и названия мест в тексте: статья энциклопедии с тем же словом им уступает. */
+const heroesAndPlaces = (doc: PmNode, characters: Character[], places: Location[]) =>
+  [...findCharacterMatches(doc, characters), ...findLocationMatches(doc, places)].map((m) => ({ from: m.pmFrom, to: m.pmTo }));
 
 const TEXT_COLORS = [
   { label: 'По умолчанию', value: '',        bg: null      },
@@ -128,6 +136,10 @@ export function RichEditor({
   const placesRef = useRef(places);
   useEffect(() => { placesRef.current = places; }, [places]);
 
+  const articles = useContext(ArticleMentionsContext);
+  const articlesRef = useRef(articles);
+  useEffect(() => { articlesRef.current = articles; }, [articles]);
+
   const onMentionClickRef = useRef(onMentionClick);
   useEffect(() => { onMentionClickRef.current = onMentionClick; }, [onMentionClick]);
 
@@ -141,6 +153,7 @@ export function RichEditor({
     () => Hyphenation.configure({
       getCharacters: () => charsRef.current,
       getLocations: () => placesRef.current,
+      getArticles: () => articlesRef.current,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [contentKey],
@@ -166,6 +179,16 @@ export function RichEditor({
     [contentKey],
   );
 
+  const articleHighlightExt = useMemo(
+    () => ArticleHighlight.configure({
+      getArticles: () => articlesRef.current,
+      getTaken: (doc) => heroesAndPlaces(doc, charsRef.current, placesRef.current),
+      getEnabled: () => highlightEnabledRef.current,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contentKey],
+  );
+
   const editor = useEditor({
     extensions: [
       ...editorSchemaExtensions(),
@@ -175,6 +198,7 @@ export function RichEditor({
       Focus.configure({ className: 'has-focus', mode: 'shallowest' }),
       charHighlightExt,
       placeHighlightExt,
+      articleHighlightExt,
       hyphenationExt,
       langToolExt,
       SearchHighlight,
@@ -213,11 +237,14 @@ export function RichEditor({
     editor.view.dispatch(editor.state.tr.setMeta(CHARACTER_HIGHLIGHT_KEY, decos));
 
     const exclusions = isEnabled
-      ? [...findCharacterMatches(editor.state.doc, charsRef.current), ...findLocationMatches(editor.state.doc, placesRef.current)].map((m) => ({ from: m.pmFrom, to: m.pmTo }))
+      ? [
+        ...heroesAndPlaces(editor.state.doc, charsRef.current, placesRef.current),
+        ...findArticleMatches(editor.state.doc, articlesRef.current).map((m) => ({ from: m.pmFrom, to: m.pmTo })),
+      ]
       : [];
     const hyphDecos = buildHyphenationDecos(editor.state.doc, exclusions);
     editor.view.dispatch(editor.state.tr.setMeta(HYPH_KEY, hyphDecos));
-  }, [characters, places, highlightCharacters, editor]);
+  }, [characters, places, articles, highlightCharacters, editor]);
 
   // Места подгружаются после редактора и меняются на карте: пересчитываем подсветку.
   useEffect(() => {
@@ -225,6 +252,16 @@ export function RichEditor({
     const decos = highlightCharacters !== false ? findLocationDecorations(editor.state.doc, places) : DecorationSet.empty;
     editor.view.dispatch(editor.state.tr.setMeta(LOCATION_HIGHLIGHT_KEY, decos));
   }, [editor, places, highlightCharacters]);
+
+  // Герои и места тоже в зависимостях: они занимают слова, и статья уступает.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const { doc } = editor.state;
+    const decos = highlightCharacters !== false && articles.length
+      ? findArticleDecorations(doc, articles, heroesAndPlaces(doc, characters ?? [], places))
+      : DecorationSet.empty;
+    editor.view.dispatch(editor.state.tr.setMeta(ARTICLE_HIGHLIGHT_KEY, decos));
+  }, [editor, characters, places, articles, highlightCharacters]);
 
   useEffect(() => {
     onEditor?.(editor);
@@ -300,6 +337,7 @@ export function RichEditor({
     const exclusions = collectExclusions(editor.state.doc, editor.state, {
       getCharacters: () => charList,
       getLocations: () => places,
+      getArticles: () => articles,
     });
     const hyphDecos = buildHyphenationDecos(editor.state.doc, exclusions);
 
@@ -308,11 +346,13 @@ export function RichEditor({
         .setMeta(CHARACTER_HIGHLIGHT_KEY, charDecos)
         .setMeta(HYPH_KEY, hyphDecos),
     );
-  }, [editor, contentReady, characters, places, highlightCharacters]);
+  }, [editor, contentReady, characters, places, articles, highlightCharacters]);
 
   const bubbleStateRef = useRef<'hidden' | 'visible' | 'leaving'>('hidden');
   const bubbleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [bubbleState, setBubbleState] = useState<'hidden' | 'visible' | 'leaving'>('hidden');
+  const addArticle = useContext(AddArticleContext);
+  const [articleTitle, setArticleTitle] = useState<string | null>(null);
 
   useEffect(() => {
     if (!editor) return;
@@ -320,6 +360,7 @@ export function RichEditor({
       // Выделенной картинке форматирование не нужно: панель только закрыла бы строку над ней.
       const { selection } = editor.state;
       const hasSelection = !selection.empty && !(selection instanceof NodeSelection);
+      if (hasSelection) setArticleTitle(articleTitleFromSelection(editor.state.doc, selection.from, selection.to));
       const cur = bubbleStateRef.current;
       if (hasSelection && cur !== 'visible') {
         if (bubbleTimerRef.current) { clearTimeout(bubbleTimerRef.current); bubbleTimerRef.current = null; }
@@ -500,6 +541,24 @@ export function RichEditor({
                 );
               })}
             </div>
+            {addArticle && articleTitle && (
+              <>
+                <div className="bubble-sep" />
+                <button
+                  type="button"
+                  className="bubble-btn bubble-article"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => {
+                    const { from, to } = editor.state.selection;
+                    const start = editor.view.coordsAtPos(from);
+                    addArticle(articleTitle, { left: start.left, top: start.top, bottom: editor.view.coordsAtPos(to).bottom });
+                  }}
+                >
+                  <Icon name="encyclopedia" size={14} />
+                  В энциклопедию
+                </button>
+              </>
+            )}
           </div>
         </BubbleMenu>
       )}

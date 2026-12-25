@@ -6,7 +6,7 @@ import {
   withNewIds, writeArchive, type ArchiveRow, type ArchiveRows, type ArchiveTable, type BookArchive,
 } from './bookArchive';
 
-const limits = (maxCharacters: number, maxTimelineEvents: number) => ({ maxBooks: 1, maxCharacters, maxTimelineEvents, canExportRich: false });
+const limits = (maxCharacters: number, maxTimelineEvents: number, maxArticles = Infinity) => ({ maxBooks: 1, maxCharacters, maxTimelineEvents, maxArticles, canExportRich: false });
 const FREE = limits(3, 10);
 const PRO = limits(Infinity, Infinity);
 
@@ -66,6 +66,14 @@ describe('формат архива', () => {
     expect(rows.notes[0]).toMatchObject({ kind: 'idea', chapter_id: null });
     expect(Number.isNaN(Date.parse(rows.notes[0].created_at as string))).toBe(false);
     expect(rows.character_relationships).toEqual([]);
+  });
+
+  it('на Free остаются первые статьи энциклопедии, архив без них читается как прежде', () => {
+    const full = archive({ encyclopedia_articles: Array.from({ length: 12 }, (_, i) => ({ id: `a${i}`, title: `Статья ${i}` })) });
+    const { rows } = fitToPlan(full, limits(3, 10, 10));
+    expect(rows.encyclopedia_articles.map((r) => r.id)).toEqual(Array.from({ length: 10 }, (_, i) => `a${i}`));
+    expect(fitToPlan(full, limits(3, 10, 12))).toBe(full);
+    expect(archive({ chapters: [{ id: 'c' }] }).rows.encyclopedia_articles).toEqual([]);
   });
 
   it('на Free остаются первые герои и события, а отношения снятых героев уходят', () => {

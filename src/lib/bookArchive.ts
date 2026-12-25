@@ -61,6 +61,7 @@ const SCHEMA = {
   timeline_events: {
     chapter_id: refOrNull('chapters'), title: text, description: text, type: oneOf('plot', 'character', 'world', 'other'), era: text,
   },
+  encyclopedia_articles: { title: text, aliases: { kind: 'strings' }, category: textOrNull, body: text, match_lowercase: flag },
 } as const satisfies Record<string, Record<string, Field>>;
 
 export type ArchiveTable = keyof typeof SCHEMA;
@@ -188,16 +189,17 @@ export function parseArchive(json: string): BookArchive {
   return { book: readBook(data.book), rows: dropBroken(rows) };
 }
 
-/** Что останется при лимитах тарифа: первые герои и события, а со снятыми героями уходят их отношения. */
+/** Что останется при лимитах тарифа: первые герои, события и статьи, а со снятыми героями уходят их отношения. */
 export function fitToPlan(archive: BookArchive, limits: PlanLimits): BookArchive {
-  const { characters, timeline_events: events } = archive.rows;
-  if (characters.length <= limits.maxCharacters && events.length <= limits.maxTimelineEvents) return archive;
+  const { characters, timeline_events: events, encyclopedia_articles: articles } = archive.rows;
+  if (characters.length <= limits.maxCharacters && events.length <= limits.maxTimelineEvents && articles.length <= limits.maxArticles) return archive;
   return {
     ...archive,
     rows: dropBroken({
       ...archive.rows,
       characters: characters.slice(0, limits.maxCharacters),
       timeline_events: events.slice(0, limits.maxTimelineEvents),
+      encyclopedia_articles: articles.slice(0, limits.maxArticles),
     }),
   };
 }

@@ -87,6 +87,7 @@ it('не обещает, что рукописи никуда не переда�
   );
   expect(clause?.querySelector('a[href="/privacy"]')).not.toBeNull();
   expect(host.textContent).toContain('Редакция от 8 декабря 2026 г.');
+  expect(host.textContent).toContain('безлимит статей энциклопедии');
 });
 
 it('обещает об истории версий то же, что делает prune_chapter_versions', async () => {

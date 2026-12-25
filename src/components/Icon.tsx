@@ -9,7 +9,7 @@ export type IconName =
   | 'settings' | 'timer' | 'sound' | 'search' | 'eye' | 'eye-off' | 'panel'
   | 'dot' | 'pin' | 'char' | 'arrows' | 'moremenu' | 'feather' | 'pencil' | 'trash' | 'drag'
   | 'sun' | 'moon' | 'camera' | 'log-out' | 'shield' | 'lock' | 'close'
-  | 'route' | 'move' | 'mountain' | 'image' | 'share' | 'plusbox';
+  | 'encyclopedia' | 'route' | 'move' | 'mountain' | 'image' | 'share' | 'plusbox';
 
 interface IconProps {
   name: IconName;
@@ -42,6 +42,7 @@ const PATHS: Record<IconName, JSX.Element> = {
   grid: <><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></>,
   tree: <><path d="M5 4v6M5 14v6M5 10h7M5 17h7M12 4h7v4h-7zM12 12h7v4h-7zM12 19h7v3h-7z"/></>,
   map: <><path d="M9 4l-6 2v14l6-2 6 2 6-2V4l-6 2z"/><line x1="9" y1="4" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="20"/></>,
+  encyclopedia: <><path d="M12 7c-2-2-5-2.5-9-2.5V18c4 0 7 .5 9 2.5 2-2 5-2.5 9-2.5V4.5c-4 0-7 .5-9 2.5z"/><line x1="12" y1="7" x2="12" y2="20"/></>,
   clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
   user: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
   note: <><path d="M5 4h11l3 3v13H5z"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="15" y2="14"/></>,

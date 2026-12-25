@@ -681,6 +681,53 @@ export type Database = {
           },
         ]
       }
+      encyclopedia_articles: {
+        Row: {
+          aliases: string[]
+          body: string
+          book_id: string
+          category: string | null
+          created_at: string
+          id: string
+          match_lowercase: boolean
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          aliases?: string[]
+          body?: string
+          book_id: string
+          category?: string | null
+          created_at?: string
+          id?: string
+          match_lowercase?: boolean
+          title?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          aliases?: string[]
+          body?: string
+          book_id?: string
+          category?: string | null
+          created_at?: string
+          id?: string
+          match_lowercase?: boolean
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "encyclopedia_articles_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "books"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       feature_flags: {
         Row: {
           description: string | null
@@ -1458,6 +1505,7 @@ export type Database = {
       duplicate_book_content: {
         Args: {
           p_characters: boolean
+          p_encyclopedia?: boolean
           p_locations_map: boolean
           p_notes: boolean
           p_source: string

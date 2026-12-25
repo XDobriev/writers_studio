@@ -15,11 +15,13 @@ import {
   type TimelineEvent,
   type TimelineEventPatch,
 } from './timeline';
+import { createArticle, deleteArticle, updateArticle, type Article, type ArticlePatch } from './encyclopedia';
 import { createLocation, deleteLocation, updateLocation, type Location, type LocationPatch } from './locations';
 import { createConnection, deleteConnection, updateConnection, type LocationConnection, type ConnectionPatch } from './connections';
 import { createStamp, deleteStamp, updateStamp, type MapStamp, type StampPatch, type StampType } from './mapStamps';
 import { QUERY_KEYS } from './queries';
 import {
+  offlineArticles,
   offlineChapters,
   offlineCharacters,
   offlineDrafts,
@@ -51,6 +53,23 @@ export const timelineAdapter: EntityAdapter<TimelineEvent, TimelineEventPatch, P
   onError: 'keep',
 };
 export const timelineMutations = createEntityMutations(timelineAdapter);
+
+// ─── Энциклопедия ───────────────────────────────────────────────────────────
+
+const articleQueue = queueFor<'article', Article, ArticlePatch>(offlineArticles);
+export const articlesAdapter: EntityAdapter<Article, ArticlePatch, Parameters<typeof articleQueue.queueCreate>[1]> = {
+  key: (b) => QUERY_KEYS.articles(b),
+  cache: plainList<Article>(),
+  placement: 'append',
+  queue: articleQueue,
+  remote: {
+    create: (b, u, payload) => createArticle(b, u, payload),
+    update: (id, patch, seen) => updateArticle(id, patch, seen),
+    remove: (id) => deleteArticle(id),
+  },
+  onError: 'keep',
+};
+export const articlesMutations = createEntityMutations(articlesAdapter);
 
 // ─── Заметки ────────────────────────────────────────────────────────────────
 

@@ -5,17 +5,9 @@ import { LogoMark } from '../components/LogoMark';
 import { breadcrumbJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { usePageMeta } from '../lib/usePageMeta';
 
-const PLANS = [
-  {
-    title: 'В работе',
-    items: [
-      ['Энциклопедия книги', 'Статьи об организациях, предметах, понятиях и правилах из вашей книги, с подсказками прямо в тексте главы.'],
-    ],
-  },
-] as const;
-
 const DONE = [
   ['Декабрь 2026', [
+    'Энциклопедия книги с подсказками прямо в тексте главы',
     'Полный архив книги одним файлом, из которого её можно восстановить',
     'Поиск и замена по всей книге',
     'Соавторы: до трёх человек на книгу',
@@ -36,7 +28,7 @@ const h2 = { font: '600 var(--fs-headline)/1.3 var(--font-serif)', color: 'var(-
 export default function Roadmap() {
   usePageMeta({
     title: 'Дорожная карта — Авторская студия',
-    description: 'Что уже сделано в Авторской студии, над чем идёт работа и что будет дальше: энциклопедия книги.',
+    description: 'Что уже сделано в Авторской студии и как предложить свою идею.',
     path: '/roadmap',
   });
   useJsonLd('breadcrumb', breadcrumbJsonLd('Дорожная карта', '/roadmap'));
@@ -56,19 +48,12 @@ export default function Roadmap() {
           письма авторов.
         </p>
 
-        {PLANS.map(({ title, items }) => (
-          <section key={title} style={{ marginBottom: 44 }}>
-            <h2 style={h2}>{title}</h2>
-            <dl style={{ margin: 0 }}>
-              {items.map(([name, text]) => (
-                <div key={name} style={{ padding: '14px 0', borderTop: '1px solid var(--border-soft)' }}>
-                  <dt style={{ font: '600 var(--fs-title)/1.4 var(--font-serif)', color: 'var(--ink)' }}>{name}</dt>
-                  <dd style={{ margin: '4px 0 0', font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)' }}>{text}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
+        <section style={{ marginBottom: 44 }}>
+          <h2 style={h2}>Что дальше</h2>
+          <p style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', margin: 0 }}>
+            Выбираем следующую большую функцию. Напишите, чего вам не хватает в работе над книгой: это поможет решить.
+          </p>
+        </section>
 
         <section>
           <h2 style={h2}>Сделано</h2>

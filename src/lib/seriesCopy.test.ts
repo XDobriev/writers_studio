@@ -94,7 +94,7 @@ vi.mock('./supabase', async (importOriginal) => {
 import { createBookWithSeriesTransfer, deleteBook, duplicateBookContent, removeMapBackgroundFile } from './books';
 import { storagePathFromPublicUrl } from './supabase';
 
-const OPTS = { characters: true, locationsMap: true, notes: false, timeline: false };
+const OPTS = { characters: true, locationsMap: true, notes: false, timeline: false, encyclopedia: false };
 const AV = 'https://x/storage/v1/object/public/character-avatars';
 
 beforeEach(() => {
@@ -114,6 +114,16 @@ describe('storagePathFromPublicUrl', () => {
   it('чужой бакет или пусто → null', () => {
     expect(storagePathFromPublicUrl('https://x/public/book-covers/u1/c.webp', 'map-backgrounds')).toBeNull();
     expect(storagePathFromPublicUrl(null, 'map-backgrounds')).toBeNull();
+  });
+});
+
+describe('создание книги с продолжением серии', () => {
+  it.each([[true, true], [false, false], [undefined, false]])('энциклопедия: выбор %s уходит в базу как %s', async (encyclopedia, sent) => {
+    await createBookWithSeriesTransfer(
+      { user_id: 'u1', title: 'Том 2', cover: '#111', goal: 1 } as Parameters<typeof createBookWithSeriesTransfer>[0],
+      { enabled: true, sourceBookId: 'b1', timeline: true, encyclopedia },
+    );
+    expect(calls.rpc[0]).toEqual(['duplicate_book_content', expect.objectContaining({ p_source: 'b1', p_timeline: true, p_encyclopedia: sent })]);
   });
 });
 

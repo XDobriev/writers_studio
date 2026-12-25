@@ -27,13 +27,14 @@ begin
   insert into public.timeline_events (book_id, user_id, title) values (book, o, 'Событие');
   insert into public.draft_scenes (book_id, user_id, title) values (book, o, 'Сцена');
   insert into public.locations (book_id, user_id, name) values (book, o, 'Место');
+  insert into public.encyclopedia_articles (book_id, user_id, title) values (book, o, 'Статья');
   tok := public.create_book_invitation(book, null, 'editor');
 
   perform pg_temp.act(e, 'e-' || e || '@example.test');
   perform public.accept_book_invitation(tok);
   insert into public.books (user_id, title) values (e, 'Своя') returning id into own;
 
-  foreach t in array array['chapters', 'characters', 'notes', 'timeline_events', 'draft_scenes', 'locations'] loop
+  foreach t in array array['chapters', 'characters', 'notes', 'timeline_events', 'draft_scenes', 'locations', 'encyclopedia_articles'] loop
     execute format('update public.%I set book_id = %L where book_id = %L', t, own, book);
     execute format('select count(*) from public.%I where book_id = %L', t, own) into n;
     if n <> 0 then raise exception 'editor moved % into own book', t; end if;

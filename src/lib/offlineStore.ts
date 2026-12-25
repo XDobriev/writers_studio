@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChapterPatch, ChapterStatus } from './chapters';
 import type { DraftScenePatch } from './draftScenes';
+import type { ArticlePatch, ArticlePayload } from './encyclopedia';
 import type { NoteKind } from './notes';
 import type { CharacterPatch, CharacterRole } from './characters';
 import type { TimelineEventPatch, TimelineEventType } from './timeline';
@@ -286,6 +287,30 @@ export type OutboxItem = (
       bookId: string;
       queuedAt: number;
     }
+  | {
+      id: string;
+      kind: 'article_create';
+      entityId: string;
+      bookId: string;
+      payload: ArticlePayload;
+      queuedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'article_update';
+      entityId: string;
+      bookId: string;
+      patch: ArticlePatch;
+      seen?: SeenText;
+      queuedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'article_delete';
+      entityId: string;
+      bookId: string;
+      queuedAt: number;
+    }
   // Карта офлайн не правится: сюда попадает только то, что не успело уйти до ухода со страницы.
   | {
       id: string;
@@ -346,7 +371,7 @@ export interface TextAuthor {
 
 export type OutboxDeleteItem = Extract<
   OutboxItem,
-  { kind: 'chapter_delete' | 'draft_delete' | 'note_delete' | 'character_delete' | 'timeline_delete' }
+  { kind: 'chapter_delete' | 'draft_delete' | 'note_delete' | 'character_delete' | 'timeline_delete' | 'article_delete' }
 >;
 
 interface BookOfflineMeta {
@@ -681,6 +706,7 @@ function isDeleteKind(kind: OutboxItem['kind']): kind is OutboxDeleteItem['kind'
     || kind === 'note_delete'
     || kind === 'character_delete'
     || kind === 'timeline_delete'
+    || kind === 'article_delete'
   );
 }
 
@@ -797,6 +823,11 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
     };
   }
 
+  // Статья энциклопедии, созданная в офлайне + правки → один article_create!
+  if (existing.kind === 'article_create' && next.kind === 'article_update') {
+    return { ...existing, payload: { ...existing.payload, ...next.patch } };
+  }
+
   if (existing.kind !== next.kind) return next;
 
   if (existing.kind === 'chapter_update' && next.kind === 'chapter_update') {
@@ -832,6 +863,14 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
     };
   }
   if (existing.kind === 'timeline_update' && next.kind === 'timeline_update') {
+    return {
+      ...next,
+      patch: { ...existing.patch, ...next.patch },
+      seen: mergeSeen(existing.seen, next.seen),
+      queuedAt: existing.queuedAt,
+    };
+  }
+  if (existing.kind === 'article_update' && next.kind === 'article_update') {
     return {
       ...next,
       patch: { ...existing.patch, ...next.patch },
@@ -987,6 +1026,18 @@ function convertCreateToUpdate(item: OutboxItem): OutboxItem {
       return {
         id: item.id,
         kind: 'timeline_update',
+        entityId: item.entityId,
+        bookId: item.bookId,
+        patch,
+        queuedAt: item.queuedAt,
+        rev: nextRev,
+      };
+    }
+    case 'article_create': {
+      const { id: _id, ...patch } = item.payload;
+      return {
+        id: item.id,
+        kind: 'article_update',
         entityId: item.entityId,
         bookId: item.bookId,
         patch,
@@ -1176,6 +1227,7 @@ function isCreateKind(kind: OutboxItem['kind']): boolean {
     || kind === 'note_create'
     || kind === 'character_create'
     || kind === 'timeline_create'
+    || kind === 'article_create'
   );
 }
 
@@ -1269,13 +1321,14 @@ const SEEN_TABLES = {
   note_update: 'notes',
   character_update: 'characters',
   timeline_update: 'timeline_events',
+  article_update: 'encyclopedia_articles',
   location_update: 'locations',
 } as const;
 
 /** Отправленный текст теперь на сервере: для оставшегося в очереди он и есть точка отсчёта. */
 function rebaseSeen(item: OutboxItem, sent: OutboxItem): OutboxItem {
   if (item.kind !== 'note_update' && item.kind !== 'character_update' && item.kind !== 'timeline_update'
-    && item.kind !== 'location_update') return item;
+    && item.kind !== 'article_update' && item.kind !== 'location_update') return item;
   const data = 'payload' in sent ? sent.payload : 'patch' in sent ? sent.patch : {};
   const table = SEEN_TABLES[item.kind];
   const delivered = longTextOf(table, data);
@@ -1754,14 +1807,14 @@ async function clearStoresRaw(): Promise<void> {
 // пишется ещё и синхронно (у глав для этого chapterDrafts), а при следующем запуске переезжает
 // в outbox. Префикс `as-draft:` — чтобы выход из аккаунта стирал и эти копии.
 export type KeptEdit = Extract<OutboxItem, {
-  kind: 'draft_update' | 'character_update' | 'timeline_update' | 'location_update' | 'connection_update';
+  kind: 'draft_update' | 'character_update' | 'timeline_update' | 'article_update' | 'location_update' | 'connection_update';
 }> & {
   /** Свободная сцена: текст, подставленный в редактор извне (TextAuthor.seen). */
   authorSeen?: string;
 };
 
-const KEPT_KEY = /^as-draft:(scene|character|timeline|location|connection):/;
-const KEPT_DELETE_KEY = /^as-draft:delete:(chapter|draft|note|character|timeline):/;
+const KEPT_KEY = /^as-draft:(scene|character|timeline|article|location|connection):/;
+const KEPT_DELETE_KEY = /^as-draft:delete:(chapter|draft|note|character|timeline|article):/;
 
 const DELETE_KIND_BY_PREFIX: Record<string, OutboxDeleteItem['kind']> = {
   chapter: 'chapter_delete',
@@ -1769,6 +1822,7 @@ const DELETE_KIND_BY_PREFIX: Record<string, OutboxDeleteItem['kind']> = {
   note: 'note_delete',
   character: 'character_delete',
   timeline: 'timeline_delete',
+  article: 'article_delete',
 };
 
 const keptKey = (kind: KeptEdit['kind'], entityId: string) =>
@@ -2233,6 +2287,7 @@ export function useOfflineConflicts(bookId?: string): OfflineConflictRecord[] {
 const TEXT_FIELDS = [
   'title', 'name', 'age', 'position', 'synopsis', 'content', 'text', 'quote', 'appearance', 'personality',
   'interior_life', 'exterior_life', 'gap', 'backstory', 'notes', 'description',
+  'category', 'body',
 ];
 
 /** Набранное из очереди простым текстом — чтобы автор мог унести его из вкладки. */

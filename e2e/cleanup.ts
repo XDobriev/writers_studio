@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 // (десятки пустых «Глава 1», безымянные персонажи, «Событие»), и реальные главы
 // фикстуры сдвигались в нумерации. Удаляем под тем же пользователем (RLS) всё,
 // что создано в этой книге с начала теста.
-const TABLES = ['chapters', 'characters', 'timeline_events', 'notes', 'locations'] as const;
+const TABLES = ['chapters', 'characters', 'timeline_events', 'notes', 'locations', 'encyclopedia_articles'] as const;
 
 export async function deleteCreatedSince(bookId: string, since: Date): Promise<void> {
   const url = process.env.VITE_SUPABASE_URL;
