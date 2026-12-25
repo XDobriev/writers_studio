@@ -118,12 +118,11 @@ export async function restoreArchive({ archive, title, userId, limits }: {
   // Иначе на Free место занимала бы книга прошлой попытки.
   await cleanUnfinishedRestores(userId);
   const id = newClientUuid();
-  const draftTitle = workingTitle(title);
   const startedAt = Date.now();
   let skippedImages = 0;
-  const restored = await runRestore({ id, userId, title: draftTitle }, async () => {
+  const restored = await runRestore({ id, userId, title }, async () => {
     const book = await createBook({
-      id, user_id: userId, title: draftTitle, author: source.author, genre: source.genre, genres: source.genres, goal: source.goal,
+      id, user_id: userId, title: workingTitle(title), author: source.author, genre: source.genre, genres: source.genres, goal: source.goal,
       cover: isArchiveImage(source.cover) ? '' : source.cover,
     });
     const jobs: (() => Promise<void>)[] = [];

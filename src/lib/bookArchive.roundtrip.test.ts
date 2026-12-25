@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   failDelete: false,
   /** Последняя запись дошла, а ответ потерялся. */
   loseLastReply: false,
+  /** Выполняется перед сбоем вставки: «в это время в другой вкладке». */
+  beforeFail: undefined as (() => void) | undefined,
   outbox: [] as unknown[],
   offline: false,
 }));
@@ -37,6 +39,7 @@ vi.mock('./supabase', () => {
       insert: (value: Record<string, unknown> | Record<string, unknown>[]) => {
         const list = [value].flat().map((r) => ({ id: `new-${table}`, ...r }));
         const failed = h.failInsert === table;
+        if (failed) h.beforeFail?.();
         if (!failed) rows().push(...list);
         result = () => ({ data: list, error: failed ? { message: 'boom', code: '500' } : null });
         return q;
@@ -107,7 +110,7 @@ const TASKS = '<ul data-type="taskList"><li data-checked="true" data-type="taskI
 const own = { book_id: 'b', user_id: 'u' };
 
 beforeEach(() => {
-  h.uploads = []; h.outbox = []; h.failInsert = ''; h.failUpload = false; h.failDelete = false; h.loseLastReply = false; h.offline = false; localStorage.clear();
+  h.uploads = []; h.outbox = []; h.failInsert = ''; h.failUpload = false; h.failDelete = false; h.loseLastReply = false; h.beforeFail = undefined; h.offline = false; localStorage.clear();
   h.files = new Map(Object.values(URLS).map((url, i) => [url, png(i)]));
   vi.stubGlobal('fetch', async (url: string) => {
     const data = h.files.get(url);
@@ -261,6 +264,41 @@ describe('полный архив туда и обратно', () => {
     h.failDelete = false;
     await cleanUnfinishedRestores('u');
     expect(h.tables.books.map((b) => b.title)).toEqual(['Равновесие нарушено', 'Копия', 'Допишу сам']);
+  });
+
+  it('книгу переименовали, пока она восстанавливалась, и запись сорвалась: это не успех', async () => {
+    const archive = await openArchive((await load()).file);
+    h.failInsert = 'timeline_events';
+    h.beforeFail = () => { h.tables.books[1].title = 'Моя'; };
+    await expect(restoreArchive({ archive, title: 'Копия', userId: 'u', limits: planLimits(true) }))
+      .rejects.toThrow('«Моя» осталась на полке, но в ней не всё из архива');
+    expect(h.tables.books.map((b) => b.title)).toEqual(['Равновесие нарушено', 'Моя']);
+  });
+
+  it('полка в другой вкладке не мешает: отметка ставится под замком, занятый замок она пропускает', async () => {
+    const held = new Set<string>();
+    const marked: boolean[] = [];
+    const locks = {
+      request: async (name: string, a: unknown, b?: (lock: unknown) => Promise<unknown>) => {
+        if (b) return b(held.has(name) ? null : {});
+        marked.push(localStorage.getItem('as-unfinished-restore') !== null);
+        held.add(name);
+        try { return await (a as () => Promise<unknown>)(); } finally { held.delete(name); }
+      },
+    };
+    vi.stubGlobal('navigator', { onLine: true, userAgent: 'test', locks });
+    const archive = await openArchive((await load()).file);
+    let shelf: Promise<boolean> | undefined;
+    h.failInsert = 'timeline_events';
+    h.failDelete = true;
+    h.beforeFail = () => { shelf = cleanUnfinishedRestores('u'); };
+    await expect(restoreArchive({ archive, title: 'Копия', userId: 'u', limits: planLimits(true) })).rejects.toThrow('могла остаться');
+    expect(marked).toEqual([false]);
+    expect(await shelf).toBe(false);
+    h.failDelete = false;
+    expect(await cleanUnfinishedRestores('u')).toBe(true);
+    expect(h.tables.books).toHaveLength(1);
+    vi.unstubAllGlobals();
   });
 
   it('последний ответ потерялся, а книга готова: это успех, её никто не удаляет', async () => {

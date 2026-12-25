@@ -40,7 +40,7 @@ function write(list: Unfinished[]): void {
 const forget = (id: string) => write(read().filter((it) => it.id !== id));
 const lockName = (id: string) => `as-restore-${id}`;
 
-/** Удаляет недоделанную книгу. Если она всё-таки готова (ответ сервера потерялся), возвращает её. */
+/** Удаляет недоделанную книгу. Возвращает ту, что осталась: она готова (ответ потерялся) или переименована автором. */
 async function discard({ id, title }: Unfinished): Promise<Book | null> {
   const { error } = await supabase.from('books').delete().eq('id', id).eq('title', title);
   if (error) throw error;
@@ -52,28 +52,30 @@ async function discard({ id, title }: Unfinished): Promise<Book | null> {
 
 /**
  * Выполняет `work`, помня книгу до её готовности: закрытую вкладку и обрыв сети подберёт `cleanUnfinishedRestores`.
- * `work` создаёт книгу с этим `id` и рабочим названием `title`, а последней записью ставит настоящее.
+ * `work` создаёт книгу с этим `id` и рабочим названием, а последней записью ставит настоящее — `title`.
  */
 export async function runRestore(
   { id, userId, title }: { id: string; userId: string; title: string }, work: () => Promise<Book>,
 ): Promise<Book> {
-  const entry: Unfinished = { id, userId, title, startedAt: Date.now() };
-  write([...read(), entry]);
+  const entry: Unfinished = { id, userId, title: workingTitle(title), startedAt: Date.now() };
   const run = async () => {
+    // Под замком: иначе полка в другой вкладке успела бы стереть отметку до создания книги.
+    write([...read(), entry]);
     try {
       const book = await work();
       forget(id);
       return book;
     } catch (e) {
-      let ready: Book | null;
+      let left: Book | null;
       try {
-        ready = await discard(entry);
+        left = await discard(entry);
       } catch {
         write(read().map((it) => (it.id === id ? { ...it, failed: true } : it)));
-        throw new LeftoverBookError(`Связь с сервером прервалась. На полке могла остаться книга «${title}»: студия уберёт её, когда вы снова откроете полку с интернетом. Архив цел, восстановление можно повторить.`, { cause: e });
+        throw new LeftoverBookError(`Связь с сервером прервалась. На полке могла остаться книга «${entry.title}»: студия уберёт её, когда вы снова откроете полку с интернетом. Архив цел, восстановление можно повторить.`, { cause: e });
       }
-      if (ready) return ready;
-      throw e;
+      if (!left) throw e;
+      if (left.title === title) return left;
+      throw new LeftoverBookError(`Восстановление прервалось, а книгу за это время переименовали: «${left.title}» осталась на полке, но в ней не всё из архива. Архив цел, восстановление можно повторить.`, { cause: e });
     }
   };
   return navigator.locks ? navigator.locks.request(lockName(id), run) : run();
