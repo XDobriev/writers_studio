@@ -55,6 +55,8 @@ begin
   insert into public.notes (book_id, user_id, chapter_id, kind, text, position, created_at) values (b, u, ch, 'idea', 'Заметка', 0, '2026-01-02T03:04:05Z');
   assert (select created_at from public.notes where book_id = b) = '2026-01-02T03:04:05Z'::timestamptz, 'note date changed';
   insert into public.timeline_events (book_id, user_id, chapter_id, title, type, era, position) values (b, u, ch, 'Событие', 'plot', '', 0);
+  insert into public.encyclopedia_articles (book_id, user_id, title, aliases, category, body, match_lowercase)
+    values (b, u, 'Синяя папка', '{"дело без номера"}', 'Улики', 'Описание', false);
 
   update public.books set daily_goal = 500, imported_words = 1, map_template = null, map_bg_url = null, cover = '' where id = b;
   assert (select words from public.books where id = b) = 1, 'book words were not recounted';
