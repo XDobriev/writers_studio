@@ -10,7 +10,10 @@ import { CollaboratorError } from '../lib/collaborators';
 
 const acceptInvitation = vi.fn();
 
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
+const signOut = vi.fn();
+
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me', email: 'me@example.com' }, signOut, signingOut: false }) }));
+vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ displayName: 'Марта' }) }));
 vi.mock('../lib/collaborators', async (orig) => ({
   ...(await orig<typeof import('../lib/collaborators')>()),
   acceptInvitation: (...a: unknown[]) => acceptInvitation(...a),
@@ -62,12 +65,15 @@ describe('Invite', () => {
     expect(host.querySelector('[data-testid="where"]')?.textContent).toBe('/books/book-9');
   });
 
-  it('недействительное приглашение: сообщение без кнопки повтора', async () => {
+  it('недействительное приглашение: видно, под каким аккаунтом вошли, и можно сменить его', async () => {
     acceptInvitation.mockRejectedValue(new CollaboratorError('invalid_invitation', 'Приглашение недействительно: тест'));
     mount();
     await act(async () => { button().click(); });
     expect(host.textContent).toContain('Приглашение недействительно: тест');
-    expect(host.querySelector('button')).toBeNull();
+    expect(host.textContent).toContain('Вы вошли как Марта, me@example.com');
+    expect(button()).toBeUndefined();
+    await act(async () => { host.querySelector('button')!.click(); });
+    expect(signOut).toHaveBeenCalledOnce();
   });
 
   it('сбой сети: можно повторить', async () => {
