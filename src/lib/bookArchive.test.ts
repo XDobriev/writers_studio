@@ -68,6 +68,14 @@ describe('формат архива', () => {
     expect(rows.character_relationships).toEqual([]);
   });
 
+  it('на Free остаются первые статьи энциклопедии, архив без них читается как прежде', () => {
+    const full = archive({ encyclopedia_articles: Array.from({ length: 12 }, (_, i) => ({ id: `a${i}`, title: `Статья ${i}` })) });
+    const { rows } = fitToPlan(full, limits(3, 10, 10));
+    expect(rows.encyclopedia_articles.map((r) => r.id)).toEqual(Array.from({ length: 10 }, (_, i) => `a${i}`));
+    expect(fitToPlan(full, limits(3, 10, 12))).toBe(full);
+    expect(archive({ chapters: [{ id: 'c' }] }).rows.encyclopedia_articles).toEqual([]);
+  });
+
   it('на Free остаются первые герои и события, а отношения снятых героев уходят', () => {
     const full = archive({
       chapters: [{ id: 'c' }],

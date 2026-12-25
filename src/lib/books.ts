@@ -71,6 +71,7 @@ export interface SeriesTransferOptions {
   locationsMap: boolean;
   notes: boolean;
   timeline: boolean;
+  encyclopedia: boolean;
 }
 
 export interface BookContentCounts {
@@ -78,6 +79,7 @@ export interface BookContentCounts {
   locations: number;
   notes: number;
   timeline: number;
+  encyclopedia: number;
 }
 
 export async function listSeries(): Promise<Series[]> {
@@ -101,7 +103,7 @@ export async function updateSeries(id: string, title: string): Promise<Series> {
   return data;
 }
 
-type CountableTable = 'characters' | 'locations' | 'notes' | 'timeline_events';
+type CountableTable = 'characters' | 'locations' | 'notes' | 'timeline_events' | 'encyclopedia_articles';
 
 async function countRows(table: CountableTable, bookId: string): Promise<number> {
   const { count, error } = await supabase
@@ -114,13 +116,14 @@ async function countRows(table: CountableTable, bookId: string): Promise<number>
 
 /** Счётчики для чекбоксов переноса. Только чтение — Promise.all безопасен. */
 export async function getBookContentCounts(bookId: string): Promise<BookContentCounts> {
-  const [characters, locations, notes, timeline] = await Promise.all([
+  const [characters, locations, notes, timeline, encyclopedia] = await Promise.all([
     countRows('characters', bookId),
     countRows('locations', bookId),
     countRows('notes', bookId),
     countRows('timeline_events', bookId),
+    countRows('encyclopedia_articles', bookId),
   ]);
-  return { characters, locations, notes, timeline };
+  return { characters, locations, notes, timeline, encyclopedia };
 }
 
 /**
@@ -141,6 +144,7 @@ export async function duplicateBookContent(
     p_locations_map: opts.locationsMap,
     p_notes: opts.notes,
     p_timeline: opts.timeline,
+    p_encyclopedia: opts.encyclopedia,
   });
   if (error) throw error;
   if (opts.locationsMap) await copyMapBackground(targetBookId, userId);
@@ -156,6 +160,7 @@ export async function createBookWithSeriesTransfer(
     locationsMap?: boolean;
     notes?: boolean;
     timeline?: boolean;
+    encyclopedia?: boolean;
   },
 ): Promise<Book> {
   const book = await createBook(input);
@@ -170,6 +175,7 @@ export async function createBookWithSeriesTransfer(
           locationsMap: !!seriesTransfer.locationsMap,
           notes: !!seriesTransfer.notes,
           timeline: !!seriesTransfer.timeline,
+          encyclopedia: !!seriesTransfer.encyclopedia,
         },
       );
     } catch (err) {

@@ -8,6 +8,7 @@ export interface SeriesTransferState {
   locationsMap: boolean;
   notes: boolean;
   timeline: boolean;
+  encyclopedia: boolean;
 }
 
 export const INITIAL_SERIES_TRANSFER: SeriesTransferState = {
@@ -17,9 +18,10 @@ export const INITIAL_SERIES_TRANSFER: SeriesTransferState = {
   locationsMap: true,
   notes: true,
   timeline: false,
+  encyclopedia: true,
 };
 
-type OptionKey = 'characters' | 'locationsMap' | 'notes' | 'timeline';
+type OptionKey = 'characters' | 'locationsMap' | 'notes' | 'timeline' | 'encyclopedia';
 
 interface SeriesTransferPickerProps {
   books: Book[];
@@ -47,6 +49,7 @@ export function SeriesTransferPicker({ books, value, onChange, disabled }: Serie
   const options: { key: OptionKey; label: string; hint?: string; count?: number }[] = [
     { key: 'characters', label: 'Персонажи', hint: 'вместе со связями', count: counts?.characters },
     { key: 'locationsMap', label: 'Локации и карта мира', hint: 'штампы, фон, шаблон', count: counts?.locations },
+    { key: 'encyclopedia', label: 'Энциклопедия', count: counts?.encyclopedia },
     { key: 'notes', label: 'Заметки', count: counts?.notes },
     { key: 'timeline', label: 'Хронология', hint: 'события книги 1 — часто предыстория', count: counts?.timeline },
   ];

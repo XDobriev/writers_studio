@@ -129,6 +129,7 @@ describe('createBookFromLiteraryForm', () => {
       locationsMap: true,
       notes: true,
       timeline: false,
+      encyclopedia: true,
     };
 
     await createBookFromLiteraryForm('u-1', {

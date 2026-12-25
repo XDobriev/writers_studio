@@ -7,6 +7,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SeriesTransferPicker, INITIAL_SERIES_TRANSFER } from './SeriesTransferPicker';
 import type { Book } from '../lib/supabase';
 
+vi.mock('../lib/queries', () => ({
+  useBookContentCounts: () => ({ data: { characters: 2, locations: 1, notes: 0, timeline: 3, encyclopedia: 7 }, isPending: false }),
+}));
+
 let root: Root | null = null;
 let queryClient: QueryClient;
 
@@ -70,5 +74,16 @@ describe('SeriesTransferPicker', () => {
     checkboxes.forEach((cb) => {
       expect(cb.classList.contains('as-checkbox')).toBe(true);
     });
+  });
+
+  it('энциклопедия переносится по умолчанию, рядом число статей; её можно снять', () => {
+    const onChange = vi.fn();
+    const container = mount({ onChange });
+    const row = [...container.querySelectorAll('label')].find((l) => l.textContent?.includes('Энциклопедия'))!;
+    expect(row.textContent).toContain('7');
+    const box = row.querySelector('input')!;
+    expect(box.checked).toBe(true);
+    act(() => box.click());
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ encyclopedia: false }));
   });
 });
