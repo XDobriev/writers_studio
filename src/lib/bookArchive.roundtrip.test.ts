@@ -9,6 +9,10 @@ const h = vi.hoisted(() => ({
   uploads: [] as string[],
   failInsert: '' as string,
   failUpload: false,
+  /** Сеть пропала: удаление тоже не доходит. */
+  failDelete: false,
+  /** Последняя запись дошла, а ответ потерялся. */
+  loseLastReply: false,
   outbox: [] as unknown[],
   offline: false,
 }));
@@ -38,11 +42,16 @@ vi.mock('./supabase', () => {
         return q;
       },
       update: (patch: Record<string, unknown>) => {
-        result = () => { const hit = rows().filter(filter); hit.forEach((r) => Object.assign(r, patch)); return { data: hit, error: null }; };
+        result = () => {
+          const hit = rows().filter(filter);
+          hit.forEach((r) => Object.assign(r, patch));
+          return { data: hit, error: h.loseLastReply && 'imported_words' in patch ? { message: 'Failed to fetch' } : null };
+        };
         return q;
       },
       delete: () => {
         result = () => {
+          if (h.failDelete) return { data: null, error: { message: 'Failed to fetch' } };
           const gone = rows().filter(filter).map((r) => r.id);
           for (const name of Object.keys(h.tables)) h.tables[name] = h.tables[name].filter((r) => !gone.includes(name === 'books' ? r.id : r.book_id));
           return { data: null, error: null };
@@ -83,6 +92,9 @@ vi.mock('./useOnlineStatus', async (original) => ({ ...(await original<object>()
 import JSZip from 'jszip';
 import { ARCHIVE_TABLES } from './bookArchive';
 import { buildBookArchive, UNSENT_EDITS } from './bookArchiveExport';
+import { writeDraft } from './chapterDrafts';
+import { trackPlanLimit } from './planLimitRejections';
+import { cleanUnfinishedRestores } from './unfinishedRestore';
 import { openArchive, restoreArchive } from './bookArchiveRestore';
 import { planLimits } from './profiles';
 
@@ -95,7 +107,7 @@ const TASKS = '<ul data-type="taskList"><li data-checked="true" data-type="taskI
 const own = { book_id: 'b', user_id: 'u' };
 
 beforeEach(() => {
-  h.uploads = []; h.outbox = []; h.failInsert = ''; h.failUpload = false; h.offline = false;
+  h.uploads = []; h.outbox = []; h.failInsert = ''; h.failUpload = false; h.failDelete = false; h.loseLastReply = false; h.offline = false; localStorage.clear();
   h.files = new Map(Object.values(URLS).map((url, i) => [url, png(i)]));
   vi.stubGlobal('fetch', async (url: string) => {
     const data = h.files.get(url);
@@ -215,6 +227,57 @@ describe('полный архив туда и обратно', () => {
     expect(h.tables.chapters.every((c) => c.book_id === 'b')).toBe(true);
   });
 
+  it('сеть пропала и удалить не вышло: автор предупреждён, следующий заход на полку убирает книгу', async () => {
+    const archive = await openArchive((await load()).file);
+    h.failInsert = 'timeline_events';
+    h.failDelete = true;
+    await expect(restoreArchive({ archive, title: 'Копия', userId: 'u', limits: planLimits(true) }))
+      .rejects.toThrow('На полке могла остаться книга «Не восстановлена до конца: Копия»');
+    expect(h.tables.books.map((b) => b.title)).toEqual(['Равновесие нарушено', 'Не восстановлена до конца: Копия']);
+    expect(await cleanUnfinishedRestores('u')).toBe(false);
+    h.failDelete = false;
+    expect(await cleanUnfinishedRestores('другой')).toBe(false);
+    expect(h.tables.books).toHaveLength(2);
+    expect(await cleanUnfinishedRestores('u')).toBe(true);
+    expect(h.tables.books.map((b) => b.id)).toEqual(['b']);
+    expect(await cleanUnfinishedRestores('u')).toBe(false);
+  });
+
+  it('книгу прошлой попытки убирает и повтор; переименованную автором не трогает', async () => {
+    const archive = await openArchive((await load()).file);
+    const again = () => restoreArchive({ archive, title: 'Копия', userId: 'u', limits: planLimits(true) });
+    h.failInsert = 'timeline_events';
+    h.failDelete = true;
+    await expect(again()).rejects.toThrow();
+    h.failInsert = '';
+    h.failDelete = false;
+    await again();
+    expect(h.tables.books.map((b) => b.title)).toEqual(['Равновесие нарушено', 'Копия']);
+
+    h.failInsert = 'timeline_events';
+    h.failDelete = true;
+    await expect(again()).rejects.toThrow();
+    h.tables.books[2].title = 'Допишу сам';
+    h.failDelete = false;
+    await cleanUnfinishedRestores('u');
+    expect(h.tables.books.map((b) => b.title)).toEqual(['Равновесие нарушено', 'Копия', 'Допишу сам']);
+  });
+
+  it('последний ответ потерялся, а книга готова: это успех, её никто не удаляет', async () => {
+    h.loseLastReply = true;
+    const { book } = await restore();
+    expect(book.title).toBe('Копия');
+    await cleanUnfinishedRestores('u');
+    expect(h.tables.books.map((b) => b.id)).toEqual(['b', book.id]);
+  });
+
+  it('порядок связей и значков сохраняется: у строк одной пачки разное время', async () => {
+    const { book } = await restore();
+    const times = h.tables.map_stamps.filter((r) => r.book_id === book.id).map((r) => r.created_at);
+    expect(new Set(times).size).toBe(1203);
+    expect([...times].sort()).toEqual(times);
+  });
+
   it('картинка не скачалась: в архиве ссылка; не загрузилась: книга без неё и счётчик', async () => {
     h.files.delete(URLS.pic);
     const { missing, file } = await load();
@@ -239,8 +302,23 @@ describe('полный архив туда и обратно', () => {
   it('без сети и с неотправленными правками архив не собирает', async () => {
     h.outbox = [{ id: 'x' }];
     await expect(load()).rejects.toThrow(UNSENT_EDITS);
+    h.outbox = [];
+    writeDraft('c2', '<p>Конец, которого нет на сервере</p>', null);
+    await expect(load()).rejects.toThrow('В «Вторая» есть текст, который ещё не дошёл до сервера');
+    writeDraft('c2', '<p>Конец</p>', null);
+    await load();
     h.offline = true;
     await expect(load()).rejects.toThrow('нужен интернет');
+  });
+
+  it('записи, отклонённые лимитом Free, архив не задерживают: их число названо', async () => {
+    const item = { id: 'x', kind: 'character_create' };
+    h.outbox = [item];
+    trackPlanLimit(item as never, { code: 'P0001', message: 'plan_limit' });
+    expect((await buildBookArchive('b')).rejected).toBe(1);
+    h.outbox = [item, { id: 'y' }];
+    await expect(load()).rejects.toThrow(UNSENT_EDITS);
+    trackPlanLimit(item as never);
   });
 
   it('не ZIP и чужой ZIP объясняет', async () => {

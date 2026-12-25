@@ -38,6 +38,9 @@ async function forgetGone(): Promise<void> {
   window.dispatchEvent(new CustomEvent(OFFLINE_OUTBOX_EVENT));
 }
 
+/** Эту запись сервер не примет, пока действует лимит: ждать её отправки бесполезно. */
+export const isPlanLimitRejected = (item: OutboxItem): boolean => rejected.has(item.id);
+
 /** Отклонённые записи, которые всё ещё в очереди (удалённая и отправленная выпадают сами). */
 export function usePlanLimitRejections(bookId?: string): RejectedCreate[] {
   const [, rerender] = useReducer((n: number) => n + 1, 0);

@@ -19,12 +19,15 @@ export function BookArchiveCard({ book }: { book: Book }) {
     clearError();
     try {
       const { buildBookArchive } = await import('../lib/bookArchiveExport');
-      const { blob, missing } = await buildBookArchive(book.id);
+      const { blob, missing, rejected } = await buildBookArchive(book.id);
       triggerDownload(blob, `${slugify(book.title)}-архив-${todayLocalISODate()}.zip`);
       trackGoal('archive_download');
-      setDone(missing
-        ? `Архив скачан, но не скачалось картинок: ${missing}. Вместо них остались ссылки. Свои картинки можно попробовать выгрузить ещё раз.`
-        : 'Архив скачан. Храните его там, где держите важные файлы.');
+      setDone([
+        'Архив скачан.',
+        missing > 0 && `Не скачалось картинок: ${missing}, вместо них остались ссылки. Можно попробовать ещё раз.`,
+        rejected > 0 && `Не вошли записи, которые не поместились в бесплатный тариф: ${rejected}.`,
+        !missing && !rejected && 'Храните его там, где держите важные файлы.',
+      ].filter(Boolean).join(' '));
     } catch (e) {
       setError(e);
     } finally {
@@ -38,8 +41,9 @@ export function BookArchiveCard({ book }: { book: Book }) {
         <h3 id="archive-card-title">Полный архив</h3>
         <p>
           Вся книга одним ZIP: главы, сцены, герои с отношениями, карта, хронология, заметки и картинки.
-          Из него можно восстановить книгу через «Импорт» на полке. Прежние версии глав и корзина не входят.
+          Из него можно восстановить книгу через «Импорт» на полке: создастся новая, поэтому на бесплатном тарифе нужно свободное место.
         </p>
+        <p>Не входят прежние версии глав, корзина, статистика по дням, серия, соавторы и ссылка для чтения.</p>
       </div>
       <button type="button" className="btn" onClick={() => void download()} disabled={busy}>
         {busy ? <span className="btn-spinner" /> : <Icon name="download" size={14} />}

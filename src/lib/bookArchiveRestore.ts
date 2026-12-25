@@ -4,7 +4,7 @@ import {
   ARCHIVE_DATA_FILE, ARCHIVE_TABLES, archiveFields, fitToPlan, imageSources, isArchiveImage, NOT_ARCHIVE, ORDERED_TABLES,
   parseArchive, replaceImages, withNewIds, type ArchiveRow, type ArchiveTable, type BookArchive,
 } from './bookArchive';
-import { createBook, deleteBook, mapBackgroundPath, updateBook } from './books';
+import { createBook, mapBackgroundPath, updateBook } from './books';
 import { sniffImageMime } from './export';
 import { AVATAR_OPTS, COVER_OPTS, MAP_BG_OPTS, optimizeImage, type OptimizeOpts } from './imageOptimize';
 import { imageExtension } from './importImages';
@@ -12,6 +12,7 @@ import type { PlanLimits } from './profiles';
 import { DbError } from './repository';
 import { sanitizeChapterHtml } from './sanitizeChapter';
 import { ensureAuthReady, supabase, type Book } from './supabase';
+import { cleanUnfinishedRestores, runRestore, workingTitle } from './unfinishedRestore';
 import { newClientUuid } from './uuid';
 
 // Имя таблицы здесь динамическое, как в repository.ts.
@@ -104,7 +105,7 @@ export interface RestoredBook {
   skippedImages: number;
 }
 
-/** Создаёт новую книгу. При любом сбое недоделанная книга удаляется, архив остаётся у автора. */
+/** Создаёт новую книгу. Недоделанную при сбое убирает `runRestore`, архив остаётся у автора. */
 export async function restoreArchive({ archive, title, userId, limits }: {
   archive: OpenedArchive;
   title: string;
@@ -114,12 +115,17 @@ export async function restoreArchive({ archive, title, userId, limits }: {
   const { book: source, rows: kept } = fitToPlan(archive, limits);
   const rows = withNewIds(kept, newClientUuid);
   await ensureAuthReady();
-  const book = await createBook({
-    user_id: userId, title, author: source.author, genre: source.genre, genres: source.genres, goal: source.goal,
-    cover: isArchiveImage(source.cover) ? '' : source.cover,
-  });
-  try {
-    let skippedImages = 0;
+  // Иначе на Free место занимала бы книга прошлой попытки.
+  await cleanUnfinishedRestores(userId);
+  const id = newClientUuid();
+  const draftTitle = workingTitle(title);
+  const startedAt = Date.now();
+  let skippedImages = 0;
+  const restored = await runRestore({ id, userId, title: draftTitle }, async () => {
+    const book = await createBook({
+      id, user_id: userId, title: draftTitle, author: source.author, genre: source.genre, genres: source.genres, goal: source.goal,
+      cover: isArchiveImage(source.cover) ? '' : source.cover,
+    });
     const jobs: (() => Promise<void>)[] = [];
     /** Ссылка на новый файл, а если его нет — `null`. */
     const urls = new Map<string, string | null>();
@@ -134,6 +140,8 @@ export async function restoreArchive({ archive, title, userId, limits }: {
         if (!urls.get(key)) skippedImages++;
       });
     };
+    // Ссылка в сеть остаётся ссылкой: картинка с чужого сайта в архив не попадает.
+    const link = (key: string, value: unknown) => (isArchiveImage(value) ? urls.get(key) ?? null : value);
     plan('cover', source.cover, 'book-covers', (ext) => `${userId}/${newClientUuid()}.${ext}`, COVER_OPTS);
     plan('map', source.map_bg_url, 'map-backgrounds', () => mapBackgroundPath(userId, book.id), MAP_BG_OPTS);
     const texts = [...rows.chapters, ...rows.draft_scenes];
@@ -143,12 +151,15 @@ export async function restoreArchive({ archive, title, userId, limits }: {
     const worker = async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job(); };
     const upload = () => Promise.all(Array.from({ length: UPLOADS }, worker));
     await upload();
+    // Сразу в книгу: если восстановление сорвётся, обложка уйдёт из хранилища вместе с ней.
+    const cover = link('cover', source.cover) as string | null;
+    if (cover && cover !== book.cover) await updateBook(book.id, { cover });
 
-    // Ссылка в сеть остаётся ссылкой: картинка с чужого сайта в архив не попадает.
-    const link = (key: string, value: unknown) => (isArchiveImage(value) ? urls.get(key) ?? null : value);
     const ready = (table: ArchiveTable, row: ArchiveRow, index: number): ArchiveRow => {
       const next: ArchiveRow = { ...row, book_id: book.id, user_id: userId };
       if (ORDERED_TABLES.has(table)) next.position = index;
+      // Связи и значки показываются по времени создания: у строк одной пачки оно совпало бы.
+      if (!next.created_at) next.created_at = new Date(startedAt + index).toISOString();
       for (const [name, field] of Object.entries(archiveFields(table))) {
         if (field.kind === 'html') {
           // Архив мог прийти от другого человека: в тексте остаётся только разметка редактора.
@@ -184,17 +195,15 @@ export async function restoreArchive({ archive, title, userId, limits }: {
     const words = rows.chapters.reduce((sum, c) => sum + (c.words as number), 0);
     const mapUrl = link('map', source.map_bg_url) as string | null;
     const saved = await updateBook(book.id, {
+      title,
       daily_goal: source.daily_goal,
       // Восстановленный текст — точка отсчёта статистики, а не «написано сегодня».
       imported_words: words,
-      cover: (link('cover', source.cover) as string | null) ?? '',
       // Адрес фона не меняется при замене файла: `?t=` сбрасывает кэш.
       map_bg_url: isArchiveImage(source.map_bg_url) && mapUrl ? `${mapUrl}?t=${Date.now()}` : mapUrl,
       map_template: source.map_template,
     });
-    return { book: { ...saved, words }, skippedImages };
-  } catch (e) {
-    await deleteBook(book.id).catch(() => undefined);
-    throw e;
-  }
+    return { ...saved, words };
+  });
+  return { book: restored, skippedImages };
 }

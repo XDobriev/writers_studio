@@ -5,6 +5,7 @@ import {
   type ArchiveRow, type ArchiveRows, type ArchiveTable,
 } from './bookArchive';
 import { getBook } from './books';
+import { readDraft } from './chapterDrafts';
 import type { Chapter } from './chapters';
 import type { Character } from './characters';
 import {
@@ -13,6 +14,7 @@ import {
 import type { Location } from './locations';
 import type { Note } from './notes';
 import { listOutboxItems } from './offlineStore';
+import { isPlanLimitRejected } from './planLimitRejections';
 import { DbError } from './repository';
 import { ensureAuthReady, supabase, type Book } from './supabase';
 import { isNavigatorOffline } from './useOnlineStatus';
@@ -50,7 +52,8 @@ function inBookOrder(table: ArchiveTable, rows: DbRow[]): DbRow[] {
 
 const README = `Это полный архив книги из Авторской студии (avtorstudio.com).
 
-Рукопись.md — весь текст, герои, места и заметки. Открывается любым редактором.
+Рукопись.md — весь текст глав, коротко о героях и местах, заметки. Открывается любым редактором.
+Отношения героев, их предыстория и рабочие заметки, хронология и дороги на карте лежат только в ${ARCHIVE_DATA_FILE}.
 images — обложка, карта, портреты и картинки из глав.
 ${ARCHIVE_DATA_FILE} — всё содержимое книги для восстановления. Не меняйте его.
 
@@ -60,16 +63,32 @@ ${ARCHIVE_DATA_FILE} — всё содержимое книги для восс�
 
 export const UNSENT_EDITS = 'Последние правки ещё не дошли до сервера, и в архив они не попали бы. Дождитесь отправки и повторите.';
 
-/** `missing` — картинки, которые не скачались: в архиве вместо них остались ссылки. */
-export async function buildBookArchive(bookId: string, now = new Date()): Promise<{ blob: Blob; missing: number }> {
+export interface BuiltArchive {
+  blob: Blob;
+  /** Картинки, которые не скачались: в архиве вместо них остались ссылки. */
+  missing: number;
+  /** Герои и события, которых сервер не принял из-за лимита тарифа: в архиве их нет. */
+  rejected: number;
+}
+
+export async function buildBookArchive(bookId: string, now = new Date()): Promise<BuiltArchive> {
   if (isNavigatorOffline()) throw new Error('Для архива нужен интернет: книга собирается с сервера целиком.');
-  if ((await listOutboxItems(bookId)).length > 0) throw new Error(UNSENT_EDITS);
+  const queued = await listOutboxItems(bookId);
+  if (queued.some((item) => !isPlanLimitRejected(item))) throw new Error(UNSENT_EDITS);
   await ensureAuthReady();
 
   const [source, ...lists] = await Promise.all([
     getBook(bookId), ...ARCHIVE_TABLES.map(async (table) => inBookOrder(table, await readAll(table, bookId))),
   ]);
   const raw = Object.fromEntries(ARCHIVE_TABLES.map((table, i) => [table, lists[i]])) as Record<ArchiveTable, DbRow[]>;
+  // Набранное, что не дошло даже до очереди: его отправит редактор, когда откроет главу.
+  const unsaved = [...raw.chapters, ...raw.draft_scenes].find((row) => {
+    const draft = readDraft(row.id);
+    return draft !== null && draft.content !== row.content;
+  });
+  if (unsaved) {
+    throw new Error(`В «${(unsaved.title as string).trim() || 'Без названия'}» есть текст, который ещё не дошёл до сервера. Откройте её в редакторе, дождитесь сохранения и повторите.`);
+  }
   const rows = Object.fromEntries(
     ARCHIVE_TABLES.map((table) => [table, raw[table].map((row) => readRow(table, row))]),
   ) as ArchiveRows;
@@ -126,5 +145,5 @@ export async function buildBookArchive(bookId: string, now = new Date()): Promis
   }
   zip.file('Прочитай меня.txt', README);
 
-  return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), missing: urls.size - paths.size };
+  return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), missing: urls.size - paths.size, rejected: queued.length };
 }

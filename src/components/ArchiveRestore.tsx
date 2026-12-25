@@ -10,6 +10,7 @@ import { plural } from '../lib/i18n';
 import { saveImportNotice } from '../lib/importNotice';
 import type { PlanLimits } from '../lib/profiles';
 import { QUERY_KEYS } from '../lib/queries';
+import { LeftoverBookError } from '../lib/unfinishedRestore';
 import { flushPersistedQueryCache } from '../lib/queryPersister';
 import type { Book } from '../lib/supabase';
 import { ErrorBanner } from './ErrorBanner';
@@ -33,10 +34,11 @@ function contents({ rows }: BookArchive): string[] {
 // Разбор ZIP и запись книги нужны редко: полка грузит их, только когда выбран архив.
 const loadRestore = () => import('../lib/bookArchiveRestore');
 
-export function ArchiveRestore({ file, userId, limits, onBusy, onReset, onClose, onNeedUpgrade }: {
+export function ArchiveRestore({ file, userId, limits, trialAhead, onBusy, onReset, onClose, onNeedUpgrade }: {
   file: File;
   userId: string | undefined;
   limits: PlanLimits;
+  trialAhead: boolean;
   /** Пока книга создаётся, окно закрывать нельзя. */
   onBusy: (busy: boolean) => void;
   onReset: () => void;
@@ -59,6 +61,13 @@ export function ArchiveRestore({ file, userId, limits, onBusy, onReset, onClose,
     return () => { live = false; };
   }, [file]);
 
+  useEffect(() => {
+    if (!creating) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [creating]);
+
   const restore = async () => {
     if (!archive || !userId || creating) return;
     setCreating(true);
@@ -76,7 +85,7 @@ export function ArchiveRestore({ file, userId, limits, onBusy, onReset, onClose,
     } catch (e) {
       onBusy(false);
       setCreating(false);
-      setError(`Не удалось восстановить книгу. ${toUserMessage(e)}`);
+      setError(`Не удалось восстановить книгу. ${e instanceof LeftoverBookError ? e.message : toUserMessage(e)}`);
     }
   };
 
@@ -117,6 +126,7 @@ export function ArchiveRestore({ file, userId, limits, onBusy, onReset, onClose,
                 {lostHeroes > 0 && ` Останутся: ${kept.rows.characters.map((c) => (c.name as string).trim() || 'без имени').join(', ')}.`}
               </p>
               <p>Главы, сцены, карта и заметки восстановятся целиком. Архив не изменится: с Pro его можно восстановить полностью.</p>
+              {trialAhead && <p>Семь дней Pro у вас ещё впереди и включатся, как только книга восстановится. Чтобы вошло всё, включите их сейчас.</p>}
             </div>
           )}
         </>

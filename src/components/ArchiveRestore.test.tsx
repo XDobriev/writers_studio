@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ARCHIVE_TABLES, parseArchive, readBook, writeArchive, type ArchiveRows } from '../lib/bookArchive';
 import { planLimits } from '../lib/profiles';
 import { QUERY_KEYS } from '../lib/queries';
+import { LeftoverBookError } from '../lib/unfinishedRestore';
 
 const m = vi.hoisted(() => ({ open: vi.fn(), restore: vi.fn(), loadFile: vi.fn(), goal: vi.fn(), notice: vi.fn() }));
 vi.mock('../lib/supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
@@ -44,13 +45,13 @@ const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0))
 const button = (text: string) => Array.from(document.querySelectorAll('button')).find((b) => b.textContent === text);
 const click = async (text: string) => { act(() => button(text)!.click()); await flush(); };
 
-async function pick(name: string, paid = false) {
+async function pick(name: string, paid = false, trialAhead = false) {
   const el = document.body.appendChild(document.createElement('div'));
   root = createRoot(el);
   act(() => root.render(
     <QueryClientProvider client={client}><MemoryRouter initialEntries={['/home']}>
       <Where />
-      <ImportManuscriptModal isOpen onClose={onClose} userId="u" limits={planLimits(paid)} cover="#111" onNeedUpgrade={onNeedUpgrade} />
+      <ImportManuscriptModal isOpen onClose={onClose} userId="u" limits={planLimits(paid)} trialAhead={trialAhead} cover="#111" onNeedUpgrade={onNeedUpgrade} />
     </MemoryRouter></QueryClientProvider>,
   ));
   const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -94,12 +95,21 @@ describe('восстановление из архива', () => {
     m.open.mockResolvedValue(archive(5, 12));
     await pick('Книга.zip');
     const note = document.querySelector('[role="note"]')!.textContent!;
+    expect(note).not.toContain('Семь дней Pro');
+    // Окно сменило содержимое: фокус не должен уйти на страницу под ним.
+    expect(document.querySelector('[role="dialog"]')!.contains(document.activeElement)).toBe(true);
     expect(note).toContain('Не войдут: 2 героя с отношениями и 2 события.');
     expect(note).toContain('Останутся: Герой 1, Герой 2, Герой 3.');
     expect(button('Восстановить без них')).toBeTruthy();
     await click('Включить Pro');
     expect(onNeedUpgrade).toHaveBeenCalledExactlyOnceWith('archive');
     expect(m.restore).not.toHaveBeenCalled();
+  });
+
+  it('проба ещё впереди: предупреждает, что она включится уже после отсечения героев', async () => {
+    m.open.mockResolvedValue(archive(5, 12));
+    await pick('Книга.zip', false, true);
+    expect(document.querySelector('[role="note"]')!.textContent).toContain('Семь дней Pro у вас ещё впереди');
   });
 
   it('на Pro предупреждения нет', async () => {
@@ -117,6 +127,16 @@ describe('восстановление из архива', () => {
     expect(document.querySelector('input[type="file"]')).toBeTruthy();
   });
 
+  it('сеть пропала: говорит об оставшейся книге, а не общее «Нет соединения»', async () => {
+    m.open.mockResolvedValue(archive(1, 0));
+    m.restore.mockRejectedValue(new LeftoverBookError('На полке могла остаться книга.'));
+    await pick('Книга.zip');
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await click('Восстановить книгу');
+    vi.restoreAllMocks();
+    expect(document.body.textContent).toContain('На полке могла остаться книга.');
+  });
+
   it('пока книга создаётся, окно не закрыть; сбой называет причину и даёт повторить', async () => {
     m.open.mockResolvedValue(archive(1, 0));
     let fail!: (e: Error) => void;
@@ -126,8 +146,11 @@ describe('восстановление из архива', () => {
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
     expect(onClose).not.toHaveBeenCalled();
     expect(button('Восстанавливаем…')!.disabled).toBe(true);
+    const leave = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+    expect(leave()).toBe(true);
     fail(new Error('Нет места.'));
     await flush();
+    expect(leave()).toBe(false);
     expect(document.body.textContent).toContain('Не удалось восстановить книгу.');
     expect(button('Восстановить книгу')!.disabled).toBe(false);
     expect(path).toBe('/home');

@@ -24,7 +24,7 @@ afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.re
 describe('карточка полного архива', () => {
   it('скачивает ZIP с названием книги и датой', async () => {
     const blob = new Blob(['x']);
-    m.build.mockResolvedValue({ blob, missing: 0 });
+    m.build.mockResolvedValue({ blob, missing: 0, rejected: 0 });
     await download();
     expect(m.build).toHaveBeenCalledWith('b');
     expect(m.save).toHaveBeenCalledExactlyOnceWith(blob, expect.stringMatching(/^Роман-архив-\d{4}-\d\d-\d\d\.zip$/));
@@ -32,10 +32,11 @@ describe('карточка полного архива', () => {
     expect(m.goal).toHaveBeenCalledWith('archive_download');
   });
 
-  it('говорит, сколько картинок не скачалось', async () => {
-    m.build.mockResolvedValue({ blob: new Blob(), missing: 2 });
+  it('говорит, сколько картинок не скачалось и записей не вошло', async () => {
+    m.build.mockResolvedValue({ blob: new Blob(), missing: 2, rejected: 3 });
     await download();
-    expect(document.querySelector('[role="status"]')!.textContent).toContain('не скачалось картинок: 2');
+    expect(document.querySelector('[role="status"]')!.textContent).toContain('Не скачалось картинок: 2');
+    expect(document.querySelector('[role="status"]')!.textContent).toContain('бесплатный тариф: 3');
   });
 
   it('сбой называет причину, файла и цели нет', async () => {

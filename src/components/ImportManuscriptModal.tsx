@@ -20,11 +20,13 @@ const MODE_LABELS: Record<SplitMode, string> = {
  * способ разбивки, склейка соседних глав, разрезка) → «Создать книгу». Логика — useManuscriptImport.
  * ZIP — полный архив книги: его восстанавливает ArchiveRestore.
  */
-export function ImportManuscriptModal({ isOpen, onClose, userId, limits, cover, onNeedUpgrade, initialFile, onCreated }: {
+export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAhead = false, cover, onNeedUpgrade, initialFile, onCreated }: {
   isOpen: boolean;
   onClose: () => void;
   userId: string | undefined;
   limits: PlanLimits;
+  /** Проба Pro включится сама, как только книга появится. */
+  trialAhead?: boolean;
   /** Цвет обложки новой книги. */
   cover: string;
   /** Без аргумента — формат рукописи только для Pro. */
@@ -58,7 +60,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, cover, 
 
   useEffect(() => {
     if (isOpen) panelRef.current?.focus();
-  }, [isOpen, state.kind]);
+  }, [isOpen, state.kind, archiveFile]);
 
   const takeFile = (file: File | undefined) => {
     if (!file) return;
@@ -77,7 +79,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, cover, 
       <Dialog open={isOpen} onClose={close} label="Восстановление из архива" width={560} panelRef={panelRef}>
         <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)' }}>Восстановление из архива</h2>
         <ArchiveRestore
-          file={archiveFile} userId={userId} limits={limits} onBusy={setRestoring}
+          file={archiveFile} userId={userId} limits={limits} trialAhead={trialAhead} onBusy={setRestoring}
           onReset={() => setArchiveFile(null)}
           onClose={() => { setArchiveFile(null); onClose(); }}
           onNeedUpgrade={() => { setArchiveFile(null); onNeedUpgrade('archive'); }}
