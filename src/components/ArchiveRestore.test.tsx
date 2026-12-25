@@ -103,7 +103,7 @@ describe('восстановление из архива', () => {
     expect(note).toContain('Останутся: Герой 1, Герой 2, Герой 3.');
     expect(button('Восстановить без них')).toBeTruthy();
     await click('Включить Pro');
-    expect(onNeedUpgrade).toHaveBeenCalledExactlyOnceWith('archive');
+    expect(onNeedUpgrade).toHaveBeenCalledExactlyOnceWith('archive', expect.any(File));
     expect(m.restore).not.toHaveBeenCalled();
   });
 

@@ -4141,6 +4141,11 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .import-chapter-row__act:hover:not(:disabled) { color: var(--ink); border-color: var(--border-soft); background: var(--surface-2); }
 .import-chapter-row__act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .import-chapter-row__act:disabled { opacity: 0.5; cursor: default; }
+/* На телефоне кнопки вытесняли название главы: им своя строка. */
+@media (max-width: 639px) {
+  .import-chapter-row { grid-template-columns: 28px minmax(0, 1fr) auto; row-gap: 2px; }
+  .import-chapter-row__acts { grid-column: 1 / -1; }
+}
 .import-split-panel {
   padding: 8px 10px 10px;
   background: var(--surface-2);
