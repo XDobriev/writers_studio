@@ -45,6 +45,8 @@ export default function FoundHeroes() {
   const castQuery = useAllCharacters(isOwner ? bookId : undefined);
   const cast = castQuery.data && !castQuery.hasNextPage ? castQuery.data : undefined;
 
+  /** Главы, по которым искали: перечитанные позже тексты не должны разойтись со списком героев. */
+  const [chapters, setChapters] = useState<NonNullable<typeof texts.data> | null>(null);
   const [found, setFound] = useState<FoundHero[] | null>(null);
   const [searchError, setSearchError] = useState<unknown>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -63,7 +65,7 @@ export default function FoundHeroes() {
   /** Сколько героев было в книге до этого экрана. */
   const before = useRef(0);
 
-  const chapters = useMemo(
+  const latest = useMemo(
     () => texts.data && !texts.isFetching ? [...texts.data].sort((a, b) => a.position - b.position) : null,
     [texts.data, texts.isFetching],
   );
@@ -76,18 +78,19 @@ export default function FoundHeroes() {
 
   // Один раз: повторный поиск стёр бы отметки и объединения автора.
   useEffect(() => {
-    if (!chapters || !cast || found || searchError) return;
+    if (!latest || !cast || found || searchError) return;
     const abort = new AbortController();
-    findHeroes(chapters.map((c) => c.text), { signal: abort.signal })
+    findHeroes(latest.map((c) => c.text), { signal: abort.signal })
       .then((all) => {
         const fresh = withoutKnown(all, cast);
         before.current = cast.length;
+        setChapters(latest);
         setFound(fresh);
-        setSelected(preselect(fresh, chapters.length));
+        setSelected(preselect(fresh, latest.length));
       })
       .catch((e: unknown) => { if (!abort.signal.aborted) setSearchError(e); });
     return () => abort.abort();
-  }, [chapters, cast, found, searchError]);
+  }, [latest, cast, found, searchError]);
 
   // Проба включается через секунду-две после импорта: до ответа сервера лимит не показываем.
   const trialExpected = !isPro && !!book && !!userId && canAutoStartTrial(profile) && startsAutoTrial(book, userId);
@@ -180,6 +183,7 @@ export default function FoundHeroes() {
     const picked = heroes.filter((h) => chosen.includes(h.key));
     const done: string[] = [];
     setBusy(true);
+    setOpened(null);
     setFailure(null);
     try {
       await addFoundHeroes({
@@ -233,6 +237,7 @@ export default function FoundHeroes() {
               <button
                 type="button"
                 className="fh-link"
+                disabled={busy}
                 onClick={() => setSelected(chosen.length ? [] : preselect(heroes, chapters.length))}
               >
                 {chosen.length ? 'Снять все отметки' : 'Отметить частых'}
@@ -251,6 +256,7 @@ export default function FoundHeroes() {
                   chapters={volumes}
                   checked={chosen.includes(hero.key)}
                   disabled={busy || (chosen.length >= room && !chosen.includes(hero.key))}
+                  busy={busy}
                   open={opened === hero.key}
                   onToggle={() => toggle(hero.key)}
                   onOpen={() => setOpened(opened === hero.key ? null : hero.key)}

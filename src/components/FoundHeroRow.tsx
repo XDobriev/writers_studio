@@ -27,12 +27,14 @@ function Quote({ hero }: { hero: FoundHero }) {
 }
 
 /** Строка найденного героя: отметка, упоминания по главам и уточнение «кто это». */
-export function FoundHeroRow({ hero, others, chapters, checked, disabled, open, onToggle, onOpen, onMerge, onRemove }: {
+export function FoundHeroRow({ hero, others, chapters, checked, disabled, busy, open, onToggle, onOpen, onMerge, onRemove }: {
   hero: FoundHero;
   others: readonly FoundHero[];
   chapters: readonly ChapterVolume[];
   checked: boolean;
   disabled: boolean;
+  /** Герои добавляются: список менять нельзя. */
+  busy: boolean;
   open: boolean;
   onToggle: () => void;
   onOpen: () => void;
@@ -57,7 +59,7 @@ export function FoundHeroRow({ hero, others, chapters, checked, disabled, open, 
             <i key={i} style={{ '--v': `${v}%` } as React.CSSProperties} title={`${chapters[i].title}: ${hero.perChapter[i]}`} />
           ))}
         </div>
-        <button type="button" id={`${id}-who`} className="fh-who" aria-expanded={open} aria-label={`${hero.name}: ${open ? 'свернуть' : 'кто это?'}`} onClick={onOpen}>
+        <button type="button" id={`${id}-who`} className="fh-who" disabled={busy} aria-expanded={open} aria-label={`${hero.name}: ${open ? 'свернуть' : 'кто это?'}`} onClick={onOpen}>
           {open ? 'Свернуть' : 'Кто это?'}
         </button>
       </div>

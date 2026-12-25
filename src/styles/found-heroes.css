@@ -35,7 +35,8 @@
 .fh-bars--dense i { border-radius: 0; }
 .fh-item--off .fh-bars i { filter: saturate(.25); }
 .fh-who { min-height: 44px; border: 0; background: none; text-align: right; font: 400 var(--fs-ui) var(--font-ui); color: var(--ink-2); cursor: pointer; }
-.fh-who:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.fh-who:disabled { opacity: .5; cursor: default; }
+.fh-who:hover:not(:disabled) { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .fh-open { padding: 2px 12px 18px 48px; }
 .fh-quote { margin: 0; max-width: 64ch; font: 400 var(--fs-title)/1.6 var(--font-serif); color: var(--ink-2); overflow-wrap: anywhere; }
 .fh-quote mark { background: none; color: var(--ink); font-weight: 600; }

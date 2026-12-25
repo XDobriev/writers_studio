@@ -116,6 +116,19 @@ describe('что видно', () => {
     expect(box('Зурин')).toBeTruthy();
   });
 
+  it('связь вернулась и тексты перечитываются: список и отметки на месте, даже если глав стало меньше', async () => {
+    await mount();
+    await tick('Швабрин');
+    state.texts = { data: entries, error: null, isFetching: true };
+    act(() => root.render(tree()));
+    expect(checked()).toEqual(['Савельич', 'Зурин', 'Герасим', 'Максим']);
+    state.texts = { data: [entries[1]], error: null, isFetching: false };
+    act(() => root.render(tree()));
+    await settle();
+    expect(checked()).toEqual(['Савельич', 'Зурин', 'Герасим', 'Максим']);
+    expect(host.textContent).toContain('2 главы');
+  });
+
   it('соавтора переводит в обзор книги', async () => {
     state.owner = 'someone';
     await mount();
@@ -163,6 +176,18 @@ describe('добавление', () => {
     expect(again).toMatchObject({ id: failed.id, name: 'Савельич', position: 1 });
     expect(spies.sync).toHaveBeenCalledWith('b1', [first.id, again.id]);
     expect(at.path).toContain('/editor');
+  });
+
+  it('пока добавляются, список не поменять: сбой не отменит правку автора', async () => {
+    let fail = () => {};
+    spies.create.mockImplementation(() => new Promise((_ok, no) => { fail = () => no(new Error('сбой')); }));
+    await mount();
+    await click('Максим: кто это?');
+    await click('Добавить 5 героев');
+    expect(button('Зурин: кто это?').disabled).toBe(true);
+    expect(host.querySelector('.fh-fix')).toBeNull();
+    await act(async () => fail());
+    expect(button('Зурин: кто это?').disabled).toBe(false);
   });
 
   it('отказ по тарифу предлагает Pro', async () => {
