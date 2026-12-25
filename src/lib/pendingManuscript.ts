@@ -21,3 +21,4 @@ export async function loadPendingManuscript(): Promise<File | null> {
 }
 
 export const clearPendingManuscript = store.clear;
+export const dropExpiredManuscript = store.dropExpired;

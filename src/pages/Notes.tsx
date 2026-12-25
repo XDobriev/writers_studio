@@ -297,6 +297,9 @@ export default function Notes() {
   const modalPanelRef = useRef<HTMLDivElement>(null);
   // Текст, с которого начали править: с ним сверяется сервер при сохранении (foreignText.ts).
   const modalSeenTextRef = useRef('');
+  /** Тип заметки до правки: его смену тоже не выбрасываем без вопроса. */
+  const modalSeenKindRef = useRef<NoteKind>('idea');
+  const modalSeenCustomRef = useRef('');
   const formTextRef = useAutoResize(formText);
   const modalEditTextRef = useAutoResize(modalEditText);
   useModalFocus(modalNote !== null, modalPanelRef);
@@ -386,7 +389,8 @@ export default function Notes() {
   const requestDiscard = (what: 'form' | 'edit' | 'modal') => {
     const typed = what === 'form'
       ? formText.trim() !== ''
-      : modalEditing && modalEditText !== modalSeenTextRef.current;
+      : modalEditing && (modalEditText !== modalSeenTextRef.current || modalEditKind !== modalSeenKindRef.current
+        || (modalEditKind === 'custom' && `${modalEditCustomColor} ${modalEditCustomLabel}` !== modalSeenCustomRef.current));
     if (typed) setConfirmDiscard(what);
     else discard(what);
   };
@@ -395,6 +399,8 @@ export default function Notes() {
     // Окно держит снимок; список мог с тех пор обновиться.
     const n = notes?.find((x) => x.id === opened.id) ?? opened;
     modalSeenTextRef.current = n.text;
+    modalSeenKindRef.current = n.kind;
+    modalSeenCustomRef.current = `${n.custom_color ?? 'idea'} ${n.custom_label ?? ''}`;
     setModalEditKind(n.kind);
     setModalEditText(n.text);
     setModalEditCustomLabel(n.custom_label ?? '');
@@ -485,6 +491,7 @@ export default function Notes() {
             key={k}
             type="button"
             onClick={() => onSelect(k)}
+            aria-pressed={activeKind === k}
             className="note-kind-chip"
             style={{
               fontSize: fs, padding: pad,
@@ -498,6 +505,7 @@ export default function Notes() {
         <button
           type="button"
           onClick={() => onSelect('custom')}
+          aria-pressed={activeKind === 'custom'}
           className="note-kind-chip"
           style={{
             fontSize: fs, padding: pad,
@@ -836,7 +844,7 @@ export default function Notes() {
 
       <ConfirmDialog
         open={confirmDiscard !== null}
-        message={'Закрыть без сохранения?\nНабранный текст заметки пропадёт.'}
+        message={'Закрыть без сохранения?\nИзменения в заметке пропадут.'}
         confirmLabel="Не сохранять"
         onConfirm={() => {
           if (confirmDiscard) discard(confirmDiscard);

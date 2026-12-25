@@ -9,6 +9,8 @@ export interface PendingStore<T> {
   save: (value: T) => Promise<boolean>;
   load: () => Promise<T | null>;
   clear: () => Promise<void>;
+  /** Стереть просроченное, даже если за ним не вернулись. Базу заново не создаёт. */
+  dropExpired: () => Promise<void>;
 }
 
 export function pendingStore<T extends object>(dbName: string, storeName: string, ttlMs: number): PendingStore<T> {
@@ -40,27 +42,35 @@ export function pendingStore<T extends object>(dbName: string, storeName: string
     } catch { /* хранилища нет — стирать нечего */ }
   };
 
+  const load = async () => {
+    try {
+      const record = await run<Saved | undefined>('readonly', (store) => store.get(KEY));
+      if (!record) return null;
+      if (Date.now() - record.savedAt > ttlMs) {
+        await clear();
+        return null;
+      }
+      return record;
+    } catch {
+      return null;
+    }
+  };
+
   return {
     clear,
+    load,
+    async dropExpired() {
+      try {
+        const bases = await indexedDB.databases();
+        if (bases.some((base) => base.name === dbName)) await load();
+      } catch { /* хранилища нет — стирать нечего */ }
+    },
     async save(value) {
       try {
         await run('readwrite', (store) => store.put({ ...value, savedAt: Date.now() }, KEY));
         return true;
       } catch {
         return false;
-      }
-    },
-    async load() {
-      try {
-        const record = await run<Saved | undefined>('readonly', (store) => store.get(KEY));
-        if (!record) return null;
-        if (Date.now() - record.savedAt > ttlMs) {
-          await clear();
-          return null;
-        }
-        return record;
-      } catch {
-        return null;
       }
     },
   };

@@ -84,13 +84,18 @@ async function normalizeUnits(units: ImportUnit[]): Promise<ImportUnit[]> {
   return out;
 }
 
+/** До чтения: файл в сотни мегабайт целиком в память не берём. */
+export async function readManuscript(file: File): Promise<ParsedManuscript> {
+  if (file.size > MAX_IMPORT_BYTES) throw new Error('Файл больше 20 МБ — разделите рукопись на части.');
+  return parseManuscript(await file.arrayBuffer(), file.name);
+}
+
 export async function parseManuscript(data: ArrayBuffer, fileName: string): Promise<ParsedManuscript> {
   if (isLegacyWordFileName(fileName)) throw new Error(DOC_UNSUPPORTED_ERROR);
   if (isOleCompoundDocument(data)) throw new Error(DOC_RENAMED_ERROR);
 
   const format = detectImportFormat(fileName);
   if (!format) throw new Error('Неподдерживаемый формат. Можно загрузить DOCX, TXT, Markdown, FB2 или EPUB.');
-  if (data.byteLength > MAX_IMPORT_BYTES) throw new Error('Файл больше 20 МБ — разделите рукопись на части.');
   if (data.byteLength === 0) throw new Error('Файл пустой.');
 
   let title: string | null = null;

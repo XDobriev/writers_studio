@@ -157,9 +157,13 @@ describe('герой из анкеты после входа', () => {
     hero.draft = draft;
     mount([book(false)]);
     await settle();
+    // Пока окно открыто, анкету дописали в другой вкладке.
+    const newer = { ...draft, sheet: { ...draft.sheet, name: 'Марта Корн' } };
+    hero.draft = newer;
     click('ОТКАЗ ГЕРОЮ');
+    await settle();
     expect(host.textContent).not.toContain('ОКНО ГЕРОЯ');
-    expect(hero.save).toHaveBeenCalledWith({ ...draft, saveRequested: false });
+    expect(hero.save).toHaveBeenCalledExactlyOnceWith({ ...newer, saveRequested: false });
     expect(hero.clear).not.toHaveBeenCalled();
   });
 

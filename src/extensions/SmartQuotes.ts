@@ -1,7 +1,9 @@
 import { Extension, InputRule } from '@tiptap/core';
 
-// Перед открывающей кавычкой: начало абзаца или строки, пробел, скобка, тире, «/» или другая открывающая.
-const OPENS_AFTER = /(^|[\s([{\-–—/«„])$/;
+// Перед открывающей кавычкой: начало абзаца или строки, пробел, скобка, «/», другая открывающая или тире после них.
+const OPENS_AFTER = /(^|[\s([{/«„])[-–—]*$/;
+// Тире вплотную к слову: оборванная реплика («Да я—"), если кавычка уже открыта, иначе начало цитаты.
+const DASH_AFTER_WORD = /[-–—]$/;
 
 const count = (text: string, char: string) => text.split(char).length - 1;
 
@@ -17,8 +19,9 @@ export const SmartQuotes = Extension.create({
         handler: ({ state, range }) => {
           const $from = state.doc.resolve(range.from);
           const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\n');
-          const quote = OPENS_AFTER.test(before)
-            ? count(before, '«') > count(before, '»') ? '„' : '«'
+          const nested = count(before, '«') > count(before, '»');
+          const quote = OPENS_AFTER.test(before) || (!nested && DASH_AFTER_WORD.test(before))
+            ? nested ? '„' : '«'
             : count(before, '„') > count(before, '“') ? '“' : '»';
           state.tr.insertText(quote, range.from, range.to);
         },

@@ -17,7 +17,7 @@ interface UseCharacterMutationsOptions {
   userId: string | undefined;
   characters: Character[] | undefined;
   hasNextPage?: boolean;
-  cancelSave: (id?: string) => void;
+  cancelSave: (id?: string) => (() => void) | undefined;
   onError: (msg: string) => void;
   onCreated: (id: string) => void;
   onDeleted: (remaining: Character[], deletedId: string) => void;
@@ -110,9 +110,11 @@ export function useCharacterMutations({
   /** Сбой бросает: его показывает окно подтверждения. */
   const onDeleteConfirmed = useCallback(async (characterId: string) => {
     if (!characters || !env) return;
-    cancelSave(characterId);
+    const restoreEdit = cancelSave(characterId);
     // Страницу не укорачиваем до 49 при hasNextPage: ещё не загруженные персонажи стали бы недоступны.
-    const { offline } = await charactersMutations.remove(env, characterId, { paginated: hasNextPage });
+    const { offline } = await charactersMutations.remove(env, characterId, { paginated: hasNextPage })
+      // Герой остался, а с ним и правка, которую ещё не успели записать.
+      .catch((e: unknown) => { restoreEdit?.(); throw e; });
     const remaining = characters.filter((c) => c.id !== characterId);
     queryClient.setQueryData<CharacterRelationship[]>(QUERY_KEYS.relationships(env.bookId), (prev) =>
       prev ? prev.filter((r) => r.char_a_id !== characterId && r.char_b_id !== characterId) : prev,

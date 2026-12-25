@@ -127,6 +127,17 @@ it('после согласия вопрос не возвращается, да
   expect(host.innerHTML).toBe('');
 });
 
+it('ответ в другой вкладке убирает вопрос: устаревшая карточка не отзовёт согласие', () => {
+  state.profile = profileEndingIn(5);
+  render(BOOKS);
+  expect(button('Не нужно')).toBeDefined();
+  localStorage.setItem('letters_question_u1', '1');
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'letters_question_u1', newValue: '1' })); });
+  expect(button('Не нужно')).toBeUndefined();
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Скрыть сообщение о пробной неделе"]')!.click());
+  expect(rpc).not.toHaveBeenCalled();
+});
+
 it('крестик после согласия его не отменяет', async () => {
   state.profile = profileEndingIn(-60);
   render(BOOKS);
