@@ -408,6 +408,36 @@ describe('две вкладки без сети, печатали в обеих'
     expect(await copies()).toEqual([]);
   });
 
+  it('отправка одного названия не вытесняет неотправленный текст другой вкладки', async () => {
+    const b = openTab();
+    await type(openTab(), FROM_A);
+    network(true);
+    act(() => { b.api.schedule('c1', { title: 'Новое название' }); });
+    await settle();
+    expect(updateChapterMeta).toHaveBeenCalledWith('c1', { title: 'Новое название' }, undefined);
+    const [item, ...rest] = await listOutboxItems('b1');
+    expect(rest).toEqual([]);
+    expect(item).toMatchObject({ kind: 'chapter_update', patch: { content: FROM_A } });
+  });
+
+  it('из очереди ушёл текст, которого редактор не показывает: следующая буква не стирает его без копии', async () => {
+    const { row, versions } = liveServer();
+    await type(openTab(), FROM_A);
+    for (const tab of [...open]) tab.close();
+    await settle();
+    // Эта вкладка уже показывает более новый текст с сервера, а запись в очереди начата раньше.
+    const NEWER = '<p>Начало. Набрано на телефоне.</p>';
+    const T3 = '2026-01-05T10:00:00Z';
+    row.content = NEWER; row.updated_at = T3;
+    const b = openTab();
+    act(() => { b.api.trackShownChapter('c1', { content: NEWER, updatedAt: T3 }); });
+    await goOnline();
+    expect(row.content).toBe(FROM_A);
+    await type(b, `${NEWER}<p>И дальше.</p>`);
+    expect(row.content).toBe(`${NEWER}<p>И дальше.</p>`);
+    expect(versions).toContain(FROM_A);
+  });
+
   it('обе вкладки разом создают главу: вторая перезаписывает первую, но оба текста целы', async () => {
     await act(() => upsertOutboxItem({
       id: offlineChapters.key('c1'), kind: 'chapter_create', entityId: 'c1', bookId: 'b1',

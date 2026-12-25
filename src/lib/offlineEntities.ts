@@ -18,6 +18,7 @@ import {
   upsertOutboxItem,
   type OutboxDeleteItem,
   type OutboxItem,
+  type TextAuthor,
 } from './offlineStore';
 
 export type OfflineEntityName = 'chapter' | 'draft' | 'note' | 'character' | 'timeline';
@@ -63,7 +64,8 @@ export interface OfflineEntity<E extends OfflineEntityName, Row extends { id: st
   /** Полная проверка: индекс ключей или запись в IndexedDB (после перезагрузки). */
   isQueued(id: string): Promise<boolean>;
   queueCreate(bookId: string, payload: CreatePayload<E>): Promise<void>;
-  queueUpdate(bookId: string, id: string, fields: UpdateFields<E>): Promise<void>;
+  /** `by` — для текста главы и сцены: чужой невиденный текст в очереди уходит в копию. */
+  queueUpdate(bookId: string, id: string, fields: UpdateFields<E>, by?: TextAuthor): Promise<void>;
   /** create + delete до отправки аннулируются; иначе ставится tombstone. */
   queueDelete(bookId: string, id: string, extra?: DeleteExtra): Promise<void>;
   /** Локальная строка для кэша из payload создания. */
@@ -97,7 +99,7 @@ function defineOfflineEntity<E extends OfflineEntityName, Row extends { id: stri
         queuedAt: Date.now(),
       } as unknown as OutboxItem);
     },
-    queueUpdate: (bookId, id, fields) =>
+    queueUpdate: (bookId, id, fields, by) =>
       upsertOutboxItem({
         ...fields,
         id: key(id),
@@ -105,7 +107,7 @@ function defineOfflineEntity<E extends OfflineEntityName, Row extends { id: stri
         entityId: id,
         bookId,
         queuedAt: Date.now(),
-      } as unknown as OutboxItem),
+      } as unknown as OutboxItem, by),
     queueDelete: (bookId, id, extra) =>
       queueOfflineDelete({
         ...extra,
