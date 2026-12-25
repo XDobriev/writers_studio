@@ -200,6 +200,14 @@ describe('статья', () => {
     expect(field.value).toBe('Улики');
   });
 
+  it.each(['назад', 'перезагрузка'])('категория, с которой не ушли, записывается: %s', async (how) => {
+    await open('?article=4');
+    await type(labelled<HTMLInputElement>('Категория'), 'Свидетели');
+    if (how === 'назад') await go('away');
+    else await act(async () => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })); });
+    expect(api.onUpdate).toHaveBeenCalledWith('4', { category: 'Свидетели' }, undefined);
+  });
+
   it('удаление — после подтверждения, открывается соседняя', async () => {
     api.onDeleteConfirmed.mockImplementation(async (id: string) => { articles = articles!.filter((x) => x.id !== id); });
     await open('?article=2');
@@ -229,6 +237,13 @@ describe('новая статья', () => {
     await open('?create=true');
     await click([...el.querySelectorAll('.en-row')].find((r) => r.textContent!.includes('Понятой')));
     expect(api.onDeleteConfirmed).toHaveBeenCalledWith('new');
+  });
+
+  it('не пустая, если вписана только категория', async () => {
+    await open('?create=true');
+    await type(labelled<HTMLInputElement>('Категория'), 'Свидетели');
+    await go('away');
+    expect(api.onDeleteConfirmed).not.toHaveBeenCalled();
   });
 
   it('фильтр и поиск не прячут новую статью', async () => {
@@ -265,6 +280,18 @@ describe('переименование категории', () => {
     expect(api.onRenameCategory).toHaveBeenCalledWith('Улики', 'Находки');
     expect(chips()).toContain('Находки');
     expect(rows()).toEqual(['Билет до Вятки', 'Синяя папка']);
+  });
+
+  it('незаписанная правка с прежней категорией не возвращает её', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    api.onUpdate.mockRejectedValue(new Error('сбой'));
+    await open('?article=4');
+    await type(labelled<HTMLInputElement>('Категория'), 'Улики');
+    await click(button('Улики'));
+    await click(labelled('Переименовать категорию'));
+    await type(labelled<HTMLInputElement>('Новое название категории'), 'Находки');
+    await click(button('Готово'));
+    expect(api.patchLocal).toHaveBeenLastCalledWith('4', { category: 'Находки' });
   });
 
   it('предупреждает, что статьи объединятся с существующей категорией', async () => {
@@ -332,8 +359,10 @@ describe('телефон', () => {
     expect(labelled<HTMLTextAreaElement>('Название статьи')!.value).toBe('Синяя папка');
     expect(rows()).toHaveLength(0);
     expect(labelled('Удалить статью')).not.toBeNull();
+    expect(document.activeElement).toBe(labelled('К списку статей'));
 
     await click(labelled('К списку статей'));
     expect(rows()).toHaveLength(4);
+    expect(document.activeElement?.textContent).toContain('Синяя папка');
   });
 });

@@ -67,6 +67,7 @@ describe('форма новой статьи', () => {
   it('своя категория снимает выбранную, а вписанная «улики» — это уже имеющиеся «Улики»', async () => {
     await open();
     await click(button('Архив'));
+    expect(button('Архив').className).toContain('chip--accent');
     await type('Своя категория', 'улики');
     expect(button('Архив').getAttribute('aria-pressed')).toBe('false');
     await click(button('Добавить'));
@@ -119,6 +120,14 @@ describe('статья уже есть', () => {
 });
 
 describe('закрытие', () => {
+  it('перезагрузка с набранным описанием спрашивает, с пустым — нет', async () => {
+    const leave = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+    await open();
+    expect(leave()).toBe(false);
+    await type('Описание', 'Набрано');
+    expect(leave()).toBe(true);
+  });
+
   it('Esc закрывает пустую форму сразу, с описанием — после вопроса', async () => {
     await open();
     await escape();

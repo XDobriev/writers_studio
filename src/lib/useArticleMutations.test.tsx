@@ -74,6 +74,31 @@ describe('создание', () => {
   });
 });
 
+describe('запись', () => {
+  const body = () => cached()[0].body;
+  const old = () => [a('папка', null, { body: 'Старое' })];
+  const saveDuring = async (during: () => void) => {
+    await mount(old());
+    api.patchLocal('папка', { body: 'Новое' });
+    net.update.mockImplementation(async (id: string, patch: object) => { during(); return { ...a(id, null), ...patch }; });
+    await act(async () => { await api.onUpdate('папка', { body: 'Новое' }); });
+  };
+
+  it('старый список, пришедший до ответа, не возвращает прежний текст', async () => {
+    await saveDuring(() => client.setQueryData(QUERY_KEYS.articles('b1'), old()));
+    expect(body()).toBe('Новое');
+  });
+  it('список, запрошенный до записи и пришедший после неё, тоже', async () => {
+    let answer!: (list: Article[]) => void;
+    const reads = vi.fn()
+      .mockImplementationOnce(() => new Promise<Article[]>((resolve) => { answer = resolve; }))
+      .mockImplementation(async () => [a('папка', null, { body: 'Новое' })]);
+    await saveDuring(() => { void client.fetchQuery({ queryKey: QUERY_KEYS.articles('b1'), queryFn: reads }).catch(() => {}); });
+    await act(async () => { answer(old()); await Promise.resolve(); });
+    expect(body()).toBe('Новое');
+  });
+});
+
 describe('удаление', () => {
   it('сбой бросает ошибку, возвращает статью и неотправленную правку', async () => {
     net.remove.mockRejectedValue(Object.assign(new Error('нет прав'), { code: '42501' }));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { hasAlias } from '../lib/characterNames';
 import { ARTICLE_TITLE_MAX, CATEGORY_MAX, resolveCategory, type Article, type ArticlePatch } from '../lib/encyclopedia';
 import { useAutoResize } from '../lib/useAutoResize';
@@ -42,11 +42,27 @@ export function ArticleEditor({
 
   // Категория записывается целиком: по буквам в фильтрах мелькали бы «У», «Ул», «Ули».
   const [categoryDraft, setCategoryDraft] = useState<string | null>(null);
+  const draftRef = useRef<string | null>(null);
+  const draftCategory = (value: string | null) => { draftRef.current = value; setCategoryDraft(value); };
   const commitCategory = (value: string) => {
     const next = resolveCategory(value, categories);
-    setCategoryDraft(null);
+    draftCategory(null);
     if (next !== article.category) onChange({ category: next });
   };
+  // «Назад» и перезагрузка снимают поле без blur. Раньше сохранения страницы: layout-очистка идёт
+  // до обычных, а capture — до её обработчиков ухода.
+  const leaveRef = useRef(() => {});
+  leaveRef.current = () => { if (draftRef.current !== null) commitCategory(draftRef.current); };
+  useLayoutEffect(() => {
+    const leave = () => leaveRef.current();
+    window.addEventListener('beforeunload', leave, { capture: true });
+    window.addEventListener('pagehide', leave, { capture: true });
+    return () => {
+      window.removeEventListener('beforeunload', leave, { capture: true });
+      window.removeEventListener('pagehide', leave, { capture: true });
+      leave();
+    };
+  }, []);
 
   useEffect(() => { if (isNew) titleRef.current?.focus(); }, [isNew]);
 
@@ -62,7 +78,7 @@ export function ArticleEditor({
           onChange={(e) => {
             // Выбор из подсказок записываем сразу: уйти с поля автор может и вместе со страницей.
             if (categories.includes(e.target.value)) commitCategory(e.target.value);
-            else setCategoryDraft(e.target.value);
+            else draftCategory(e.target.value);
           }}
           onBlur={() => { if (categoryDraft !== null) commitCategory(categoryDraft); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); titleRef.current?.focus(); } }}

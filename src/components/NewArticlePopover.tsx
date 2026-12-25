@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -58,6 +58,13 @@ export function NewArticlePopover({ bookId, articles, title: selected, anchor, o
     else onClose();
   };
   useEscapeToClose(!blocked, requestClose);
+  const typed = !!body.trim();
+  useEffect(() => {
+    if (!typed) return;
+    const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [typed]);
 
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -149,7 +156,7 @@ export function NewArticlePopover({ bookId, articles, title: selected, anchor, o
                   <button
                     key={c}
                     type="button"
-                    className={'chip' + (chosen === c ? ' chip--on' : '')}
+                    className={'chip' + (chosen === c ? ' chip--accent' : '')}
                     aria-pressed={chosen === c}
                     onClick={() => { setChosen(chosen === c ? null : c); setOwn(''); }}
                   >

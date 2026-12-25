@@ -82,6 +82,7 @@ export function ArticleList({
             <li key={a.id}>
               <button
                 type="button"
+                data-article-row={a.id}
                 className={'en-row' + (a.id === activeId ? ' en-row--on' : '')}
                 aria-current={a.id === activeId ? 'true' : undefined}
                 onClick={() => onSelect(a.id)}

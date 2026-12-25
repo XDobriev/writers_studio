@@ -61,6 +61,13 @@ export function useArticleMutations({
   const onUpdate = useCallback(async (id: string, patch: ArticlePatch, seen?: SeenText): Promise<{ offline: boolean }> => {
     if (!env) return { offline: false };
     const { offline } = await articlesMutations.update(env, id, patch, { optimistic: false, seen });
+    // Список, прочитанный до записи, несёт прежний текст: и уже пришедший, и ещё летящий.
+    const { queryClient } = env;
+    const queryKey = articlesAdapter.key(env.bookId);
+    const reading = queryClient.isFetching({ queryKey }) > 0;
+    if (reading) await queryClient.cancelQueries({ queryKey });
+    articlesMutations.patchCache(env, id, patch);
+    if (reading) void queryClient.invalidateQueries({ queryKey });
     return { offline };
   }, [env]);
 

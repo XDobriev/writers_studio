@@ -59,7 +59,10 @@ export default function Encyclopedia() {
   }, [error, clearError]);
 
   // Набранное, но ещё не записанное, лежит поверх списка: перечитанный список не сотрёт его под курсором.
-  const [unsaved, setUnsaved] = useState<Record<string, ArticlePatch>>({});
+  const [unsaved, setUnsavedState] = useState<Record<string, ArticlePatch>>({});
+  // То же без ожидания отрисовки: уходящей странице её уже не будет.
+  const unsavedRef = useRef(unsaved);
+  const setUnsaved = useCallback((next: Record<string, ArticlePatch>) => { unsavedRef.current = next; setUnsavedState(next); }, []);
   const articles = useMemo(
     () => loaded?.map((a) => (unsaved[a.id] ? { ...a, ...unsaved[a.id] } : a)),
     [loaded, unsaved],
@@ -95,7 +98,7 @@ export default function Encyclopedia() {
       try {
         const { offline } = await mutationsRef.current!.onUpdate(id, patch, seen);
         setSaveState(offline ? 'offline' : 'saved');
-        setUnsaved((all) => withoutSaved(all, id, patch));
+        setUnsaved(withoutSaved(unsavedRef.current, id, patch));
       } catch (e) {
         setSaveState('error');
         setError(e);
@@ -114,7 +117,7 @@ export default function Encyclopedia() {
 
   const change = (id: string, patch: ArticlePatch) => {
     const seen = patchLocal(id, patch);
-    setUnsaved((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
+    setUnsaved({ ...unsavedRef.current, [id]: { ...unsavedRef.current[id], ...patch } });
     setSaveState('saving');
     scheduleSave(id, patch, seen);
   };
@@ -127,8 +130,16 @@ export default function Encyclopedia() {
     hadQueuedRef.current = hasQueued;
   }, [hasQueued]);
 
-  // Другая статья: дописать прежнюю и не показывать на новой чужое «Сохранено».
   const activeId = active?.id ?? null;
+  // Уже 1024 px нажатая строка и кнопка «назад» исчезают вместе с фокусом: переносим его на то, что открылось.
+  const moveFocusRef = useRef<string | null>(null);
+  useEffect(() => {
+    const target = moveFocusRef.current;
+    moveFocusRef.current = null;
+    if (target) document.querySelector<HTMLElement>(target)?.focus();
+  }, [activeId]);
+
+  // Другая статья: дописать прежнюю и не показывать на новой чужое «Сохранено».
   const lastIdRef = useRef(activeId);
   useEffect(() => {
     if (lastIdRef.current === activeId) return;
@@ -141,7 +152,7 @@ export default function Encyclopedia() {
     isViewing: (id) => activeId === id,
     isEmpty: (id) => {
       const draft = articles?.find((a) => a.id === id);
-      return !!draft && isBlankArticle(draft);
+      return !!draft && isBlankArticle({ ...draft, ...unsavedRef.current[id] });
     },
     discard: (id) => onDeleteConfirmed(id).catch(setError),
   });
@@ -190,7 +201,7 @@ export default function Encyclopedia() {
             <div className="tb workspace-toolbar">
               <div className="collection-toolbar__title">
                 {single && showArticle ? (
-                  <button type="button" className="tb-btn" title="К списку статей" aria-label="К списку статей" onClick={() => openArticle(null)}>
+                  <button type="button" className="tb-btn" title="К списку статей" aria-label="К списку статей" onClick={() => { moveFocusRef.current = `[data-article-row="${active.id}"]`; openArticle(null); }}>
                     <Icon name="arrows" size={16} />
                   </button>
                 ) : isMobile && (
@@ -235,7 +246,10 @@ export default function Encyclopedia() {
                   <ArticleList
                     articles={filtered}
                     activeId={activeId}
-                    onSelect={openArticle}
+                    onSelect={(id) => {
+                      if (single) moveFocusRef.current = '[aria-label="К списку статей"]';
+                      openArticle(id);
+                    }}
                     query={query}
                     onQuery={setQuery}
                     categories={categories}
@@ -245,7 +259,12 @@ export default function Encyclopedia() {
                     onRenameCategory={readOnly ? undefined : async (from, to) => {
                       try {
                         await flush(); // начатая правка могла нести прежнюю категорию
-                        setFilter({ kind: 'named', name: await onRenameCategory(from, to) });
+                        const name = await onRenameCategory(from, to);
+                        // Не записалась — повтор вернул бы статью в прежнюю категорию.
+                        for (const [id, patch] of Object.entries(unsavedRef.current)) {
+                          if (patch.category === from) change(id, { category: name });
+                        }
+                        setFilter({ kind: 'named', name });
                       } catch (e) {
                         setError(e);
                         throw e;
