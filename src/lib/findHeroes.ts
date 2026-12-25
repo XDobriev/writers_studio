@@ -19,7 +19,8 @@ export interface FoundHero {
 
 const MIN_COUNT = 3;
 const MAX_FOUND = 60;
-const DEFAULT_SLICE_MS = 50;
+/** Короче 50 мс: дольше браузер уже считает заминкой. */
+const DEFAULT_SLICE_MS = 30;
 const TOKENS_PER_CHECK = 500;
 
 const TOKEN = /[А-ЯЁа-яё]+(?:-[А-ЯЁа-яё]+)*|[.!?…]+|\n|[^\s]/g;
