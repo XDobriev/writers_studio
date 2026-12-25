@@ -23,7 +23,7 @@ function useSettledArticle(article: Article): Article {
 }
 
 /** В каких главах встречается статья: фраза с первым упоминанием, нажатие открывает главу. */
-export function ArticleChapters({ article }: { article: Article }) {
+export function ArticleChapters({ article, readOnly }: { article: Article; readOnly: boolean }) {
   const settled = useSettledArticle(article);
   const { data, isPending, isError, refetch } = useChapterTextEntries(article.book_id, true);
   const [all, setAll] = useState(false);
@@ -46,7 +46,7 @@ export function ArticleChapters({ article }: { article: Article }) {
       ) : !data || isPending ? (
         <p className="en-hint">Ищем в главах…</p>
       ) : quotes.length === 0 ? (
-        <p className="en-hint">В главах пока не встречается. Если слово есть в тексте, впишите его форму в «Другие названия».</p>
+        <p className="en-hint">В главах пока не встречается.{!readOnly && ' Если слово есть в тексте, впишите его форму в «Другие названия».'}</p>
       ) : (
         <>
           {shown.map((q) => (

@@ -140,7 +140,7 @@ export function ArticleEditor({
         </span>
       </label>
 
-      <ArticleChapters article={article} />
+      <ArticleChapters article={article} readOnly={readOnly} />
     </article>
   );
 }

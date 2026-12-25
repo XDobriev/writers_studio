@@ -4595,6 +4595,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   .na-own, .na-body { font-size: 16px; } /* мельче 16 px iPhone увеличивает страницу при фокусе */
   .na-act .btn { min-height: 44px; }
   .bubble-menu { flex-wrap: wrap; max-width: calc(100vw - 16px); }
+  .bubble-sep:has(+ .bubble-article) { display: none; } /* кнопка уходит на вторую строку, черта висела бы в конце первой */
 }
 
 .loc-card {

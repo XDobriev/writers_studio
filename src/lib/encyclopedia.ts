@@ -39,7 +39,7 @@ export function deleteArticle(id: string): Promise<void> {
 }
 
 const fold = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase().replace(/ё/g, 'е');
-const byAlphabet = (x: string, y: string) => x.localeCompare(y, 'ru');
+const byAlphabet = (x: string, y: string) => x.localeCompare(y, 'ru', { numeric: true });
 
 /** Категории книги без повторов, по алфавиту. */
 export function articleCategories(articles: Pick<Article, 'category'>[]): string[] {

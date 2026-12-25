@@ -311,6 +311,8 @@ describe('читатель', () => {
     expect(api.onCreate).not.toHaveBeenCalled();
     expect(button('Новая статья')).toBeUndefined();
     expect(labelled('Удалить статью')).toBeNull();
+    expect(text()).toContain('В главах пока не встречается.');
+    expect(text()).not.toContain('впишите');
     expect([...el.querySelectorAll('textarea')].every((f) => f.readOnly)).toBe(true);
     expect(labelled<HTMLInputElement>('Категория')!.readOnly).toBe(true);
     expect(el.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(true);
