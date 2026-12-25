@@ -46,6 +46,25 @@ describe('FAQ лендинга', () => {
   });
 });
 
+describe('подвал лендинга', () => {
+  it('делит ссылки между столбцами поровну и не теряет ни одной страницы', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => { root.render(createElement(MemoryRouter, null, createElement(Landing))); });
+
+    const columns = [...host.querySelectorAll('.lnd-footer-grid > div')].slice(1);
+    expect(columns.map((c) => c.querySelectorAll('a').length)).toEqual([5, 4, 4]);
+    const hrefs = [...host.querySelectorAll('.lnd-footer-grid a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(expect.arrayContaining([
+      '#features', '/import-docx', '/svyazi-personazhey', '#pricing', '#faq',
+      '/anketa-personazha', '/generator-imen', '/avtorskiy-list', '/programmy-dlya-pisateley',
+      '/changelog', '/roadmap', 'https://t.me/avtorstudio_app', 'https://vk.com/avtorstudio_app',
+      '/login', '/login?tab=signup',
+    ]));
+  });
+});
+
 describe('разметка для поисковиков', () => {
   it('называет те же форматы экспорта, что и тарифы', () => {
     const html = readFileSync('index.html', 'utf8');
