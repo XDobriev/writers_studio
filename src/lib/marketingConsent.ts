@@ -20,19 +20,24 @@ export function shouldAskLetters(
 ): boolean {
   // Строго null: в профиле из старого кэша этих полей ещё нет, и ответ неизвестен.
   if (!profile || profile.marketing_consent || profile.letters_answered_at !== null || profile.marketing_consent_at !== null) return false;
-  if (canAutoStartTrial(profile) || isLettersDismissed(userId)) return false;
+  if (canAutoStartTrial(profile) || isAnsweredHere(userId)) return false;
   return (books ?? []).some((b) => startsAutoTrial(b, userId));
 }
 
-const dismissedKey = (userId: string) => `letters_question_${userId}`;
+const answeredKey = (userId: string) => `letters_question_${userId}`;
 
-function isLettersDismissed(userId: string): boolean {
-  try { return localStorage.getItem(dismissedKey(userId)) !== null; } catch { return false; }
+function isAnsweredHere(userId: string): boolean {
+  try { return localStorage.getItem(answeredKey(userId)) !== null; } catch { return false; }
 }
 
-/** «Не нужно»: на этом устройстве вопрос не вернётся, даже если ответ не дошёл до сервера. */
+/** На этом устройстве вопрос не вернётся: сразу после ответа страница может открыться со старым профилем из кэша. */
+export function markLettersAnswered(userId: string): void {
+  try { localStorage.setItem(answeredKey(userId), '1'); } catch { /* приватный режим */ }
+}
+
+/** «Не нужно»: вопрос не вернётся, даже если ответ не дошёл до сервера. */
 export function declineLetters(userId: string): void {
-  try { localStorage.setItem(dismissedKey(userId), '1'); } catch { /* приватный режим */ }
+  markLettersAnswered(userId);
   answerLetters(false).catch(() => { /* на другом устройстве спросим ещё раз */ });
 }
 

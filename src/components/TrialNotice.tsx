@@ -16,22 +16,22 @@ export function TrialNotice({ books }: { books: readonly Book[] | undefined }) {
   const { user } = useAuth();
   const { data: profile } = useProfile(user?.id);
   const [closed, setClosed] = useState<string | null>(null);
-  const [letters, setLetters] = useState<'ask' | 'done' | 'closed'>('ask');
+  const [letters, setLetters] = useState<'ask' | 'done' | 'edit' | 'closed'>('ask');
   const [plansOpen, setPlansOpen] = useState(false);
   const card = useRef<HTMLElement>(null);
 
   if (!user) return null;
   const trial = trialNotice(profile);
   const notice = trial && closed !== trial.kind && !isTrialNoticeDismissed(user.id, trial.kind) ? trial : null;
-  // После согласия профиль уже с ответом, но подтверждение должно остаться на экране.
-  const withLetters = letters === 'done' || (letters === 'ask' && shouldAskLetters(profile, books, user.id));
+  // После согласия профиль уже с ответом, но подтверждение и форма «Исправить адрес» должны остаться на экране.
+  const withLetters = letters === 'done' || letters === 'edit' || (letters === 'ask' && shouldAskLetters(profile, books, user.id));
   if (!notice && !withLetters) return null;
 
   const active = notice?.kind === 'active';
   const until = notice && new Date(notice.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 
   const decline = () => {
-    if (letters !== 'done') declineLetters(user.id);
+    if (letters === 'ask') declineLetters(user.id);
     setLetters('closed');
   };
   const close = () => {
@@ -65,11 +65,13 @@ export function TrialNotice({ books }: { books: readonly Book[] | undefined }) {
       {withLetters && (
         <div className={notice ? 'trial-note__letters' : undefined}>
           <h2 id="letters-title" className="trial-note__title">
-            {letters === 'done' ? 'Письма о вашей книге' : 'Присылать письма о вашей книге?'}
+            {letters === 'ask' ? 'Присылать письма о вашей книге?' : 'Письма о вашей книге'}
           </h2>
           {letters !== 'done' && <LettersList />}
-          <LettersForm onDone={() => setLetters('done')} onEdit={() => setLetters('ask')}>
-            <button type="button" className="btn btn--ghost" onClick={() => { decline(); card.current?.focus(); }}>Не нужно</button>
+          <LettersForm onDone={() => setLetters('done')} onEdit={() => setLetters('edit')}>
+            {letters === 'ask' && (
+              <button type="button" className="btn btn--ghost" onClick={() => { decline(); card.current?.focus(); }}>Не нужно</button>
+            )}
           </LettersForm>
         </div>
       )}

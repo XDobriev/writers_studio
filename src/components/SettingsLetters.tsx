@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../lib/auth';
-import { answerLetters, needsContactEmail } from '../lib/marketingConsent';
+import { answerLetters, markLettersAnswered, needsContactEmail } from '../lib/marketingConsent';
 import type { Profile } from '../lib/profiles';
 import { QUERY_KEYS } from '../lib/queries';
 import { LettersForm, LettersList } from './LettersForm';
@@ -20,6 +20,7 @@ export function SettingsLetters({ profile }: { profile: Profile | null | undefin
     setSaving(true); setError(null);
     try {
       await answerLetters(consent);
+      markLettersAnswered(user.id);
       queryClient.setQueryData<Profile | null>(QUERY_KEYS.profile(user.id), (prev) => prev ? {
         ...prev,
         marketing_consent: consent,

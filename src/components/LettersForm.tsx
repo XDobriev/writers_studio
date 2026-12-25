@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../lib/auth';
-import { answerLetters, needsContactEmail, requestContactEmail } from '../lib/marketingConsent';
+import { answerLetters, markLettersAnswered, needsContactEmail, requestContactEmail } from '../lib/marketingConsent';
 import type { Profile } from '../lib/profiles';
 import { QUERY_KEYS } from '../lib/queries';
 
@@ -47,6 +47,7 @@ export function LettersForm({ initialEmail = '', submitLabel = 'Присылат
     try {
       if (withEmail) await requestContactEmail(address);
       else await answerLetters(true);
+      markLettersAnswered(user.id);
       onDone?.();
       setSentTo(address);
       const now = new Date().toISOString();

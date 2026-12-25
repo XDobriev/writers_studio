@@ -116,6 +116,17 @@ it('проба давно закончилась: вопрос приходит 
   expect(rpc).toHaveBeenCalledWith('answer_letters', { p_consent: false });
 });
 
+it('после согласия вопрос не возвращается, даже если страница открылась со старым профилем из кэша', async () => {
+  state.profile = profileEndingIn(-60);
+  render(BOOKS);
+  agree();
+  await press('Присылать');
+  act(() => root.unmount());
+  host.remove();
+  render(BOOKS);
+  expect(host.innerHTML).toBe('');
+});
+
 it('крестик после согласия его не отменяет', async () => {
   state.profile = profileEndingIn(-60);
   render(BOOKS);
@@ -139,6 +150,11 @@ it('вошедшему через Telegram нужна почта: ошибка �
   invoke.mockResolvedValueOnce({ error: { context: { json: async () => ({ error: 'rate_limit' }) } } });
   await press('Присылать');
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('За сутки');
+  // После ответа профиль уже с согласием: форма не должна пропасть вместе с вопросом.
+  invoke.mockImplementationOnce(async () => {
+    state.profile = profileEndingIn(5, { ...answered, marketing_consent: true, contact_email_pending: 'anna@mail.ru' });
+    return { error: null };
+  });
   await press('Присылать');
   expect(invoke).toHaveBeenLastCalledWith('confirm-contact-email', { body: { email: 'anna@mail.ru' } });
   expect(rpc).not.toHaveBeenCalled();
@@ -146,4 +162,9 @@ it('вошедшему через Telegram нужна почта: ошибка �
   await press('Исправить адрес');
   expect(host.querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe('anna@mail.ru');
   expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+  // Согласие уже дано: отказ от писем теперь в настройках, крестик его не отменяет.
+  expect(button('Не нужно')).toBeUndefined();
+  act(() => host.querySelector<HTMLButtonElement>('.trial-note__close')!.click());
+  expect(host.innerHTML).toBe('');
+  expect(rpc).not.toHaveBeenCalled();
 });
