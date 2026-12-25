@@ -93,7 +93,7 @@ describe('/privacy — политика оператора', () => {
       expect(text).toContain(part);
     }
     expect(text).toContain('подтверждение регистрации');
-    expect(text).toContain('напоминания о книге');
+    expect(text).toContain('письма о книге и предложения');
     expect(container.querySelector('a[href="/consent"]')).not.toBeNull();
   });
 

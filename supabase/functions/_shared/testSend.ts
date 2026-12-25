@@ -1,7 +1,7 @@
 // Проверочное письмо рассылки ({"test_user_id"}): одному пользователю на его адрес, без отметок
 // об отправке. Общее для retention-email, weekly-report и founder-letter.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-import { isDeliverableEmail, sendEmail } from './email.ts';
+import { contactEmail, sendEmail } from './email.ts';
 import { json } from './http.ts';
 
 export type TestRecipient = { email: string; unsubscribeToken: string; name: string };
@@ -10,14 +10,18 @@ export type TestRecipient = { email: string; unsubscribeToken: string; name: str
 export async function testRecipient(db: SupabaseClient, userId: string): Promise<TestRecipient | Response> {
   const { data: auth, error: authErr } = await db.auth.admin.getUserById(userId);
   const user = auth?.user;
-  if (authErr || !user?.email || !isDeliverableEmail(user.email)) return json(404, { error: 'user not found or email not deliverable' });
+  if (authErr || !user) return json(404, { error: 'user not found or email not deliverable' });
 
-  const { data: profile } = await db.from('profiles').select('unsubscribe_token').eq('user_id', userId).maybeSingle();
-  const unsubscribeToken = (profile as { unsubscribe_token?: string } | null)?.unsubscribe_token;
+  const { data } = await db.from('profiles').select('unsubscribe_token, contact_email').eq('user_id', userId).maybeSingle();
+  const profile = data as { unsubscribe_token?: string; contact_email?: string | null } | null;
+  // Вошедшим через Telegram и VK письма идут на подтверждённую почту, как и в самих рассылках.
+  const email = contactEmail(user.email, profile?.contact_email);
+  if (!email) return json(404, { error: 'user not found or email not deliverable' });
+  const unsubscribeToken = profile?.unsubscribe_token;
   if (!unsubscribeToken) return json(409, { error: 'no unsubscribe token' });
 
   const meta = user.user_metadata ?? {};
-  return { email: user.email, unsubscribeToken, name: String(meta.full_name ?? meta.name ?? user.email.split('@')[0]) };
+  return { email, unsubscribeToken, name: String(meta.full_name ?? meta.name ?? email.split('@')[0]) };
 }
 
 /** dry_run — только тема, иначе отправка. preview и delivered — поля ответа конкретной функции. */

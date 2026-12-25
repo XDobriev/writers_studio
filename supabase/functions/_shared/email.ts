@@ -12,6 +12,16 @@ export function isDeliverableEmail(email: string | null | undefined): email is s
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && !e.endsWith('.local');
 }
 
+// То же правило, что в RPC create_book_invitation и request_contact_email: «x<имя@почта>» — тот же ящик под новой строкой.
+const NOT_IN_ADDRESS = /[<>()[\],;:"\\]|\.$/;
+
+/** Адрес, который ввёл человек: в нижнем регистре; null — письмо туда отправлять нельзя. */
+export function parseAddress(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const email = value.trim().toLowerCase();
+  return email.length <= 254 && isDeliverableEmail(email) && !NOT_IN_ADDRESS.test(email) ? email : null;
+}
+
 /**
  * Куда писать о деньгах (подтверждение, напоминание, неудачное списание) и что класть в Receipt:
  * адрес аккаунта, а если он синтетический (Telegram/VK) — адрес, введённый на странице
