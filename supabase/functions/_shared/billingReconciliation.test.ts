@@ -124,3 +124,47 @@ it('a hanging charge request does not stop the charges after it', async () => {
 
   expect(await response.json()).toMatchObject({ due: 2, charged: 1, failed: 0, unknown: 1 });
 }, 3000);
+
+it('об оплате с сайта без включённого тарифа пишет владельцу, даже когда автосписания выключены', async () => {
+  const env: Record<string, string> = {
+    SUPABASE_URL: 'https://project.example.test',
+    SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+    SCHEDULER_SECRET: 'scheduler-secret',
+    ROBOKASSA_MERCHANT_LOGIN: 'test-merchant',
+    ROBOKASSA_PASSWORD1: 'test-password',
+    ROBOKASSA_PASSWORD2: 'test-password2',
+    TELEGRAM_BOT_TOKEN: 'bot-token',
+    TELEGRAM_ADMIN_CHAT_ID: '1',
+  };
+  let handler!: (req: Request) => Promise<Response>;
+  vi.stubGlobal('Deno', {
+    env: { get: (name: string) => env[name] },
+    serve: (registered: typeof handler) => { handler = registered; },
+  });
+  const messages: string[] = [];
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const path = new URL(input).pathname;
+    switch (path) {
+      case '/rest/v1/feature_flags':
+        return Response.json([{ enabled: false }]);
+      case '/rest/v1/payments':
+        return Response.json([{ id: 'p1', inv_id: '123', user_id: 'u1', plan: 'pro', amount: 399 }]);
+      case '/rest/v1/admin_audit_log':
+        return init?.method === 'POST' ? new Response(null, { status: 201 }) : Response.json([]);
+      case '/botbot-token/sendMessage':
+        messages.push(JSON.parse(String(init?.body)).text);
+        return Response.json({ ok: true });
+      default:
+        return Response.json([]);
+    }
+  });
+  fetchOpState.mockResolvedValue({ resultCode: 0, stateCode: 100, opKey: 'op' });
+
+  await import('../billing-scheduler/index.ts');
+  const response = await handler(new Request(env.SUPABASE_URL + '/functions/v1/billing-scheduler', {
+    method: 'POST', headers: { Authorization: 'Bearer scheduler-secret' },
+  }));
+
+  expect(response.status).toBe(200);
+  expect(messages).toEqual([expect.stringContaining('счёт 123')]);
+});
