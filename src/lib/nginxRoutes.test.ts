@@ -44,3 +44,21 @@ describe('nginx: 404 для несуществующих адресов', () => 
     expect(conf).toMatch(/location @not_found \{\n\s*rewrite \^ \/index\.html break;\n\s*\}/);
   });
 });
+
+// Яндекс находит служебные страницы сам, по счётчику Метрики: 25.12.2026 так в базу попала /profile,
+// потому что её забыли в map $as_robots_tag. Поэтому страница либо в sitemap, либо закрыта noindex.
+describe('nginx: в поиск попадают только страницы из sitemap', () => {
+  const sitemap = fs.readFileSync('scripts/generate-sitemap.mjs', 'utf8');
+  const inSitemap = (path: string) => sitemap.includes(`loc: '${path}'`);
+  const robots = conf.match(/map \$request_uri \$as_robots_tag \{\n([\s\S]*?)\n\}/)?.[1] ?? '';
+  const hidden = [...robots.matchAll(/^\s*~(\*?)(\S+)\s+"noindex, nofollow";/gm)].map((m) => new RegExp(m[2], m[1] ? 'i' : ''));
+
+  it.each(routes)('%s: либо в sitemap, либо noindex', (path) => {
+    expect(hidden.some((re) => re.test(path))).toBe(!inSitemap(path));
+  });
+
+  // /Login открывается так же, как /login, значит и закрыт должен быть так же.
+  it('регистр в адресе не важен', () => {
+    expect(hidden.some((re) => re.test('/Login'))).toBe(true);
+  });
+});
