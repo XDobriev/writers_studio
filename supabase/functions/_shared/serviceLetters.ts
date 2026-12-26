@@ -1,13 +1,13 @@
-// Служебные письма (G-24, docs/email-map.md № 7, 10, 24, 25): проба Pro и подписка. Согласие не нужно,
-// поэтому в текстах нет цен, скидок и призыва купить. Тексты утвердил владелец 25.12.2026. Чистый модуль.
+// Служебные письма (G-24, G-29, docs/email-map.md № 7, 10, 11, 24, 25): приветствие, проба Pro и подписка.
+// Согласие не нужно, поэтому в текстах нет цен, скидок и призыва купить. Чистый модуль.
 import { escapeHtml } from './crypto.ts';
 import { emailLayout } from './emailLayout.ts';
 
 export type ServiceLetter = {
-  letter: 'trial_started' | 'trial_ending' | 'renewal_cancelled' | 'pro_ended';
-  /** Конец пробы или оплаченного периода. */
+  letter: 'welcome' | 'trial_started' | 'trial_ending' | 'renewal_cancelled' | 'pro_ended';
+  /** Конец пробы или оплаченного периода; у welcome — дата регистрации. */
   ends_at: string;
-  /** trial_started: 'auto' — проба включилась сама; pro_ended: 'declined' — банк отклонил оплату. */
+  /** welcome: 'has_book' — книга уже создана; trial_started: 'auto' — проба включилась сама; pro_ended: 'declined' — банк отклонил оплату. */
   variant: string | null;
 };
 
@@ -26,9 +26,27 @@ function day(iso: string, now: Date): string {
   return year(date) === year(now) || soon ? text : `${text} ${year(date)}`;
 }
 
-function content({ letter, ends_at, variant }: ServiceLetter, now: Date): { subject: string; title: string; lines: string[] } {
+function content({ letter, ends_at, variant }: ServiceLetter, now: Date): { subject: string; title: string; lines: string[]; button?: string } {
   const date = day(ends_at, now);
   switch (letter) {
+    // Имени автора в письме нет: почта при регистрации не подтверждена, чужой текст в письмо не пускаем.
+    case 'welcome':
+      return {
+        subject: 'Студия открыта',
+        title: 'Студия открыта',
+        lines: [
+          'Вы зарегистрировались в Авторской студии. Это хорошее место для книги.',
+          ...(variant === 'has_book'
+            ? ['Ваша книга уже на полке. Текст сохраняется сам, пока вы пишете.']
+            : [
+              'Чтобы начать, дайте книге название. Жанр, обложку и цель по словам можно добавить потом.',
+              'Если рукопись уже начата, загрузите её файлом DOCX, TXT или Markdown, и студия разделит её на главы.',
+            ]),
+          'Если что-то не получится, ответьте на это письмо.',
+          'Хамзат, автор студии',
+        ],
+        button: variant === 'has_book' ? undefined : 'Создать первую книгу',
+      };
     case 'trial_started':
       return {
         subject: `Неделя Pro включена до ${date}`,
@@ -80,18 +98,20 @@ function content({ letter, ends_at, variant }: ServiceLetter, now: Date): { subj
 }
 
 export function serviceLetterEmail(row: ServiceLetter, now: Date = new Date()): { subject: string; html: string; plaintext: string } {
-  const { subject, title, lines } = content(row, now);
+  const { subject, title, lines, button = 'Открыть студию' } = content(row, now);
   const note = row.letter === 'renewal_cancelled'
     ? 'Если вы этого не делали, напишите на support@avtorstudio.com'
-    : 'Это сообщение о вашем аккаунте. Вопросы: support@avtorstudio.com';
+    : row.letter === 'welcome'
+      ? 'Если вы не регистрировались в студии, напишите на support@avtorstudio.com'
+      : 'Это сообщение о вашем аккаунте. Вопросы: support@avtorstudio.com';
   return {
     subject,
     html: emailLayout({
       title,
       paragraphs: lines.map(escapeHtml),
-      button: { label: 'Открыть студию', href: 'https://avtorstudio.com/books' },
+      button: { label: button, href: 'https://avtorstudio.com/books' },
       note,
     }),
-    plaintext: [...lines, '', 'Открыть студию: https://avtorstudio.com/books', note].join('\n'),
+    plaintext: [...lines, '', `${button}: https://avtorstudio.com/books`, note].join('\n'),
   };
 }

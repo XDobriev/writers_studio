@@ -10,6 +10,7 @@ const letter = (name: ServiceLetter['letter'], variant: string | null = null, en
 const ALL = [
   letter('trial_started', 'auto'), letter('trial_started', 'manual'), letter('trial_ending'),
   letter('renewal_cancelled'), letter('pro_ended'), letter('pro_ended', 'declined'),
+  letter('welcome'), letter('welcome', 'has_book'),
 ];
 
 describe('тексты', () => {
@@ -17,6 +18,7 @@ describe('тексты', () => {
     expect(ALL.map((m) => m.subject)).toEqual([
       'Неделя Pro включена до 1 января', 'Неделя Pro включена до 1 января', 'Неделя Pro закончится 1 января',
       'Автопродление отключено, Pro до 1 января', 'Pro закончился, книги на месте', 'Pro закончился, книги на месте',
+      'Студия открыта', 'Студия открыта',
     ]);
     expect(letter('trial_ending').plaintext).toContain('закончится 1 января в 14:20 по Москве');
     expect(letter('trial_started', 'auto', '2026-12-31T22:00:00Z').subject).toContain('1 января');
@@ -27,6 +29,19 @@ describe('тексты', () => {
     expect(letter('trial_started', null).plaintext).toMatch(/^Вы включили/);
     expect(letter('pro_ended').plaintext).toMatch(/^Оплаченный период Pro закончился 1 января,/);
     expect(letter('pro_ended', 'declined').plaintext).toContain('банк отклонил оплату');
+  });
+
+  it('приветствие зовёт создать книгу, а у кого она есть — вернуться к ней', () => {
+    const fresh = letter('welcome');
+    expect(fresh.plaintext).toContain('дайте книге название');
+    expect(fresh.html).toContain('>Создать первую книгу</a>');
+    expect(fresh.plaintext).toContain('Создать первую книгу: https://avtorstudio.com/books');
+    const started = letter('welcome', 'has_book');
+    expect(started.plaintext).toContain('Ваша книга уже на полке');
+    expect(started.plaintext).not.toMatch(/дайте книге название|Создать первую книгу/);
+    expect(started.html).toContain('>Открыть студию</a>');
+    // Почту при регистрации никто не подтверждает: письмо может прийти постороннему.
+    for (const m of [fresh, started]) expect(m.plaintext).toContain('Если вы не регистрировались в студии');
   });
 
   it('далёкая дата годовой подписки названа с годом', () => {
@@ -94,7 +109,7 @@ describe('service-letters', () => {
 
   it('проверочные письма уходят на ящик студии, базу не трогают', async () => {
     const r = await run('{"samples":true}');
-    expect(r.body).toEqual({ samples: true, sent: 4, failed: 0 });
+    expect(r.body).toEqual({ samples: true, sent: 5, failed: 0 });
     expect(new Set(r.sent.flatMap((m) => m.to))).toEqual(new Set(['hello@avtorstudio.com']));
     expect(r.rpc).toEqual([]);
   });
