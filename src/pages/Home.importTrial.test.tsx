@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const server = vi.hoisted(() => ({
   profile: {} as Record<string, unknown>,
+  books: [] as Record<string, unknown>[],
   pendingFile: null as File | null,
   pendingHero: null as Record<string, unknown> | null,
   heroShown: false,
@@ -27,7 +28,7 @@ vi.mock('../lib/profiles', async (orig) => ({
 }));
 vi.mock('../lib/queries', async (orig) => ({
   ...(await orig<typeof import('../lib/queries')>()),
-  useBooks: () => ({ data: [{ id: 'demo', user_id: 'u', title: 'Пример', words: 0, genres: [], is_sample: true }], error: null, refetch: vi.fn() }),
+  useBooks: () => ({ data: server.books, error: null, refetch: vi.fn() }),
   useMyCollaborations: () => ({ data: {} }),
   useSeries: () => ({ data: [] }),
   useHasAnyCharacter: () => ({ data: false }),
@@ -94,6 +95,8 @@ const trial = () => ({
   trial_used: true,
 });
 
+const shelfBook = (is_sample: boolean) => ({ id: is_sample ? 'demo' : 'own', user_id: 'u', title: is_sample ? 'Пример' : 'Моя', words: 0, genres: [], is_sample });
+
 let path = '';
 const Where = () => { path = useLocation().pathname; return null; };
 
@@ -133,6 +136,7 @@ async function pickFile(file: File) {
 
 beforeEach(() => {
   server.profile = { ...free };
+  server.books = [shelfBook(true)];
   server.pendingFile = null;
   server.pendingHero = null;
   server.heroShown = false;
@@ -192,6 +196,46 @@ it('рукопись из калькулятора: импорт продолж�
   await click('Создать книгу');
   expect(path).toBe('/books/b1/found-heroes');
   expect(server.goal).toHaveBeenCalledWith('calc_book_created');
+});
+
+it('место под книгу занято: после включения пробы рукопись из калькулятора открывается сама', async () => {
+  server.books = [shelfBook(false)];
+  server.pendingFile = fb2();
+  await mount();
+  expect(dialog('2-я книга — попробуйте Pro бесплатно')).toBeTruthy();
+  expect(server.pendingFile).not.toBeNull();
+
+  await click('Включить 7 дней Pro бесплатно');
+  expect(await previewTitle()).toBe('Дождь в июле');
+  await click('Создать книгу');
+  expect(path).toBe('/books/b1/found-heroes');
+  expect(server.goal).toHaveBeenCalledWith('calc_book_created');
+  expect(server.pendingFile).toBeNull();
+});
+
+it('место под книгу занято: отказ стирает рукопись из калькулятора', async () => {
+  server.books = [shelfBook(false)];
+  server.pendingFile = fb2();
+  await mount();
+  await click('Отмена');
+  expect(server.pendingFile).toBeNull();
+  expect(document.querySelector('#import-title')).toBeNull();
+});
+
+it.each([['место занято', false], ['нужен Pro для FB2', true]])('уход к оплате (%s): рукопись из калькулятора ждёт и открывается с Pro', async (_, sampleOnly) => {
+  server.books = [shelfBook(sampleOnly)];
+  server.profile = { ...free, trial_used: true };
+  server.pendingFile = fb2();
+  await mount();
+  await click('Перейти на Pro →');
+  expect(server.pendingFile).not.toBeNull();
+
+  // Вернулся после оплаты: полка открывается заново.
+  act(() => root.unmount());
+  document.body.innerHTML = '';
+  server.profile = { ...free, plan: 'pro', plan_expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(), trial_used: true };
+  await mount();
+  expect(await previewTitle()).toBe('Дождь в июле');
 });
 
 it('архив книги после включения пробы открывается сам и восстанавливается целиком', async () => {
