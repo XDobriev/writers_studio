@@ -355,4 +355,79 @@ describe('cancel-subscription', () => {
     expect((await handler(request())).status).toBe(422);
     expect(patch(calls)).toBeUndefined();
   });
+
+  it('«Возобновить» после конца периода не включает списание обратно', async () => {
+    const { handler, calls } = await load(entry, {
+      ...profile('pro'),
+      'GET /rest/v1/profiles': () => Response.json({ plan: 'pro', recurring_inv_id: 'mandate', plan_expires_at: '2020-01-01T00:00:00Z' }),
+    });
+    expect((await handler(request('?resume=true'))).status).toBe(422);
+    expect(patch(calls)).toBeUndefined();
+  });
+
+  describe('пауза', () => {
+    const pause = (body: unknown) => new Request('https://x.test/cancel-subscription', {
+      method: 'PUT', headers: { Authorization: 'Bearer user-token' }, body: JSON.stringify(body),
+    });
+    const routes = (result: Record<string, unknown>): Routes => ({
+      ...profile('pro'),
+      'GET /auth/v1/user': () => Response.json({ id: USER, email: 'author@example.test' }),
+      'POST /rest/v1/rpc/set_subscription_pause': () => Response.json(result),
+      'POST /emails': () => Response.json({ id: 'mail' }),
+    });
+    const paused = {
+      status: 'paused', plan_expires_at: '2027-01-20T09:00:00Z', paused_until: '2027-03-20T09:00:00Z',
+      grandfathered: true, billing_email: null,
+    };
+
+    it('оформляет паузу, записывает причину и шлёт письмо с датой и суммой', async () => {
+      const background: Promise<unknown>[] = [];
+      vi.stubGlobal('EdgeRuntime', { waitUntil: (p: Promise<unknown>) => { background.push(p); } });
+      const { handler, calls, bodies } = await load(entry, routes(paused), { RESEND_API_KEY: 'resend-key' });
+      const response = await handler(pause({ months: 2, reason: 'not_writing' }));
+      await Promise.all(background);
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ status: 'paused', paused_until: '2027-03-20T09:00:00Z' });
+      expect(bodies('POST /rest/v1/rpc/set_subscription_pause')).toEqual([{ p_user_id: USER, p_months: 2 }]);
+      // Отмены не было: продление включено, письма об отмене нет.
+      expect(patch(calls)).toBeUndefined();
+      expect(bodies('POST /rest/v1/cancellation_reasons'))
+        .toEqual([expect.objectContaining({ user_id: USER, reason: 'not_writing', plan: 'pro_pause' })]);
+      const mail = bodies('POST /emails')[0] as { to: string[]; text: string };
+      expect(mail.to).toEqual(['author@example.test']);
+      expect(mail.text).toContain('20 января 2027');
+      expect(mail.text).not.toContain('г..');
+      expect(mail.text.replace(/\s/g, ' ')).toContain('20 марта 2027 г. спишем 290 ₽');
+    });
+
+    it('вернуться раньше: ни причины, ни письма', async () => {
+      const { handler, bodies, keys } = await load(entry, routes({ status: 'resumed', paused_until: null }));
+      expect((await handler(pause({ months: 0 }))).status).toBe(200);
+      expect(bodies('POST /rest/v1/rpc/set_subscription_pause')).toEqual([{ p_user_id: USER, p_months: 0 }]);
+      expect(keys()).not.toContain('POST /emails');
+      expect(keys()).not.toContain('POST /rest/v1/cancellation_reasons');
+    });
+
+    it.each(['not_eligible', 'renewal_started', 'not_paused'])('отказ базы %s: 409 без писем', async (status) => {
+      const { handler, keys } = await load(entry, routes({ status }));
+      const response = await handler(pause({ months: 1, reason: 'price' }));
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: status });
+      expect(keys()).not.toContain('POST /emails');
+      expect(keys()).not.toContain('POST /rest/v1/cancellation_reasons');
+    });
+
+    it.each([{ months: 4 }, { months: '1' }, {}])('тело %j: 400, базу не трогаем', async (body) => {
+      const { handler, keys } = await load(entry, routes(paused));
+      expect((await handler(pause(body))).status).toBe(400);
+      expect(keys()).not.toContain('POST /rest/v1/rpc/set_subscription_pause');
+    });
+
+    it('браузеру разрешён PUT', async () => {
+      const { handler } = await load(entry);
+      const response = await handler(new Request('https://x.test/cancel-subscription', { method: 'OPTIONS' }));
+      expect(response.headers.get('Access-Control-Allow-Methods')).toContain('PUT');
+    });
+  });
 });

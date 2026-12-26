@@ -69,3 +69,45 @@ describe('deriveEntitlements', () => {
     expect(e.annualRenewal).toEqual({ date: '2030-07-01T00:00:00Z', amount: 3490 });
   });
 });
+
+describe('deriveEntitlements: пауза подписки', () => {
+  const paused = {
+    plan: 'pro', recurring_inv_id: '1', billing_attempts: 0, cancel_at_period_end: false,
+    plan_expires_at: '2030-05-20T00:00:00Z', paused_until: '2030-07-20T00:00:00Z',
+  };
+
+  it('после конца периода — Free, карта на месте, это не сбой продления', () => {
+    const e = deriveEntitlements(paused, now);
+    expect(e).toMatchObject({ plan: 'free', isPro: false, hasRecurring: true, renewalFailed: false });
+    expect(e.pause).toEqual({ until: '2030-07-20T00:00:00Z', state: 'paused' });
+  });
+
+  it('пока период оплачен — Pro и пауза впереди', () => {
+    const e = deriveEntitlements({ ...paused, plan_expires_at: '2030-06-20T00:00:00Z' }, now);
+    expect(e).toMatchObject({ plan: 'pro', pause: { state: 'paused' } });
+  });
+
+  it('в день списания по Москве и после возврата — ждём списания', () => {
+    // 21:30 UTC 31 мая — это уже 1 июня в Москве, то есть «сегодня».
+    for (const paused_until of ['2030-05-31T21:30:00Z', '2030-06-01T20:00:00Z', '2030-05-25T00:00:00Z']) {
+      expect(deriveEntitlements({ ...paused, paused_until }, now).pause?.state).toBe('due');
+    }
+    expect(deriveEntitlements({ ...paused, paused_until: '2030-06-01T21:30:00Z' }, now).pause?.state).toBe('paused');
+  });
+
+  it('списание после паузы не прошло', () => {
+    const e = deriveEntitlements({ ...paused, paused_until: '2030-05-30T00:00:00Z', billing_attempts: 1 }, now);
+    expect(e).toMatchObject({ renewalFailed: true, pause: { state: 'failed' } });
+  });
+
+  it.each([
+    ['отменена', { cancel_at_period_end: true }],
+    ['без карты', { recurring_inv_id: null }],
+    ['уже Free', { plan: 'free' }],
+    ['Lifetime', { plan: 'lifetime' }],
+    ['идёт списание', { renewal_pending: true, billing_attempts: 1 }],
+    ['паузы нет', { paused_until: null }],
+  ])('не пауза: %s', (_name, patch) => {
+    expect(deriveEntitlements({ ...paused, ...patch }, now).pause).toBeNull();
+  });
+});

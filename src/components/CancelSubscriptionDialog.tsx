@@ -1,23 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
-import { CANCEL_REASONS, type CancelReason } from '../lib/cancellations';
+import { CANCEL_REASONS, PAUSE_MONTHS, PAUSE_REASONS, type CancelReason, type PauseMonths } from '../lib/cancellations';
+import { addMonths } from '../lib/checkout';
+import { plural } from '../lib/i18n';
+import { formatRub } from '../lib/pricing';
 import { Dialog } from './Dialog';
+
+/** Паузу предлагаем, только когда сервер её примет: месячный Pro с картой в оплаченном периоде. */
+export interface PauseOffer {
+  expiresAt: string;
+  amount: number;
+  /** Назначен переход на годовой Pro: пауза его отменит. */
+  annualScheduled: boolean;
+  onPause: (months: PauseMonths, reason: CancelReason, comment: string) => void | Promise<void>;
+}
 
 interface Props {
   open: boolean;
   expiresFormatted: string | null;
   loading: boolean;
+  pauseOffer?: PauseOffer | null;
   onConfirm: (reason: CancelReason, comment: string) => void | Promise<void>;
   onClose: () => void;
 }
 
-export function CancelSubscriptionDialog({ open, expiresFormatted, loading, onConfirm, onClose }: Props) {
+const months = (count: number) => `${count} ${plural(count, 'месяц', 'месяца', 'месяцев')}`;
+
+export function CancelSubscriptionDialog({ open, expiresFormatted, loading, pauseOffer, onConfirm, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [reason, setReason] = useState<CancelReason | null>(null);
   const [comment, setComment] = useState('');
+  const [pauseMonths, setPauseMonths] = useState<PauseMonths>(1);
 
   useEffect(() => {
-    if (!open) { setReason(null); setComment(''); }
+    if (!open) { setReason(null); setComment(''); setPauseMonths(1); }
   }, [open]);
+
+  const offer = reason && PAUSE_REASONS.has(reason) ? pauseOffer : null;
+  const resumeDate = offer && addMonths(new Date(offer.expiresAt), pauseMonths)
+    .toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' });
 
   return (
     <Dialog
@@ -53,6 +73,40 @@ export function CancelSubscriptionDialog({ open, expiresFormatted, loading, onCo
         ))}
       </fieldset>
 
+      {offer && (
+        <fieldset style={{ border: '1px solid var(--border-soft)', borderRadius: 'var(--r-3)', padding: '4px 14px 14px', margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <legend className="label" style={{ padding: '0 6px' }}>Или взять паузу</legend>
+          <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 16 }}>
+            {PAUSE_MONTHS.map(count => (
+              <label key={count} className="cancel-reason">
+                <input
+                  type="radio"
+                  name="pause-months"
+                  className="as-radio"
+                  checked={pauseMonths === count}
+                  onChange={() => setPauseMonths(count)}
+                />
+                <span>{months(count)}</span>
+              </label>
+            ))}
+          </div>
+          <p className="dialog__desc" style={{ margin: 0 }}>
+            До {expiresFormatted} действует Pro, потом будет бесплатный план: всё написанное останется, списаний нет.
+            {' '}{resumeDate} спишем {formatRub(offer.amount)} с той же карты, и Pro вернётся.
+            Вернуться раньше или отменить подписку можно в любой момент в настройках.
+            {offer.annualScheduled && ' Назначенный переход на годовой Pro отменится.'}
+          </p>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            disabled={loading}
+            onClick={() => { if (reason) void offer.onPause(pauseMonths, reason, comment); }}
+          >
+            Поставить на паузу
+          </button>
+        </fieldset>
+      )}
+
       <div>
         <label className="label" htmlFor="cancel-comment" style={{ display: 'block', marginBottom: 6 }}>
           Что стоило бы поправить? <span style={{ color: 'var(--ink-4)', textTransform: 'none', letterSpacing: 0 }}>— по желанию</span>
@@ -77,7 +131,7 @@ export function CancelSubscriptionDialog({ open, expiresFormatted, loading, onCo
           className="btn btn--danger-ghost"
         >
           {loading && <span className="btn-spinner btn-spinner--danger" />}
-          {loading ? 'Отменяем…' : 'Отменить подписку'}
+          {loading ? 'Подождите…' : offer ? 'Отменить совсем' : 'Отменить подписку'}
         </button>
       </div>
     </Dialog>

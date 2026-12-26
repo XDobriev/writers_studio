@@ -1066,6 +1066,8 @@ export type Database = {
           marketing_consent_at: string | null
           offers_consent: boolean
           onboarded_at: string | null
+          paused_for_expiry: string | null
+          paused_until: string | null
           pd_consent_at: string | null
           pd_consent_revision: string | null
           plan: string
@@ -1107,6 +1109,8 @@ export type Database = {
           marketing_consent_at?: string | null
           offers_consent?: boolean
           onboarded_at?: string | null
+          paused_for_expiry?: string | null
+          paused_until?: string | null
           pd_consent_at?: string | null
           pd_consent_revision?: string | null
           plan?: string
@@ -1148,6 +1152,8 @@ export type Database = {
           marketing_consent_at?: string | null
           offers_consent?: boolean
           onboarded_at?: string | null
+          paused_for_expiry?: string | null
+          paused_until?: string | null
           pd_consent_at?: string | null
           pd_consent_revision?: string | null
           plan?: string
@@ -1634,6 +1640,7 @@ export type Database = {
           plan_expires_at: string
           plan_interval: string
           renewal_amount: number | null
+          resumes: boolean
           user_id: string
         }[]
       }
@@ -1711,6 +1718,10 @@ export type Database = {
         Returns: undefined
       }
       set_lifetime_slots: { Args: { new_value: number }; Returns: undefined }
+      set_subscription_pause: {
+        Args: { p_months: number; p_user_id: string }
+        Returns: Json
+      }
       set_user_plan: {
         Args: { new_plan: string; target_user_id: string }
         Returns: undefined

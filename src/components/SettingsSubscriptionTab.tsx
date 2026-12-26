@@ -35,11 +35,20 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
     refundPayment, openRefundConfirm, closeRefundConfirm, handleRefund,
     cancelLoading, cancelError, cancelConfirmOpen, setCancelConfirmOpen,
     handleCancel, handleResume,
+    pause, cancelNotice, handlePause, handlePauseEnd,
   } = useSubscription(userId, isActive);
+  const [returnConfirmOpen, setReturnConfirmOpen] = useState(false);
 
   const expiresFormatted = planExpiresAt
     ? new Date(planExpiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
+  const periodEnded = !!planExpiresAt && Date.parse(planExpiresAt) <= Date.now();
+  // Дата паузы — по Москве: в этот день планировщик спишет карту.
+  const pauseDate = pause ? new Date(pause.until).toLocaleDateString('ru-RU', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow',
+  }) : null;
+  const monthlySum = formatRub(proPrice('monthly', grandfathered));
+  const nextSum = formatRub(annualRenewalAmount ?? proPrice(planInterval, grandfathered));
   const trialExpiresFormatted = trialEndsAt
     ? new Date(trialEndsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
@@ -50,8 +59,17 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
   const annualDateLabel = annualDate ? new Date(annualDate).toLocaleDateString('ru-RU', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow',
   }) : null;
-  const canScheduleAnnual = !refundInProgress && plan === 'pro' && !isTrial && planInterval === 'monthly' && hasRecurring
+  const canScheduleAnnual = !refundInProgress && !pause && plan === 'pro' && !isTrial && planInterval === 'monthly' && hasRecurring
     && !cancelAtPeriodEnd && !renewalPending && annualDateLabel !== null;
+  const pauseOffer = plan === 'pro' && !isTrial && planInterval === 'monthly' && hasRecurring && !pause
+    && !cancelAtPeriodEnd && !renewalPending && planExpiresAt && !periodEnded
+    ? { expiresAt: planExpiresAt, amount: proPrice('monthly', grandfathered), annualScheduled: annualRenewalAmount !== null, onPause: handlePause }
+    : null;
+  const cancelErrorLine = cancelError && (
+    <p role="alert" style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--danger)', margin: '2px 0 0', textAlign: 'center' }}>
+      {cancelError}
+    </p>
+  );
   const canUndoAnnual = !refundInProgress && annualRenewalAmount !== null && !cancelAtPeriodEnd && !renewalPending && !renewalFailed;
   const confirmedAnnualTerms = annualConsent && canScheduleAnnual && annualRenewalAmount === null
     && annualConsent.date === annualDate && annualConsent.amount === annualPrice && annualConsent.userId === userId
@@ -85,8 +103,10 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
         {planLoaded && renewalFailed && (
           <div className="sub-alert" role="alert">
             <p className="sub-alert__text">
-              Не удалось продлить подписку: автосписание не прошло{expiresFormatted ? ` (срок истёк ${expiresFormatted})` : ''}.
-              Оплатите Pro новой картой — доступ вернётся сразу.
+              {pause
+                ? 'Не удалось вернуть Pro после паузы: автосписание не прошло.'
+                : `Не удалось продлить подписку: автосписание не прошло${expiresFormatted ? ` (срок истёк ${expiresFormatted})` : ''}.`}
+              {' '}Оплатите Pro новой картой — доступ вернётся сразу.
             </p>
             <button className="btn btn--primary" style={{ fontSize: 'var(--fs-ui)', height: 38 }} onClick={() => setUpgradeOpen(true)}>
               Оплатить Pro
@@ -116,7 +136,9 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                           : cancelAtPeriodEnd
                           ? `Отменена · доступ до ${expiresFormatted}`
                           : renewalPending ? 'Проверяем автосписание · доступ к Pro сохраняется'
-                          : `${hasRecurring ? 'Следующее списание' : 'Активна до'} ${annualRenewalAt ? annualDateLabel : expiresFormatted}`
+                          : pause ? `Pro действует до ${expiresFormatted}, потом пауза`
+                          : hasRecurring ? `Следующее списание ${annualRenewalAt ? annualDateLabel : expiresFormatted} · ${nextSum}`
+                          : `Активна до ${expiresFormatted}`
                         }
                       </div>
                     )}
@@ -158,7 +180,39 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                   </div>
                 )}
 
-                {plan === 'free' && !canUndoAnnual && (
+                {pause && !refundInProgress && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {pause.state !== 'failed' && (
+                      <p role="status" style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>
+                        {pause.state === 'paused'
+                          ? `Пауза до ${pauseDate} — в этот день спишем ${monthlySum} с той же карты, и Pro вернётся.`
+                          : `Пауза закончилась: спишем ${monthlySum} с той же карты в течение суток, после оплаты вернётся Pro.`}
+                      </p>
+                    )}
+                    {pause.state === 'paused' && (
+                      <button
+                        className="btn btn--ghost"
+                        style={{ fontSize: 'var(--fs-ui)', height: 38 }}
+                        onClick={() => { if (periodEnded) setReturnConfirmOpen(true); else void handlePauseEnd(); }}
+                        disabled={cancelLoading}
+                      >
+                        {periodEnded ? 'Вернуться сейчас' : 'Убрать паузу'}
+                      </button>
+                    )}
+                    <button
+                      className="btn btn--ghost"
+                      style={{ fontSize: 'var(--fs-ui)', height: 38, color: 'var(--ink-3)' }}
+                      onClick={() => setCancelConfirmOpen(true)}
+                      disabled={cancelLoading}
+                    >
+                      Отменить подписку
+                    </button>
+                    {cancelErrorLine}
+                  </div>
+                )}
+                {cancelNotice && <p role="status" style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>{cancelNotice}</p>}
+
+                {plan === 'free' && !canUndoAnnual && (!pause || pause.state === 'failed') && (
                   <button
                     className="btn btn--primary"
                     onClick={() => setUpgradeOpen(true)}
@@ -230,7 +284,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                     )}
 
                     {/* Отмена / Возобновление — только для рекуррентных подписчиков */}
-                    {hasRecurring && !refundInProgress && (
+                    {hasRecurring && !refundInProgress && !pause && (
                       cancelAtPeriodEnd ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           <button
@@ -241,11 +295,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                           >
                             {cancelLoading ? 'Возобновляем…' : 'Возобновить подписку'}
                           </button>
-                          {cancelError && (
-                            <p style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--danger)', margin: '2px 0 0', textAlign: 'center' }}>
-                              {cancelError}
-                            </p>
-                          )}
+                          {cancelErrorLine}
                         </div>
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -257,11 +307,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                           >
                             Отменить подписку
                           </button>
-                          {cancelError && (
-                            <p style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--danger)', margin: '2px 0 0', textAlign: 'center' }}>
-                              {cancelError}
-                            </p>
-                          )}
+                          {cancelErrorLine}
                         </div>
                       )
                     )}
@@ -306,10 +352,24 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
 
       <CancelSubscriptionDialog
         open={cancelConfirmOpen}
-        expiresFormatted={expiresFormatted}
+        expiresFormatted={periodEnded ? null : expiresFormatted}
         loading={cancelLoading}
+        pauseOffer={pauseOffer}
         onConfirm={handleCancel}
         onClose={() => setCancelConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={returnConfirmOpen}
+        tone="primary"
+        message={`Вернуться из паузы сейчас?\nСпишем ${monthlySum} с той же карты в течение суток, Pro вернётся после оплаты.`}
+        confirmLabel="Вернуться"
+        onConfirm={async () => {
+          const failure = await handlePauseEnd();
+          if (failure) throw new Error(failure);
+          setReturnConfirmOpen(false);
+        }}
+        onCancel={() => setReturnConfirmOpen(false)}
       />
 
       <ConfirmDialog

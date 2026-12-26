@@ -68,12 +68,14 @@ type ReminderRow = {
   plan_interval: BillingInterval;
   grandfathered: boolean;
   renewal_amount: number | null;
+  /** Списание в конце паузы: plan_expires_at здесь — дата возобновления. */
+  resumes: boolean;
 };
 
 function reminderEmail(r: ReminderRow): { subject: string; html: string; plaintext: string } {
   const sum = formatRubles(Number(r.renewal_amount ?? priceFor(planForInterval(r.plan_interval), r.grandfathered)));
   const period = r.plan_interval === 'annual' ? 'год' : 'месяц';
-  return billingReminderEmail(r.plan_expires_at, sum, period);
+  return billingReminderEmail(r.plan_expires_at, sum, period, r.resumes);
 }
 
 Deno.serve(async (req) => {

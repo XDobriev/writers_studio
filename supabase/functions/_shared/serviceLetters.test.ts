@@ -31,6 +31,14 @@ describe('тексты', () => {
     expect(letter('pro_ended', 'declined').plaintext).toContain('банк отклонил оплату');
   });
 
+  it('отмена из паузы — письмо об отмене, а не «период закончился»', () => {
+    const cancelled = letter('pro_ended', 'cancelled');
+    expect(cancelled.subject).toBe('Подписка Pro отменена, книги на месте');
+    expect(cancelled.plaintext).toMatch(/^Вы отменили подписку Pro\. Новых списаний не будет\./);
+    expect(cancelled.plaintext).not.toContain('закончился');
+    expect(cancelled.plaintext).not.toContain('₽');
+  });
+
   it('приветствие зовёт создать книгу, а у кого она есть — вернуться к ней', () => {
     const fresh = letter('welcome');
     expect(fresh.plaintext).toContain('дайте книге название');

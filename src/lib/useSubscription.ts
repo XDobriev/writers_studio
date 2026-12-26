@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
-import { deriveEntitlements, type Profile } from './profiles';
+import { deriveEntitlements, type Profile, type SubscriptionPause } from './profiles';
 import { QUERY_KEYS, useProfile } from './queries';
 import type { BillingInterval } from './pricing';
-import type { CancelReason } from './cancellations';
+import type { CancelReason, PauseMonths } from './cancellations';
 
 export type Plan = 'free' | 'pro' | 'lifetime';
 
@@ -61,6 +61,12 @@ export interface UseSubscriptionResult {
   setCancelConfirmOpen: (v: boolean) => void;
   handleCancel: (reason: CancelReason, comment: string) => Promise<void>;
   handleResume: () => Promise<boolean>;
+  pause: SubscriptionPause | null;
+  /** Что сказать после отмены, когда оплаченного периода уже нет и экран просто стал бесплатным. */
+  cancelNotice: string | null;
+  handlePause: (months: PauseMonths, reason: CancelReason, comment: string) => Promise<void>;
+  /** Вернуться из паузы раньше. null — вышло, иначе причина сбоя (она же в cancelError). */
+  handlePauseEnd: () => Promise<string | null>;
 }
 
 export function useSubscription(userId: string | undefined, fetchPayments: boolean): UseSubscriptionResult {
@@ -97,6 +103,7 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   const [cancelLoading, setCancelLoading] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelNotice, setCancelNotice] = useState<string | null>(null);
 
   /**
    * Что показать в блоке возврата. Пока возврат по текущей подписке не завершён (refunded_at есть,
@@ -248,12 +255,16 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
         let errCode: string | undefined;
         try { errCode = ((await (error as unknown as { context: Response }).context.json()) as { error?: string }).error; } catch { /* ignore */ }
         if (errCode === 'no_recurring') throw new Error('У вашей подписки нет автопродления.');
+        if (errCode === 'period_ended') {
+          await refreshProfile();
+          throw new Error('Оплаченный период уже закончился. Оформите Pro заново.');
+        }
         throw new Error(resume ? 'Не удалось возобновить подписку.' : 'Не удалось отменить подписку.');
       }
       const expiresAt = (data as { expires_at?: string })?.expires_at ?? null;
       patchProfile({
         cancel_at_period_end: !resume,
-        ...(!resume && { annual_renewal_at: null, annual_renewal_amount: null, renewal_pending: false }),
+        ...(!resume && { annual_renewal_at: null, annual_renewal_amount: null, renewal_pending: false, paused_until: null }),
         ...(expiresAt && { plan_expires_at: expiresAt }),
       });
       void refreshProfile();
@@ -270,10 +281,53 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   // Причину отмены пишет cancel-subscription (service role) только после успешной отмены:
   // клиентский INSERT в cancellation_reasons отозван (20261022000100).
   const handleCancel = async (reason: CancelReason, comment: string) => {
-    await invokeCancelToggle(false, { reason, comment: comment.trim().slice(0, 2000) });
+    const ended = !!ent.planExpiresAt && Date.parse(ent.planExpiresAt) <= Date.now();
+    const done = await invokeCancelToggle(false, { reason, comment: comment.trim().slice(0, 2000) });
+    if (done && ended) setCancelNotice('Подписка отменена, списаний не будет.');
   };
 
   const handleResume = () => invokeCancelToggle(true);
+
+  /** months 0 — вернуться из паузы. PUT, а не POST: прежняя функция на POST отменила бы подписку. */
+  const invokePause = async (months: PauseMonths | 0, extra?: { reason: CancelReason; comment: string }): Promise<string | null> => {
+    setCancelLoading(true);
+    setCancelError(null);
+    try {
+      const { data, error } = await supabase.functions.invoke<{ paused_until: string | null }>(
+        'cancel-subscription', { method: 'PUT', body: { months, ...extra } },
+      );
+      if (error || !data) {
+        let errCode: string | undefined;
+        try { errCode = ((await (error as unknown as { context: Response }).context.json()) as { error?: string }).error; } catch { /* ignore */ }
+        if (errCode === 'renewal_started') {
+          throw new Error('Списание за следующий период уже началось, поставить на паузу нельзя. Отменить подписку можно как обычно.');
+        }
+        if (errCode === 'not_eligible' || errCode === 'not_paused') {
+          await refreshProfile();
+          throw new Error(months === 0 ? 'Паузы уже нет.' : 'Сейчас поставить подписку на паузу нельзя.');
+        }
+        throw new Error(months === 0 ? 'Не удалось снять паузу. Попробуйте ещё раз.' : 'Не удалось поставить на паузу. Попробуйте ещё раз.');
+      }
+      patchProfile({
+        paused_until: data.paused_until,
+        ...(months !== 0 && { annual_renewal_at: null, annual_renewal_amount: null, billing_attempts: 0 }),
+      });
+      void refreshProfile();
+      return null;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Ошибка';
+      setCancelError(message);
+      return message;
+    } finally {
+      setCancelLoading(false);
+      setCancelConfirmOpen(false);
+    }
+  };
+
+  const handlePause = async (months: PauseMonths, reason: CancelReason, comment: string) => {
+    await invokePause(months, { reason, comment: comment.trim().slice(0, 2000) });
+  };
+  const handlePauseEnd = () => invokePause(0);
 
   return {
     plan: ent.plan, planExpiresAt: ent.planExpiresAt, planInterval: ent.planInterval,
@@ -286,5 +340,6 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
     openRefundConfirm: setRefundPayment, closeRefundConfirm: () => setRefundPayment(null), handleRefund,
     cancelLoading, cancelError, cancelConfirmOpen, setCancelConfirmOpen,
     handleCancel, handleResume,
+    pause: ent.pause, cancelNotice, handlePause, handlePauseEnd,
   };
 }
