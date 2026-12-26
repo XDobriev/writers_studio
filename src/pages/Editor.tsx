@@ -98,7 +98,7 @@ export default function Editor() {
   }
 
   return (
-    <div style={{ height: '100dvh', overflow: 'hidden', position: 'relative' }}>
+    <div style={{ height: 'calc(100dvh - var(--cookie-banner-space, 0px))', overflow: 'hidden', position: 'relative' }}>
       <SearchJumpContext.Provider value={searchJump.value}>
       <EditorHybrid
         defaultMode="studio"

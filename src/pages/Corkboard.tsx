@@ -385,7 +385,7 @@ export default function Corkboard() {
 
   return (
     <WithMode>
-      <div className="as as-app as-app--no-right" style={{ height: '100%' }}>
+      <div className="as as-app as-app--no-right">
         {!isMobile && <Sidebar book={book} subtitle={summary}>
           <div className="sb-tabs">
             <button className="sb-tab" onClick={() => bookId && navigate(`/books/${bookId}/outline`)}>Структура</button>

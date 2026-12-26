@@ -217,7 +217,7 @@ export default function Timeline() {
     <WithMode>
       <div
         className="as as-app as-app--no-right"
-        style={{ height: '100%', gridTemplateColumns: isMobile ? '1fr' : undefined }}
+        style={{ gridTemplateColumns: isMobile ? '1fr' : undefined }}
       >
         {!isMobile && (
           <Sidebar book={book} subtitle={`хронология · ${events.length}`}><></></Sidebar>

@@ -135,7 +135,7 @@ export default function MapScreen() {
       {/* Hidden file input — единственный экземпляр */}
       <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={onFileChange} />
 
-      <div className="as as-app as-app--no-right" style={{ height: '100%', gridTemplateColumns: isMobile ? '1fr' : undefined, gridTemplateRows: '1fr' }}>
+      <div className="as as-app as-app--no-right" style={{ gridTemplateColumns: isMobile ? '1fr' : undefined, gridTemplateRows: '1fr' }}>
 
         {/* Sidebar */}
         {!isMobile && (

@@ -311,7 +311,8 @@ html, body, #root {
 .as-app {
   display: grid;
   grid-template-columns: 260px 1fr 320px;
-  height: 100%;
+  /* Пока на баннер о куки не ответили, экран кончается над ним (The Consent Banner Footprint Rule). */
+  height: calc(100% - var(--cookie-banner-space, 0px));
   background: var(--bg);
 }
 .as-app--no-right { grid-template-columns: 260px 1fr; }
