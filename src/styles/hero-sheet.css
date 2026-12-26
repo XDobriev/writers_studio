@@ -1,8 +1,9 @@
 /* Анкета персонажа: вид окна общий с калькулятором (author-sheet.css), здесь только своё. */
+/* Общий файл сборщик может поставить и после этого: перекрывать .asheet__* только через .hq. */
 /* hidden сделал бы окно областью прокрутки, и лист справа перестал бы прилипать. */
 .asheet.hq { overflow: clip; }
 .hq__bar label { display: block; margin-bottom: 6px; font: 500 var(--fs-sm)/1.4 var(--font-ui); color: var(--ink-2); }
-.hq__avatar { width: 44px; height: 44px; font-size: var(--fs-md); }
+.hq .hq__avatar { width: 44px; height: 44px; font-size: var(--fs-md); }
 .hq__name { flex: 1 1 200px; }
 .hq__name .input { font: 600 var(--fs-title) var(--font-serif); }
 .hq__name .input[aria-invalid] { border-color: var(--danger); }
@@ -30,9 +31,9 @@
 .asheet-page .hq__f details { border-bottom: 0; }
 .hq__f ul { margin: 0 0 6px; padding-left: 18px; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink-2); }
 
-.hq__desk { display: block; align-self: start; position: sticky; top: 0; padding: 24px 28px; overflow: visible; }
+.hq .hq__desk { display: block; align-self: start; position: sticky; top: 0; padding: 24px 28px; overflow: visible; }
 .hq .hq__paper { max-width: none; overflow: visible; border-radius: var(--r-1); }
-.hq__paper p { content-visibility: visible; contain-intrinsic-size: none; }
+.hq .hq__paper p { content-visibility: visible; contain-intrinsic-size: none; }
 .hq__blank { color: var(--paper-ink-2); border-bottom: 1px dashed var(--paper-ink-2); }
 .hq__desknote { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; margin-top: 12px; }
 .hq__desknote p { flex: 1 1 220px; margin: 0; font: 400 var(--fs-md)/1.5 var(--font-ui); color: var(--ink-2); }
@@ -87,13 +88,13 @@
 @media (max-width: 860px) {
   .hq__body { display: block; }
   .hq__form { border-right: 0; border-bottom: 1px solid var(--border); }
-  .hq__desk { position: static; height: auto; padding: 14px; }
+  .hq .hq__desk { position: static; height: auto; padding: 14px; }
   .hq__card dl { max-height: none; }
   .hq__bar .asheet__actions { width: 100%; }
   .hq .asheet__actions .btn { flex: 1; padding: 0 10px; }
 }
 @media (max-width: 700px) {
-  .hq__avatar { display: none; }
+  .hq .hq__avatar { display: none; }
   .hq__name { flex-basis: 100%; }
   .hq__role { flex: 1; }
   .hq__form { padding: 14px; }
@@ -105,7 +106,7 @@
 }
 /* Невысокий экран ноутбука: ответ, который пишут, должен помещаться вместе со сценой. */
 @media (max-height: 800px) and (min-width: 861px) {
-  .hq__desk { padding: 14px 20px; }
+  .hq .hq__desk { padding: 14px 20px; }
   .hq .hq__paper { padding: 18px 32px; }
   .hq .hq__paper > p { line-height: 1.5; font-size: 16px; }
   .hq__card { margin-top: 8px; padding: 10px 14px; }

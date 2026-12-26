@@ -1,7 +1,7 @@
 /* Генератор имён: вид окна общий с калькулятором (author-sheet.css), здесь только своё. */
 /* hidden сделал бы окно областью прокрутки, и строка выбранного имени перестала бы прилипать. */
 .asheet.ngen { overflow: clip; }
-.ngen__bar { align-items: center; }
+.ngen .ngen__bar { align-items: center; }
 .ngen__group { display: flex; flex-wrap: wrap; gap: 4px; }
 .ngen .ngen__group button { min-height: 44px; padding: 0 14px; border-radius: var(--r-2); font: 500 var(--fs-md) var(--font-ui); color: var(--ink-2); }
 .ngen .ngen__group button:hover { background: var(--surface); }
