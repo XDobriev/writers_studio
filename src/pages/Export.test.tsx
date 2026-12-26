@@ -145,7 +145,7 @@ describe('Export page (G-9: интерактивный предпросмотр 
     });
 
     // Модалка апгрейда НЕ открыта
-    expect(document.querySelector('[role="dialog"][aria-label="Экспорт недоступен"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"][aria-label="Форматы для Word и читалок в Pro"]')).toBeNull();
     // FB2 стал выбран
     expect(fb2Btn?.getAttribute('aria-pressed')).toBe('true');
   });

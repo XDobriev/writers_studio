@@ -113,8 +113,8 @@ describe('UpgradePrompt', () => {
   it('рендерит предложение 7-дневного триала для characters, когда trial_used: false', () => {
     const el = mount({ open: true, feature: 'characters' });
     expect(el.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(el.textContent).toContain('4-й персонаж — попробуйте Pro бесплатно');
-    expect(el.textContent).toContain('Бесплатный план включает до 3 персонажей. Включите 7 дней Pro в один клик');
+    expect(el.textContent).toContain('Добавьте четвёртого героя');
+    expect(el.textContent).toContain('В бесплатной книге три героя. Включите 7 дней Pro без карты');
     expect(el.textContent).toContain('Включить 7 дней Pro бесплатно');
     expect(el.textContent).toContain('Купить Pro');
   });
@@ -122,16 +122,16 @@ describe('UpgradePrompt', () => {
   it('рендерит предложение 7-дневного триала для timeline, когда trial_used: false', () => {
     const el = mount({ open: true, feature: 'timeline' });
     expect(el.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(el.textContent).toContain('11-е событие — попробуйте Pro бесплатно');
-    expect(el.textContent).toContain('Бесплатный план включает до 10 событий хронологии. Включите 7 дней Pro в один клик');
+    expect(el.textContent).toContain('Добавьте одиннадцатое событие');
+    expect(el.textContent).toContain('В бесплатной книге десять событий хронологии. Включите 7 дней Pro без карты');
     expect(el.textContent).toContain('Включить 7 дней Pro бесплатно');
   });
 
   it('рендерит предложение 7-дневного триала для books, когда trial_used: false', () => {
     const el = mount({ open: true, feature: 'books' });
     expect(el.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(el.textContent).toContain('2-я книга — попробуйте Pro бесплатно');
-    expect(el.textContent).toContain('Бесплатный план включает одну книгу. Включите 7 дней Pro в один клик');
+    expect(el.textContent).toContain('Начните вторую книгу');
+    expect(el.textContent).toContain('Бесплатно можно вести одну книгу. Включите 7 дней Pro без карты');
     expect(el.textContent).toContain('Включить 7 дней Pro бесплатно');
     expect(el.textContent).toContain('Купить Pro');
   });
@@ -296,7 +296,7 @@ describe('UpgradePrompt', () => {
     mockProfile.trial_used = true;
     const el = mount({ open: true, feature: 'characters' });
 
-    expect(el.textContent).toContain('Лимит персонажей');
+    expect(el.textContent).toContain('Новые герои открываются в Pro');
     expect(el.textContent).toContain('Перейти на Pro →');
     expect(el.textContent).not.toContain('Включить 7 дней Pro бесплатно');
   });
@@ -305,7 +305,7 @@ describe('UpgradePrompt', () => {
     mockProfile.trial_used = true;
     const el = mount({ open: true, feature: 'books' });
 
-    expect(el.textContent).toContain('Лимит книг');
+    expect(el.textContent).toContain('Новые книги открываются в Pro');
     expect(el.textContent).toContain('Перейти на Pro →');
     expect(el.textContent).not.toContain('Включить 7 дней Pro бесплатно');
   });
@@ -314,7 +314,7 @@ describe('UpgradePrompt', () => {
     mockProfile.trial_started_at = new Date().toISOString();
     const el = mount({ open: true, feature: 'books' });
 
-    expect(el.textContent).toContain('Лимит книг');
+    expect(el.textContent).toContain('Новые книги открываются в Pro');
     expect(el.textContent).toContain('Перейти на Pro →');
     expect(el.textContent).not.toContain('Включить 7 дней Pro бесплатно');
   });
@@ -324,7 +324,7 @@ describe('UpgradePrompt', () => {
     mockProfile.plan_expires_at = new Date(Date.now() + 86400000).toISOString();
     const el = mount({ open: true, feature: 'books' });
 
-    expect(el.textContent).toContain('Лимит книг');
+    expect(el.textContent).toContain('Новые книги открываются в Pro');
     expect(el.textContent).toContain('Перейти на Pro →');
     expect(el.textContent).not.toContain('Включить 7 дней Pro бесплатно');
   });
@@ -333,16 +333,30 @@ describe('UpgradePrompt', () => {
     mockProfile = null;
     const el = mount({ open: true, feature: 'books' });
 
-    expect(el.textContent).toContain('Лимит книг');
+    expect(el.textContent).toContain('Новые книги открываются в Pro');
     expect(el.textContent).toContain('Перейти на Pro →');
+    expect(el.textContent).not.toContain('Включить 7 дней Pro бесплатно');
+  });
+
+  it('у продолжения свой повод: что переедет во второй том', () => {
+    const el = mount({ open: true, feature: 'sequel' });
+    expect(el.textContent).toContain('Начните второй том с героями первого');
+    expect(el.textContent).toContain('героев со связями, карту, энциклопедию, заметки и хронологию');
+    expect(el.textContent).toContain('Включить 7 дней Pro бесплатно');
+  });
+
+  it('после пробы окно продолжения не зовёт его второй книгой', () => {
+    mockProfile.trial_used = true;
+    const el = mount({ open: true, feature: 'sequel' });
+    expect(el.textContent).toContain('Продолжение серии открывается в Pro');
     expect(el.textContent).not.toContain('Включить 7 дней Pro бесплатно');
   });
 
   it('у замка на экспорте предлагает 7 дней Pro (D-15)', () => {
     const el = mount({ open: true, feature: 'export' });
 
-    expect(el.textContent).toContain('EPUB, FB2, DOCX и PDF — попробуйте Pro бесплатно');
-    expect(el.textContent).toContain('HTML, Markdown и TXT');
+    expect(el.textContent).toContain('Нужен файл Word или книга для читалки?');
+    expect(el.textContent).toContain('Без Pro доступны HTML');
     expect(el.textContent).toContain('Включить 7 дней Pro бесплатно');
   });
 
@@ -350,8 +364,8 @@ describe('UpgradePrompt', () => {
     mockProfile.trial_used = true;
     const el = mount({ open: true, feature: 'export' });
 
-    expect(el.textContent).toContain('Экспорт недоступен');
-    expect(el.textContent).toContain('EPUB, FB2, DOCX и PDF');
+    expect(el.textContent).toContain('Форматы для Word и читалок в Pro');
+    expect(el.textContent).toContain('DOCX, EPUB, FB2 и PDF');
     expect(el.textContent).toContain('Перейти на Pro →');
     expect(el.textContent).not.toContain('Включить 7 дней Pro бесплатно');
   });

@@ -207,8 +207,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
           {ownerPlan ? 'Хранятся последние 10 копий: действует тариф владельца книги.' : (
             <>
               Хранятся последние 10 копий.<br />
-              Именованные версии и 30 дней истории —{' '}
-              <span style={{ color: 'var(--accent)', fontWeight: 500 }}>Pro</span>.
+              В <span style={{ color: 'var(--accent)', fontWeight: 500 }}>Pro</span> можно сохранить вариант перед большой правкой под своим названием, а автокопии держатся 30 дней.
             </>
           )}
         </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { SectionEmptyState } from '../components/SectionEmptyState';
 import { toUserMessage } from '../lib/errors';
@@ -133,11 +133,12 @@ export default function Home() {
     });
   }, [userId, queryClient]);
   const [showUpgrade, setShowUpgrade] = useState(false);
-  const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import' | 'archive' | 'characters'>('books');
+  const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'sequel' | 'import' | 'archive' | 'characters'>('books');
   const [showImport, setShowImport] = useState(false);
-  // FB2, EPUB, большой архив книги и вторая книга — только на Pro. Файл ждёт ответа в окне Pro (locked), а после включения пробы импорт продолжается с ним (resumed).
-  const [lockedImport, setLockedImport] = useState<{ file: File; fromCalculator: boolean } | null>(null);
-  const [resumedImport, setResumedImport] = useState<typeof lockedImport>(null);
+  // Что прервало окно Pro: resume продолжает после включения пробы, drop забывает после отказа.
+  // Ref: включив пробу, окно зовёт следом и onClose, а начатое к этому времени уже должно быть разобрано.
+  const interrupted = useRef<{ resume: () => void; drop?: () => void } | null>(null);
+  const [resumedImport, setResumedImport] = useState<{ file: File; fromCalculator: boolean } | null>(null);
   const [showFork, setShowFork] = useState(false);
   const [cloningSample, setCloningSample] = useState(false);
   const [forkSeriesTransfer, setForkSeriesTransfer] = useState<SeriesTransferState>(INITIAL_SERIES_TRANSFER);
@@ -178,15 +179,30 @@ export default function Home() {
   // Демо-роман слот не занимает — так же считает триггер лимита в БД.
   const bookSlotsFull = () => (books ?? []).filter((b) => !isSampleBook(b)).length >= limits.maxBooks;
 
+  const askForPro = (feature: typeof upgradeFeature, action: typeof interrupted.current = null) => {
+    interrupted.current = action;
+    setUpgradeFeature(feature);
+    setShowUpgrade(true);
+  };
+
+  // FB2, EPUB, большой архив книги и вторая книга — только на Pro: файл ждёт ответа в окне.
+  const interruptedImport = (locked: NonNullable<typeof resumedImport>) => ({
+    resume: () => { setResumedImport(locked); setShowImport(true); },
+    drop: locked.fromCalculator ? dropPendingFile : undefined,
+  });
+
+  const openFork = (sourceBookId?: string) => {
+    setForkSeriesTransfer(sourceBookId ? { ...INITIAL_SERIES_TRANSFER, enabled: true, sourceBookId } : INITIAL_SERIES_TRANSFER);
+    setShowFork(true);
+  };
+
   // Ждём полку и профиль: от них зависят лимит книг и доступность FB2 и EPUB.
   const pendingReady = Boolean(pendingFile && books && profile);
   useEffect(() => {
     if (!pendingReady) return;
     if (pendingFile && bookSlotsFull()) {
-      setLockedImport({ file: pendingFile, fromCalculator: true });
+      askForPro('books', interruptedImport({ file: pendingFile, fromCalculator: true }));
       setPendingFile(null);
-      setUpgradeFeature('books');
-      setShowUpgrade(true);
     } else {
       setShowImport(true);
     }
@@ -238,12 +254,10 @@ export default function Home() {
 
   const handleNewBookClick = () => {
     if (bookSlotsFull()) {
-      setUpgradeFeature('books');
-      setShowUpgrade(true);
+      askForPro('books', { resume: () => openFork() });
       return;
     }
-    setForkSeriesTransfer(INITIAL_SERIES_TRANSFER);
-    setShowFork(true);
+    openFork();
   };
 
   const handleUploadCoverForFork = async (file: File): Promise<string | null> => {
@@ -267,8 +281,7 @@ export default function Home() {
   // Импорт создаёт новую книгу — тот же лимит Free, что и «Новая книга».
   const handleImportClick = () => {
     if (bookSlotsFull()) {
-      setUpgradeFeature('books');
-      setShowUpgrade(true);
+      askForPro('books', { resume: () => setShowImport(true) });
     } else {
       setShowImport(true);
     }
@@ -277,28 +290,24 @@ export default function Home() {
   const handleImportNeedsPro = (feature: 'import' | 'archive', file: File) => {
     setShowImport(false);
     setResumedImport(null);
-    setLockedImport({ file, fromCalculator: Boolean(pendingFile) });
+    askForPro(feature, interruptedImport({ file, fromCalculator: Boolean(pendingFile) }));
     setPendingFile(null);
-    setUpgradeFeature(feature);
-    setShowUpgrade(true);
   };
 
-  /** Проба включена: возвращаемся к импорту с тем же файлом. */
-  const resumeImport = () => {
-    if (!lockedImport) return;
-    setResumedImport(lockedImport);
-    setShowImport(true);
+  /** Проба включена: открываем то, что человек начал. */
+  const resumeAfterTrial = () => {
+    const action = interrupted.current;
+    interrupted.current = null;
+    action?.resume();
   };
 
   // Создать продолжение серии: открывает развилку с предзаполненной серией
   const handleCreateSequel = (source: Book) => {
     if (bookSlotsFull()) {
-      setUpgradeFeature('books');
-      setShowUpgrade(true);
+      askForPro('sequel', { resume: () => openFork(source.id) });
       return;
     }
-    setForkSeriesTransfer({ ...INITIAL_SERIES_TRANSFER, enabled: true, sourceBookId: source.id });
-    setShowFork(true);
+    openFork(source.id);
   };
 
   const renameSeries = async (id: string, title: string) => {
@@ -525,10 +534,10 @@ export default function Home() {
       <UpgradePrompt
         open={showUpgrade}
         feature={upgradeFeature}
-        onTrialActivated={resumeImport}
-        onClose={() => { setShowUpgrade(false); setLockedImport(null); if (lockedImport?.fromCalculator) dropPendingFile(); }}
+        onTrialActivated={resumeAfterTrial}
+        onClose={() => { setShowUpgrade(false); interrupted.current?.drop?.(); interrupted.current = null; }}
         // Оплата уводит с сайта: рукопись из калькулятора остаётся в браузере и откроется по возвращении.
-        onBuy={() => { setShowUpgrade(false); setLockedImport(null); }}
+        onBuy={() => { setShowUpgrade(false); interrupted.current = null; }}
       />
 
       <ImportManuscriptModal
@@ -556,7 +565,7 @@ export default function Home() {
         onClose={postponeHero}
         onSaved={handleHeroSaved}
         onFailed={() => { void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.books(user!.id) }); }}
-        onNeedUpgrade={() => { postponeHero(); setUpgradeFeature('characters'); setShowUpgrade(true); }}
+        onNeedUpgrade={() => { postponeHero(); askForPro('characters'); }}
       />
 
       <ConfirmDialog

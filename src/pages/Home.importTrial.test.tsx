@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// G-25: автор с FB2 или архивом книги включает пробу прямо в окне импорта, и импорт продолжается с тем же файлом.
+// G-25 и G-23: автор включает пробу прямо в окне Pro, и начатое продолжается: импорт с тем же файлом, новая книга, продолжение.
 // Полка, окно импорта, окно Pro и разбор файла настоящие, подменён только сервер.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -54,13 +54,23 @@ vi.mock('../lib/useFeatureFlag', () => ({ useFeatureFlag: () => ({ enabled: fals
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 vi.mock('../lib/useBookMutations', () => ({ useBookMutations: () => ({}) }));
 vi.mock('../components/AccountMenu', () => ({ AccountMenu: () => null }));
-vi.mock('../components/BookCard', () => ({ BookCard: () => null }));
+vi.mock('../components/BookCard', () => ({
+  BookCard: (p: { onCreateSequel: () => void }) => createElement('button', { onClick: p.onCreateSequel }, 'Создать продолжение'),
+}));
 vi.mock('../components/TrialNotice', () => ({ TrialNotice: () => null }));
 vi.mock('../components/EditBookModal', () => ({ EditBookModal: () => null }));
-vi.mock('../components/OnboardingForkModal', () => ({ OnboardingForkModal: () => null }));
+vi.mock('../components/OnboardingForkModal', () => ({
+  OnboardingForkModal: (p: { isOpen: boolean; initialSeriesTransfer: { enabled: boolean; sourceBookId: string } }) => (p.isOpen
+    ? createElement('div', { id: 'fork' }, p.initialSeriesTransfer.enabled ? `продолжение ${p.initialSeriesTransfer.sourceBookId}` : 'новая книга')
+    : null),
+}));
 vi.mock('../components/UpgradeModal', () => ({ UpgradeModal: () => null }));
 vi.mock('../components/SaveHeroModal', () => ({
-  SaveHeroModal: (p: { draft: object | null }) => { if (p.draft) server.heroShown = true; return null; },
+  SaveHeroModal: (p: { draft: object | null; onNeedUpgrade: () => void }) => {
+    if (!p.draft) return null;
+    server.heroShown = true;
+    return createElement('button', { onClick: p.onNeedUpgrade }, 'ГЕРОЙ НЕ ПОМЕСТИЛСЯ');
+  },
 }));
 
 import JSZip from 'jszip';
@@ -169,7 +179,7 @@ it('кто пробу уже использовал, видит покупку',
   server.profile = { ...free, trial_used: true };
   await mount();
   await pickFile(fb2());
-  expect(dialog('Импорт FB2 и EPUB — в Pro')).toBeTruthy();
+  expect(dialog('Перенос из FB2 и EPUB открывается в Pro')).toBeTruthy();
   expect(document.body.textContent).toContain('Перейти на Pro →');
   expect(document.body.textContent).not.toContain('Включить 7 дней Pro бесплатно');
 });
@@ -202,11 +212,13 @@ it('место под книгу занято: после включения п�
   server.books = [shelfBook(false)];
   server.pendingFile = fb2();
   await mount();
-  expect(dialog('2-я книга — попробуйте Pro бесплатно')).toBeTruthy();
+  expect(dialog('Начните вторую книгу')).toBeTruthy();
   expect(server.pendingFile).not.toBeNull();
 
   await click('Включить 7 дней Pro бесплатно');
   expect(await previewTitle()).toBe('Дождь в июле');
+  // Книги ещё нет: после перезагрузки рукопись должна открыться снова.
+  expect(server.pendingFile).not.toBeNull();
   await click('Создать книгу');
   expect(path).toBe('/books/b1/found-heroes');
   expect(server.goal).toHaveBeenCalledWith('calc_book_created');
@@ -254,4 +266,41 @@ it('архив книги после включения пробы открыв�
   await click('Восстановить книгу');
   expect(server.restoreArchive).toHaveBeenCalledWith(expect.objectContaining({ limits: planLimits(true) }));
   expect(path).toBe('/books/b2');
+});
+
+const fork = () => document.querySelector('#fork')?.textContent ?? null;
+
+it.each([
+  ['Новая книга', 'Начните вторую книгу', 'новая книга'],
+  ['Создать продолжение', 'Начните второй том с героями первого', 'продолжение own'],
+])('«%s» при занятом месте: после включения пробы открывается начатое', async (button, title, opened) => {
+  server.books = [shelfBook(false)];
+  await mount();
+  await click(button);
+  expect(dialog(title)).toBeTruthy();
+  expect(fork()).toBeNull();
+
+  await click('Включить 7 дней Pro бесплатно');
+  expect(fork()).toBe(opened);
+});
+
+it('«Импорт рукописи» при занятом месте: после включения пробы открывается импорт', async () => {
+  server.books = [shelfBook(false)];
+  await mount();
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Импорт рукописи"]')!.click());
+  await click('Включить 7 дней Pro бесплатно');
+  expect(document.querySelector('input[aria-label="Выбрать файл рукописи"]')).toBeTruthy();
+  expect(fork()).toBeNull();
+});
+
+it('после отмены начатое забыто: проба из другого окна его не открывает', async () => {
+  server.books = [shelfBook(false)];
+  server.pendingHero = { sheet: { name: 'Марта' }, saveRequested: true };
+  await mount();
+  await click('Создать продолжение');
+  await click('Отмена');
+  await click('ГЕРОЙ НЕ ПОМЕСТИЛСЯ');
+  await click('Включить 7 дней Pro бесплатно');
+  expect(server.startProTrial).toHaveBeenCalledTimes(1);
+  expect(fork()).toBeNull();
 });
