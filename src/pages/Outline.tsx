@@ -708,7 +708,7 @@ export default function Outline() {
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }} style={{ height: '100%' }}>
     <WithMode>
-      <div className="as as-app as-app--no-right" style={{ height: '100%' }}>
+      <div className="as as-app as-app--no-right">
         {!isMobile && (
           <Sidebar book={book} subtitle={chapters ? `структура · ${wordsOfGoalLabel(totals.words, book?.goal)}` : 'структура'}>
             <div className="sb-tabs">

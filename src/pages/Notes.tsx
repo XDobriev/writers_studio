@@ -521,7 +521,7 @@ export default function Notes() {
 
   return (
     <WithMode>
-      <div className="as as-app as-app--no-right" style={{ height: '100%', gridTemplateColumns: isMobile ? '1fr' : undefined }}>
+      <div className="as as-app as-app--no-right" style={{ gridTemplateColumns: isMobile ? '1fr' : undefined }}>
         {!isMobile && (
           <Sidebar
             book={book}

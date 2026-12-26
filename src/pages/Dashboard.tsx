@@ -241,7 +241,7 @@ export default function Dashboard() {
 
   if (!book || !chapters || !characters) {
     return (
-      <div className="as as-app as-app--no-right" style={{ height: '100dvh', gridTemplateColumns: isMobile ? '1fr' : undefined }}>
+      <div className="as as-app as-app--no-right" style={{ gridTemplateColumns: isMobile ? '1fr' : undefined }}>
         {!isMobile && (
           <div className="skeleton" style={{ height: '100%', borderRadius: 0 }} />
         )}
@@ -271,7 +271,7 @@ export default function Dashboard() {
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }} style={{ height: '100%' }}>
     <WithMode>
-      <div className="as as-app as-app--no-right" style={{ height: '100%', gridTemplateColumns: isMobile ? '1fr' : undefined }}>
+      <div className="as as-app as-app--no-right" style={{ gridTemplateColumns: isMobile ? '1fr' : undefined }}>
         {!isMobile && (
           <Sidebar
             book={book}
