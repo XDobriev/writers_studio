@@ -24,6 +24,13 @@ describe('Метрика: просмотры страниц в SPA', async () =>
     expect(calls).toEqual([]);
   });
 
+  it('headless-браузер без метки webdriver не считается', () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 HeadlessChrome/156.0.0.0 Safari/537.36');
+    setConsent('accepted');
+    agent.mockRestore();
+    expect(calls).toEqual([]);
+  });
+
   it('после согласия: init с текущим URL, переход → hit с referer, повтор того же URL не дублируется', () => {
     setConsent('accepted');
     expect(calls[0][1]).toBe('init');

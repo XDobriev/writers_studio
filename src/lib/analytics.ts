@@ -125,10 +125,10 @@ export function initAnalyticsIfConsented(): void {
 }
 
 // Не считаем: dev-сборку, локальный превью, headless-браузеры (пререндер, visual-check,
-// e2e — у них navigator.webdriver === true).
+// e2e — у них navigator.webdriver === true; при управлении через CDP метки нет, выдаёт user agent).
 function canRun(): boolean {
   if (!import.meta.env.PROD) return false;
-  if (typeof window === 'undefined' || navigator.webdriver) return false;
+  if (typeof window === 'undefined' || navigator.webdriver || navigator.userAgent.includes('HeadlessChrome')) return false;
   const host = location.hostname;
   return host !== 'localhost' && host !== '127.0.0.1';
 }
