@@ -3,7 +3,7 @@
 -- Уходит один раз, ближайшим запуском service-letters (каждый час, 10:10–19:10 МСК), зарегистрированным за
 -- последние сутки: прежние авторы его не получат. Письмо о начале пробы в день приветствия не уходит, ждёт утра.
 -- Тело claim_service_letters — из 20261226120000, добавлены registered_at, ветка welcome и условие у trial_started.
--- Тексты: _shared/serviceLetters.ts. Функции service-letters и cancel-subscription выложить ДО этой миграции:
+-- Тексты: _shared/serviceLetters.ts. Функцию service-letters выложить ДО этой миграции:
 -- прежний код текста welcome не знает.
 -- Не применять в проде без разрешения владельца. Проверка: supabase/tests/service_letters.sql.
 --
