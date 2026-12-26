@@ -6,7 +6,7 @@ import { formatRub } from '../lib/pricing';
 import { Dialog } from './Dialog';
 
 /** Паузу предлагаем, только когда сервер её примет: месячный Pro с картой в оплаченном периоде. */
-export interface PauseOffer {
+interface PauseOffer {
   expiresAt: string;
   amount: number;
   /** Назначен переход на годовой Pro: пауза его отменит. */
