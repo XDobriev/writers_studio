@@ -178,7 +178,7 @@ describe('OfflineBanner: запись сверх лимита', () => {
     expect(text()).toContain('Статья «Папка» не отправлена: лимит бесплатного тарифа');
 
     await click('Расширить лимит');
-    expect(text()).toContain('11-я статья — попробуйте Pro бесплатно');
+    expect(text()).toContain('Добавьте одиннадцатую статью');
     await click('Отмена');
 
     await click('Удалить');

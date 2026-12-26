@@ -55,7 +55,7 @@ describe('VersionsPanel: тариф книги', () => {
   it('своя бесплатная книга: именованные скрыты, предлагается Pro', () => {
     const text = mount(false);
     expect(text).not.toContain('Моя редакция');
-    expect(text).toContain('Именованные версии и 30 дней истории — Pro');
+    expect(text).toContain('В Pro можно сохранить вариант перед большой правкой под своим названием, а автокопии держатся 30 дней.');
     expect(el.querySelector('.chip')).not.toBeNull();
   });
 
