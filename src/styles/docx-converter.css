@@ -10,7 +10,7 @@
 
 .conv .conv__body { display: grid; grid-template-columns: 248px minmax(0, 1fr) 236px; height: 600px; }
 
-.conv .conv__mode { padding: 0 14px 10px; }
+.conv .conv__mode { padding: 2px 14px 10px; }
 .conv .conv__mode .input { width: 100%; height: 36px; min-height: 0; font-size: var(--fs-ui); }
 .conv .sb-item { grid-template-columns: 22px minmax(0, 1fr); align-items: baseline; align-content: center; width: 100%; text-align: left; }
 .conv .sb-item-title { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
@@ -60,13 +60,16 @@
   font: 500 var(--fs-ui)/1.35 var(--font-ui); color: var(--ink-3); text-align: center;
 }
 .conv .conv__cover:hover { border-color: var(--ink-3); color: var(--ink); }
-.conv .conv__cover--set { display: block; aspect-ratio: auto; padding: 0; border: 0; }
+.conv .conv__cover--set { display: block; justify-items: stretch; aspect-ratio: auto; padding: 0; border: 0; }
 .conv .conv__cover--set img { width: 136px; border-radius: var(--r-1); }
 .conv .conv__cover--set span { display: block; padding: 8px 0; color: var(--ink-2); text-align: left; }
 
 .conv .status { height: 36px; }
 .conv .conv__other { margin-left: auto; height: 100%; padding: 0 4px; font: 500 var(--fs-sm) var(--font-ui); color: var(--ink-2); }
 .conv .conv__other:hover { color: var(--ink); }
+
+/* Таблица под окном: слова, а не числа. */
+.asheet-page .conv-readers td { font-family: var(--font-ui); }
 
 @media (max-width: 1020px) {
   .conv .conv__body { grid-template-columns: 220px minmax(0, 1fr); height: auto; }

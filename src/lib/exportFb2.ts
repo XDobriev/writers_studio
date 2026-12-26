@@ -132,6 +132,9 @@ function blocksToFb2(blocks: Block[], images: Fb2Images, inCite = false, listPre
 
 function htmlToFb2Content(html: string, images: Fb2Images): string {
   const lines = blocksToFb2(parseHtmlBlocks(html), images);
+  // По схеме в начале секции одна картинка, а за ней обязательно не картинка.
+  const isImage = (line: string | undefined) => !line || line.startsWith('<image');
+  if (lines.length && isImage(lines[0]) && isImage(lines[1])) lines.splice(1, 0, '<empty-line/>');
   return lines.length ? lines.join('\n') : '<empty-line/>';
 }
 
@@ -172,7 +175,7 @@ function authorToFb2(author: string | null | undefined): string {
  */
 export function buildFb2Doc(book: EbookSource, chapters: EbookChapter[], opts: BuildOpts): string {
   const mapSection = opts.mapImage
-    ? `\n<section>\n<title><p>Карта мира</p></title>\n<image l:href="#map-img"/>\n</section>`
+    ? `\n<section>\n<title><p>Карта мира</p></title>\n<image l:href="#map-img"/>\n<empty-line/>\n</section>`
     : '';
   const mapBinary = opts.mapImage
     ? `\n<binary id="map-img" content-type="image/png">\n${arrayBufferToBase64(opts.mapImage)}\n</binary>`

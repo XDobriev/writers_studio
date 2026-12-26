@@ -27,7 +27,7 @@ const FAQ = [
 /** Сверено 27.12.2026 с сайтами PocketBook, Apple и Amazon. Новую строку добавлять только с источником. */
 const READERS = [
   ['Читалки PocketBook', 'да', 'да'],
-  ['Книги на iPhone и iPad', 'нет', 'да'],
+  ['Приложение «Книги» на iPhone и iPad', 'нет', 'да'],
   ['Kindle через Send to Kindle', 'нет', 'да'],
 ] as const;
 
@@ -60,7 +60,7 @@ export default function DocxToFb2Page() {
         <div className="asheet-page__cols">
           <section>
             <h2>FB2 или EPUB</h2>
-            <table>
+            <table className="conv-readers">
               <thead><tr><th scope="col">Где читать</th><th scope="col">FB2</th><th scope="col">EPUB</th></tr></thead>
               <tbody>
                 {READERS.map(([where, fb2, epub]) => <tr key={where}><td>{where}</td><td>{fb2}</td><td>{epub}</td></tr>)}

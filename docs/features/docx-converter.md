@@ -7,7 +7,7 @@
 ## Как устроено
 - Окно `src/components/DocxConverter.tsx` собрано из классов студии: `.asheet`, `.sb`, `.tb`, `.sheet`, `.rp`, `.status`. Отличия в `src/styles/docx-converter.css`, каждый селектор начинается с `.conv`.
 - `src/lib/docxConverter.ts` грузится при выборе файла. Читает `importManuscript.ts`, делит `importSplit.ts`, собирают `exportFb2.ts` и `exportEpub.ts`: второго разбора и второй сборки нет.
-- Клиент Supabase страница не загружает. За этим следит `src/lib/exportNoDatabase.test.ts`: в `export.ts` и `exportFb2.ts`, `exportEpub.ts` из модулей с базой можно брать только типы.
+- Чтение и сборка не тянут за собой базу: репозитории, офлайн-очередь и клиент Supabase. Сам клиент всё равно загружает общая оболочка сайта (вход), как на любой странице. За модулями следит `src/lib/exportNoDatabase.test.ts`: в `export.ts` и `exportFb2.ts`, `exportEpub.ts` из модулей с базой можно брать только типы.
 - Выбор файла, перетаскивание и передача в студию общие с калькулятором и `/import-docx`: `src/lib/useManuscriptFile.ts`.
 
 ## Правила

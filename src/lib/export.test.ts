@@ -12,6 +12,7 @@ import type { Location } from './locations';
 import type { Note } from './notes';
 import {
   type BuildOpts,
+  type ChapterImage,
   buildCharactersAppendix,
   buildLocationsAppendix,
   buildHtmlDoc,
@@ -206,6 +207,27 @@ it('подписывает главы без названия в HTML и PDF, к
   }
   expect(buildHtmlDoc(book, source, { ...headingsOpts, includeChapterTitles: false })).not.toContain('Без названия');
   expect(printHtml(false)).not.toContain('Без названия');
+});
+
+describe('FB2: глава начинается с картинок', () => {
+  // Схема: после заголовка одна картинка, затем обязательно не картинка. Иначе строгая читалка отклоняет книгу.
+  const img = (n: number) => `<p><img src="https://x.test/${n}.png"></p>`;
+  const image: ChapterImage = { data: new ArrayBuffer(1), mime: 'image/png', ext: 'png', width: 1, height: 1 };
+  const chapterImages = new Map([1, 2].map((n) => [`https://x.test/${n}.png`, image]));
+  const tags = (xml: string) => [...new DOMParser().parseFromString(xml, 'application/xml').querySelector('section')!.children].map((el) => el.tagName);
+  const chapterTags = (content: string) => tags(buildFb2Doc(book, [{ id: 'c', title: 'Г', content }], { ...opts, includeNotes: false, chapterImages }));
+
+  it.each([
+    ['одна картинка', img(1), ['title', 'image', 'empty-line']],
+    ['две подряд и текст', `${img(1)}${img(2)}<p>Текст</p>`, ['title', 'image', 'empty-line', 'image', 'p']],
+    ['картинка и текст', `${img(1)}<p>Текст</p>`, ['title', 'image', 'p']],
+  ])('%s', (_name, content, expected) => {
+    expect(chapterTags(content)).toEqual(expected);
+  });
+
+  it('карта мира', () => {
+    expect(tags(buildFb2Doc(book, [], { ...opts, includeNotes: false, mapImage: new ArrayBuffer(1) }))).toEqual(['title', 'image', 'empty-line']);
+  });
 });
 
 describe('FB2', () => {

@@ -131,7 +131,7 @@ export function DocxConverter() {
       ]);
       if (latest.current !== book) return;
       triggerDownload(file.blob, file.name);
-      setSaved(file);
+      setSaved({ name: file.name, lostImages: file.lostImages });
       trackGoal(`conv_${format}`);
     } catch {
       if (latest.current === book) setProblem(`Не удалось собрать ${format.toUpperCase()}. Попробуйте ещё раз. Если не поможет, уберите из файла Word большие картинки.`);
