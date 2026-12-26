@@ -14,4 +14,9 @@ export const CANCEL_REASON_LABELS: Record<CancelReason, string> = Object.fromEnt
 ) as Record<CancelReason, string>;
 
 // Запись причины — на сервере: cancel-subscription принимает { reason, comment } и пишет
-// cancellation_reasons под service role после успешной отмены.
+// cancellation_reasons под service role после успешной отмены или паузы (plan = 'pro_pause').
+
+/** При этих причинах диалог отмены предлагает паузу. */
+export const PAUSE_REASONS: ReadonlySet<CancelReason> = new Set(['price', 'not_writing']);
+export const PAUSE_MONTHS = [1, 2, 3] as const;
+export type PauseMonths = (typeof PAUSE_MONTHS)[number];

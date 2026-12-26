@@ -25,10 +25,10 @@ const MESSAGES: Record<string, string> = {
   consent_required: 'Подтвердите согласие на автоматические списания.',
 };
 
-/** Конец периода, начатого в from: как timestamptz + interval в Postgres (31 января + месяц = 28 февраля). */
-function addBillingPeriod(from: Date, interval: BillingInterval): Date {
+/** from + months, как timestamptz + interval в Postgres (31 января + месяц = 28 февраля). */
+export function addMonths(from: Date, months: number): Date {
   const end = new Date(from);
-  end.setUTCMonth(end.getUTCMonth() + (interval === 'annual' ? 12 : 1), 1);
+  end.setUTCMonth(end.getUTCMonth() + months, 1);
   const lastDay = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate();
   end.setUTCDate(Math.min(from.getUTCDate(), lastDay));
   return end;
@@ -51,7 +51,7 @@ export function proPurchaseTerms(
   return {
     amount: proPrice(interval, inWindow || (kept && profile?.plan === 'pro')),
     nextAmount: proPrice(interval, inWindow || kept),
-    until: addBillingPeriod(running && running > now ? running : now, interval),
+    until: addMonths(running && running > now ? running : now, interval === 'annual' ? 12 : 1),
   };
 }
 

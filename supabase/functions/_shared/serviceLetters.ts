@@ -7,7 +7,7 @@ export type ServiceLetter = {
   letter: 'welcome' | 'trial_started' | 'trial_ending' | 'renewal_cancelled' | 'pro_ended';
   /** Конец пробы или оплаченного периода; у welcome — дата регистрации. */
   ends_at: string;
-  /** welcome: 'has_book' — книга уже создана; trial_started: 'auto' — проба включилась сама; pro_ended: 'declined' — банк отклонил оплату. */
+  /** welcome: 'has_book' — книга уже создана; trial_started: 'auto' — проба включилась сама; pro_ended: 'declined' — банк отклонил оплату, 'cancelled' — отменил из паузы. */
   variant: string | null;
 };
 
@@ -83,12 +83,14 @@ function content({ letter, ends_at, variant }: ServiceLetter, now: Date): { subj
       };
     case 'pro_ended':
       return {
-        subject: 'Pro закончился, книги на месте',
-        title: 'Pro закончился',
+        subject: variant === 'cancelled' ? 'Подписка Pro отменена, книги на месте' : 'Pro закончился, книги на месте',
+        title: variant === 'cancelled' ? 'Подписка отменена' : 'Pro закончился',
         lines: [
-          variant === 'declined'
-            ? 'Продлить Pro не получилось: банк отклонил оплату. Студия перешла на бесплатный план.'
-            : `Оплаченный период Pro закончился ${date}, и студия перешла на бесплатный план.`,
+          variant === 'cancelled'
+            ? 'Вы отменили подписку Pro. Новых списаний не будет.'
+            : variant === 'declined'
+              ? 'Продлить Pro не получилось: банк отклонил оплату. Студия перешла на бесплатный план.'
+              : `Оплаченный период Pro закончился ${date}, и студия перешла на бесплатный план.`,
           `Книги и всё, что вы в них написали, остались. ${FREE_EXPORT}`,
           `Новое можно добавлять ${FREE_LIMITS} Всё, что уже создано сверх этого, сохранилось.`,
           `${VERSIONS} только на Pro.`,

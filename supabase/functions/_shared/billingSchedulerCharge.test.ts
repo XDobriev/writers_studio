@@ -32,9 +32,11 @@ interface Scenario {
   recurring?: Response | Error;
   /** Незавершённый платёж на сверку. */
   pending?: { can_retry: boolean };
+  /** Строки get_renewal_reminders_due. */
+  reminders?: Array<Record<string, unknown>>;
 }
 
-async function runScheduler({ enabled = true, recurring, pending }: Scenario) {
+async function runScheduler({ enabled = true, recurring, pending, reminders = [] }: Scenario) {
   const rpc: string[] = [];
   const audit: string[] = [];
   const payloads: Array<Record<string, unknown>> = [];
@@ -68,6 +70,8 @@ async function runScheduler({ enabled = true, recurring, pending }: Scenario) {
       case 'rpc/get_billing_due': return Response.json(recurring ? [due] : []);
       case 'rpc/claim_billing_attempt': return Response.json(1);
       case 'rpc/claim_billing_failure_notice': return Response.json(true);
+      case 'rpc/get_renewal_reminders_due': return Response.json(reminders);
+      case 'rpc/claim_renewal_reminder': return Response.json(true);
       default: return Response.json([]);
     }
   });
@@ -143,6 +147,27 @@ describe('письмо «не удалось продлить» после от�
 
     expect(sendEmail).not.toHaveBeenCalled();
     expect(rpc).toContain('mark_recurring_retry_safe');
+  });
+});
+
+describe('напоминание перед списанием', () => {
+  const row = {
+    user_id: 'u1', email: 'author@example.test', billing_email: null, plan_expires_at: '2027-03-20T09:00:00Z',
+    plan_interval: 'monthly', grandfathered: false, renewal_amount: null,
+  };
+
+  it.each([
+    [true, 'Пауза подписки Pro заканчивается 20.03.2027', 'заканчивается пауза'],
+    [false, 'Подписка Pro продлится 20.03.2027', 'продлится автоматически'],
+  ])('конец паузы: %s', async (resumes, subject, text) => {
+    sendEmail.mockResolvedValue({ ok: true });
+    const { counts } = await runScheduler({ reminders: [{ ...row, resumes }] });
+
+    expect(counts.reminders_sent).toBe(1);
+    const mail = sendEmail.mock.calls[0][0] as { subject: string; plaintext: string };
+    expect(mail.subject).toBe(subject);
+    expect(mail.plaintext).toContain(text);
+    expect(mail.plaintext.replace(/\s/g, ' ')).toContain('спишем 399 ₽');
   });
 });
 

@@ -11,12 +11,15 @@ function fmtDate(d: Date): string {
   return d.toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' });
 }
 
-export function billingFailureEmail(planExpiresAt: string): { subject: string; html: string; plaintext: string } {
+export function billingFailureEmail(planExpiresAt: string, now: Date = new Date()): { subject: string; html: string; plaintext: string } {
   const lapse = new Date(new Date(planExpiresAt).getTime() + GRACE_DAYS * 24 * 60 * 60 * 1000);
   const lines = [
     'Не получилось списать оплату за следующий период подписки Pro: банк отклонил платёж. Так бывает, если на карте не хватило денег, карта истекла или её перевыпустили.',
     'Мы попробуем списать ещё раз в ближайшие дни. Если карта сменилась, оплатите подписку новой картой в «Настройки → Подписка» — автопродление перейдёт на неё.',
-    `Если оплата так и не пройдёт, ${fmtDate(lapse)} подписка перейдёт на бесплатный план. Книги и всё написанное сохранятся.`,
+    // После паузы период кончился давно: бесплатный план уже действует.
+    lapse > now
+      ? `Если оплата так и не пройдёт, ${fmtDate(lapse)} подписка перейдёт на бесплатный план. Книги и всё написанное сохранятся.`
+      : 'Пока оплата не прошла, действует бесплатный план. Книги и всё написанное на месте.',
   ];
   return {
     subject: 'Не удалось продлить подписку Pro',

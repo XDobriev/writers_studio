@@ -118,7 +118,8 @@ export type Profile = Pick<
   | 'trial_ends_at'
   | 'trial_used'
 > & Partial<Pick<Tables<'profiles'>, 'plan_interval' | 'annual_renewal_at' | 'annual_renewal_amount'
-  | 'marketing_consent' | 'marketing_consent_at' | 'letters_answered_at' | 'offers_consent' | 'contact_email' | 'contact_email_pending'>>
+  | 'marketing_consent' | 'marketing_consent_at' | 'letters_answered_at' | 'offers_consent' | 'contact_email' | 'contact_email_pending'
+  | 'paused_until'>>
   & { user_dictionary: string[]; renewal_pending?: boolean };
 
 /** Pro истёк, а автосписание не прошло: счёт есть, попытки были. Подписку не продлили. */
@@ -129,6 +130,27 @@ export function isRenewalFailed(
   if (!profile || profile.plan !== 'pro' || !profile.plan_expires_at) return false;
   return !profile.cancel_at_period_end && !isRenewalPending(profile)
     && new Date(profile.plan_expires_at) <= now && !!profile.recurring_inv_id && profile.billing_attempts > 0;
+}
+
+/**
+ * Пауза подписки (RPC set_subscription_pause): 'paused' — дата списания впереди; 'due' — наступила или
+ * автор вернулся раньше, ждём списания; 'failed' — списание после паузы не прошло.
+ * Что пауза относится к текущему периоду и карте, держит триггер в базе.
+ */
+export interface SubscriptionPause {
+  until: string;
+  state: 'paused' | 'due' | 'failed';
+}
+
+/** День по Москве: по нему планировщик решает, пора ли списывать. */
+const moscowDay = (date: Date) => date.toLocaleDateString('en-CA', { timeZone: 'Europe/Moscow' });
+
+function subscriptionPause(profile: EntitlementProfile | null | undefined, now: Date): SubscriptionPause | null {
+  if (!profile || profile.plan !== 'pro' || !profile.paused_until || !profile.plan_expires_at) return null;
+  if (!profile.recurring_inv_id || profile.cancel_at_period_end || isRenewalPending(profile)) return null;
+  const until = profile.paused_until;
+  if ((profile.billing_attempts ?? 0) > 0 && new Date(profile.plan_expires_at) <= now) return { until, state: 'failed' };
+  return { until, state: moscowDay(new Date(until)) > moscowDay(now) ? 'paused' : 'due' };
 }
 
 export interface Entitlements {
@@ -147,10 +169,12 @@ export interface Entitlements {
   renewalFailed: boolean;
   renewalPending: boolean;
   cancelAtPeriodEnd: boolean;
+  pause: SubscriptionPause | null;
 }
 
 type EntitlementProfile = PlanFields & Partial<Pick<Profile,
-  'plan_interval' | 'annual_renewal_at' | 'annual_renewal_amount' | 'grandfathered' | 'recurring_inv_id' | 'billing_attempts'>>;
+  'plan_interval' | 'annual_renewal_at' | 'annual_renewal_amount' | 'grandfathered' | 'recurring_inv_id' | 'billing_attempts'
+  | 'paused_until'>>;
 
 /** Все факты о тарифном доступе из профиля (null/undefined — как Free без подписки, о лимитах — см. getPlanLimits). Чистая функция. */
 export function deriveEntitlements(profile: EntitlementProfile | null | undefined, now: Date = new Date()): Entitlements {
@@ -173,6 +197,7 @@ export function deriveEntitlements(profile: EntitlementProfile | null | undefine
       : false,
     renewalPending: isRenewalPending(profile),
     cancelAtPeriodEnd: profile?.cancel_at_period_end ?? false,
+    pause: subscriptionPause(profile, now),
   };
 }
 
@@ -198,7 +223,7 @@ export async function startAutoTrial(): Promise<StartTrialResult | null> {
 export async function getProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('user_id, plan, plan_expires_at, onboarded_at, user_dictionary, grandfathered, recurring_inv_id, cancel_at_period_end, billing_attempts, display_name, avatar_url, checklist_dismissed_at, first_export_at, trial_started_at, trial_ends_at, trial_used, plan_interval, annual_renewal_at, annual_renewal_amount, renewal_pending, marketing_consent, marketing_consent_at, letters_answered_at, offers_consent, contact_email, contact_email_pending')
+    .select('user_id, plan, plan_expires_at, onboarded_at, user_dictionary, grandfathered, recurring_inv_id, cancel_at_period_end, billing_attempts, display_name, avatar_url, checklist_dismissed_at, first_export_at, trial_started_at, trial_ends_at, trial_used, plan_interval, annual_renewal_at, annual_renewal_amount, paused_until, renewal_pending, marketing_consent, marketing_consent_at, letters_answered_at, offers_consent, contact_email, contact_email_pending')
     .eq('user_id', userId)
     .single()
     .overrideTypes<Profile, { merge: false }>();

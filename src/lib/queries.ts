@@ -460,6 +460,8 @@ export function useProfile(userId: string | undefined) {
       const profile = state.data;
       if (profile?.plan !== 'pro' || !profile.recurring_inv_id || profile.cancel_at_period_end || !profile.plan_expires_at) return false;
       if (profile.renewal_pending) return 30_000;
+      // На паузе списания не будет до paused_until: опрашивать нечего.
+      if (profile.paused_until && Date.parse(profile.paused_until) > Date.now()) return false;
       const untilExpiry = Date.parse(profile.plan_expires_at) - Date.now();
       return untilExpiry > 0 ? Math.min(Math.max(untilExpiry, 1000), 24 * 60 * 60_000) : 60_000;
     },
