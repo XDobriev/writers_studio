@@ -26,6 +26,7 @@ function formatPayload(entry: AuditEntry): string {
   if (entry.action === 'duplicate_refund_manual') return `inv ${p.inv_id}: вернуть дубль ${p.amount} ₽ вручную (${p.reason})`;
   if (entry.action === 'payment_on_lifetime') return `inv ${p.inv_id}: вернуть вручную ${p.amount} ₽ (${p.plan} поверх Lifetime)`;
   if (entry.action === 'lifetime_oversold') return `inv ${p.inv_id}: Lifetime сверх лимита, ${p.amount} ₽`;
+  if (entry.action === 'checkout_paid_not_activated') return `inv ${p.inv_id}: получено ${p.amount} ₽ (${p.plan}), тариф не включён`;
   if (entry.action === 'recurring_charge_unknown') {
     return `inv ${p.inv_id}: запрос не получил ответа за 15 с; исход выяснится при сверке (через ~20 ч)`;
   }

@@ -4,6 +4,7 @@
 // резерв — ручной GitHub workflow. Bearer = SCHEDULER_SECRET. Деплой: --no-verify-jwt.
 //
 // Сверяем неопределённые дочерние операции через OpStateExt, включая четвёртую попытку.
+// Об оплате с сайта, за которую деньги получены, а тариф не включён, пишем владельцу в Telegram.
 // Затем отправляем напоминания и инициируем списания (до 4 попыток с паузой).
 // Просроченный доступ понижаем только после допустимых попыток и сверки платежей.
 //   Отказ банка (State 10 по прошлому счёту) — письмо «не удалось продлить, оплатите новой
@@ -31,6 +32,7 @@ import { isDeclined, retryDecision } from '../_shared/billingRetry.ts';
 import { activateRobokassaPayment } from '../_shared/activateRobokassaPayment.ts';
 import { reconcileCustomerRefunds } from '../_shared/customerRefund.ts';
 import { billingFailureEmail } from '../_shared/billingFailureEmail.ts';
+import { alertUnactivatedCheckouts } from '../_shared/unactivatedCheckouts.ts';
 
 const MAX_ATTEMPTS = 4;
 const RECONCILIATION_BUDGET_MS = 45_000;
@@ -135,6 +137,7 @@ Deno.serve(async (req) => {
   };
 
   await reconcileCustomerRefunds(db);
+  if (password2) await alertUnactivatedCheckouts(db, merchantLogin, password2);
 
   const { data: flagRow, error: flagErr } = await db
     .from('feature_flags').select('enabled').eq('key', 'recurring_billing_enabled').maybeSingle();
