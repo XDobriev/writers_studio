@@ -94,14 +94,14 @@ export function LandingPricing() {
   const tiers = [
     {
       name: 'Free', price: '0 ₽', sub: 'навсегда',
-      summary: 'Одна книга навсегда — без привязки банковской карты и ограничений по времени; учебная книга в этот лимит не входит.',
+      summary: 'Одна книга и до трёх героев. Учебная книга не в счёт.',
       features: [
         ['Одна книга · редактор · 4 режима', true],
         ['До 3 персонажей (со связями)', true],
         ['Хронология · до 10 событий', true],
         ['Энциклопедия · до 10 статей', true],
         ['Карта мира · заметки', true],
-        ['Сводка · карта активности · серия дней', true],
+        ['Сводка · карта активности · дни подряд', true],
         ['Экспорт: TXT, HTML, Markdown и полный архив', true],
         ['Экспорт EPUB, FB2 (для читалок), DOCX и PDF', false],
         ['Безлимит персонажей, хронологии и энциклопедии', false],
@@ -116,7 +116,7 @@ export function LandingPricing() {
         ? `в год · ${formatRub(Math.round(proPrice('annual', early) / 12))}/мес`
         : 'в месяц',
       promoBadge: early ? '⏰ Ранняя цена · до 1 сентября' : undefined,
-      summary: 'Для тех, кто работает всерьёз — безлимит персонажей, хронологии, энциклопедии и полный экспорт. 7 дней Pro без карты включатся сами, когда вы напишете 500 слов или загрузите рукопись. Один раз на аккаунт.',
+      summary: 'Сколько угодно книг и героев, экспорт в DOCX, PDF, EPUB и FB2.',
       features: [
         ['Безлимит книг и персонажей', true],
         ['Безлимит хронологии и энциклопедии', true],
@@ -130,7 +130,7 @@ export function LandingPricing() {
     },
     {
       name: 'Lifetime', price: formatRub(LIFETIME_PRICE), sub: 'один раз · навсегда',
-      summary: `Разовая оплата. Все обновления Pro — на всю жизнь.${slotsText ? ` Осталось ${slotsText}.` : ''}`,
+      summary: `Все возможности Pro за один платёж.${slotsText ? ` Осталось ${slotsText}.` : ''}`,
       features: [
         ['Всё из тарифа Pro', true],
         ['Все будущие обновления', true],
@@ -150,7 +150,7 @@ export function LandingPricing() {
   return (
     <section id="pricing" style={{ padding: 'clamp(80px,10vw,120px) clamp(20px,4vw,56px)', background: 'var(--bg-deep)', borderTop: '1px solid var(--border-soft)' }}>
       <div className="lnd-max">
-        <SectionLabel align="center" kicker="Тарифы" title="Начните бесплатно." subtitle="Бесплатный план — не «пробный период на 14 дней». Одна книга навсегда. Переходите на Pro, когда проект вырастет." />
+        <SectionLabel align="center" kicker="Тарифы" title="Одна книга бесплатно навсегда" subtitle="Когда вы загрузите рукопись или напишете 500 слов, на 7 дней включится Pro. Один раз и без банковской карты. Потом останется бесплатный тариф." />
         <div className="lnd-prices">
           {visibleTiers.map((t) => (
             <motion.div
@@ -251,7 +251,7 @@ export function LandingPricing() {
           ))}
         </div>
         <p style={{ textAlign: 'center', marginTop: 32, fontSize: 'var(--fs-ui)', color: 'var(--ink-3)' }}>
-          <span style={{ color: 'var(--ink-2)' }}>Возврат за Pro — в течение 14 дней по условиям оферты.</span>
+          <span style={{ color: 'var(--ink-2)' }}>Возврат за Pro в течение 14 дней по условиям оферты.</span>
         </p>
       </div>
     </section>
