@@ -2,7 +2,9 @@
 
 _Создан: 2026-11-11_  
 _Связанные PR: [#73](https://github.com/XDobriev/writers_studio/pull/73) (ветка `fix/gsc-seo-indexing`)_  
-_Задачи в roadmap: [T-3](roadmap.md#t-3--доработки-nginx-на-vps), [G-13](roadmap.md#g-13--завершение-проверки-индексации-в-google-search-console)_
+_Задачи в roadmap: [T-3](roadmap.md#t-3--доработки-nginx-на-vps), [G-13](roadmap.md#g-13--индексация-в-яндексе-и-итоги-поисковых-страниц)_
+
+> **Выполнено 2026-12-26:** в Google все 13 публичных страниц в индексе, `/demo` и `/login` исключены. Чек-лист ниже оставлен как порядок работы. Текущее состояние и Яндекс — в [G-13](roadmap.md).
 
 ---
 
