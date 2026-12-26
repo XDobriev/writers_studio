@@ -420,6 +420,7 @@ function LandingFooter() {
               { label: 'Анкета персонажа', href: '/anketa-personazha' },
               { label: 'Генератор имён', href: '/generator-imen' },
               { label: 'Калькулятор авторских листов', href: '/avtorskiy-list' },
+              { label: 'Word в FB2 и EPUB', href: '/docx-v-fb2' },
               { label: 'Программы для писателей', href: '/programmy-dlya-pisateley' },
             ]],
             ['Новости и общение', [

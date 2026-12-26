@@ -32,6 +32,7 @@ export const routes = [
   },
   { loc: '/offer', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/Offer.tsx', 'src/lib/pricing.ts'] },
   { loc: '/import-docx', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/ImportDocxPage.tsx'] },
+  { loc: '/docx-v-fb2', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/DocxToFb2Page.tsx', 'src/components/DocxConverter.tsx'] },
   { loc: '/svyazi-personazhey', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/CharacterLinksPage.tsx'] },
   { loc: '/avtorskiy-list', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/AuthorSheetPage.tsx', 'src/components/AuthorSheetCalculator.tsx'] },
   { loc: '/anketa-personazha', changefreq: 'monthly', priority: '0.8', sources: ['src/pages/CharacterSheetPage.tsx', 'src/components/CharacterQuestionnaire.tsx', 'src/data/characterQuestions.ts'] },

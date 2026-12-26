@@ -1,21 +1,39 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { MeasuredManuscript } from './manuscriptVolume';
 import { savePendingManuscript } from './pendingManuscript';
 
-// Рукопись, выбранная на публичной странице до регистрации: калькулятор и /import-docx.
+// Рукопись, выбранная на публичной странице до регистрации: калькулятор, /import-docx и конвертер.
 
-const ACCEPT = '.docx,.doc,.txt,.md,.markdown,.fb2,.epub';
+/** Какие файлы принимает страница и чем их читает. */
+export interface ManuscriptSource<T> {
+  accept: string;
+  read: (file: File) => Promise<T>;
+}
+
+/** Модуль чтения грузится при выборе файла: без сети об этом надо сказать словами. */
+export function loadReader<M>(loading: Promise<M>): Promise<M> {
+  return loading.catch(() => {
+    throw new Error('Не удалось загрузить чтение файлов. Проверьте связь и выберите файл ещё раз.');
+  });
+}
+
+/** Любая рукопись, которую умеет импорт: показываем объём. */
+export const ANY_MANUSCRIPT = {
+  accept: '.docx,.doc,.txt,.md,.markdown,.fb2,.epub',
+  read: async (file: File) => (await loadReader(import('./manuscriptVolume'))).measureManuscript(file),
+};
 const SIGNUP = '/login?tab=signup';
 const NOTICES = {
   pro: 'Перенос FB2 и EPUB в книгу входит в Pro. Бесплатно переносится та же рукопись в DOCX, TXT или Markdown.',
   storage: 'Браузер не дал сохранить файл. Зарегистрироваться можно, но после входа придётся выбрать файл ещё раз. Возможно, открыто приватное окно или на устройстве нет места.',
 };
 
-/** `onOpen` — файл прочитан; `onSaveClick` — нажали «Сохранить как книгу». Для целей Метрики и сброса вида. */
-export function useManuscriptFile(onOpen: () => void, onSaveClick: () => void) {
+/** `onOpen` — файл прочитан; `onSaveClick` — рукопись забирают в студию. Для целей Метрики и сброса вида. */
+export function useManuscriptFile<T extends { needsPro?: boolean }>(
+  source: ManuscriptSource<T>, onOpen: (book: T) => void, onSaveClick: () => void,
+) {
   const navigate = useNavigate();
-  const [opened, setOpened] = useState<{ file: File; book: MeasuredManuscript } | null>(null);
+  const [opened, setOpened] = useState<{ file: File; book: T } | null>(null);
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,13 +48,10 @@ export function useManuscriptFile(onOpen: () => void, onSaveClick: () => void) {
     setError(null);
     setNotice(null);
     try {
-      const { measureManuscript } = await import('./manuscriptVolume').catch(() => {
-        throw new Error('Не удалось загрузить чтение файлов. Проверьте связь и выберите файл ещё раз.');
-      });
-      const book = await measureManuscript(file);
+      const book = await source.read(file);
       if (id !== run.current) return;
       setOpened({ file, book });
-      onOpen();
+      onOpen(book);
     } catch (e) {
       if (id === run.current) setError(e instanceof Error ? e.message : 'Не удалось прочитать файл.');
     } finally {
@@ -71,7 +86,7 @@ export function useManuscriptFile(onOpen: () => void, onSaveClick: () => void) {
     inputProps: {
       ref: input,
       type: 'file',
-      accept: ACCEPT,
+      accept: source.accept,
       hidden: true,
       'aria-label': 'Файл рукописи',
       onChange: (e: ChangeEvent<HTMLInputElement>) => {
