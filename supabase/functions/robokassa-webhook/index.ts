@@ -76,16 +76,27 @@ Deno.serve(async (req) => {
     return text(200, `ERROR: unknown plan`);
   }
 
+  const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+
   // Нижняя граница суммы (ранняя цена). В тест-режиме BILLING_TEST_AMOUNT легитимно ниже.
-  if (!isTest) {
-    const paid = parseAmount(outSum);
-    if (Number.isNaN(paid) || paid + 0.01 < minPrice(shpPlan)) {
+  // У ссылки нет срока: выданную до повышения цены можно оплатить и после. Деньги уже списаны,
+  // поэтому сумма ниже границы принимается, если счёт на неё выписали мы сами.
+  const paid = parseAmount(outSum);
+  if (!isTest && (Number.isNaN(paid) || paid + 0.01 < minPrice(shpPlan))) {
+    const { data: invoice, error } = await db
+      .from('payments').select('user_id, plan, amount').eq('inv_id', invId).maybeSingle();
+    if (error) {
+      console.error(`[robokassa-webhook] invoice read failed invId=${invId}:`, error.message);
+      return text(500, 'ERROR: invoice read failed');
+    }
+    const invoiced = invoice?.user_id === shpUserId && invoice.plan === shpPlan
+      && Math.abs(Number(invoice.amount) - paid) < 0.01;
+    if (!invoiced) {
       console.error('[robokassa-webhook] OutSum below plan minimum, not activating', { shpPlan, paid, invId });
       return text(200, 'ERROR: amount below plan price');
     }
   }
 
-  const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   try {
     await activateRobokassaPayment(db,
       { invId, userId: shpUserId, plan: shpPlan, outSum, payerEmail },

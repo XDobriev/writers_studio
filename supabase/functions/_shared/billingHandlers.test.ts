@@ -105,11 +105,45 @@ describe('robokassa-webhook', () => {
     expect(calls).toEqual([]);
   });
 
-  it('сумма на рубль ниже самой низкой цены тарифа не активирует его', async () => {
-    const { handler, calls } = await load(entry);
-    const res = await handler(result('289.00'));
+  const INVOICE = 'GET /rest/v1/payments';
+  const invoice = (row: object | null): Routes => ({
+    [INVOICE]: () => Response.json(row ? [{ user_id: USER, plan: 'lifetime', amount: 3990, ...row }] : []),
+  });
+
+  it('ссылка, выданная до повышения цены, включает тариф: сумма совпала со счётом', async () => {
+    const { handler, calls, bodies } = await load(entry, { ...invoice({}), ...activation({ status: 'activated' }) });
+    // Робокасса присылает сумму с шестью знаками.
+    const res = await handler(result('3990.000000', { plan: 'lifetime' }));
+    expect(await res.text()).toBe('OK123');
+    expect(calls[0].url.searchParams.get('inv_id')).toBe('eq.123');
+    expect(bodies('POST /rest/v1/rpc/activate_payment'))
+      .toEqual([expect.objectContaining({ p_inv_id: '123', p_plan: 'lifetime', p_amount: 3990 })]);
+  });
+
+  it.each([
+    ['счёта нет', null],
+    ['в счёте другая сумма', { amount: 4990 }],
+    ['счёт на другой тариф', { plan: 'pro' }],
+    ['счёт другого пользователя', { user_id: PAYMENT }],
+  ])('сумма ниже цены тарифа не активирует его: %s', async (_name, row) => {
+    const { handler, keys } = await load(entry, invoice(row));
+    const res = await handler(result('3990.00', { plan: 'lifetime' }));
     expect(await res.text()).toBe('ERROR: amount below plan price');
-    expect(calls).toEqual([]);
+    expect(keys()).toEqual([INVOICE]);
+  });
+
+  it('счёт не прочитался — ответ 500, чтобы Робокасса повторила', async () => {
+    const { handler, keys } = await load(entry, {
+      [INVOICE]: () => Response.json({ message: 'boom' }, { status: 500 }),
+    });
+    expect((await handler(result('3990.00', { plan: 'lifetime' }))).status).toBe(500);
+    expect(keys()).toEqual([INVOICE]);
+  });
+
+  it('платёж по действующей цене счёт заранее не читает', async () => {
+    const { handler, keys } = await load(entry, activation({ status: 'activated' }));
+    expect(await (await handler(result('4990.00', { plan: 'lifetime' }))).text()).toBe('OK123');
+    expect(keys()).not.toContain(INVOICE);
   });
 
   it('верный платёж активирует тариф пользователя из подписи и отвечает OK{InvId}', async () => {
