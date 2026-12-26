@@ -1,11 +1,12 @@
--- Проверка 20261226120000_service_letters.sql. Запускать в изолированном окружении.
+-- Проверка 20261226120000_service_letters.sql и 20261226130000_welcome_letter.sql. Запускать в изолированном окружении.
 begin;
 
 create function pg_temp.person(p_name text, p_email text default null) returns uuid language plpgsql as $$
 declare u uuid := gen_random_uuid();
 begin
-  insert into auth.users (id, email, email_confirmed_at)
-  values (u, coalesce(p_email, p_name || '-' || u || '@example.test'), now());
+  -- Давно зарегистрирован: приветствие ему не положено, новичков заводит раздел 5.
+  insert into auth.users (id, email, email_confirmed_at, created_at)
+  values (u, coalesce(p_email, p_name || '-' || u || '@example.test'), now(), now() - interval '10 days');
   insert into pg_temp.people values (p_name, u);
   return u;
 end $$;
@@ -129,6 +130,43 @@ begin
   if exists (select 1 from got where ends_at <> expired - interval '1 day') then raise exception 'дата конца Pro'; end if;
   perform pg_temp.collect();
   perform pg_temp.expect('Pro закончился, повтор', '');
+
+  -- 5. Приветствие: новичку с почтой, один раз; прежним авторам, на пробе, оплатившим и тестовым — нет.
+  foreach r in array array['e_new', 'e_book', 'e_sample', 'e_old', 'e_trial', 'e_paid', 'e_test', 'e_tg'] loop
+    u := pg_temp.person(r, case when r = 'e_tg' then 'tg-new@telegram.local' end);
+    update auth.users set created_at = now() - case when r = 'e_old' then interval '25 hours' else interval '14 hours' end where id = u;
+    update public.profiles set is_test = (r = 'e_test'),
+      contact_email = case when r = 'e_tg' then 'boris@example.test' end,
+      plan = case when r = 'e_paid' then 'lifetime' else 'free' end,
+      trial_used = (r = 'e_trial'), trial_source = case when r = 'e_trial' then 'auto' end,
+      trial_started_at = case when r = 'e_trial' then now() - interval '1 hour' end,
+      trial_ends_at = case when r = 'e_trial' then later end
+    where user_id = u;
+    if r in ('e_book', 'e_sample') then
+      insert into public.books (user_id, title, is_sample) values (u, 'Книга', r = 'e_sample');
+    end if;
+  end loop;
+  perform pg_temp.collect();
+  perform pg_temp.expect('приветствие', 'e_book:welcome/has_book e_new:welcome e_sample:welcome e_trial:trial_started/auto');
+  perform pg_temp.collect();
+  perform pg_temp.expect('приветствие, повтор', '');
+
+  -- Письмо не ушло: возвращается в очередь по той же дате.
+  perform public.release_service_letter(id, 'welcome', (select created_at from auth.users a where a.id = people.id)) from people where name = 'e_new';
+  perform pg_temp.collect();
+  perform pg_temp.expect('приветствие после сбоя', 'e_new:welcome');
+
+  -- Проба включилась в день приветствия: письмо о ней ждёт следующего дня.
+  update public.profiles set trial_used = true, trial_source = 'auto', trial_started_at = now(), trial_ends_at = later
+   where user_id = (select id from people where name = 'e_new');
+  perform pg_temp.collect();
+  perform pg_temp.expect('два письма в один день', '');
+  update private.service_letters s set sent_at = now() - interval '1 day'
+   where s.letter = 'welcome' and s.user_id = (select id from people where name = 'e_new');
+  update public.profiles set trial_started_at = now() - interval '25 hours'
+   where user_id = (select id from people where name = 'e_new');
+  perform pg_temp.collect();
+  perform pg_temp.expect('письмо о пробе на следующий день', 'e_new:trial_started/auto');
 
   -- Удалённый аккаунт забирает свои отметки.
   delete from auth.users where id = (select id from people where name = 'b_tomorrow');

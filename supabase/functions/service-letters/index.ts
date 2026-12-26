@@ -1,6 +1,6 @@
-// Служебные письма о пробе Pro и подписке (G-24, docs/email-map.md).
+// Служебные письма: приветствие, проба Pro, подписка (G-24, G-29, docs/email-map.md).
 // Запуск: pg_cron каждый час 10:10–19:10 МСК (20261226120000), Bearer = CRON_SECRET. Деплой: --no-verify-jwt.
-// Проверка доставки: тело {"samples": true} — четыре письма с примерными датами на ящик студии, без записи в базу.
+// Проверка доставки: тело {"samples": true} — пять писем с примерными датами на ящик студии, без записи в базу.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { timingSafeEqual } from '../_shared/crypto.ts';
 import { sendEmail } from '../_shared/email.ts';
@@ -41,6 +41,7 @@ Deno.serve(async (req) => {
 async function sendSamples(): Promise<Response> {
   const inDays = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString();
   const samples: ServiceLetter[] = [
+    { letter: 'welcome', ends_at: inDays(0), variant: null },
     { letter: 'trial_started', ends_at: inDays(7), variant: 'auto' },
     { letter: 'trial_ending', ends_at: inDays(1), variant: null },
     { letter: 'renewal_cancelled', ends_at: inDays(20), variant: null },
