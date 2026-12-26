@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 // Страницы функций должны быть связаны с лендингом из текста, а не только из подвала.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { LandingFeatures } from './LandingFeaturesSection';
-import { LandingProcess } from './LandingProcessSection';
+import { LandingRelations } from './LandingRelations';
+import { LandingStart } from './LandingStartSection';
+import Landing from '../pages/Landing';
+
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null, initializing: false }) }));
+vi.mock('./LandingPricingSection', () => ({ LandingPricing: () => null }));
 
 (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
   observe() {}
@@ -22,23 +27,25 @@ let root: Root;
 let host: HTMLDivElement;
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
-function mount(section: () => React.ReactElement) {
+function mount(section: () => React.ReactElement | null) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   act(() => { root.render(createElement(MemoryRouter, null, createElement(section))); });
 }
 
-it('блок про мир книги ведёт на страницу связей персонажей', () => {
-  mount(LandingFeatures);
+it('блок об отношениях ведёт на страницу связей персонажей и стоит сразу после первого экрана', () => {
+  mount(Landing);
   const link = host.querySelector('a[href="/svyazi-personazhey"]');
   expect(link?.textContent).toContain('связи героев');
+  const headings = [...host.querySelectorAll('h2')].map((h) => h.textContent);
+  expect(headings[0]).toBe('Отношения героев меняются по главам');
   // Макеты скрыты от программ чтения с экрана: ссылка внутри них была бы недоступна.
   expect(link?.closest('[aria-hidden="true"]')).toBeNull();
 });
 
 it('в блоке отношений выбор главы меняет роли обоих героев, и блок доступен программам чтения', () => {
-  mount(LandingFeatures);
+  mount(LandingRelations);
   const block = host.querySelector('.lnd-rel')!;
   expect(block.closest('[aria-hidden="true"]')).toBeNull();
   const roles = () => [...block.querySelectorAll('dd')].map((d) => d.textContent);
@@ -57,7 +64,12 @@ it('лендинг называет серии, офлайн и соавторо
   expect(text).toContain('до трёх соавторов');
 });
 
-it('первый шаг ведёт на страницу переноса из Word', () => {
-  mount(LandingProcess);
+it('путь «рукопись в Word» ведёт на страницу переноса из Word', () => {
+  mount(LandingStart);
   expect(host.querySelector('a[href="/import-docx"]')?.textContent).toContain('Word');
+});
+
+it('путь «только замысел» ведёт на регистрацию', () => {
+  mount(LandingStart);
+  expect(host.querySelector('a[href="/login?tab=signup"]')?.textContent).toBe('Начать новую книгу');
 });

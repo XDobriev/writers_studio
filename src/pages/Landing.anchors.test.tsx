@@ -9,7 +9,7 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'r
 
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null, initializing: false }) }));
 vi.mock('../components/LandingFeaturesSection', () => ({ LandingFeatures: () => null }));
-vi.mock('../components/LandingProcessSection', () => ({ LandingProcess: () => null }));
+vi.mock('../components/LandingStartSection', () => ({ LandingStart: () => null }));
 vi.mock('../components/LandingPricingSection', () => ({ LandingPricing: () => null }));
 
 import Landing from './Landing';

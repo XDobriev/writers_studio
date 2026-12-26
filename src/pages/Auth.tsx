@@ -94,26 +94,19 @@ export default function Auth() {
           <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
         </Link>
 
-        <div>
+        <div style={{ margin: 'auto 0' }}>
           {/* На телефоне только заголовок: иначе форма уезжает за первый экран */}
           {!isMobile && <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.2em', color: 'var(--accent)', textTransform: 'uppercase', marginBottom: 18 }}>Редактор для писателей · 2026</div>}
           <h1 style={{ font: `600 ${isMobile ? 'var(--fs-headline)' : 'clamp(36px, 3.8vw, 52px)'}/1.06 var(--font-serif)`, letterSpacing: '-0.02em', marginBottom: isMobile ? 0 : 24 }}>
             Здесь пишете{isMobile ? ' ' : <br />}<em style={{ fontStyle: 'italic', fontWeight: 500, color: 'var(--accent-2)' }}>только вы</em>.
           </h1>
           {!isMobile && (
-            <p style={{ font: '400 var(--fs-title)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480 }}>
-              Рукопись, картотека персонажей, карта мира и хронология — в одном чистом редакторе. Без нейросети, которая дописывает за вас.
+            <p style={{ font: '400 var(--fs-title)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480, textWrap: 'pretty' }}>
+              Рукопись, герои, карта мира и хронология в одном редакторе. Одна книга бесплатна навсегда, учебная не в счёт.
             </p>
           )}
         </div>
 
-        {!isMobile && (
-          <div style={{ paddingTop: 24, borderTop: '1px solid var(--border-soft)' }}>
-            <p style={{ font: '400 var(--fs-lg)/1.6 var(--font-serif)', color: 'var(--ink-3)', fontStyle: 'italic', margin: 0 }}>
-              «Писатель пишет, потому что не может не писать.»
-            </p>
-          </div>
-        )}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: isMobile ? '12px 24px 24px' : 'clamp(32px, 4vw, 48px)' }}>

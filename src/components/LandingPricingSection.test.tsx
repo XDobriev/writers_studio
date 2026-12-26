@@ -181,7 +181,7 @@ describe('условия рядом с ценой', () => {
   it('говорит, что учебная книга не занимает бесплатное место и когда включаются пробные 7 дней', async () => {
     await renderPricing();
 
-    expect(host.textContent).toContain('учебная книга в этот лимит не входит');
-    expect(host.textContent).toContain('7 дней Pro без карты включатся сами, когда вы напишете 500 слов или загрузите рукопись');
+    expect(host.textContent).toContain('Учебная книга не в счёт');
+    expect(host.textContent).toContain('Когда вы загрузите рукопись или напишете 500 слов, на 7 дней включится Pro');
   });
 });

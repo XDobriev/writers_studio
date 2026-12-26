@@ -24,7 +24,7 @@ export const routes = [
       'src/components/LandingHeroEditor.tsx',
       'src/components/LandingFeaturesSection.tsx',
       'src/components/LandingRelations.tsx',
-      'src/components/LandingProcessSection.tsx',
+      'src/components/LandingStartSection.tsx',
       'src/components/LandingPricingSection.tsx',
       'src/lib/pricing.ts',
       'public/hero',

@@ -123,11 +123,11 @@ describe('Auth page (телефон)', () => {
     mockIsMobile = true;
     const container = mount();
     expect(container.querySelector('h1')?.textContent).toContain('только вы');
-    expect(container.textContent).not.toContain('картотека персонажей');
+    expect(container.textContent).not.toContain('Одна книга бесплатна навсегда');
     expect(container.querySelector('#auth-email')).not.toBeNull();
   });
 
   it('на широком экране описание остаётся', () => {
-    expect(mount().textContent).toContain('картотека персонажей');
+    expect(mount().textContent).toContain('Одна книга бесплатна навсегда');
   });
 });

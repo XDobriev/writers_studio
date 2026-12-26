@@ -1,12 +1,10 @@
 import { type ReactNode, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
 import {
   featTextVariants, featMockVariants,
   featTextVariantsRev, featMockVariantsRev,
   revealVariants,
 } from '../lib/motion';
-import { LandingRelations } from './LandingRelations';
 import { SectionLabel } from './LandingSectionLabel';
 import { useMediaQuery } from '../lib/useResponsive';
 
@@ -26,33 +24,6 @@ const MS = [
   'Стопка карт — 12-й картограф был здесь.',
   'Гарнизон Сольвы. Полковник Лих молчит.',
 ];
-
-const _MD_WEEKS = 52;
-const _MD_CELLS = Array.from({ length: _MD_WEEKS * 7 }, (_, i) => {
-  const w = Math.floor(i / 7), d = i % 7;
-  if ((w === 7 && d >= 4) || (w === 8 && d <= 0)) return 0;
-  if ((w === 24 && d >= 5) || (w === 25 && d <= 1)) return 0;
-  if (w === 38 && d >= 4) return 0;
-  const p = Math.sin(w * 2.39 + d * 3.71) * Math.sin(w * 4.13 + d * 1.97 + 2.3);
-  if (p > 0.72) return 0;
-  if (d >= 5 && Math.cos(w * 3.17 + d) > 0.55) return 0;
-  const f = Math.sin(w * 0.29 + d * 0.73) * 0.55
-          + Math.cos(w * 0.47 + d * 1.03) * 0.4
-          + Math.sin(w * 0.83 + 1.1) * 0.3;
-  if (f > 0.9) return 4;
-  if (f > 0.25) return 3;
-  if (f > -0.3) return 2;
-  return 1;
-});
-const _MD_WEEK_TOTALS = Array.from({ length: _MD_WEEKS }, (_, w) =>
-  _MD_CELLS.slice(w * 7, w * 7 + 7).reduce((a, v) => a + v, 0 as number)
-);
-const _MD_MAX_WEEK = Math.max(..._MD_WEEK_TOTALS, 1);
-const _MD_MONTHS: { [k: number]: string } = {
-  0: 'июль', 4: 'авг', 9: 'сент', 13: 'окт',
-  17: 'нояб', 22: 'дек', 26: 'янв', 30: 'февр',
-  35: 'март', 39: 'апр', 43: 'май', 48: 'июнь',
-};
 
 // ─── Mock components ──────────────────────────────────────────────────────────
 
@@ -250,9 +221,9 @@ function MockSidebar() {
         ))}
       </div>
       <div style={{ padding: '8px 10px', borderTop: '1px solid var(--border-soft)', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
-        <div style={{ width: 22, height: 22, borderRadius: 'var(--r-full)', background: 'color-mix(in oklch, var(--accent-2) 22%, var(--surface-2))', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', font: '600 var(--fs-tiny) var(--font-ui)', color: 'var(--ink)', letterSpacing: '0.02em' }}>АВ</div>
+        <div style={{ width: 22, height: 22, borderRadius: 'var(--r-full)', background: 'color-mix(in oklch, var(--accent-2) 22%, var(--surface-2))', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', font: '600 var(--fs-tiny) var(--font-ui)', color: 'var(--ink)', letterSpacing: '0.02em' }}>АК</div>
         <div style={{ flex: 1, overflow: 'hidden' }}>
-          <div style={{ font: '500 var(--fs-label) var(--font-ui)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Иней Ворон</div>
+          <div style={{ font: '500 var(--fs-label) var(--font-ui)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Анна Корвин</div>
           <div style={{ font: '400 var(--fs-tiny) var(--font-mono)', color: 'var(--accent)' }}>Pro</div>
         </div>
       </div>
@@ -335,8 +306,10 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, font: '400 8.5px var(--font-mono)', color: 'var(--ink-4)', marginBottom: 8 }}>
             <span>02 · Архив</span><span>только чтение</span>
           </div>
-          <div style={{ font: '400 var(--fs-label)/1.7 var(--font-serif)', color: 'var(--ink-2)' }}>
-            Архив закрывался в шесть. Полковник Лих стоял у дверей и пересчитывал ключи, не поднимая глаз.
+          <div style={{ font: '400 var(--fs-label)/1.7 var(--font-serif)', color: 'var(--ink-2)', display: 'grid', gap: 8 }}>
+            <p style={{ margin: 0 }}>Архив закрывался в шесть. Полковник Лих стоял у дверей и пересчитывал ключи, не поднимая глаз.</p>
+            <p style={{ margin: 0 }}>— Карты Корны забрали утром, — сказал он. — Расписка на ваше имя.</p>
+            <p style={{ margin: 0 }}>Иней посмотрела на подпись. Почерк был её.</p>
           </div>
         </div>
       ) : (
@@ -362,7 +335,7 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
 
 function MockStudioFull() {
   const [mode, setMode] = useState<EditorMode>('Студия');
-  const [rightTab, setRightTab] = useState<RightTab>('Заметки');
+  const [rightTab, setRightTab] = useState<RightTab>('Другая глава');
   const isNarrow = useMediaQuery('(max-width: 639px)');
 
   const showSidebar = !isNarrow && (mode === 'Студия' || mode === 'Рукопись');
@@ -388,9 +361,17 @@ function MockStudioFull() {
         </div>
 
         {/* Layout */}
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isNarrow ? '1fr' : MODE_COLUMNS[mode], minHeight: 0, transition: 'grid-template-columns 220ms ease-out', overflow: 'hidden' }}>
+        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isNarrow ? '1fr' : MODE_COLUMNS[mode], minHeight: 0, position: 'relative', transition: 'grid-template-columns 220ms ease-out', overflow: 'hidden' }}>
           {isNarrow ? (
-            <MockPaper wide={mode === 'Фокус'} />
+            <>
+              <MockPaper wide={mode === 'Фокус'} />
+              {/* В студии на телефоне правая панель тоже выезжает поверх листа. */}
+              {(mode === 'Студия' || mode === 'Заметки') && (
+                <div style={{ position: 'absolute', inset: '0 0 0 auto', width: '60%', minWidth: 190, boxShadow: '-16px 0 32px oklch(0 0 0 / 0.45)' }}>
+                  <MockRightPanel activeTab={rightTab} onTabChange={setRightTab} />
+                </div>
+              )}
+            </>
           ) : (
             <>
               {showSidebar ? <MockSidebar /> : <div />}
@@ -407,15 +388,26 @@ function MockStudioFull() {
   );
 }
 
+/** Порядок карточек в макете доски: четвёртую главу несут на место перед третьей. */
+const BOARD_ORDER = [0, 1, 3, 2, 4];
+const BOARD_DRAGGED = 3;
+
 function MockCorkboard() {
   return (
     <div style={{ height: '100%', padding: 24, background: 'repeating-linear-gradient(45deg,var(--bg) 0 24px,var(--bg-deep) 24px 25px)', display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gridTemplateRows: 'repeat(2,1fr)', gap: 14 }}>
-      {MC.slice(0, 6).map((c, i) => (
-        <div key={c.num} style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: '10px 12px', position: 'relative' }}>
+      {BOARD_ORDER.map((i) => ({ c: MC[i], i, dragged: i === BOARD_DRAGGED })).map(({ c, i, dragged }) => (
+        <div key={c.num} style={dragged ? { border: '1px dashed var(--accent)', borderRadius: 'var(--r-6)', minWidth: 0 } : { minWidth: 0 }}>
+        <div style={{ height: '100%', background: dragged ? 'var(--surface-2)' : 'var(--surface)', border: `1px solid ${dragged ? 'var(--border-strong)' : 'var(--border-soft)'}`, borderRadius: 'var(--r-6)', padding: '10px 12px', position: 'relative', ...(dragged ? { transform: 'translate(-10px, 12px) rotate(-4deg)', boxShadow: '0 18px 36px oklch(0 0 0 / 0.55)' } : {}) }}>
           <span style={{ position: 'absolute', top: -5, left: 14, width: 8, height: 8, borderRadius: 'var(--r-full)', background: 'var(--accent-2)', border: '1.5px solid var(--bg-deep)' }} />
           <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.1em', marginBottom: 4 }}>Гл. {String(c.num).padStart(2, '0')}</div>
           <div style={{ font: '500 var(--fs-sm) var(--font-serif)', color: 'var(--ink)', marginBottom: 6 }}>{c.title}</div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-2)', lineHeight: 1.5 }}>{MS[i]}</div>
+          {dragged && (
+            <svg width="20" height="20" viewBox="0 0 24 24" style={{ position: 'absolute', right: 10, bottom: 10, transform: 'rotate(4deg)' }}>
+              <path d="M5 3l14 9-6.5 1.2L9 19.5z" fill="var(--ink)" stroke="var(--bg-deep)" strokeWidth="1.5" strokeLinejoin="round" />
+            </svg>
+          )}
+        </div>
         </div>
       ))}
     </div>
@@ -488,85 +480,6 @@ function MockWorld() {
   );
 }
 
-function MockDashboard() {
-  const CELL = 7, GAP = 2, DAY_W = 16;
-  const hc = (v: number) => (
-    ['var(--surface-2)', 'oklch(0.63 0.16 30/0.25)', 'oklch(0.63 0.16 30/0.5)', 'oklch(0.63 0.16 30/0.75)', 'oklch(0.63 0.16 30)'] as const
-  )[v];
-
-  return (
-    <div style={{ height: '100%', padding: '14px 14px 10px', background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 7, overflow: 'hidden' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexShrink: 0 }}>
-        <span style={{ font: '500 var(--fs-meta) var(--font-ui)', color: 'var(--ink)' }}>История активности</span>
-        <span style={{ font: '400 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em' }}>рекорд: 2 341 слово</span>
-      </div>
-
-      <div style={{ display: 'flex', gap: GAP, paddingLeft: DAY_W + GAP, flexShrink: 0, height: 11 }}>
-        {Array.from({ length: _MD_WEEKS }, (_, w) => (
-          <div key={w} style={{ flex: 1, minWidth: 0, font: '400 8px var(--font-mono)', color: 'var(--ink-4)', overflow: 'visible', whiteSpace: 'nowrap', lineHeight: 1 }}>
-            {_MD_MONTHS[w] ?? ''}
-          </div>
-        ))}
-      </div>
-
-      <div style={{ display: 'flex', gap: GAP, flexShrink: 0 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: GAP, width: DAY_W, flexShrink: 0 }}>
-          {['Пн', '', 'Ср', '', 'Пт', '', 'Вс'].map((d, i) => (
-            <div key={i} style={{ height: CELL, font: '400 7px var(--font-mono)', color: 'var(--ink-4)', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 3 }}>{d}</div>
-          ))}
-        </div>
-        <div style={{ display: 'flex', gap: GAP, flex: 1, minWidth: 0, overflow: 'hidden' }}>
-          {Array.from({ length: _MD_WEEKS }, (_, w) => (
-            <div key={w} style={{ display: 'flex', flexDirection: 'column', gap: GAP, flex: 1, minWidth: 0 }}>
-              {_MD_CELLS.slice(w * 7, w * 7 + 7).map((v, d) => (
-                <div key={d} style={{ height: CELL, borderRadius: 2, background: hc(v) }} />
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div style={{ flexShrink: 0 }}>
-        <div style={{ font: '500 8px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 4, paddingLeft: DAY_W + GAP }}>Объём по неделям</div>
-        <div style={{ display: 'flex', gap: GAP, paddingLeft: DAY_W + GAP, alignItems: 'flex-end', height: 24 }}>
-          {_MD_WEEK_TOTALS.map((wt, i) => (
-            <div key={i} style={{ flex: 1, minWidth: 0, height: Math.max(1, (wt / _MD_MAX_WEEK) * 24), borderRadius: '1.5px 1.5px 0 0', background: wt > 0 ? 'oklch(0.63 0.16 30/0.5)' : 'var(--surface-2)' }} />
-          ))}
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-        <span style={{ font: '400 8px var(--font-mono)', color: 'var(--ink-4)' }}>меньше</span>
-        {[0, 1, 2, 3, 4].map(v => <div key={v} style={{ width: 8, height: 8, borderRadius: 2, background: hc(v) }} />)}
-        <span style={{ font: '400 8px var(--font-mono)', color: 'var(--ink-4)' }}>больше</span>
-      </div>
-
-      <div style={{ flex: 1, minHeight: 44, display: 'flex', flexDirection: 'column', gap: 5 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexShrink: 0 }}>
-          <span style={{ font: '500 8px var(--font-mono)', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>Накопленный объём</span>
-          <span style={{ font: '400 var(--fs-tiny) var(--font-mono)', color: 'var(--ink-3)' }}>+143 200 за год</span>
-        </div>
-        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <svg viewBox="0 0 300 56" preserveAspectRatio="none" style={{ width: '100%', height: '100%', display: 'block' }}>
-            <defs>
-              <linearGradient id="mdAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="oklch(0.63 0.16 30)" stopOpacity="0.32" />
-                <stop offset="100%" stopColor="oklch(0.63 0.16 30)" stopOpacity="0.02" />
-              </linearGradient>
-            </defs>
-            <path d="M0 54 C 35 53 80 48 130 36 C 175 24 230 12 300 4 L300 56 L0 56Z" fill="url(#mdAreaGrad)" />
-            <path d="M0 54 C 35 53 80 48 130 36 C 175 24 230 12 300 4" fill="none" stroke="oklch(0.63 0.16 30)" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', flexShrink: 0 }}>
-          <span style={{ font: '400 8px var(--font-mono)', color: 'var(--ink-4)' }}>8 400 слов</span>
-          <span style={{ font: '400 8px var(--font-mono)', color: 'var(--ink-4)' }}>151 600 слов</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── Layout helpers ───────────────────────────────────────────────────────────
 
 function BrowserMock({ children, mockHeight = 380 }: { children: ReactNode; mockHeight?: number }) {
@@ -603,12 +516,9 @@ function FeatureRowFull({ headline, body, mock }: { headline: string; body: stri
   );
 }
 
-function FeatureRow({ headline, body, link, mock, live, reverse, noBrowserChrome, mockHeight, largeHeadline }: {
+function FeatureRow({ headline, body, mock, reverse, noBrowserChrome, mockHeight, largeHeadline }: {
   headline: string; body: string;
-  link?: { to: string; label: string };
   mock: ReactNode; reverse?: boolean;
-  /** Блок справа рабочий, а не нарисованный: виден программам чтения с экрана и подстраивает высоту. */
-  live?: boolean;
   noBrowserChrome?: boolean;
   mockHeight?: number;
   largeHeadline?: boolean;
@@ -623,10 +533,9 @@ function FeatureRow({ headline, body, link, mock, live, reverse, noBrowserChrome
       <motion.div variants={reverse ? featTextVariantsRev : featTextVariants}>
         <h3 style={{ font: `600 ${largeHeadline ? 'clamp(28px,3.5vw,48px)' : 'clamp(24px,3vw,38px)'}/1.1 var(--font-serif)`, letterSpacing: '-0.015em', marginBottom: 18, color: 'var(--ink)' }}>{headline}</h3>
         <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480 }}>{body}</p>
-        {link && <Link to={link.to} className="lnd-more-link">{link.label}</Link>}
       </motion.div>
-      <motion.div variants={reverse ? featMockVariantsRev : featMockVariants} aria-hidden={live ? undefined : 'true'}>
-        {live ? <div data-theme="dark">{mock}</div> : noBrowserChrome
+      <motion.div variants={reverse ? featMockVariantsRev : featMockVariants} aria-hidden="true">
+        {noBrowserChrome
           ? (
             <div data-theme="dark">
               <div className="lnd-browser-mock" style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', boxShadow: '0 0 0 1px var(--border), 0 24px 72px oklch(0 0 0 / 0.55)', height: mockHeight ?? 380 }}>
@@ -647,38 +556,30 @@ export function LandingFeatures() {
   return (
     <section id="features" style={{ padding: 'clamp(36px,5vw,64px) clamp(20px,4vw,56px)', background: 'var(--bg)' }}>
       <div className="lnd-max">
-        <SectionLabel title="Студия, а не текстовое поле." subtitle="Каждая часть книги живёт рядом с рукописью — не в отдельном приложении, не на отдельной вкладке. Открыли главу — видите её мир." />
+        <SectionLabel title="Всё о книге рядом с текстом" />
         <FeatureRowFull
-          headline="Четыре режима. Один редактор."
-          body="Студия открывает все панели — для глубокой редактуры. Фокус убирает лишнее — для чистого черновика. Рукопись и Заметки — для работы между крайностями. А другую главу можно открыть для чтения прямо рядом с текстом."
+          headline="Откройте другую главу рядом"
+          body="Вернитесь к сцене, где герои познакомились, и проверьте, о чём они договорились. А в режиме «Фокус» останется чистый лист."
           mock={<MockStudioFull />}
         />
         <FeatureRow
           reverse
-          headline="Книга как картотека. Не как длинный документ."
-          body="Перетаскивайте главы. Смотрите доску с карточками или дерево с целями по словам."
+          headline="Переставляйте главы на доске"
+          body="Погоня просится раньше разговора в трактире? Перетащите карточку, и порядок в книге изменится."
           mock={<MockCorkboard />}
         />
         <FeatureRow
-          headline="Весь мир книги — рядом с главой."
-          body="Всё что нужно автору длинной формы — без выхода из проекта. События хронологии привязываются к главам, локации живут на карте мира. Свяжите персонажа с главой — он автоматически появится в её обзоре."
+          headline="Кто это был и где это случилось"
+          body="Имя героя в тексте открывает его карточку. Отметьте трактир на карте, а встречу привяжите к главе в хронологии."
           mock={<MockWorld />}
           noBrowserChrome
           mockHeight={480}
           largeHeadline
         />
-        <FeatureRow
-          reverse
-          live
-          headline="Отношения героев меняются по главам."
-          body="В третьей главе они союзники, в девятой уже враги. Выберите главу, и граф покажет, кем герои были друг другу в этот момент. У каждой стороны своя роль, а тайную связь можно пометить."
-          link={{ to: '/svyazi-personazhey', label: 'Как вести связи героев по главам' }}
-          mock={<LandingRelations />}
-        />
         <dl className="lnd-also">
           <div>
-            <dt>Второй том не с нуля</dt>
-            <dd>Перенесите в новую книгу героев со связями, карту, заметки и хронологию. Первый том не изменится. Вторая книга доступна на Pro.</dd>
+            <dt>Перенесите героев во второй том</dt>
+            <dd>Вместе со связями, картой, заметками и хронологией. Первый том не изменится. Вторая книга доступна на Pro.</dd>
           </div>
           <div>
             <dt>Пишите без интернета</dt>
@@ -688,12 +589,11 @@ export function LandingFeatures() {
             <dt>Пишите вместе</dt>
             <dd>Пригласите до трёх соавторов по почте или ссылке.</dd>
           </div>
+          <div>
+            <dt>Видно, как растёт книга</dt>
+            <dd>Слова по дням и сколько дней подряд вы пишете.</dd>
+          </div>
         </dl>
-        <FeatureRow
-          headline="Серия дней без упрёков."
-          body="Серия показывает, сколько дней вы писали подряд. Пропустили день — счёт начнётся заново, но всё написанное и карта активности останутся. Жизнь случается, и чувство вины не помогает закончить книгу."
-          mock={<MockDashboard />}
-        />
       </div>
     </section>
   );

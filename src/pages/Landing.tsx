@@ -8,7 +8,8 @@ import { heroContainerVariants, heroItemVariants, revealVariants } from '../lib/
 import { SpotlightButton } from '../components/SpotlightButton';
 import { LandingHeroEditor } from '../components/LandingHeroEditor';
 import { LandingFeatures } from '../components/LandingFeaturesSection';
-import { LandingProcess } from '../components/LandingProcessSection';
+import { LandingRelations } from '../components/LandingRelations';
+import { LandingStart } from '../components/LandingStartSection';
 import { LandingPricing } from '../components/LandingPricingSection';
 import { faqJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { usePageMeta } from '../lib/usePageMeta';
@@ -73,9 +74,10 @@ export default function Landing() {
         <LandingHero />
         <LandingTrust />
         {/* Секции ниже первого экрана: браузер не считает их стили и раскладку, пока их не прокрутят. */}
+        <div className={deferClass}><LandingRelationsSection /></div>
+        <div className={deferClass}><LandingStart /></div>
         <div className={deferClass}><LandingFeatures /></div>
-        <div className={deferClass}><LandingProcess /></div>
-        <div className={deferClass}><LandingPrinciples /></div>
+        <div className={deferClass}><LandingArchive /></div>
         <div className={deferClass}><LandingPricing /></div>
         <div className={deferClass}><LandingFAQ /></div>
         <div className={deferClass}><LandingCTA /></div>
@@ -115,8 +117,8 @@ function LandingNav() {
       </Link>
       <div style={{ flex: 1 }} />
       <nav className="lnd-nav-links">
+        <a href="#start" style={{ textDecoration: 'none', color: 'inherit' }}>С чего начать</a>
         <a href="#features" style={{ textDecoration: 'none', color: 'inherit' }}>Возможности</a>
-        <a href="#process" style={{ textDecoration: 'none', color: 'inherit' }}>Процесс</a>
         <a href="#pricing" style={{ textDecoration: 'none', color: 'inherit' }}>Цены</a>
         <a href="#faq" style={{ textDecoration: 'none', color: 'inherit' }}>Вопросы</a>
       </nav>
@@ -150,14 +152,14 @@ function LandingHero() {
               Редактор для тех, кто пишет книги
             </motion.h1>
             <motion.p variants={heroItemVariants} className="lnd-hero-lead">
-              Главы, персонажи, хронология и карта мира&nbsp;— рядом с рукописью. Пишете вы, не нейросеть.
+              Держите под рукой героев, их отношения и события книги. Начните с нуля или перенесите рукопись из Word.
             </motion.p>
             <motion.div variants={heroItemVariants} className="lnd-hero-actions">
               <SpotlightButton to="/login?tab=signup" className="btn btn--primary lnd-hero-btn" onClick={() => trackGoal('cta_signup_hero')}>
                 Начать писать бесплатно
               </SpotlightButton>
               <Link to="/demo" className="btn lnd-hero-btn lnd-hero-btn--second" onClick={() => trackGoal('cta_demo_hero')}>
-                Посмотреть редактор
+                Попробовать без регистрации
               </Link>
             </motion.div>
             <motion.p variants={heroItemVariants} className="lnd-hero-note">
@@ -176,9 +178,9 @@ function LandingHero() {
 
 const TRUST_ITEMS = [
   { icon: 'feather' as const, text: 'Без нейросети' },
-  { icon: 'history' as const, text: 'Автосохранение и версии' },
   { icon: 'note' as const, text: 'Импорт из Word' },
-  { icon: 'shield' as const, text: 'Рукописи — ваши' },
+  { icon: 'history' as const, text: 'История версий' },
+  { icon: 'download' as const, text: 'Архив книги бесплатно' },
 ];
 
 function LandingTrust() {
@@ -196,56 +198,64 @@ function LandingTrust() {
   );
 }
 
-// ─── Principles ───────────────────────────────────────────────────────────────
+// ─── Отношения героев ─────────────────────────────────────────────────────────
 
-const PRINCIPLES = [
-  {
-    title: 'Студия не пишет за вас',
-    body: 'Никакого автодополнения, «улучши абзац», генерации текста. Всё написанное — ваше.',
-  },
-  {
-    title: 'Всё рядом с рукописью',
-    body: 'Постоянно прыгать между вкладками и программами — главный враг длинного текста. Поэтому карта, персонажи и хронология открываются рядом с той главой, которую вы пишете.',
-  },
-  {
-    title: 'Серия молчит',
-    body: 'Счётчик отмечает дни подряд и не упрекает за пропуски. Пропустили день — серия начнётся заново, а написанное останется в статистике.',
-  },
-  {
-    title: 'Ваши книги — ваши',
-    body: 'Перестали платить — данные остаются. Экспорт всегда доступен. Рукописи не в заложниках.',
-  },
+function LandingRelationsSection() {
+  return (
+    <section style={{ padding: 'clamp(36px,5vw,64px) clamp(20px,4vw,56px)', background: 'var(--bg)' }}>
+      <div className="lnd-max">
+        <div className="lnd-feat-row lnd-feat-row--first">
+          <div>
+            <h2 className="lnd-split-title">Отношения героев меняются по главам</h2>
+            <p className="lnd-split-text">
+              Союзники ссорятся, случайные попутчики становятся близкими. Выберите главу и посмотрите, кем
+              герои были друг другу в этот момент.
+            </p>
+          </div>
+          <div>
+            <div data-theme="dark"><LandingRelations /></div>
+            <p className="lnd-split-note">Герои учебной книги «Город, которого нет».</p>
+            <Link to="/svyazi-personazhey" className="lnd-more-link">Как вести связи героев по главам</Link>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ─── Архив книги ──────────────────────────────────────────────────────────────
+
+// Состав — из bookArchiveExport.ts: настоящие имена файлов в ZIP.
+const ARCHIVE_FILES = [
+  { name: 'Рукопись.md', text: 'весь текст по главам и заметки, откроется в любом редакторе' },
+  { name: 'images', text: 'обложка, портреты героев и картинки из глав' },
+  { name: 'archive.json', text: 'герои, связи, карта и хронология, чтобы восстановить книгу в студии' },
 ];
 
-function LandingPrinciples() {
+function LandingArchive() {
   return (
-    <section style={{ padding: 'clamp(36px,5vw,64px) clamp(20px,4vw,56px)', background: 'var(--bg-deep)' }}>
+    <section style={{ padding: 'clamp(36px,5vw,64px) clamp(20px,4vw,56px)', background: 'var(--bg-deep)', borderTop: '1px solid var(--border-soft)' }}>
       <div className="lnd-max">
-        <div style={{ marginBottom: 40, maxWidth: 640 }}>
-          <h2 style={{ font: '600 clamp(48px,5.5vw,76px)/1.02 var(--font-serif)', letterSpacing: '-0.022em', color: 'var(--ink)' }}>
-            Принципы, не обещания.
-          </h2>
-        </div>
-        <div className="lnd-manifesto">
-          {PRINCIPLES.map((p, i) => (
-            <motion.div
-              key={p.title}
-              className="lnd-manifesto-row"
-              variants={revealVariants}
-              initial="initial"
-              whileInView="animate"
-              viewport={{ once: true, margin: '-60px' }}
-              transition={{ delay: Math.min(i, 3) * 0.1 }}
-            >
-              <div style={{ font: '600 clamp(28px,3vw,40px)/1 var(--font-serif)', color: 'var(--accent)', letterSpacing: '-0.02em', paddingTop: 6 }}>
-                {String(i + 1).padStart(2, '0')}
+        <div className="lnd-feat-row lnd-feat-row--first">
+          <div>
+            <h2 className="lnd-split-title">Книгу можно забрать целиком</h2>
+            <p className="lnd-split-text">
+              На любом тарифе вы можете скачать всю книгу вместе с героями, картой и заметками. Из этого
+              архива её можно восстановить в студии, если на тарифе есть место.
+            </p>
+            <p className="lnd-split-text">
+              Текст сохраняется сам, прежний вариант главы можно вернуть из истории версий. Рукопись видите
+              только вы, пока сами не пригласите соавтора или не создадите ссылку для чтения.
+            </p>
+          </div>
+          <dl className="lnd-archive">
+            {ARCHIVE_FILES.map((f) => (
+              <div key={f.name}>
+                <dt>{f.name}</dt>
+                <dd>{f.text}</dd>
               </div>
-              <div>
-                <h3 style={{ font: '600 clamp(20px,2.5vw,28px)/1.15 var(--font-serif)', color: 'var(--ink)', letterSpacing: '-0.012em', marginBottom: 10 }}>{p.title}</h3>
-                <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 620, margin: 0 }}>{p.body}</p>
-              </div>
-            </motion.div>
-          ))}
+            ))}
+          </dl>
         </div>
       </div>
     </section>
@@ -286,22 +296,23 @@ function FAQItem({ q, a, index, defaultOpen = false }: { q: string; a: string; i
 
 function LandingFAQ() {
   const items = [
-    { q: 'Чем Авторская студия отличается от Google Docs?', a: 'Google Docs — универсальный офисный редактор, созданный для документооборота. Авторская студия создана для длинной прозы: здесь есть структура глав, картотека персонажей с описаниями и связями, хронология событий, карта мира, энциклопедия книги и статистика прогресса. Всё заточено под написание книги, а не под корпоративные задачи.' },
-    { q: 'Подходит ли Авторская студия для начинающих авторов?', a: 'Да. Интерфейс намеренно простой: список глав слева, редактор по центру. Не нужно настраивать ничего заранее — создайте книгу и начинайте писать. Продвинутые инструменты (картотека персонажей, хронология, версии главы) открываются по мере необходимости и не мешают на старте.' },
-    { q: 'Это нейросеть пишет за меня?', a: 'Нет. Авторская студия не генерирует текст и не пишет вместо автора: здесь нет ни автодополнения, ни генерации абзацев, ни кнопки «улучшить стиль». Это редактор и хранилище материалов книги: вы пишете, а студия держит структуру, хранит персонажей и ведёт статистику.' },
-    { q: 'Как работает экспорт в EPUB и FB2?', a: 'В разделе «Экспорт» выберите нужный формат — система автоматически соберёт все главы в единый файл с метаданными: название, автор, обложка. EPUB открывается в любой читалке (Kindle, Apple Books, PocketBook). FB2 — стандарт для русскоязычных читалок и Литрес. Доступно на Pro-тарифе.' },
-    { q: 'Что будет, если я перестану платить?', a: 'Все книги и рукописи остаются в аккаунте: их можно читать, править и скачивать в TXT, HTML и Markdown. Возможности Pro (экспорт в EPUB, FB2, DOCX и PDF, неограниченные книги, персонажи, хронология и энциклопедия) отключаются: сверх бесплатного лимита новое не создаётся, а уже созданное не блокируется и не удаляется. Из истории версий остаются 10 последних автокопий каждой главы.' },
-    { q: 'Можно ли импортировать рукопись из Word или Scrivener?', a: 'Да. Загрузите файл DOCX, TXT или Markdown — это бесплатно; FB2 и EPUB — на тарифе Pro. Студия сама разобьёт рукопись на главы. Из Scrivener сначала экспортируйте проект в DOCX.' },
-    { q: 'Хранятся ли мои книги в облаке?', a: 'Да, в защищённой облачной базе данных с шифрованием. Книгу видите только вы, пока вы сами не пригласите соавтора или не создадите ссылку для чтения. Ссылку можно отозвать в любой момент. Войти можно по email, через Telegram или VK ID. Текст сохраняется автоматически, у каждой главы есть история версий: бесплатно хранятся 10 последних автокопий главы, на Pro — автокопии за 30 дней и именованные версии. В любой момент можно скачать рукопись целиком и хранить копию у себя: TXT, HTML и Markdown — бесплатно, DOCX, EPUB, FB2 и PDF — на Pro. А полный архив (ZIP с героями, картой, хронологией, заметками и картинками) бесплатен на любом тарифе, и из него можно восстановить книгу, если на тарифе есть для неё место.' },
-    { q: 'Я пишу не роман — поэзия, нон-фикшн, сценарий. Подойдёт?', a: 'Поэзия и эссеистика — да, без оговорок: редактор работает со свободным текстом. Нон-фикшн — отлично, особенно структурные книги с главами и частями. Сценарий можно писать обычным текстом, специальной разметки для него нет.' },
-    { q: 'Если я нашёл баг или хочу предложить фичу?', a: 'Напишите на почту или в Telegram — ответ обычно в течение суток. Pro-подписчики попадают в закрытый чат с разработчиком напрямую и влияют на приоритеты следующих версий.' },
+    { q: 'Что будет, если я перестану платить?', a: 'Книги останутся в аккаунте, их можно читать, править и скачивать в TXT, HTML и Markdown. Созданное сверх бесплатного лимита не удалится, но новое добавить не получится. Из истории версий останутся 10 последних автокопий каждой главы.' },
+    { q: 'Кто видит мою рукопись?', a: 'Только вы, пока сами не пригласите соавтора или не создадите ссылку для чтения. Ссылку можно отозвать в любой момент. Книги хранятся в облачной базе данных с шифрованием.' },
+    { q: 'Как скачать книгу?', a: 'В разделе «Экспорт». TXT, HTML, Markdown и полный архив бесплатно, DOCX, PDF, EPUB и FB2 на Pro. EPUB открывается в большинстве читалок, FB2 привычен русскоязычным читалкам и Литрес.' },
+    { q: 'Можно ли вернуть прежний вариант главы?', a: 'Да, из истории версий. Бесплатно хранятся 10 последних автокопий главы, на Pro автокопии за 30 дней и версии с вашими названиями. Удалённую главу можно вернуть из корзины в течение 30 дней.' },
+    { q: 'Можно ли загрузить рукопись из Word или Scrivener?', a: 'Да. DOCX, TXT и Markdown бесплатно, FB2 и EPUB на Pro. Если в файле Word есть таблицы, сноски или правки, студия предупредит об этом до создания книги. Из Scrivener сначала сохраните проект в DOCX.' },
+    { q: 'Нейросеть пишет за меня?', a: 'Нет. Студия хранит главы, героев и версии, а текст пишете вы.' },
+    { q: 'Чем студия отличается от Google Docs?', a: 'Там книга превращается в длинный файл или папку с файлами. Здесь у неё есть главы, герои со связями, хронология, карта мира и энциклопедия.' },
+    { q: 'Я начинающий автор. Мне подойдёт?', a: 'Да. Создайте книгу и пишите: слева главы, в центре текст. Герои, карта и хронология подождут, пока не понадобятся.' },
+    { q: 'Я пишу не роман. Подойдёт?', a: 'Стихи и эссе подойдут без оговорок. Нон-фикшн тоже, особенно книга с главами и частями. Сценарий можно писать обычным текстом, специальной разметки для него нет.' },
+    { q: 'Как сообщить об ошибке или предложить идею?', a: 'Напишите на почту или в Telegram, ответ обычно приходит в течение суток. У подписчиков Pro есть закрытый чат с разработчиком, их пожелания влияют на то, что появится раньше.' },
   ];
   useJsonLd('faq', faqJsonLd(items));
   return (
     <section id="faq" style={{ padding: 'clamp(40px,10vw,120px) clamp(20px,4vw,56px)', background: 'var(--bg)' }}>
       <div className="lnd-max" style={{ maxWidth: 920 }}>
         <div style={{ marginBottom: 80, maxWidth: 780 }}>
-          <h2 style={{ font: '600 clamp(32px,4vw,56px)/1.05 var(--font-serif)', letterSpacing: '-0.018em', marginBottom: 16, color: 'var(--ink)' }}>Что обычно спрашивают.</h2>
+          <h2 style={{ font: '600 clamp(32px,4vw,56px)/1.05 var(--font-serif)', letterSpacing: '-0.018em', marginBottom: 16, color: 'var(--ink)' }}>Частые вопросы</h2>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           {items.map((item, i) => (
@@ -341,19 +352,18 @@ function LandingCTA() {
         whileInView="animate"
         viewport={{ once: true, margin: '-80px' }}
       >
-        <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 24 }}>Бесплатный старт</div>
         <h2 style={{ font: '600 clamp(44px,6vw,76px)/1.02 var(--font-serif)', letterSpacing: '-0.022em', marginBottom: 24, color: 'var(--ink)' }}>
-          Начните свою <em style={{ fontWeight: 500, color: 'var(--accent-2)' }}>книгу</em><br />сегодня вечером.
+          Садитесь за свою <em style={{ fontWeight: 500, color: 'var(--accent-2)' }}>книгу</em><br />сегодня вечером
         </h2>
         <p style={{ font: '400 18px/1.55 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 560, margin: '0 auto 40px' }}>
-          Бесплатно, без банковской карты, без 14-дневного триала. Регистрация в три клика — и у вас открыт первый лист.
+          Начните с первой главы или перенесите рукопись из Word. Одну книгу можно вести бесплатно сколько угодно.
         </p>
         <div style={{ display: 'inline-flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
           <SpotlightButton to="/login?tab=signup" className="btn btn--primary" style={{ height: 50, padding: '0 28px', fontSize: 'var(--fs-lg)', display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }} onClick={() => trackGoal('cta_signup_final')}>
             Начать писать бесплатно
           </SpotlightButton>
           <Link to="/demo" onClick={() => trackGoal('cta_demo_final')} className="btn" style={{ height: 50, padding: '0 22px', fontSize: 'var(--fs-md)', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
-            <Icon name="eye" size={15} /> Посмотреть редактор
+            Попробовать без регистрации
           </Link>
         </div>
       </motion.div>

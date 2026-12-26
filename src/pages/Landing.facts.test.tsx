@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null, initializing: false }) }));
 vi.mock('../components/LandingFeaturesSection', () => ({ LandingFeatures: () => null }));
-vi.mock('../components/LandingProcessSection', () => ({ LandingProcess: () => null }));
+vi.mock('../components/LandingStartSection', () => ({ LandingStart: () => null }));
 vi.mock('../components/LandingPricingSection', () => ({ LandingPricing: () => null }));
 
 import Landing from './Landing';
@@ -34,12 +34,12 @@ describe('FAQ лендинга', () => {
 
     const faq = host.querySelector('#faq')!.textContent!;
     // Ссылка для чтения и соавторы существуют: «доступ только у вас» без оговорки — неправда.
-    expect(faq).toContain('пока вы сами не пригласите соавтора или не создадите ссылку для чтения');
+    expect(faq).toContain('пока сами не пригласите соавтора или не создадите ссылку для чтения');
     expect(faq).toContain('Ссылку можно отозвать');
     // Цифры — из триггера prune_chapter_versions; именованные версии создаются только на Pro.
-    expect(faq).toContain('бесплатно хранятся 10 последних автокопий главы, на Pro — автокопии за 30 дней и именованные версии');
+    expect(faq).toContain('Бесплатно хранятся 10 последних автокопий главы, на Pro автокопии за 30 дней и версии с вашими названиями');
     // Без оплаты «ничего не удаляется» неправда: автокопии сокращаются (D-21).
-    expect(faq).toContain('остаются 10 последних автокопий каждой главы');
+    expect(faq).toContain('останутся 10 последних автокопий каждой главы');
     // Сценариев нет в плане: обещать их поддержку нельзя.
     expect(faq).not.toContain('на дорожной карте');
     expect(faq).not.toContain('Никто не блокирует и не удаляет ваши данные');

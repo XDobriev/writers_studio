@@ -140,10 +140,9 @@ export function LandingHeroEditor() {
         )}
       </div>
       <figcaption className="lnd-hero-caption">
-        Персонажи связаны с текстом&nbsp;—{' '}
-        <span className="lnd-hero-by-hover">наведите</span>
-        <span className="lnd-hero-by-tap">нажмите</span>
-        {' '}на имя, чтобы открыть карточку.
+        <span className="lnd-hero-by-hover">Наведите</span>
+        <span className="lnd-hero-by-tap">Нажмите</span>
+        {' '}на имя героя, чтобы открыть его карточку.
       </figcaption>
     </figure>
   );
