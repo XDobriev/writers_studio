@@ -135,7 +135,7 @@ export default function Home() {
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [upgradeFeature, setUpgradeFeature] = useState<'books' | 'import' | 'archive' | 'characters'>('books');
   const [showImport, setShowImport] = useState(false);
-  // FB2, EPUB и большой архив книги — только на Pro. Файл ждёт ответа в окне Pro (locked), а после включения пробы импорт продолжается с ним (resumed).
+  // FB2, EPUB, большой архив книги и вторая книга — только на Pro. Файл ждёт ответа в окне Pro (locked), а после включения пробы импорт продолжается с ним (resumed).
   const [lockedImport, setLockedImport] = useState<{ file: File; fromCalculator: boolean } | null>(null);
   const [resumedImport, setResumedImport] = useState<typeof lockedImport>(null);
   const [showFork, setShowFork] = useState(false);
@@ -182,8 +182,9 @@ export default function Home() {
   const pendingReady = Boolean(pendingFile && books && profile);
   useEffect(() => {
     if (!pendingReady) return;
-    if (bookSlotsFull()) {
-      dropPendingFile();
+    if (pendingFile && bookSlotsFull()) {
+      setLockedImport({ file: pendingFile, fromCalculator: true });
+      setPendingFile(null);
       setUpgradeFeature('books');
       setShowUpgrade(true);
     } else {
@@ -277,7 +278,7 @@ export default function Home() {
     setShowImport(false);
     setResumedImport(null);
     setLockedImport({ file, fromCalculator: Boolean(pendingFile) });
-    dropPendingFile();
+    setPendingFile(null);
     setUpgradeFeature(feature);
     setShowUpgrade(true);
   };
@@ -525,7 +526,9 @@ export default function Home() {
         open={showUpgrade}
         feature={upgradeFeature}
         onTrialActivated={resumeImport}
-        onClose={() => { setShowUpgrade(false); setLockedImport(null); }}
+        onClose={() => { setShowUpgrade(false); setLockedImport(null); if (lockedImport?.fromCalculator) dropPendingFile(); }}
+        // Оплата уводит с сайта: рукопись из калькулятора остаётся в браузере и откроется по возвращении.
+        onBuy={() => { setShowUpgrade(false); setLockedImport(null); }}
       />
 
       <ImportManuscriptModal

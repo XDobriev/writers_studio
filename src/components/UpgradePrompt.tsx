@@ -100,12 +100,15 @@ export function UpgradePrompt({
   feature,
   onClose,
   onTrialActivated,
+  onBuy = onClose,
   ownerPlan = null,
 }: {
   open: boolean;
   feature: string;
   onClose: () => void;
   onTrialActivated?: () => void;
+  /** Окно закрыто ради покупки, а не отказа. */
+  onBuy?: () => void;
   /** Тариф владельца, если книга чужая. */
   ownerPlan?: OwnerPlan | null;
 }) {
@@ -200,7 +203,7 @@ export function UpgradePrompt({
               Отмена
             </button>
             <button
-              onClick={() => { onClose(); setShowUpgradeModal(true); }}
+              onClick={() => { onBuy(); setShowUpgradeModal(true); }}
               className="btn btn--ghost"
               disabled={trialLoading}
               style={{ color: 'var(--ink-2)' }}
@@ -215,7 +218,7 @@ export function UpgradePrompt({
           <button
             ref={proRef}
             className="btn btn--primary"
-            onClick={() => { onClose(); setShowUpgradeModal(true); }}
+            onClick={() => { onBuy(); setShowUpgradeModal(true); }}
           >
             Перейти на Pro →
           </button>

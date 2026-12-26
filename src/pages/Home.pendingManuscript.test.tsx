@@ -119,13 +119,13 @@ describe('рукопись из калькулятора после входа',
     expect(host.textContent).not.toContain('ОКНО ИМПОРТА');
   });
 
-  it('на Free с занятым слотом показывает лимит и не хранит файл дальше', async () => {
+  it('на Free с занятым слотом показывает лимит, файл ждёт ответа', async () => {
     pending.file = new File(['x'], 'Роман.docx');
     mount([book(false)]);
     await settle();
     expect(host.textContent).toContain('ПЕЙВОЛЛ');
     expect(host.textContent).not.toContain('ОКНО ИМПОРТА');
-    expect(pending.clear).toHaveBeenCalled();
+    expect(pending.clear).not.toHaveBeenCalled();
   });
 
   it('без файла новичок по-прежнему видит развилку', async () => {
