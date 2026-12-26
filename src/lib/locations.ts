@@ -2,8 +2,9 @@ import { createRepository } from './repository';
 import type { Tables } from './database.types';
 import { updateKeepingForeignText } from './foreignText';
 import type { SeenText } from './longText';
+import type { LocationType } from './locationTypes';
 
-export type LocationType = 'city' | 'village' | 'forest' | 'sea' | 'castle' | 'other';
+export { TYPE_LABELS, type LocationType } from './locationTypes';
 
 // Выведено из БД (Tables<'locations'>); type сужен до union.
 export type Location = Omit<Tables<'locations'>, 'type'> & { type: LocationType };
@@ -37,15 +38,6 @@ export function updateLocation(id: string, patch: LocationPatch, seen?: SeenText
 export function deleteLocation(id: string): Promise<void> {
   return repo.delete(id);
 }
-
-export const TYPE_LABELS: Record<LocationType, string> = {
-  city: 'Город',
-  village: 'Поселение',
-  forest: 'Лес',
-  sea: 'Море',
-  castle: 'Замок',
-  other: 'Другое',
-};
 
 export const TYPE_GLYPHS: Record<LocationType, string> = {
   city: '◆',

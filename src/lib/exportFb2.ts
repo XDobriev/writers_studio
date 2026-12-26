@@ -1,10 +1,11 @@
 import type { Book } from './supabase';
-import type { Chapter } from './chapters';
 import type { Note } from './notes';
 import {
   type Appendix,
   type BuildOpts,
   type ChapterImage,
+  type EbookChapter,
+  type EbookSource,
   escapeXml,
   exportChapterTitle,
   escapeXmlAttr,
@@ -169,7 +170,7 @@ function authorToFb2(author: string | null | undefined): string {
  * genre+, author+, book-title, annotation?, keywords?, date?, coverpage?, lang, src-lang?, translator*, sequence*.
  * document-info: author+, program-used?, date, …, id, version.
  */
-export function buildFb2Doc(book: Book, chapters: Chapter[], opts: BuildOpts): string {
+export function buildFb2Doc(book: EbookSource, chapters: EbookChapter[], opts: BuildOpts): string {
   const mapSection = opts.mapImage
     ? `\n<section>\n<title><p>Карта мира</p></title>\n<image l:href="#map-img"/>\n</section>`
     : '';
