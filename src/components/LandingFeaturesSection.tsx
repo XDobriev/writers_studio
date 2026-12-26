@@ -306,8 +306,10 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, font: '400 8.5px var(--font-mono)', color: 'var(--ink-4)', marginBottom: 8 }}>
             <span>02 · Архив</span><span>только чтение</span>
           </div>
-          <div style={{ font: '400 var(--fs-label)/1.7 var(--font-serif)', color: 'var(--ink-2)' }}>
-            Архив закрывался в шесть. Полковник Лих стоял у дверей и пересчитывал ключи, не поднимая глаз.
+          <div style={{ font: '400 var(--fs-label)/1.7 var(--font-serif)', color: 'var(--ink-2)', display: 'grid', gap: 8 }}>
+            <p style={{ margin: 0 }}>Архив закрывался в шесть. Полковник Лих стоял у дверей и пересчитывал ключи, не поднимая глаз.</p>
+            <p style={{ margin: 0 }}>— Карты Корны забрали утром, — сказал он. — Расписка на ваше имя.</p>
+            <p style={{ margin: 0 }}>Иней посмотрела на подпись. Почерк был её.</p>
           </div>
         </div>
       ) : (
@@ -359,9 +361,17 @@ function MockStudioFull() {
         </div>
 
         {/* Layout */}
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isNarrow ? '1fr' : MODE_COLUMNS[mode], minHeight: 0, transition: 'grid-template-columns 220ms ease-out', overflow: 'hidden' }}>
+        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isNarrow ? '1fr' : MODE_COLUMNS[mode], minHeight: 0, position: 'relative', transition: 'grid-template-columns 220ms ease-out', overflow: 'hidden' }}>
           {isNarrow ? (
-            <MockPaper wide={mode === 'Фокус'} />
+            <>
+              <MockPaper wide={mode === 'Фокус'} />
+              {/* В студии на телефоне правая панель тоже выезжает поверх листа. */}
+              {(mode === 'Студия' || mode === 'Заметки') && (
+                <div style={{ position: 'absolute', inset: '0 0 0 auto', width: '60%', minWidth: 190, boxShadow: '-16px 0 32px oklch(0 0 0 / 0.45)' }}>
+                  <MockRightPanel activeTab={rightTab} onTabChange={setRightTab} />
+                </div>
+              )}
+            </>
           ) : (
             <>
               {showSidebar ? <MockSidebar /> : <div />}
@@ -378,15 +388,26 @@ function MockStudioFull() {
   );
 }
 
+/** Порядок карточек в макете доски: четвёртую главу несут на место перед третьей. */
+const BOARD_ORDER = [0, 1, 3, 2, 4];
+const BOARD_DRAGGED = 3;
+
 function MockCorkboard() {
   return (
     <div style={{ height: '100%', padding: 24, background: 'repeating-linear-gradient(45deg,var(--bg) 0 24px,var(--bg-deep) 24px 25px)', display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gridTemplateRows: 'repeat(2,1fr)', gap: 14 }}>
-      {MC.slice(0, 6).map((c, i) => (
-        <div key={c.num} style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-6)', padding: '10px 12px', position: 'relative' }}>
+      {BOARD_ORDER.map((i) => ({ c: MC[i], i, dragged: i === BOARD_DRAGGED })).map(({ c, i, dragged }) => (
+        <div key={c.num} style={dragged ? { border: '1px dashed var(--accent)', borderRadius: 'var(--r-6)', minWidth: 0 } : { minWidth: 0 }}>
+        <div style={{ height: '100%', background: dragged ? 'var(--surface-2)' : 'var(--surface)', border: `1px solid ${dragged ? 'var(--border-strong)' : 'var(--border-soft)'}`, borderRadius: 'var(--r-6)', padding: '10px 12px', position: 'relative', ...(dragged ? { transform: 'translate(-10px, 12px) rotate(-4deg)', boxShadow: '0 18px 36px oklch(0 0 0 / 0.55)' } : {}) }}>
           <span style={{ position: 'absolute', top: -5, left: 14, width: 8, height: 8, borderRadius: 'var(--r-full)', background: 'var(--accent-2)', border: '1.5px solid var(--bg-deep)' }} />
           <div style={{ font: '500 var(--fs-tiny) var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.1em', marginBottom: 4 }}>Гл. {String(c.num).padStart(2, '0')}</div>
           <div style={{ font: '500 var(--fs-sm) var(--font-serif)', color: 'var(--ink)', marginBottom: 6 }}>{c.title}</div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-2)', lineHeight: 1.5 }}>{MS[i]}</div>
+          {dragged && (
+            <svg width="20" height="20" viewBox="0 0 24 24" style={{ position: 'absolute', right: 10, bottom: 10, transform: 'rotate(4deg)' }}>
+              <path d="M5 3l14 9-6.5 1.2L9 19.5z" fill="var(--ink)" stroke="var(--bg-deep)" strokeWidth="1.5" strokeLinejoin="round" />
+            </svg>
+          )}
+        </div>
         </div>
       ))}
     </div>
@@ -537,8 +558,8 @@ export function LandingFeatures() {
       <div className="lnd-max">
         <SectionLabel title="Всё о книге рядом с текстом" />
         <FeatureRowFull
-          headline="Сверьтесь с другой главой"
-          body="Откройте рядом ту, где герои познакомились, и проверьте, о чём они договорились. В режиме «Фокус» останется чистый лист."
+          headline="Откройте другую главу рядом"
+          body="Вернитесь к сцене, где герои познакомились, и проверьте, о чём они договорились. А в режиме «Фокус» останется чистый лист."
           mock={<MockStudioFull />}
         />
         <FeatureRow
@@ -557,8 +578,8 @@ export function LandingFeatures() {
         />
         <dl className="lnd-also">
           <div>
-            <dt>Второй том не с нуля</dt>
-            <dd>Перенесите в новую книгу героев со связями, карту, заметки и хронологию. Первый том не изменится. Вторая книга доступна на Pro.</dd>
+            <dt>Перенесите героев во второй том</dt>
+            <dd>Вместе со связями, картой, заметками и хронологией. Первый том не изменится. Вторая книга доступна на Pro.</dd>
           </div>
           <div>
             <dt>Пишите без интернета</dt>

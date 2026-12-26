@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { trackGoal } from '../lib/analytics';
 import { SectionLabel } from './LandingSectionLabel';
 
 /** Два входа в студию: готовая рукопись или только замысел. */
@@ -21,6 +22,7 @@ export function LandingStart() {
             <p>
               Дайте книге рабочее название и пишите первую главу. Героев и места добавите, когда понадобятся.
             </p>
+            <Link to="/login?tab=signup" className="lnd-more-link" onClick={() => trackGoal('cta_signup_start')}>Начать новую книгу</Link>
           </div>
         </div>
       </div>

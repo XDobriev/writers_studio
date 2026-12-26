@@ -68,3 +68,8 @@ it('путь «рукопись в Word» ведёт на страницу пе�
   mount(LandingStart);
   expect(host.querySelector('a[href="/import-docx"]')?.textContent).toContain('Word');
 });
+
+it('путь «только замысел» ведёт на регистрацию', () => {
+  mount(LandingStart);
+  expect(host.querySelector('a[href="/login?tab=signup"]')?.textContent).toBe('Начать новую книгу');
+});

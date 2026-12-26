@@ -40,7 +40,7 @@ const controls = (label: string) =>
 describe('первый экран лендинга', () => {
   it('говорит, что это за продукт', () => {
     expect(host.querySelector('h1')!.textContent).toBe('Редактор для тех, кто пишет книги');
-    expect(host.textContent).toContain('Рукопись можно перенести из Word.');
+    expect(host.textContent).toContain('Начните с нуля или перенесите рукопись из Word.');
     // В студии «карта» — карта мира, поэтому про оплату сказано прямо.
     expect(host.textContent).toContain('Одна книга бесплатно навсегда. Без банковской карты.');
     expect(host.textContent).not.toContain('Без карты.');

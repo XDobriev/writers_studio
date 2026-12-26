@@ -152,7 +152,7 @@ function LandingHero() {
               Редактор для тех, кто пишет книги
             </motion.h1>
             <motion.p variants={heroItemVariants} className="lnd-hero-lead">
-              Помогает помнить, кто кем кому приходится, где и когда что было. Рукопись можно перенести из Word.
+              Держите под рукой героев, их отношения и события книги. Начните с нуля или перенесите рукопись из Word.
             </motion.p>
             <motion.div variants={heroItemVariants} className="lnd-hero-actions">
               <SpotlightButton to="/login?tab=signup" className="btn btn--primary lnd-hero-btn" onClick={() => trackGoal('cta_signup_hero')}>
@@ -208,8 +208,8 @@ function LandingRelationsSection() {
           <div>
             <h2 className="lnd-split-title">Отношения героев меняются по главам</h2>
             <p className="lnd-split-text">
-              Союзники ссорятся, а случайные попутчики становятся близкими. Выберите главу и увидите, кем
-              герои были друг другу в этот момент. У каждого своя роль, а тайную связь можно пометить.
+              Союзники ссорятся, случайные попутчики становятся близкими. Выберите главу и посмотрите, кем
+              герои были друг другу в этот момент.
             </p>
           </div>
           <div>
@@ -240,8 +240,8 @@ function LandingArchive() {
           <div>
             <h2 className="lnd-split-title">Книгу можно забрать целиком</h2>
             <p className="lnd-split-text">
-              На любом тарифе скачивается архив с текстом, героями, картой и заметками. Из него книгу можно
-              восстановить в студии, если на тарифе есть для неё место.
+              На любом тарифе вы можете скачать всю книгу вместе с героями, картой и заметками. Из этого
+              архива её можно восстановить в студии, если на тарифе есть место.
             </p>
             <p className="lnd-split-text">
               Текст сохраняется сам, прежний вариант главы можно вернуть из истории версий. Рукопись видите
@@ -353,10 +353,10 @@ function LandingCTA() {
         viewport={{ once: true, margin: '-80px' }}
       >
         <h2 style={{ font: '600 clamp(44px,6vw,76px)/1.02 var(--font-serif)', letterSpacing: '-0.022em', marginBottom: 24, color: 'var(--ink)' }}>
-          Начните свою <em style={{ fontWeight: 500, color: 'var(--accent-2)' }}>книгу</em><br />сегодня вечером
+          Садитесь за свою <em style={{ fontWeight: 500, color: 'var(--accent-2)' }}>книгу</em><br />сегодня вечером
         </h2>
         <p style={{ font: '400 18px/1.55 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 560, margin: '0 auto 40px' }}>
-          Одну книгу можно вести бесплатно сколько угодно. Хотите сначала осмотреться? Попробуйте редактор без регистрации.
+          Начните с первой главы или перенесите рукопись из Word. Одну книгу можно вести бесплатно сколько угодно.
         </p>
         <div style={{ display: 'inline-flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
           <SpotlightButton to="/login?tab=signup" className="btn btn--primary" style={{ height: 50, padding: '0 28px', fontSize: 'var(--fs-lg)', display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }} onClick={() => trackGoal('cta_signup_final')}>
