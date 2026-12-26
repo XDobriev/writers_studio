@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense, type ReactNode, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, lazy, Suspense, type ReactNode, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toastVariants } from '../lib/motion';
 import { useGoalToast } from '../lib/useGoalToast';
@@ -498,6 +498,13 @@ export function EditorHybrid({
   const [mode, setMode] = useState<Mode>(defaultMode);
   const [focusMode, setFocusMode] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
+  // Новая глава или сцена открывается с начала: контейнер листа один на все и хранит прежнюю прокрутку.
+  // До отрисовки: переход к найденному слову и к вставленной сцене прокручивают позже и остаются в силе.
+  const sheetWrapRef = useRef<HTMLDivElement>(null);
+  const openSheetId = activeDraft?.id ?? activeChapter?.id;
+  useLayoutEffect(() => {
+    if (sheetWrapRef.current) sheetWrapRef.current.scrollTop = 0;
+  }, [openSheetId]);
   // Незавершённая CSS-анимация (fill-mode: both) держит transform отличным от
   // none даже в покое — это создаёт containing block и клипует position:fixed
   // потомков (модалки/дропдауны) шириной панели. Снимаем animation после входа.
@@ -832,7 +839,7 @@ export function EditorHybrid({
           </div>
         )}
 
-        <div className="sheet-wrap" style={{ padding: wrapPad }}>
+        <div ref={sheetWrapRef} className="sheet-wrap" style={{ padding: wrapPad }}>
           {isReal ? (
             activeDraft ? (
               <DraftSceneSheet
