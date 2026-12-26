@@ -1,8 +1,18 @@
 // Поисковая страница «Импорт рукописи из Word (DOCX)» (G-22).
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LogoMark } from '../components/LogoMark';
-import { usePageMeta } from '../lib/usePageMeta';
+import { trackGoal } from '../lib/analytics';
+import { formatSheets, sheetUnit } from '../lib/authorSheets';
+import { plural } from '../lib/i18n';
 import { breadcrumbJsonLd, useJsonLd } from '../lib/useJsonLd';
+import { useManuscriptFile } from '../lib/useManuscriptFile';
+import { usePageMeta } from '../lib/usePageMeta';
+import '../styles/import-docx.css';
+
+const VISIBLE_CHAPTERS = 10;
+
+const chars = (n: number) => `${n.toLocaleString('ru')} ${plural(n, 'знак', 'знака', 'знаков')}`;
 
 export default function ImportDocxPage() {
   usePageMeta({
@@ -15,6 +25,23 @@ export default function ImportDocxPage() {
     },
   });
   useJsonLd('breadcrumb', breadcrumbJsonLd('Импорт из Word', '/import-docx'));
+  const [allChapters, setAllChapters] = useState(false);
+  const manuscript = useManuscriptFile(
+    () => { setAllChapters(false); trackGoal('import_file_open'); },
+    () => trackGoal('import_save_click'),
+  );
+  const { opened, reading, saving, error, notice } = manuscript;
+  const book = opened?.book;
+  const listed = book && (allChapters ? book.chapters : book.chapters.slice(0, VISIBLE_CHAPTERS));
+  const picker = useRef<HTMLElement>(null);
+  const primary = useRef<HTMLButtonElement>(null);
+
+  // Нижняя кнопка: к выбору файла, а когда он уже выбран — к сохранению.
+  const toPicker = () => {
+    picker.current?.scrollIntoView({ block: 'start' });
+    primary.current?.focus({ preventScroll: true });
+    if (!opened) manuscript.pick();
+  };
 
   return (
     <div className="as" style={{ minHeight: '100dvh', background: 'var(--bg)', padding: '56px 24px 80px' }}>
@@ -42,6 +69,66 @@ export default function ImportDocxPage() {
           предпросмотр глав до сохранения.
         </p>
 
+        <section
+          ref={picker}
+          className={manuscript.dragOver ? 'idocx idocx--over' : 'idocx'}
+          aria-labelledby="idocx-title"
+          {...manuscript.dropProps}
+        >
+          <h2 id="idocx-title">Откройте рукопись и посмотрите главы</h2>
+          <div className="idocx__actions">
+            {opened && (
+              <button ref={primary} type="button" className="btn btn--primary" onClick={manuscript.save} disabled={saving || reading}>
+                Сохранить как книгу
+              </button>
+            )}
+            <button
+              ref={opened ? undefined : primary}
+              type="button"
+              className={opened ? 'btn' : 'btn btn--primary'}
+              onClick={manuscript.pick}
+              aria-busy={reading}
+            >
+              {reading && <span className="btn-spinner" aria-hidden="true" />}
+              {reading ? 'Читаем файл…' : opened ? 'Другой файл' : 'Выбрать файл'}
+            </button>
+            <input {...manuscript.inputProps} />
+          </div>
+          <p className="idocx__hint">
+            {opened
+              ? 'После входа рукопись откроется в студии по главам, там их можно склеить или разделить. Входите в этом же браузере: файл хранится только в нём и не дольше суток.'
+              : <>DOCX, TXT, Markdown, FB2 и EPUB до 20 МБ<span className="idocx__drag">, можно перетащить сюда</span>. Файл читает ваш браузер, на сервер он не уходит.</>}
+          </p>
+
+          {error && <p className="idocx__error" role="alert">{error}</p>}
+          {notice && (
+            <div className="idocx__notice" role="alert">
+              <p>{notice}</p>
+              <button type="button" className="btn" onClick={manuscript.proceed}>Продолжить</button>
+            </div>
+          )}
+
+          {/* Область объявления стоит всегда: появившуюся вместе с текстом диктор пропускает. */}
+          <p className="idocx__summary" role="status">
+            {book && `Глав: ${book.chapters.length}. Объём: ${formatSheets(book.chars)} ${sheetUnit(book.chars)}, ${chars(book.chars)}.`}
+          </p>
+          {book && listed && (
+            <div className="ym-hide-content">
+              <h3>{book.title}</h3>
+              <ol className="idocx__chapters">
+                {listed.map((chapter, i) => (
+                  <li key={i}><span>{chapter.title}</span><span>{chars(chapter.chars)}</span></li>
+                ))}
+              </ol>
+              {listed.length < book.chapters.length && (
+                <button type="button" className="idocx__more" onClick={() => setAllChapters(true)}>
+                  Все главы: {book.chapters.length}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
         <section style={{ marginBottom: 32 }}>
           <h2 style={{ font: '600 var(--fs-title)/1.25 var(--font-serif)', color: 'var(--ink)', marginBottom: 12 }}>
             Как заголовки Word становятся оглавлением
@@ -65,7 +152,7 @@ export default function ImportDocxPage() {
             <li>Абзацы, полужирный, курсив, подчёркивание, списки и выравнивание.</li>
             <li>Иллюстрации из документа и их описания (<code>alt</code>) — они попадают в нужные главы и сохраняются при обратном экспорте.</li>
             <li>Сноски Word — переносятся в конец соответствующей главы, чтобы текст не потерялся.</li>
-            <li>Объём рукописи и каждой главы можно узнать до регистрации: <Link to="/avtorskiy-list" style={{ color: 'var(--accent)' }}>калькулятор авторских листов</Link>.</li>
+            <li>Объём рукописи и каждой главы виден здесь же, после выбора файла. Если файла под рукой нет, по числу знаков посчитает <Link to="/avtorskiy-list" style={{ color: 'var(--accent)' }}>калькулятор авторских листов</Link>.</li>
             <li>Импорт DOCX, TXT и Markdown доступен бесплатно; импорт EPUB и FB2 входит в тариф Pro.</li>
           </ul>
         </section>
@@ -85,7 +172,7 @@ export default function ImportDocxPage() {
           <ul style={{ listStyle: 'disc', font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', margin: 0, paddingLeft: 20 }}>
             <li><strong>Таблицы Word</strong> при импорте становятся обычным текстом: каждая строка таблицы — одна строка, ячейки разделены знаком «|». Сетка строк и столбцов не сохраняется.</li>
             <li><strong>Исправления из режима рецензирования</strong> будут приняты: вставленное останется, удалённое пропадёт. Если с какими-то правками вы не согласны, отклоните их в Word до загрузки.</li>
-            <li><strong>Комментарии на полях не переносятся</strong>. Если они нужны, сохраните исходный файл. О таблицах, правках и комментариях студия предупредит в окне предпросмотра.</li>
+            <li><strong>Комментарии на полях не переносятся</strong>. Если они нужны, сохраните исходный файл. О таблицах, правках и комментариях студия предупредит в окне импорта, до создания книги.</li>
             <li>Если вы переносите проект из Scrivener, сначала выгрузите его в DOCX. Чем студия отличается от Scrivener и Word, показано в <Link to="/programmy-dlya-pisateley" style={{ color: 'var(--accent)' }}>сравнении программ для писателей</Link>.</li>
           </ul>
         </section>
@@ -100,7 +187,7 @@ export default function ImportDocxPage() {
             borderTop: '1px solid var(--border-soft)',
           }}
         >
-          <Link to="/login?tab=signup" className="btn btn--primary">Загрузить рукопись бесплатно</Link>
+          <button type="button" className="btn btn--primary" onClick={toPicker}>Загрузить рукопись бесплатно</button>
           <Link to="/demo" className="btn">Попробовать демо без регистрации</Link>
           <Link to="/svyazi-personazhey" className="tap-area" style={{ marginLeft: 'auto', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--accent)', textDecoration: 'none' }}>
             Связи персонажей по главам →

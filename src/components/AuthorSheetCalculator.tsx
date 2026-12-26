@@ -1,16 +1,12 @@
-import { useRef, useState, type DragEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useRef, useState } from 'react';
 import {
   CALCULATOR_EXAMPLE, EXAMPLE_CAST, EXAMPLE_HISTORY, EXAMPLE_START_CHAPTER,
 } from '../data/calculatorExample';
 import { trackGoal } from '../lib/analytics';
 import { a4Pages, approxWords, formatSheets, parseChars, sheetUnit } from '../lib/authorSheets';
-import type { MeasuredManuscript } from '../lib/manuscriptVolume';
-import { savePendingManuscript } from '../lib/pendingManuscript';
+import { useManuscriptFile } from '../lib/useManuscriptFile';
 import '../styles/author-sheet.css';
 
-const ACCEPT = '.docx,.doc,.txt,.md,.markdown,.fb2,.epub';
-const SIGNUP = '/login?tab=signup';
 const VISIBLE_CHAPTERS = 10;
 
 const num = (n: number) => n.toLocaleString('ru');
@@ -20,24 +16,27 @@ const num = (n: number) => n.toLocaleString('ru');
  * или к открытому файлу: ввод числа её не убирает, иначе студия пропадала бы в момент ответа.
  */
 export function AuthorSheetCalculator() {
-  const navigate = useNavigate();
-  const [book, setBook] = useState<MeasuredManuscript>(CALCULATOR_EXAMPLE);
-  const [file, setFile] = useState<File | null>(null);
   const [current, setCurrent] = useState(EXAMPLE_START_CHAPTER);
   const [allChapters, setAllChapters] = useState(false);
   const [expanded, setExpanded] = useState(false);
   /** Набранное как есть; null — в поле объём показанной рукописи. */
   const [typed, setTyped] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [reading, setReading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<'pro' | 'storage' | null>(null);
-  const [dragOver, setDragOver] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const paper = useRef<HTMLElement>(null);
-  const run = useRef(0);
   const counted = useRef(false);
+
+  const manuscript = useManuscriptFile(
+    () => {
+      setTyped(null);
+      setAllChapters(false);
+      showChapter(0);
+      trackGoal('calc_file_open');
+    },
+    () => trackGoal('calc_save_click'),
+  );
+  const { reading, saving, error, notice } = manuscript;
+  const file = manuscript.opened?.file;
+  const book = manuscript.opened?.book ?? CALCULATOR_EXAMPLE;
 
   const chars = typed === null ? book.chars : parseChars(typed);
   const fieldValue = typed === null ? num(book.chars) : editing || !chars ? typed : num(chars);
@@ -53,59 +52,12 @@ export function AuthorSheetCalculator() {
     if (paper.current) paper.current.scrollTop = 0;
   };
 
-  const openFile = async (next: File) => {
-    const id = ++run.current;
-    setReading(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const { measureManuscript } = await import('../lib/manuscriptVolume').catch(() => {
-        throw new Error('Не удалось загрузить чтение файлов. Проверьте связь и выберите файл ещё раз.');
-      });
-      const measured = await measureManuscript(next);
-      if (id !== run.current) return;
-      setBook(measured);
-      setFile(next);
-      setTyped(null);
-      setAllChapters(false);
-      showChapter(0);
-      trackGoal('calc_file_open');
-    } catch (e) {
-      if (id === run.current) setError(e instanceof Error ? e.message : 'Не удалось прочитать файл.');
-    } finally {
-      if (id === run.current) setReading(false);
-    }
-  };
-
-  const save = async (proAccepted = false) => {
-    if (!file || saving) return;
-    if (!proAccepted) trackGoal('calc_save_click');
-    if (book.needsPro && !proAccepted) {
-      setNotice('pro');
-      return;
-    }
-    setSaving(true);
-    const saved = await savePendingManuscript(file);
-    setSaving(false);
-    if (saved) navigate(SIGNUP);
-    else setNotice('storage');
-  };
-
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    const dropped = e.dataTransfer.files[0];
-    if (dropped) void openFile(dropped);
-  };
-
   return (
     <div>
       <section
-        className={dragOver ? 'asheet asheet--over' : 'asheet'}
+        className={manuscript.dragOver ? 'asheet asheet--over' : 'asheet'}
         aria-label="Калькулятор"
-        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); }}
-        onDrop={onDrop}
+        {...manuscript.dropProps}
       >
         <div className="asheet__bar">
           <div className="asheet__field">
@@ -132,43 +84,28 @@ export function AuthorSheetCalculator() {
           </div>
           <div className="asheet__actions">
             {file && (
-              <button type="button" className="btn btn--primary" onClick={() => void save()} disabled={saving || reading}>
+              <button type="button" className="btn btn--primary" onClick={manuscript.save} disabled={saving || reading}>
                 Сохранить как книгу
               </button>
             )}
             <button
               type="button"
               className={file ? 'btn' : 'btn btn--primary'}
-              onClick={() => fileInput.current?.click()}
+              onClick={manuscript.pick}
               aria-busy={reading}
             >
               {reading && <span className="btn-spinner" aria-hidden="true" />}
               {reading ? 'Читаем файл…' : file ? 'Другой файл' : 'Открыть рукопись'}
             </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept={ACCEPT}
-              hidden
-              aria-label="Файл рукописи"
-              onChange={(e) => {
-                const picked = e.target.files?.[0];
-                e.target.value = '';
-                if (picked) void openFile(picked);
-              }}
-            />
+            <input {...manuscript.inputProps} />
           </div>
         </div>
 
         {error && <p className="asheet__error" role="alert">{error}</p>}
         {notice && (
           <div className="asheet__notice" role="alert">
-            <p>
-              {notice === 'pro'
-                ? 'Перенос FB2 и EPUB в книгу входит в Pro. Бесплатно переносится та же рукопись в DOCX, TXT или Markdown.'
-                : 'Браузер не дал сохранить файл. Зарегистрироваться можно, но после входа придётся выбрать файл ещё раз. Возможно, открыто приватное окно или на устройстве нет места.'}
-            </p>
-            <button type="button" className="btn" onClick={() => { if (notice === 'pro') void save(true); else navigate(SIGNUP); }}>
+            <p>{notice}</p>
+            <button type="button" className="btn" onClick={manuscript.proceed}>
               Продолжить
             </button>
           </div>
