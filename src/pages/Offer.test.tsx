@@ -86,7 +86,7 @@ it('не обещает, что рукописи никуда не переда�
     'не передаёт их третьим лицам, кроме случаев, нужных для работы сервиса и описанных в Политике обработки персональных данных.',
   );
   expect(clause?.querySelector('a[href="/privacy"]')).not.toBeNull();
-  expect(host.textContent).toContain('Редакция от 8 декабря 2026 г.');
+  expect(host.textContent).toContain('Редакция от 26 декабря 2026 г.');
   expect(host.textContent).toContain('безлимит статей энциклопедии');
 });
 
@@ -97,4 +97,13 @@ it('обещает об истории версий то же, что делае
   expect(text).toContain('автоматические копии за 30 дней, именованные версии — без ограничения срока');
   expect(text).toContain('при создании следующей автоматической копии у главы остаются 10 последних');
   expect(text).not.toContain('без лимита');
+});
+
+it('описывает паузу подписки: сроки, списание в конце и годовой план', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(20);
+  await renderOffer();
+  const text = host.textContent!.replace(/\s+/g, ' ');
+  expect(text).toContain('на паузу на 1, 2 или 3 месяца');
+  expect(text).toContain('В день окончания паузы с той же карты автоматически списывается стоимость месяца Pro');
+  expect(text).toContain('Для годовой подписки пауза недоступна.');
 });
