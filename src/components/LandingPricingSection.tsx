@@ -153,7 +153,7 @@ export function LandingPricing() {
             <div
               key={t.name}
               className={`lnd-price-card${t.accent ? ' lnd-price-card--accent' : ''}`}
-              style={{ position: 'relative', background: t.accent ? 'var(--surface)' : 'var(--bg)', borderRadius: 14, padding: '32px 28px 28px', boxShadow: t.accent ? '0 20px 60px oklch(0 0 0 / 0.3),0 0 0 4px var(--accent-soft)' : 'none' }}
+              style={{ position: 'relative', background: t.accent ? 'var(--surface)' : 'var(--bg)', borderRadius: 'var(--r-3)', padding: '32px 28px 28px', boxShadow: t.accent ? 'var(--shadow-modal), 0 0 0 4px var(--accent-soft)' : 'none' }}
             >
               {t.tag && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', padding: '4px 12px', borderRadius: 'var(--r-full)', background: t.accent ? 'var(--accent-deep)' : 'var(--surface-2)', color: t.accent ? 'var(--on-accent)' : 'var(--ink-2)', font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', border: t.accent ? 'none' : '1px solid var(--border)', whiteSpace: 'nowrap' }}>{t.tag}</div>}
               <div className="lnd-price-head">

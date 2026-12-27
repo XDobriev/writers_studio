@@ -214,7 +214,7 @@ function LandingRelationsSection() {
           </div>
           <div>
             <div data-theme="dark"><LandingRelations /></div>
-            <p className="lnd-split-note">Герои учебной книги «Город, которого нет».</p>
+            <p className="lnd-split-note">Герои книги «Северный архив»: она же открыта в демо.</p>
             <Link to="/svyazi-personazhey" className="lnd-more-link">Как вести связи героев по главам</Link>
           </div>
         </div>
@@ -378,9 +378,9 @@ function LandingFooter() {
               <LogoMark size={20} />
               <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>авторская студия</span>
             </Link>
-            <p style={{ font: '400 var(--fs-md)/1.65 var(--font-serif)', color: 'var(--ink-3)', fontStyle: 'italic', maxWidth: 340 }}>
+            <p style={{ font: '400 var(--fs-md)/1.65 var(--font-serif)', color: 'var(--ink-2)', fontStyle: 'italic', maxWidth: 340 }}>
               «Корна исчезла за одну ночь, и никто из тех, кто жил в Терее, не желал в это верить.»{' '}
-              <span style={{ fontStyle: 'normal', fontSize: 'var(--fs-meta)', color: 'var(--ink-3)' }}>— из учебной книги «Город, которого нет»</span>
+              <span style={{ fontStyle: 'normal', fontSize: 'var(--fs-meta)', color: 'var(--ink-2)' }}>— «Северный архив», книга из демо</span>
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '9px 24px', marginTop: 20 }}>
               <Link to="/login?tab=signup" className="lnd-foot-link" style={{ fontSize: 'var(--fs-ui)', textDecoration: 'none' }}>Начать писать бесплатно</Link>
@@ -410,7 +410,7 @@ function LandingFooter() {
             ]],
           ] as [string, { label: string; href: string; icon?: ReactNode }[]][]).map(([title, links]) => (
             <div key={title}>
-              <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-3)', marginBottom: 14 }}>{title}</div>
+              <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)', marginBottom: 14 }}>{title}</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                 {links.map(({ label, href, icon }) => {
                   const content = icon
@@ -428,7 +428,7 @@ function LandingFooter() {
             </div>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingTop: 24, borderTop: '1px solid var(--border-soft)', font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingTop: 24, borderTop: '1px solid var(--border-soft)', font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-2)', letterSpacing: '0.04em', flexWrap: 'wrap' }}>
           <span>© 2026 Авторская студия</span>
           <a href="https://t.me/avtorstudio_app" className="lnd-foot-icon" aria-label="Telegram" rel="noopener noreferrer" target="_blank"><TgIcon /></a>
           <a href="https://vk.com/avtorstudio_app" className="lnd-foot-icon" aria-label="ВКонтакте" rel="noopener noreferrer" target="_blank"><VkIcon /></a>
