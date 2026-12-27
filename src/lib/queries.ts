@@ -566,7 +566,25 @@ export function useDraftScenes(bookId: string | undefined) {
     if (!query.data || !bookId) return query.data;
     return offlineDrafts.overlay(bookId, query.data, outbox);
   }, [query.data, bookId, outbox]);
-  return { ...query, data };
+  return { ...query, data, outbox };
+}
+
+/**
+ * Можно ли показать лист сцены: список перечитан либо её текст ещё ждёт отправки на устройстве.
+ * Такой текст новее серверного, и ждать недоступный сервер незачем (у глав так же).
+ * Открытый лист не гаснет, если текст ушёл раньше, чем ответил список.
+ */
+export function useDraftSheetReady(
+  drafts: Pick<ReturnType<typeof useDraftScenes>, 'outbox' | 'isFetchedAfterMount' | 'isFetching' | 'isPaused'>,
+  bookId: string | undefined,
+  draftId: string | undefined,
+): boolean {
+  const checked = useCheckedOnOpen(drafts, bookId);
+  const [openedId, setOpenedId] = useState<string>();
+  const queued = draftId !== undefined && drafts.outbox.some((item) => item.entityId === draftId
+    && (item.kind === 'draft_create' || (item.kind === 'draft_update' && item.patch.content !== undefined)));
+  if (queued && draftId !== openedId) setOpenedId(draftId);
+  return checked || queued || (draftId !== undefined && draftId === openedId);
 }
 
 export function useChapterPovMap(bookId: string | undefined) {
