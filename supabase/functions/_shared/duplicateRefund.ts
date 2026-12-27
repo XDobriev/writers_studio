@@ -2,6 +2,7 @@
 // не продлевал, поэтому apply_refund не вызывается — только refunded_at/refund_request_id.
 // Владелец получает сообщение в Telegram при любом исходе; не вышло вернуть
 // автоматически — audit duplicate_refund_manual, возврат вручную в ЛК Робокассы.
+// Возврат мог пройти (ответ не дошёл или он уже создан) — claim остаётся, audit refund_needs_review, сверка в ЛК.
 // Зависимости внедряются — модуль тестируется из src/lib/duplicateRefund.test.ts.
 import type { RefundCreateResult } from './robokassa.ts';
 
@@ -44,11 +45,11 @@ const REASON_TEXT: Record<string, string> = {
 const MANUAL_TEXT: Record<Exclude<DuplicateRefundOutcome, 'refunded' | 'already_claimed'>, string> = {
   no_op_key: 'нет OpKey',
   no_password3: 'не задан ROBOKASSA_PASSWORD3',
-  already_created: 'Робокасса ответила NotEnoughOperationFunds — возврат по операции уже создан, сверить в ЛК',
+  already_created: 'Робокасса ответила NotEnoughOperationFunds — возврат по операции уже создан',
   insufficient_balance: 'на балансе меньше суммы возврата (8401)',
   rejected: 'Робокасса отклонила возврат',
   canceled: 'заявка на возврат отменена',
-  unreachable: 'Refund API недоступен',
+  unreachable: 'ответ Робокассы не получен, возврат мог пройти',
 };
 
 export async function refundDuplicatePayment(p: DuplicatePayment, deps: DuplicateRefundDeps): Promise<DuplicateRefundOutcome> {
@@ -57,6 +58,12 @@ export async function refundDuplicatePayment(p: DuplicatePayment, deps: Duplicat
   const manual = async (outcome: Exclude<DuplicateRefundOutcome, 'refunded' | 'already_claimed'>, extra: Record<string, unknown> = {}) => {
     await deps.audit('duplicate_refund_manual', { inv_id: p.invId, amount: p.amount, reason: outcome, ...extra });
     await deps.notify(`${head} Автовозврат не прошёл: ${MANUAL_TEXT[outcome]}. Вернуть вручную в ЛК Робокассы.`);
+    return outcome;
+  };
+
+  const review = async (outcome: 'already_created' | 'unreachable', extra: Record<string, unknown> = {}) => {
+    await deps.audit('refund_needs_review', { inv_id: p.invId, amount: p.amount, reason: outcome, ...extra });
+    await deps.notify(`${head} Исход автовозврата неизвестен: ${MANUAL_TEXT[outcome]}. Сверить в ЛК Робокассы; если возврата там нет — оформить вручную.`);
     return outcome;
   };
 
@@ -72,11 +79,10 @@ export async function refundDuplicatePayment(p: DuplicatePayment, deps: Duplicat
   try {
     result = await deps.createRefund(p.opKey, deps.password3);
   } catch (e) {
-    await deps.release();
-    return manual('unreachable', { error: e instanceof Error ? e.message : String(e) });
+    return review('unreachable', { error: e instanceof Error ? e.message : String(e) });
   }
 
-  if (result.kind === 'already_created') return manual('already_created');
+  if (result.kind === 'already_created') return review('already_created');
   if (result.kind !== 'created') {
     await deps.release();
     return manual(result.kind, result.kind === 'rejected' ? { message: result.message } : {});

@@ -12,6 +12,8 @@ import type { Chapter } from '../lib/chapters';
 import type { Book } from '../lib/supabase';
 import type { Profile } from '../lib/profiles';
 import type { Location } from '../lib/locations';
+import { writeDraft } from '../lib/chapterDrafts';
+import { clearOfflineStore, upsertOutboxItem, type OutboxItem } from '../lib/offlineStore';
 
 let mockProfile: Profile | null = null;
 let mockLocations: Location[] = [];
@@ -373,6 +375,51 @@ describe('Export page: что теряется в текстовых форма�
     await vi.waitFor(() => expect(downloadText).toHaveBeenCalled());
     expect(vi.mocked(downloadText).mock.calls[0][0]).toContain('class="cover-img" src="data:image/jpeg;base64,');
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Export page: правки, не дошедшие до сервера', () => {
+  const queue = (item: Partial<OutboxItem>) => upsertOutboxItem({
+    id: 'chapter:ch-1', kind: 'chapter_update', entityId: 'ch-1', bookId: 'book-123',
+    patch: { content: '<p>Новый</p>' }, baseUpdatedAt: null, queuedAt: 1, ...item,
+  } as OutboxItem);
+  const download = async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+    vi.mocked(listChapters).mockResolvedValue([{ ...dummyChapters[0], content: '<p>Старый</p>' }] as unknown as Chapter[]);
+    const el = mount();
+    const button = () => el.querySelector('.export-footer-actions .btn--primary') as HTMLButtonElement;
+    await act(async () => { button().click(); });
+    await vi.waitFor(() => expect(button().disabled).toBe(false));
+    return el;
+  };
+
+  afterEach(async () => {
+    localStorage.clear();
+    await clearOfflineStore();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['правка ждёт в очереди', () => queue({})],
+    ['главы ещё нет на сервере', () => queue({ kind: 'chapter_create', payload: { id: 'ch-1', content: '<p>Новый</p>' } } as Partial<OutboxItem>)],
+    ['набранное не дошло даже до очереди', async () => writeDraft('ch-1', '<p>Новый</p>', null)],
+  ])('%s: старый текст в файл не уходит, автор видит причину', async (_name, prepare) => {
+    await prepare();
+    const el = await download();
+    expect(downloadText).not.toHaveBeenCalled();
+    const banner = el.querySelector('[role="alert"]')!;
+    expect(banner.textContent).toContain('Последние правки главы «Глава 1» ещё не дошли до сервера');
+    // У кнопки, а не в прокручиваемых параметрах: там её не видно.
+    expect(banner.nextElementSibling?.className).toBe('export-footer');
+  });
+
+  it('чужая для файла очередь экспорту не мешает', async () => {
+    await queue({ id: 'chapter:other', entityId: 'other' });
+    await queue({ id: 'note:n1', kind: 'note_update', entityId: 'n1', patch: { text: 'а' } } as Partial<OutboxItem>);
+    writeDraft('ch-1', '<p>Старый</p>', null);
+    const el = await download();
+    await vi.waitFor(() => expect(downloadText).toHaveBeenCalled());
+    expect(el.textContent).not.toContain('ещё не дошли до сервера');
   });
 });
 

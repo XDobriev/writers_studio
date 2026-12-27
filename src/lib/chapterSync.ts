@@ -393,7 +393,7 @@ export async function sendDraftPatch({
   if (!server) {
     const typed = patch.content;
     // Пусто, ровно то, что уже было на сервере, или автор сам удалил сцену: возвращать незачем.
-    if (isCancelled() || typed === knownServerContent || !typed.replace(/<[^>]*>/g, '').trim()) {
+    if (isCancelled() || typed === knownServerContent || isEmptyHtmlContent(typed)) {
       return { status: 'gone', rescued: null };
     }
     const name = patch.title ?? title ?? '';
