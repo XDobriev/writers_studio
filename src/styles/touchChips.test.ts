@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 // Кнопки-метки переносятся на несколько рядов. На телефоне высота и зазор вместе дают 44 px между рядами
 // (docs/design.md, Min touch target): иначе палец попадает в соседний ряд.
-const css = readFileSync('src/styles/design-system.css', 'utf8');
+// На Windows Git отдаёт файл с CRLF, а выражения ниже ищут \n.
+const css = readFileSync('src/styles/design-system.css', 'utf8').replace(/\r\n/g, '\n');
 const phone = [...css.matchAll(/@media \(max-width: 768px\) \{([\s\S]*?)\n\}/g)].map(([, body]) => body).join('\n');
 
 describe('ряды кнопок-меток на телефоне', () => {
