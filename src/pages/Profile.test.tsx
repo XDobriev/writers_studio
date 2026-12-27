@@ -267,16 +267,21 @@ describe('Страница /profile (F-2)', () => {
       const saveBtn = container!.querySelector('.profile-save-btn') as HTMLButtonElement;
       act(() => setNativeInputValue(input, 'Анна Ветрова'));
       await act(async () => { saveBtn.click(); });
-      expect(container!.querySelector('[role="alert"]')!.textContent).toMatch(/соединения/);
-      expect(input.disabled).toBe(false);
+      // React Query снимает «сохраняется» следующим тактом таймера, а не сразу после клика.
+      await vi.waitFor(() => {
+        expect(container!.querySelector('[role="alert"]')?.textContent).toMatch(/соединения/);
+        expect(input.disabled).toBe(false);
+        expect(saveBtn.textContent).toBe('Сохранить');
+      });
       expect(input.value).toBe('Анна Ветрова');
-      expect(saveBtn.textContent).toBe('Сохранить');
 
       const fileInput = container!.querySelector('input[type="file"]') as HTMLInputElement;
       Object.defineProperty(fileInput, 'files', { value: [new File([new Uint8Array(8)], 'a.png', { type: 'image/png' })], configurable: true });
       await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })); });
-      expect(container!.querySelector('[role="alert"]')!.textContent).toMatch(/соединения/);
-      expect(container!.textContent).not.toContain('Загрузка…');
+      await vi.waitFor(() => {
+        expect(container!.querySelector('[role="alert"]')?.textContent).toMatch(/соединения/);
+        expect(container!.textContent).not.toContain('Загрузка…');
+      });
     } finally {
       onlineManager.setOnline(true);
     }

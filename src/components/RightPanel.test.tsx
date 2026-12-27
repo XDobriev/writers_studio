@@ -235,7 +235,8 @@ describe('RightPanel: оживление блока «Персонажи гла�
       const el = mount();
       act(() => button(el, 'Добавить персонажа').click());
       await act(async () => button(el.querySelector<HTMLElement>('.rp-character-options')!, 'Анна Каренина').click());
-      expect(el.querySelector('[aria-label="Персонажи главы"] [role="alert"]')?.textContent).toMatch(/соединения/);
+      // React Query сообщает об ошибке следующим тактом таймера, а не сразу после клика.
+      await vi.waitFor(() => expect(el.querySelector('[aria-label="Персонажи главы"] [role="alert"]')?.textContent).toMatch(/соединения/));
       expect(button(el, 'Добавить персонажа').getAttribute('aria-disabled')).not.toBe('true');
     } finally {
       onlineManager.setOnline(true);
