@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useKeptDraft } from '../lib/keptDraft';
 import { useDropdownPosition } from '../lib/useDropdownPosition';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -33,6 +34,7 @@ import { computeChapterRanks } from '../lib/chapterNumbering';
 import { useBook, useChapters } from '../lib/queries';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { plural } from '../lib/i18n';
+import { toUserMessage } from '../lib/errors';
 import { deleteChapterQuestion } from '../lib/deletedChapters';
 
 type Filter = 'all' | ChapterStatus;
@@ -54,6 +56,10 @@ const STATUS_ORDER: ChapterStatus[] = ['draft', 'progress', 'done'];
 const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
 const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
 
+/** Синопсис, который сервер не принял: остаётся в карточке, пока не сохранится. */
+const NOTHING_UNSAVED: { text: string | null } = { text: null };
+const isSaved = (draft: { text: string | null }) => draft.text === null;
+
 function SortableCorkCard({
   c,
   index,
@@ -68,13 +74,15 @@ function SortableCorkCard({
   href: string;
   onStatusChange: (id: string, status: ChapterStatus) => void;
   onDeleteChapter: (id: string) => void;
-  onSynopsisChange: (id: string, synopsis: string) => void;
+  /** false — не сохранилось. */
+  onSynopsisChange: (id: string, synopsis: string) => Promise<boolean>;
   badgeLabel?: string;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [editingSynopsis, setEditingSynopsis] = useState(false);
   const [synopsisValue, setSynopsisValue] = useState('');
+  const { draft: unsaved, patch: keepUnsaved, reset: forgetUnsaved } = useKeptDraft(`synopsis:${c.id}`, NOTHING_UNSAVED, isSaved);
   const menuRef = useRef<HTMLButtonElement>(null);
   const dropdownStyle = useDropdownPosition(menuRef, menuOpen ? 'open' : null);
 
@@ -84,14 +92,20 @@ function SortableCorkCard({
     setEditingSynopsis(true);
   };
 
+  const saveSynopsis = async (text: string) => {
+    forgetUnsaved();
+    if (!await onSynopsisChange(c.id, text)) keepUnsaved({ text });
+  };
+
   const commitSynopsis = () => {
     setEditingSynopsis(false);
-    onSynopsisChange(c.id, synopsisValue.trim());
+    void saveSynopsis(synopsisValue.trim());
   };
 
   const handleSynopsisKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitSynopsis(); }
-    if (e.key === 'Escape') { setEditingSynopsis(false); }
+    // Как щелчок мимо поля: набранный синопсис не пропадает.
+    if (e.key === 'Escape') { e.preventDefault(); commitSynopsis(); }
   };
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id, attributes: sortableRoleDescription, data: { label: c.title || 'Без названия' } });
@@ -160,18 +174,22 @@ function SortableCorkCard({
         <div style={{ font: '500 var(--fs-lg) var(--font-serif)', letterSpacing: '-0.005em', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>{c.title || 'Без названия'}</div>
       </Link>
 
-      <div style={{ padding: '8px 16px 48px', minHeight: 80 }}>
-        {editingSynopsis ? (
+      <div style={{ padding: '0 16px 40px' }}>
+        {editingSynopsis || unsaved.text !== null ? (
           <textarea
-            autoFocus
-            value={synopsisValue}
+            // Несохранённое возвращается без фокуса: автор мог уже писать в другой карточке.
+            autoFocus={editingSynopsis}
+            value={editingSynopsis ? synopsisValue : unsaved.text ?? ''}
+            onFocus={() => { if (!editingSynopsis) { setSynopsisValue(unsaved.text ?? ''); setEditingSynopsis(true); } }}
             onChange={(e) => setSynopsisValue(e.target.value)}
             onBlur={commitSynopsis}
             onKeyDown={handleSynopsisKeyDown}
             aria-label={`Краткое содержание: ${c.title || 'Без названия'}`}
             placeholder="Напишите о чём эта глава…"
             style={{
+              display: 'block',
               width: '100%',
+              margin: '8px 0',
               minHeight: 80,
               resize: 'vertical',
               background: 'var(--bg-deep)',
@@ -188,23 +206,33 @@ function SortableCorkCard({
           <div
             role="button"
             tabIndex={0}
+            className="cork-card__synopsis"
             onClick={startSynopsisEdit}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') startSynopsisEdit(e); }}
             title="Нажмите, чтобы редактировать синопсис"
-            style={{
-              fontSize: 'var(--fs-sm)',
-              color: c.synopsis ? 'var(--ink-2)' : 'var(--ink-4)',
-              lineHeight: 1.55,
-              display: '-webkit-box',
-              WebkitLineClamp: 5,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
-              overflowWrap: 'anywhere',
-              cursor: 'text',
-              fontStyle: c.synopsis ? 'normal' : 'italic',
-            }}
           >
-            {c.synopsis || 'Нет синопсиса — нажмите, чтобы добавить'}
+            {/* Обрезка строк отдельно от нажимаемого поля: в его отступе проступала бы шестая строка. */}
+            <div
+              style={{
+                fontSize: 'var(--fs-sm)',
+                color: c.synopsis ? 'var(--ink-2)' : 'var(--ink-4)',
+                lineHeight: 1.55,
+                display: '-webkit-box',
+                WebkitLineClamp: 5,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
+                overflowWrap: 'anywhere',
+                fontStyle: c.synopsis ? 'normal' : 'italic',
+              }}
+            >
+              {c.synopsis || 'Нет синопсиса — нажмите, чтобы добавить'}
+            </div>
+          </div>
+        )}
+        {!editingSynopsis && unsaved.text !== null && (
+          <div role="alert" className="cork-card__unsaved">
+            Не сохранено
+            <button type="button" className="btn btn--ghost" onClick={() => void saveSynopsis(unsaved.text ?? '')}>Повторить</button>
           </div>
         )}
       </div>
@@ -332,8 +360,8 @@ export default function Corkboard() {
     bookId, userId: user?.id, chapters, navigate, setError,
   });
   const onStatusChange = useCallback((id: string, status: ChapterStatus) => onPatch(id, { status }), [onPatch]);
-  const onSynopsisChange = useCallback((id: string, synopsis: string) => {
-    if (chapters?.find((c) => c.id === id)?.synopsis === synopsis) return;
+  const onSynopsisChange = useCallback(async (id: string, synopsis: string) => {
+    if ((chapters?.find((c) => c.id === id)?.synopsis ?? '') === synopsis) return true;
     return onPatch(id, { synopsis });
   }, [chapters, onPatch]);
 
@@ -435,7 +463,7 @@ export default function Corkboard() {
           </header>
 
           {!chapters && chaptersError && (
-            <SectionEmptyState title="Главы не загрузились." description="Сервер не ответил. Проверьте интернет и попробуйте ещё раз.">
+            <SectionEmptyState title="Главы не загрузились." description={toUserMessage(chaptersError, 'Сервер не ответил. Попробуйте ещё раз.')}>
               <button className="btn btn--primary" onClick={() => void refetchChapters()}>Повторить</button>
             </SectionEmptyState>
           )}
