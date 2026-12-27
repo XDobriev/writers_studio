@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { APP_NEEDS, appMisses, APPS_CHECKED, WRITING_APPS, type AppNeed, type WritingApp } from '../data/writingApps';
 import { trackGoal } from '../lib/analytics';
+import { Icon } from './Icon';
 
 /** Число не отрывается от следующей тройки цифр и знака валюты. */
 const price = (text: string) => text.replace(/(\d) (?=[\d₽€])/g, '$1\u00a0');
@@ -13,8 +14,8 @@ function Row({ app, needs }: { app: WritingApp; needs: ReadonlySet<AppNeed> }) {
     <tr className={app.own && 'wapps__own'}>
       <th scope="row">
         {app.own
-          ? <Link to={app.source}>{app.name}</Link>
-          : <a href={app.source} target="_blank" rel="noopener noreferrer">{app.name}</a>}
+          ? <Link to={app.source} className="tap-area">{app.name}</Link>
+          : <a href={app.source} className="tap-area" target="_blank" rel="noopener noreferrer">{app.name}</a>}
         {app.own && <small>наш продукт</small>}
         {no.length > 0 && <small className="wapps__miss">Не подходит: {no.join(', ')}</small>}
         {unknown.length > 0 && <small className="wapps__miss">Не подтверждено: {unknown.join(', ')}</small>}
@@ -47,7 +48,9 @@ export function WritingAppsTable() {
         <div className="wapps__bar">
           <div className="wapps__chips" role="group" aria-label="Что для вас важно">
             {APP_NEEDS.map(({ id, label }) => (
-              <button key={id} type="button" aria-pressed={needs.has(id)} onClick={() => toggle(id)}>{label}</button>
+              <button key={id} type="button" aria-pressed={needs.has(id)} onClick={() => toggle(id)}>
+                {needs.has(id) && <Icon name="check" size={14} />}{label}
+              </button>
             ))}
           </div>
           <p>

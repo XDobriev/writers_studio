@@ -123,8 +123,10 @@ export default function Home() {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('fork') === 'true') {
       setShowFork(true);
+      // Иначе «назад» и обновление страницы открывали бы окно снова.
+      navigate('/books', { replace: true });
     }
-  }, []);
+  }, [navigate]);
   // Восстановление из архива оборвалось в прошлый раз: недоделанной книге на полке не место.
   useEffect(() => {
     if (!userId) return;

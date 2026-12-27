@@ -12,6 +12,7 @@ import { useBookMutations } from '../../lib/useBookMutations';
 import { Skeleton } from '../Skeleton';
 import { SidebarNav } from './SidebarNav';
 import { SidebarFoot } from './SidebarFoot';
+import { OwnBookInvite } from '../OwnBookInvite';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { ConvertDraftModal, DeleteDraftDialog, InsertDraftModal } from '../DraftModals';
 import { useFeatureFlag } from '../../lib/useFeatureFlag';
@@ -725,6 +726,7 @@ export function Sidebar({
         }}
       />
 
+      {!demo && book && <OwnBookInvite book={book} />}
       {!demo && <SidebarFoot />}
     </aside>
   );

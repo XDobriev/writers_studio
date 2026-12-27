@@ -4,9 +4,9 @@
 .asheet .wapps__bar p button { min-height: 44px; font: inherit; color: var(--accent); }
 .wapps__chips { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 8px; }
 .asheet .wapps__chips button { min-height: 44px; padding: 0 16px; border: 1px solid var(--border-input); border-radius: var(--r-2); font: 500 var(--fs-md) var(--font-ui); color: var(--ink-2); }
+.wapps__bar .wapps__chips button { display: inline-flex; align-items: center; gap: 6px; }
 .asheet .wapps__chips button:hover { color: var(--ink); }
 .asheet .wapps__chips button[aria-pressed='true'] { background: var(--surface-3); border-color: var(--ink-3); color: var(--ink); }
-.wapps__bar .wapps__chips button[aria-pressed='true']::before { content: '✓' / ''; margin-right: 6px; }
 .wapps__chapters { padding: 14px 18px; background: var(--bg-deep); border-bottom: 1px solid var(--border); }
 .wapps__chapters span { font-family: var(--font-mono); }
 
@@ -27,12 +27,12 @@
 .wapps__scene { display: grid; grid-template-columns: minmax(0, 1fr) 280px; height: 420px; }
 /* Глава короткая: отложенная отрисовка рукописи из калькулятора здесь только мигала бы пустым листом. */
 .wapps__scene .asheet__paper p { content-visibility: visible; }
-.wapps-scene__act { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .wapps-best { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; margin: 0 0 52px; }
 .wapps-best dt { font: 600 var(--fs-title)/1.3 var(--font-serif); }
 .wapps-best small { margin-left: 6px; font: 400 var(--fs-sm) var(--font-ui); color: var(--ink-3); }
 .wapps-best dd { margin: 4px 0 0; max-width: 60ch; font: 400 var(--fs-lg)/1.65 var(--font-ui); color: var(--ink-2); }
 
+/* Своя граница: пять столбцов со словами читаются только от этой ширины. */
 /* Узкий экран: строка таблицы становится карточкой, подписи столбцов уходят в неё. */
 @media (max-width: 860px) {
   .wapps thead { display: none; }
@@ -45,11 +45,10 @@
   .wapps__scene .asheet__cast { border-left: 0; border-top: 1px solid var(--border); }
   .wapps-best { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 700px) {
+@media (max-width: 767px) {
   /* Глава здесь короткая и кнопки «Раскрыть» нет: обрезать её нельзя. */
   .wapps__scene .asheet__paper { max-height: none; }
 }
-@media (max-width: 480px) {
+@media (max-width: 479px) {
   .wapps__bar, .wapps__chapters { padding: 12px; }
-  .wapps-scene__act .btn { width: 100%; justify-content: center; }
 }

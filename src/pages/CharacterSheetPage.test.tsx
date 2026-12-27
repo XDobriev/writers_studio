@@ -39,7 +39,7 @@ describe('/anketa-personazha', () => {
   it('адрес известен карте сайта, пререндеру, первому кадру и llms.txt; ссылки есть с лендинга и соседних страниц', () => {
     for (const file of [
       'scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt',
-      'src/pages/Landing.tsx', 'src/pages/AuthorSheetPage.tsx', 'src/pages/CharacterLinksPage.tsx',
+      'src/pages/Landing.tsx', 'src/components/PublicPage.tsx',
     ]) {
       expect(read(file), file).toContain('/anketa-personazha');
     }

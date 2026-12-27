@@ -401,6 +401,17 @@ Sidebar annotations that reference highlighted passages.
 
 Value pickers are plain `<select>` elements. The closed field keeps its own class (`.input`, `.map-popup-select`, `.rp-chapter-select`); the open list is styled once, globally, in `design-system.css` through `appearance: base-select`: `--bg-deep` surface, `--shadow-pop`, thin scrollbar, checked option on `--surface-3` with an accent checkmark. Don't style a single `select`'s list locally and don't replace `<select>` with a hand-made listbox. Browsers without `base-select` show the system list. Keys pressed inside the open list never reach the page (`src/lib/selectPickerKeys.ts`).
 
+### Public pages
+
+Search pages with a tool (`/avtorskiy-list`, `/docx-v-fb2`, `/import-docx`, `/anketa-personazha`, `/generator-imen`, `/svyazi-personazhey`, `/programmy-dlya-pisateley`) are built from `src/components/PublicPage.tsx`: header, heading, lead, links to the other pages. A new page adds itself to `PAGES` there and brings only its own content.
+
+- **Order:** heading, one lead in IBM Plex Sans, the tool window, then text in two columns (`.asheet-page__cols`), then questions (`PublicFaq`) where the page has them. No label above the heading. Text is not put into cards.
+- **Buttons:** 44px. The filled button belongs to the tool; a page without a tool window puts one after its text. The header has none.
+- **Tool window:** `.asheet` (10px radius, no shadow) shows the studio, so its parts are the studio's own: field labels `.label`, panel headings `.sb-section-title`, book title `.sb-book-title`, the open chapter on `--surface`.
+- **One of several** (kind of names, short or full form): `.asheet__seg`, a segmented control. **Any of several** (the filter in the comparison): bordered buttons with a check icon. The chapter buttons of the relations example look the same here and on the landing.
+- **Links:** in text, Sienna Ink and underlined; links to neighbouring pages at the bottom are `ink-2`, so that the accent stays rare.
+- **Disclosure:** the `chevd` icon, never the browser's triangle.
+
 ## 6. Do's and Don'ts
 
 ### Do:
@@ -504,6 +515,10 @@ The studio is calm at rest. Motion communicates state change, not delight. Every
 **The Page Change Rule.** A page fades in but never fades out: a leaving page stays in the flow above the new one and throws off its scroll position. Back and Forward return the reader to where they were reading (`src/lib/useScrollToTop.ts`), a link opens the new page from the top. On the landing this needs real section heights, so a returning reader gets it without `.lnd-defer`.
 
 **The Hero Motion Rule.** The editor mode transition (`studio → page`) is the one signature animation in the product. The crossfade of panels as the manuscript expands to full screen should feel like the studio going quiet — calm, deliberate, with the manuscript taking over. This is not a UI transition; it is the product's core promise made visible.
+
+**The Still Landing Rule.** Below the hero the landing does not animate on scroll: no reveals, no parallax. The prerendered sections are already on screen when React mounts, so a reveal hid the section being read and brought it back about half a second later (measured on 2026-12-27, desktop and phone). Mockups and price cards do not move on hover either: a card that lifts away from the cursor loses the hover and trembles at its lower edge. The only entrance is the hero text, on navigation from another page of the site (`heroContainerVariants`, 50 ms stagger). Test: `src/pages/Landing.motion.test.tsx`.
+
+**The Live Example Rule.** An example window on the landing either works or does not look clickable. The chapter board really reorders (`LandingBoard`), a place on the map lists its chapters and heroes (`LandingMap`), the editor example opens any of the six chapters on the sheet and another one beside it, and its modes and side tabs switch. On a phone the example's parts stand one under another (chapter picker, sheet, side panel): a panel over the sheet cut the lines mid-word. The hero window is a snapshot, so a press on it outside the hero's name opens the same editor in `/demo`. Every live control is a real button of at least 44 px, reachable by keyboard, never inside `aria-hidden`. Motion there only answers the visitor's own action. All windows show one book, «Северный архив» from the demo, and take text from `sample.ts` and `sampleChapters.ts`; `landingPlaces.test.ts` checks the map facts against the chapter texts. Drag and drop loads when the board is near the screen and must stay out of `modulepreload` (`scripts/prerender.mjs`). Tests: `src/components/LandingLiveExamples.test.tsx`, `e2e/landing-board.spec.ts`.
 
 **The Prerender Entrance Rule.** When the prerendered landing is already on screen, the first page mounted by React does not fade in from zero: `PageMotion` and the landing hero start from their final state (`src/lib/prerendered.ts`, one-shot). Otherwise React replaces a painted heading with an invisible one, and the browser measures LCP only when the fade reaches full opacity (measured on 2026-12-13: about 1.5 s on Slow 4G with a 4x slower CPU). Later navigations enter as usual.
 

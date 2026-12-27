@@ -55,8 +55,14 @@ describe('повтор создания главы после потерянно
     );
   });
 
-  it('главу после вставки не меняли — версии нет', async () => {
-    db.read.mockResolvedValue(serverRow('<p>Моё, раньше</p>', 'v1'));
+  it('главу вставила соседняя вкладка со своим текстом — он сохраняется версией', async () => {
+    db.read.mockResolvedValue(serverRow('<p>Чужое</p>', 'v1'));
+    await retry();
+    expect(createVersion).toHaveBeenCalledWith('c1', 'u1', '<p>Чужое</p>', 1, 'manual', expect.any(String));
+  });
+
+  it('на сервере наш же текст до дописанного — версии нет', async () => {
+    db.read.mockResolvedValue(serverRow('<p>М</p>', 'v1'));
     await retry();
     expect(createVersion).not.toHaveBeenCalled();
     expect(db.update).toHaveBeenCalled();

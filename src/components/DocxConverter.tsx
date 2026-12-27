@@ -101,7 +101,7 @@ export function DocxConverter() {
   /** На телефоне список глав стоит под страницей книги: без прокрутки нажатие ничего бы не показало. */
   function openChapter(index: number) {
     show('chapter', index);
-    if (window.matchMedia?.('(max-width: 700px)').matches) desk.current?.scrollIntoView({ block: 'start' });
+    if (window.matchMedia?.('(max-width: 767px)').matches) desk.current?.scrollIntoView({ block: 'start' });
   }
 
   async function pickCover(e: ChangeEvent<HTMLInputElement>) {
@@ -166,11 +166,11 @@ export function DocxConverter() {
           {book ? (
             <>
               <div className="asheet__field conv__grow ym-hide-content ym-disable-keys">
-                <label htmlFor="conv-title">Название книги</label>
+                <label className="label" htmlFor="conv-title">Название книги</label>
                 <input id="conv-title" className="input" maxLength={120} autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} />
               </div>
               <div className="asheet__field conv__grow ym-hide-content ym-disable-keys">
-                <label htmlFor="conv-author">Автор</label>
+                <label className="label" htmlFor="conv-author">Автор</label>
                 <input id="conv-author" className="input" maxLength={120} autoComplete="off" placeholder="Имя или псевдоним" value={author} onChange={(e) => setAuthor(e.target.value)} />
               </div>
               <div className="asheet__actions">

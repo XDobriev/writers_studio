@@ -87,7 +87,8 @@ export function NameGenerator() {
       sheet: EMPTY_SHEET, full: false, heroId: newClientUuid(), bookId: newClientUuid(), saveRequested: false,
     };
     const saved = await savePendingHero({ ...base, sheet: { ...base.sheet, name: chosen }, saveRequested: target === 'book' });
-    if (saved) navigate(target === 'book' ? '/login?tab=signup' : '/anketa-personazha');
+    if (saved && target === 'book') navigate('/login?tab=signup', { state: { heroSaved: true } });
+    else if (saved) navigate('/anketa-personazha');
     else setError('Браузер не дал запомнить имя: возможно, открыто приватное окно. Скопируйте его.');
   };
   const send = async (target: Target) => {
@@ -105,13 +106,13 @@ export function NameGenerator() {
     <div className="ym-hide-content ym-disable-keys">
       <section className="asheet ngen" aria-label="Генератор имён">
         <div className="asheet__bar ngen__bar">
-          <div className="ngen__group" role="group" aria-label="Какие имена">
+          <div className="asheet__seg" role="group" aria-label="Какие имена">
             {KINDS.map(([id, label]) => (
               <button key={id} type="button" aria-pressed={kind === id} onClick={() => change({ kind: id })}>{label}</button>
             ))}
           </div>
           {!city && (
-            <div className="ngen__group" role="group" aria-label="Пол героя">
+            <div className="asheet__seg" role="group" aria-label="Пол героя">
               {GENDERS.map(([id, label]) => (
                 <button key={id} type="button" aria-pressed={gender === id} onClick={() => change({ gender: id })}>{label}</button>
               ))}
@@ -128,7 +129,7 @@ export function NameGenerator() {
 
         {!city && (
           <div className="ngen__heroes">
-            <label htmlFor="ngen-heroes">Кто уже есть в книге</label>
+            <label className="label" htmlFor="ngen-heroes">Кто уже есть в книге</label>
             <input
               id="ngen-heroes" className="input" autoComplete="off" maxLength={500} placeholder="Например: Иней, Лето"
               aria-describedby="ngen-heroes-hint" value={heroes} onChange={(e) => setHeroes(e.target.value)}

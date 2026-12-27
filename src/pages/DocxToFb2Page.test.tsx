@@ -25,7 +25,7 @@ it('/docx-v-fb2: один H1, оба запроса в title, окно до ра
 it('адрес известен всем спискам страниц, на него ведут лендинг и соседние страницы', () => {
   for (const file of [
     'src/App.tsx', 'scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt',
-    'src/pages/Landing.tsx', 'src/pages/ImportDocxPage.tsx', 'src/pages/AuthorSheetPage.tsx', 'src/pages/WritingAppsPage.tsx',
+    'src/pages/Landing.tsx', 'src/components/PublicPage.tsx',
   ]) expect(read(file), file).toContain('/docx-v-fb2');
   expect(read('deploy/nginx.conf').match(/docx-v-fb2/g)).toHaveLength(2);
 });

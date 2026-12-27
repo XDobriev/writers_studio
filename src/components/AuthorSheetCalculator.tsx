@@ -62,7 +62,7 @@ export function AuthorSheetCalculator() {
       >
         <div className="asheet__bar">
           <div className="asheet__field">
-            <label htmlFor="asheet-chars">Знаков с пробелами</label>
+            <label className="label" htmlFor="asheet-chars">Знаков с пробелами</label>
             <input
               id="asheet-chars"
               className="input"
@@ -114,9 +114,9 @@ export function AuthorSheetCalculator() {
 
         <div className="asheet__body ym-hide-content">
           <div className="asheet__side">
-            <p className="asheet__book">{book.title}</p>
+            <p className="sb-book-title asheet__book">{book.title}</p>
             <p className="asheet__muted">{file ? 'Ваша рукопись' : 'Пример рукописи'}</p>
-            <p className="asheet__caption"><span>Главы</span><span>авт. л.</span></p>
+            <p className="sb-section-title asheet__caption"><span>Главы</span><span>авт. л.</span></p>
             {listed.map((c, i) => (
               <button
                 key={i}
@@ -156,7 +156,7 @@ export function AuthorSheetCalculator() {
           </div>
 
           <div className="asheet__cast">
-            <p className="asheet__muted">В этой главе</p>
+            <p className="sb-section-title">В этой главе</p>
             {file ? (
               <p className="asheet__hint">
                 Здесь будут герои вашей книги. Заведите карточку, и студия найдёт имя в тексте
@@ -172,7 +172,7 @@ export function AuthorSheetCalculator() {
                 ))}
                 {history.length > 0 && (
                   <>
-                    <p className="asheet__muted asheet__muted--rule">Кто Лето для Иней</p>
+                    <p className="sb-section-title asheet__rule">Кто Лето для Иней</p>
                     <ol className="asheet__history">
                       {history.map((h, i) => (
                         <li key={h.chapter} aria-current={i === history.length - 1 || undefined}>

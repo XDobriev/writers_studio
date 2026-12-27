@@ -77,13 +77,16 @@ export async function createDraftScene(
     // Идемпотентность при повторной отправке офлайн-создания с client-side UUID.
     if (patch.id && (err as { code?: string })?.code === '23505') {
       const existing = await getDraftScene(patch.id);
-      // updated_at ≠ created_at: после вставки сцену меняли, и это может быть чужой текст.
-      if (existing && existing.updated_at !== existing.created_at
-        && existing.content && existing.content !== content) {
+      // Как у главы (createChapter): строку могла вставить соседняя вкладка.
+      if (existing?.content && !containsWhole(content, existing.content)) {
         await preserveForeignScene(existing, userId, wiped);
       }
       const { id: _id, ...rest } = patch;
-      return updateDraftScene(patch.id, { ...rest, content, words });
+      if (!existing) return updateDraftScene(patch.id, { ...rest, content, words });
+      // Пишем только поверх той строки, которую проверили; иначе повтор разберёт новый текст.
+      const written = await updateDraftSceneIfUnchanged(patch.id, { ...rest, content, words }, existing.updated_at);
+      if (!written) throw new Error('Сцена изменилась во время сохранения');
+      return written;
     }
     throw err;
   }

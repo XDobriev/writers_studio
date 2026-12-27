@@ -38,7 +38,7 @@ vi.mock('./draftScenes', async (orig) => ({
 
 import { useChapterAutosave, type ChapterAutosave } from './useChapterAutosave';
 import { listLostTexts, readDraft } from './chapterDrafts';
-import { clearOfflineStore, getOutboxItem } from './offlineStore';
+import { clearOfflineStore, getOutboxItem, upsertOutboxItem } from './offlineStore';
 import { offlineChapters, offlineDrafts } from './offlineEntities';
 import { QUERY_KEYS } from './queries';
 
@@ -98,6 +98,56 @@ describe('главу удалили в другом окне', () => {
     expect(updateDraftSceneIfUnchanged).toHaveBeenCalledWith('s1', expect.objectContaining({ content: '<p>важное и ещё</p>' }), 'v1');
     expect(rescueDeletedScene).toHaveBeenCalledTimes(1);
     expect(qc.getQueryData(QUERY_KEYS.draftScenes('b1'))).toEqual([scene('<p>важное и ещё</p>', 'v2')]);
+  });
+});
+
+describe('после удаления из очереди пришёл текст другой вкладки', () => {
+  const OTHER = '<p>набрано в другой вкладке</p>';
+  const fromOtherTab = async (kind: 'chapter_update' | 'draft_update', id: string) => {
+    await act(async () => {
+      await upsertOutboxItem({
+        id: (kind === 'chapter_update' ? offlineChapters : offlineDrafts).key(id), kind, entityId: id, bookId: 'b1',
+        patch: { content: OTHER, words: 4 }, baseUpdatedAt: 'v0', baseContent: '', queuedAt: Date.now(), writer: 'другая',
+      });
+      window.dispatchEvent(new Event('online'));
+    });
+    await wait();
+  };
+
+  it('глава: он уходит своей сценой, а дописанное здесь — по-прежнему в нашу', async () => {
+    act(() => api.scheduleContent('c1', '<p>важное</p>'));
+    await wait();
+    rescueDeletedScene.mockResolvedValue({ ...scene(OTHER, 'v1'), id: 's2' });
+    await fromOtherTab('chapter_update', 'c1');
+
+    expect(updateDraftSceneIfUnchanged).not.toHaveBeenCalled();
+    expect(rescueDeletedScene).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content: OTHER }), 'u1', expect.any(Function), 'chapter-elsewhere');
+
+    expect(api.notice).toContain('в другой вкладке');
+
+    updateDraftSceneIfUnchanged.mockResolvedValue(scene('<p>важное и ещё</p>', 'v2'));
+    act(() => api.scheduleContent('c1', '<p>важное и ещё</p>'));
+    await wait();
+    expect(updateDraftSceneIfUnchanged).toHaveBeenCalledWith('s1', expect.objectContaining({ content: '<p>важное и ещё</p>' }), 'v1');
+  });
+
+  it('свободная сцена: так же', async () => {
+    qc.setQueryData(QUERY_KEYS.draftScenes('b1'), [{ ...scene('<p>было</p>', 'v0'), id: 'd1' }]);
+    act(() => api.scheduleDraft('d1', { content: '<p>важное</p>' }));
+    await wait();
+    rescueDeletedScene.mockResolvedValue({ ...scene(OTHER, 'v1'), id: 's2' });
+    updateDraftSceneIfUnchanged.mockClear();
+    await fromOtherTab('draft_update', 'd1');
+
+    expect(updateDraftSceneIfUnchanged).not.toHaveBeenCalledWith('s1', expect.anything(), expect.anything());
+    expect(rescueDeletedScene).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content: OTHER }), 'u1', expect.any(Function));
+
+    updateDraftSceneIfUnchanged.mockClear();
+    act(() => api.scheduleDraft('d1', { content: '<p>важное и ещё</p>' }));
+    await wait();
+    expect(updateDraftSceneIfUnchanged).toHaveBeenCalledWith('s1', expect.objectContaining({ content: '<p>важное и ещё</p>' }), expect.anything());
   });
 });
 

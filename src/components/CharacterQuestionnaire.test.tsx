@@ -24,7 +24,10 @@ const stored = (over: Partial<HeroDraft> = {}): HeroDraft => ({
 
 let root: Root;
 let host: HTMLDivElement;
-const Where = () => createElement('i', { id: 'where' }, useLocation().pathname + useLocation().search);
+const Where = () => {
+  const { pathname, search, state } = useLocation();
+  return createElement('i', { id: 'where', 'data-hero-saved': state?.heroSaved }, pathname + search);
+};
 const where = () => host.querySelector('#where')!.textContent;
 const paper = () => host.querySelector('.hq__paper')!.textContent!;
 const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label);
@@ -130,6 +133,7 @@ describe('анкета персонажа', () => {
     await type('hq-name', 'Марта');
     await click('Сохранить в книгу');
     expect(where()).toBe('/login?tab=signup');
+    expect(host.querySelector('#where[data-hero-saved="true"]')).not.toBeNull();
     await act(async () => { root.render(createElement('p')); });
     expect(save).toHaveBeenCalledOnce();
     expect(save.mock.calls[0][0]).toMatchObject({ saveRequested: true, sheet: { name: 'Марта' } });

@@ -1,8 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { revealVariants } from '../lib/motion';
-import { AnimatedPricingCard } from './AnimatedPricingCard';
 import { getLifetimeSlotsRemaining, getProfile } from '../lib/profiles';
 import { SectionLabel } from './LandingSectionLabel';
 import { BillingIntervalToggle } from './BillingIntervalToggle';
@@ -153,17 +150,11 @@ export function LandingPricing() {
         <SectionLabel align="center" kicker="Тарифы" title="Одна книга бесплатно навсегда" subtitle="Когда вы загрузите рукопись или напишете 500 слов, на 7 дней включится Pro. Один раз и без банковской карты. Потом останется бесплатный тариф." />
         <div className="lnd-prices">
           {visibleTiers.map((t) => (
-            <motion.div
+            <div
               key={t.name}
-              variants={revealVariants}
-              initial="initial"
-              whileInView="animate"
-              viewport={{ once: true, margin: '-80px' }}
+              className={`lnd-price-card${t.accent ? ' lnd-price-card--accent' : ''}`}
+              style={{ position: 'relative', background: t.accent ? 'var(--surface)' : 'var(--bg)', borderRadius: 'var(--r-3)', padding: '32px 28px 28px', boxShadow: t.accent ? 'var(--shadow-modal), 0 0 0 4px var(--accent-soft)' : 'none' }}
             >
-              <AnimatedPricingCard
-                className={`lnd-price-card${t.accent ? ' lnd-price-card--accent' : ''}`}
-                style={{ position: 'relative', background: t.accent ? 'var(--surface)' : 'var(--bg)', border: t.accent ? '1px solid var(--accent)' : '1px solid var(--border-soft)', borderRadius: 14, padding: '32px 28px 28px', boxShadow: t.accent ? '0 20px 60px oklch(0 0 0 / 0.3),0 0 0 4px var(--accent-soft)' : 'none' }}
-              >
               {t.tag && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', padding: '4px 12px', borderRadius: 'var(--r-full)', background: t.accent ? 'var(--accent-deep)' : 'var(--surface-2)', color: t.accent ? 'var(--on-accent)' : 'var(--ink-2)', font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', border: t.accent ? 'none' : '1px solid var(--border)', whiteSpace: 'nowrap' }}>{t.tag}</div>}
               <div className="lnd-price-head">
                 <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: t.accent ? 'var(--accent)' : 'var(--ink-3)' }}>{t.name}</div>
@@ -246,8 +237,7 @@ export function LandingPricing() {
                 )}
               </p>
               </div>
-              </AnimatedPricingCard>
-            </motion.div>
+            </div>
           ))}
         </div>
         <p style={{ textAlign: 'center', marginTop: 32, fontSize: 'var(--fs-ui)', color: 'var(--ink-3)' }}>

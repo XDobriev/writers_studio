@@ -5,11 +5,11 @@ export type IconName =
   | 'undo' | 'redo' | 'sup' | 'sub' | 'tasklist' | 'clear' | 'indent' | 'outdent'
   | 'color' | 'sparkles' | 'focus' | 'split' | 'speak' | 'download'
   | 'save' | 'book' | 'layout' | 'grid' | 'tree' | 'map' | 'clock'
-  | 'user' | 'note' | 'plus' | 'chev' | 'chevd' | 'track' | 'history'
+  | 'user' | 'note' | 'plus' | 'chev' | 'chevd' | 'check' | 'track' | 'history'
   | 'settings' | 'timer' | 'sound' | 'search' | 'eye' | 'eye-off' | 'panel'
   | 'dot' | 'pin' | 'char' | 'arrows' | 'moremenu' | 'feather' | 'pencil' | 'trash' | 'drag'
   | 'sun' | 'moon' | 'camera' | 'log-out' | 'shield' | 'lock' | 'close'
-  | 'encyclopedia' | 'route' | 'move' | 'mountain' | 'image' | 'share' | 'plusbox';
+  | 'encyclopedia' | 'route' | 'move' | 'mountain' | 'image' | 'share' | 'plusbox' | 'help';
 
 interface IconProps {
   name: IconName;
@@ -44,11 +44,13 @@ const PATHS: Record<IconName, JSX.Element> = {
   map: <><path d="M9 4l-6 2v14l6-2 6 2 6-2V4l-6 2z"/><line x1="9" y1="4" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="20"/></>,
   encyclopedia: <><path d="M12 7c-2-2-5-2.5-9-2.5V18c4 0 7 .5 9 2.5 2-2 5-2.5 9-2.5V4.5c-4 0-7 .5-9 2.5z"/><line x1="12" y1="7" x2="12" y2="20"/></>,
   clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+  help: <><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8"/><line x1="12" y1="16.8" x2="12" y2="17"/></>,
   user: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
   note: <><path d="M5 4h11l3 3v13H5z"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="15" y2="14"/></>,
   plus: <><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>,
   chev: <polyline points="9 6 15 12 9 18" />,
   chevd: <polyline points="6 9 12 15 18 9" />,
+  check: <polyline points="5 12.5 10 17.5 19 7" />,
   track: <><path d="M4 7h10M4 12h16M4 17h13"/><path d="M16 5l4 4-4 4"/></>,
   history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 4v4h4"/><path d="M12 8v5l3 2"/></>,
   settings: <><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.1l2-1.5-2-3.5-2.4.8a7 7 0 0 0-1.9-1.1L14 3h-4l-.6 2.6a7 7 0 0 0-1.9 1.1l-2.4-.8-2 3.5 2 1.5A7 7 0 0 0 5 12c0 .4 0 .7.1 1.1l-2 1.5 2 3.5 2.4-.8a7 7 0 0 0 1.9 1.1L10 21h4l.6-2.6a7 7 0 0 0 1.9-1.1l2.4.8 2-3.5-2-1.5c.1-.4.1-.7.1-1.1z"/></>,

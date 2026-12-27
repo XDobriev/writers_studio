@@ -75,7 +75,7 @@ describe('OnboardingForkModal', () => {
     vi.spyOn(onboardingLib, 'cloneSampleBook').mockResolvedValue({
       ...MOCK_BOOK,
       id: 'b-sample-1',
-      title: 'Город, которого нет',
+      title: 'Северный архив',
     });
   });
 

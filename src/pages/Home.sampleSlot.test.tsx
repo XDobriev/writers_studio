@@ -89,6 +89,13 @@ describe('Мои книги на Free: демо не занимает слот',
     expect(host.textContent).toContain('РАЗВИЛКА');
   });
 
+  it('приглашение из учебной книги (?fork=true) открывает создание своей', () => {
+    window.history.replaceState(null, '', '/books?fork=true');
+    mount([book(true)]);
+    expect(host.textContent).toContain('РАЗВИЛКА');
+    window.history.replaceState(null, '', '/');
+  });
+
   it('вторая своя книга по-прежнему ведёт в пейволл', () => {
     mount([book(true), book(false)]);
     click('Импорт рукописи');
