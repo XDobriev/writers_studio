@@ -51,7 +51,7 @@ import { isGoneOnServer, sendChapterPatch, sendDraftPatch, sendKeepalivePatches 
 import { createSaveQueue, type SaveFlight, type SaveQueueEvent } from './saveQueue';
 import {
   createTextStates, forgetServerText, holdServerText, lineageOf, mergeQueued, ownSentText, progressDocument,
-  queueProgress, resumeFromQueue, setServerText, showText, startSend, UNKNOWN_BASE,
+  queueProgress, resumeFromQueue, setServerText, showText, startSend, takeFromQueue, UNKNOWN_BASE,
   type ProgressDocument, type TextState, type WordPatch,
 } from './textState';
 import { offlineChapters, offlineDrafts } from './offlineEntities';
@@ -1076,12 +1076,7 @@ export function useChapterAutosave({
         } else if (item.kind === 'chapter_update') {
           if (chapterQueue.inFlight?.id === item.entityId) continue;
           hasChapters = true;
-          // Неотправленная правка из очереди старше того, что уже показал редактор:
-          // отсчёт берётся из неё.
-          const text = texts.chapter.of(item.entityId);
-          const waiting = pendingChapters.get(item.entityId);
-          if (item.baseUpdatedAt && !waiting) resumeFromQueue(text, item);
-          const merged = mergeQueued(text, item.patch, waiting);
+          const merged = takeFromQueue(texts.chapter.of(item.entityId), item, pendingChapters.get(item.entityId));
           pendingChapters.set(item.entityId, merged);
 
           const { content, ...metaPatch } = merged;
@@ -1133,10 +1128,7 @@ export function useChapterAutosave({
         } else if (item.kind === 'draft_update') {
           if (draftQueue.inFlight?.id === item.entityId) continue;
           hasDrafts = true;
-          const text = texts.draft.of(item.entityId);
-          const waiting = pendingDrafts.get(item.entityId);
-          if (!waiting) resumeFromQueue(text, item);
-          const merged = mergeQueued(text, item.patch, waiting);
+          const merged = takeFromQueue(texts.draft.of(item.entityId), item, pendingDrafts.get(item.entityId));
           pendingDrafts.set(item.entityId, merged);
           queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) =>
             prev ? prev.map((d) => (d.id === item.entityId ? { ...d, ...merged } : d)) : prev,

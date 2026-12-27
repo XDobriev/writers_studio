@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createTextStates, forgetServerText, holdServerText, lineageOf, mergeQueued, ownSentText,
-  resumeFromQueue, setServerText, showText, startSend, UNKNOWN_BASE, type TextState,
+  resumeFromQueue, setServerText, showText, startSend, takeFromQueue, UNKNOWN_BASE, type TextState,
 } from './textState';
 import type { OutboxItem, TextAuthor } from './offlineStore';
 
@@ -110,6 +110,32 @@ describe('чья прежняя отправка', () => {
   });
   it('в очереди не правка', () => {
     expect(ownSentText(text(), null, 'моё', me)).toBeNull();
+  });
+});
+
+describe('чей отсчёт у правки из очереди', () => {
+  type P = { content?: string; words?: number; title?: string };
+  const item = (patch: P) => ({ patch, baseUpdatedAt: 't1', baseContent: 'было' });
+  const baseAfter = (over: Partial<TextState>, patch: P, waiting?: P) => {
+    const t = text({ base: 'здешний', known: 'здешний', ...over });
+    takeFromQueue(t, item(patch), waiting);
+    return t.base;
+  };
+
+  it('текст берётся вместе с его отсчётом, даже если здесь ждёт своя правка', () => {
+    expect(baseAfter({ shown: 'показан' }, { content: 'из очереди' }, { title: 'Т' })).toBe('t1');
+  });
+  it('уходит набранное здесь — отсчёт здешний', () => {
+    expect(baseAfter({ typed: true, shown: 'моё' }, { content: 'из очереди' }, { content: 'моё' })).toBe('здешний');
+  });
+  it('в записи одно название, а показан другой текст — отсчёт здешний', () => {
+    expect(baseAfter({ shown: 'показан' }, { title: 'Т' })).toBe('здешний');
+  });
+  it('в записи одно название о показанном тексте — отсчёт записи', () => {
+    expect(baseAfter({ shown: 'было' }, { title: 'Т' })).toBe('t1');
+  });
+  it('редактор ещё пуст — отсчёт записи', () => {
+    expect(baseAfter({}, { title: 'Т' })).toBe('t1');
   });
 });
 

@@ -96,8 +96,10 @@ export function holdServerText(text: TextState): () => void {
   };
 }
 
-/** Продолжить с записи очереди: отсчёт берётся из неё, она старше того, что уже показал редактор. */
-export function resumeFromQueue(text: TextState, item: { baseUpdatedAt: string | null; baseContent?: string | null }): void {
+type QueuedBase = { baseUpdatedAt: string | null; baseContent?: string | null };
+
+/** Отсчёт из записи очереди: из неё взят текст. */
+export function resumeFromQueue(text: TextState, item: QueuedBase): void {
   text.base = item.baseUpdatedAt;
   text.known = item.baseContent ?? undefined;
 }
@@ -153,6 +155,22 @@ export function mergeQueued<P extends WordPatch>(text: TextState, queued: P, wai
     merged.words = queued.words;
   }
   return merged;
+}
+
+/**
+ * Поднять правку из очереди на устройстве (она общая у вкладок): что отправить и от какого отсчёта.
+ * Отсчёт записи берётся вместе с её текстом. Без текста в ней только название или статус, и её
+ * отсчёт годится, лишь если относится к тексту, показанному здесь: иначе следующая буква молча
+ * перезапишет то, чего этот редактор не видел.
+ */
+export function takeFromQueue<P extends WordPatch>(
+  text: TextState, item: QueuedBase & { patch: P }, waiting: P | undefined,
+): P {
+  const fits = item.patch.content !== undefined
+    ? !text.typed
+    : !waiting && (text.shown === undefined || text.shown === item.baseContent);
+  if (fits && item.baseUpdatedAt) resumeFromQueue(text, item);
+  return mergeQueued(text, item.patch, waiting);
 }
 
 export function progressDocument(
