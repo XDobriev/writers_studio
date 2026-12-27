@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
+import { Document, FootnoteReferenceRun, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
 import { measureManuscript } from './manuscriptVolume';
 
 const file = (text: string, name: string) => {
@@ -8,13 +9,22 @@ const file = (text: string, name: string) => {
   return f;
 };
 
+const heading = (...runs: TextRun[]) => new Paragraph({ heading: HeadingLevel.HEADING_1, children: runs });
+async function docx(children: Paragraph[], footnotes?: Record<string, { children: Paragraph[] }>) {
+  const bytes = new Uint8Array(await Packer.toBuffer(new Document({ footnotes, sections: [{ children }] })));
+  const f = new File([bytes], 'Книга.docx');
+  if (!f.arrayBuffer) f.arrayBuffer = async () => bytes.buffer as ArrayBuffer;
+  return f;
+}
+
 describe('объём рукописи из файла', () => {
   it('делит на главы; названия глав входят в объём', async () => {
     const m = await measureManuscript(file('Глава 1\n\nСнег шёл.\n\nГлава 2\n\nКолокол молчал.', 'Книга.txt'));
     expect(m.chapters.map((c) => c.title)).toEqual(['Глава 1', 'Глава 2']);
     expect(m.chapters[0].chars).toBe('Глава 1'.length + 'Снег шёл.'.length);
     expect(m.chars).toBe('Глава 1Снег шёл.Глава 2Колокол молчал.'.length);
-    expect(m.words).toBe(4);
+    // Названия входят и в слова: «Глава», «1», «Глава», «2».
+    expect(m.words).toBe(8);
     expect(m.title).toBe('Книга');
     expect(m.needsPro).toBe(false);
   });
@@ -23,6 +33,39 @@ describe('объём рукописи из файла', () => {
     const m = await measureManuscript(file('Снег шёл.', 'Книга.txt'));
     expect(m.chapters).toHaveLength(1);
     expect(m.chars).toBe('Снег шёл.'.length);
+  });
+
+  it('название единственной главы не считается дважды', async () => {
+    const m = await measureManuscript(file('Глава 1\n\nСнег шёл.', 'Книга.txt'));
+    expect(m.chars).toBe('Глава 1Снег шёл.'.length);
+    expect(m.words).toBe(4);
+  });
+
+  it('название с «&», неразрывным пробелом и разным оформлением букв входит в объём', async () => {
+    const m = await measureManuscript(await docx([
+      heading(new TextRun('Глава\u00a01')), new Paragraph('Снег.'),
+      heading(new TextRun('Том & Джерри')), new Paragraph('Снег.'),
+      heading(new TextRun('Г'), new TextRun({ text: 'лава 3', bold: true })), new Paragraph('Снег.'),
+    ]));
+    expect(m.chapters.map((c) => c.title)).toEqual(['Глава 1', 'Том & Джерри', 'Глава 3']);
+    expect(m.chars).toBe('Глава 1Снег.Том & ДжерриСнег.Глава 3Снег.'.length);
+  });
+
+  it('сноски входят в объём, а добавленные студией подзаголовок и скобки — нет', async () => {
+    const m = await measureManuscript(await docx([
+      heading(new TextRun('Глава 1')),
+      new Paragraph({ children: [new TextRun('Снег'), new FootnoteReferenceRun(1), new TextRun(' шёл.')] }),
+      heading(new TextRun('Глава 2')), new Paragraph('Колокол.'),
+    ], { 1: { children: [new Paragraph('Пояснение.')] } }));
+    expect(m.chapters[0].html).toContain('Примечания');
+    // Номер сноски — знак и в тексте, и у самой сноски: столько же показывает Word.
+    expect(m.chapters[0].chars).toBe('Глава 1Снег1 шёл.1Пояснение.'.length);
+    expect(m.chapters[0].words).toBe(5);
+    expect(m.hasNotes).toBe(true);
+  });
+
+  it('без сносок о них не говорит', async () => {
+    expect((await measureManuscript(file('Снег шёл.', 'Книга.txt'))).hasNotes).toBe(false);
   });
 
   it('разметка из файла безопасна для показа', async () => {

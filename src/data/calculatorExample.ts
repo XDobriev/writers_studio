@@ -31,6 +31,7 @@ const chapters = VOLUMES.map(([title, chars], i) => ({
 export const CALCULATOR_EXAMPLE: MeasuredManuscript = {
   title: 'Северный архив',
   needsPro: false,
+  hasNotes: false,
   chapters,
   chars: chapters.reduce((sum, c) => sum + c.chars, 0),
   words: chapters.reduce((sum, c) => sum + c.words, 0),

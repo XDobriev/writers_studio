@@ -14,7 +14,7 @@ vi.mock('../lib/analytics', () => ({ trackGoal }));
 import ImportDocxPage from './ImportDocxPage';
 
 const manuscript = (title: string, over: Partial<MeasuredManuscript> = {}): MeasuredManuscript => ({
-  title, needsPro: false, chars: 80_000, words: 12_000,
+  title, needsPro: false, hasNotes: false, chars: 80_000, words: 12_000,
   chapters: [
     { title: 'Первая', html: '<p>Текст первой</p>', chars: 60_000, words: 9_000 },
     { title: 'Вторая', html: '<p>Текст второй</p>', chars: 20_000, words: 3_000 },

@@ -72,7 +72,8 @@ export function AuthorSheetCalculator() {
               onFocus={(e) => { setEditing(true); if (typed === null) e.target.select(); }}
               // Щелчок снимает выделение, сделанное при фокусе.
               onClick={(e) => { if (typed === null) e.currentTarget.select(); }}
-              onBlur={() => setEditing(false)}
+              // Пустое поле возвращает объём рукописи: иначе файл пришлось бы открывать заново.
+              onBlur={() => { setEditing(false); if (!typed?.trim()) setTyped(null); }}
               onChange={(e) => {
                 setTyped(e.target.value);
                 if (!counted.current) { counted.current = true; trackGoal('calc_count'); }
@@ -100,6 +101,10 @@ export function AuthorSheetCalculator() {
             </button>
             <input {...manuscript.inputProps} />
           </div>
+          <p className="asheet__muted asheet__rule-note">
+            Стихи считают по строкам: 700 строк = 1 авторский лист.
+            {book.hasNotes && typed === null && ' Сноски посчитаны: Word учитывает их по отдельной галочке.'}
+          </p>
         </div>
 
         {error && <p className="asheet__error" role="alert">{error}</p>}
