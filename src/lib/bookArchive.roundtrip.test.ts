@@ -341,9 +341,25 @@ describe('полный архив туда и обратно', () => {
     expect(html).not.toMatch(/script|onclick|onerror/);
   });
 
+  /** Правка так и не ушла: архив сначала ждёт отправку. */
+  const expectUnsent = async () => {
+    vi.useFakeTimers();
+    try {
+      const refused = expect(load()).rejects.toThrow(UNSENT_EDITS);
+      await vi.advanceTimersByTimeAsync(11_000);
+      await refused;
+    } finally { vi.useRealTimers(); }
+  };
+
+  it('правка ещё отправляется: архив дожидается её', async () => {
+    h.outbox = [{ id: 'x' }];
+    setTimeout(() => { h.outbox = []; }, 100);
+    await load();
+  });
+
   it('без сети и с неотправленными правками архив не собирает', async () => {
     h.outbox = [{ id: 'x' }];
-    await expect(load()).rejects.toThrow(UNSENT_EDITS);
+    await expectUnsent();
     h.outbox = [];
     writeDraft('c2', '<p>Конец, которого нет на сервере</p>', null);
     await expect(load()).rejects.toThrow('В «Вторая» есть текст, который ещё не дошёл до сервера');
@@ -359,7 +375,7 @@ describe('полный архив туда и обратно', () => {
     trackPlanLimit(item as never, { code: 'P0001', message: 'plan_limit' });
     expect((await buildBookArchive('b')).rejected).toBe(1);
     h.outbox = [item, { id: 'y' }];
-    await expect(load()).rejects.toThrow(UNSENT_EDITS);
+    await expectUnsent();
     trackPlanLimit(item as never);
   });
 

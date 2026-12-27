@@ -14,6 +14,7 @@ import {
 import type { Location } from './locations';
 import type { Note } from './notes';
 import { listOutboxItems } from './offlineStore';
+import { waitForOutbox } from './outboxWait';
 import { isPlanLimitRejected } from './planLimitRejections';
 import { DbError } from './repository';
 import { ensureAuthReady, supabase, type Book } from './supabase';
@@ -73,8 +74,8 @@ export interface BuiltArchive {
 
 export async function buildBookArchive(bookId: string, now = new Date()): Promise<BuiltArchive> {
   if (isNavigatorOffline()) throw new Error('Для архива нужен интернет: книга собирается с сервера целиком.');
+  if ((await waitForOutbox(bookId, (item) => !isPlanLimitRejected(item))).length) throw new Error(UNSENT_EDITS);
   const queued = await listOutboxItems(bookId);
-  if (queued.some((item) => !isPlanLimitRejected(item))) throw new Error(UNSENT_EDITS);
   await ensureAuthReady();
 
   const [source, ...lists] = await Promise.all([
