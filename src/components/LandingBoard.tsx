@@ -1,9 +1,10 @@
 // Живая доска глав на лендинге: карточки учебной книги переставляются по-настоящему.
 // Перетаскивание (dnd-kit) грузится, когда доска близко к экрану; до этого стоят такие же карточки.
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { NOVEL } from '../data/sample';
 import { SAMPLE_CHAPTERS } from '../data/sampleChapters';
 import { LandingBoardCard, type BoardChapter } from './LandingBoardCard';
+import type { LiveCardsProps } from './LandingBoardLive';
 
 const CHAPTERS: BoardChapter[] = NOVEL.chapters.slice(0, 6).map((c, i) => ({
   id: String(c.num),
@@ -11,19 +12,22 @@ const CHAPTERS: BoardChapter[] = NOVEL.chapters.slice(0, 6).map((c, i) => ({
   synopsis: SAMPLE_CHAPTERS[i].synopsis,
 }));
 
-const LiveCards = lazy(() => import('./LandingBoardLive'));
-
 export function LandingBoard() {
   const [chapters, setChapters] = useState(CHAPTERS);
   const [movedId, setMovedId] = useState<string | null>(null);
-  const [near, setNear] = useState(false);
+  const [LiveCards, setLiveCards] = useState<ComponentType<LiveCardsProps> | null>(null);
+  const [failed, setFailed] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') { setNear(true); return; }
+    // Без lazy: не загрузилось перетаскивание — остаются обычные карточки, а не экран ошибки вместо лендинга.
+    const load = () => {
+      import('./LandingBoardLive').then((m) => setLiveCards(() => m.default), () => setFailed(true));
+    };
+    if (typeof IntersectionObserver === 'undefined') { load(); return; }
     const io = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { setNear(true); io.disconnect(); }
+      if (entry.isIntersecting) { load(); io.disconnect(); }
     }, { rootMargin: '500px' });
     io.observe(box.current!);
     return () => io.disconnect();
@@ -36,17 +40,15 @@ export function LandingBoard() {
   return (
     <div className="lnd-board" ref={box}>
       <ol className="lnd-board__cards">
-        {near ? (
-          <Suspense fallback={still}>
-            <LiveCards chapters={chapters} onMove={(next, id) => { setChapters(next); setMovedId(id); }} />
-          </Suspense>
-        ) : still}
+        {LiveCards
+          ? <LiveCards chapters={chapters} onMove={(next, id) => { setChapters(next); setMovedId(id); }} />
+          : still}
       </ol>
       <div className="lnd-board__foot">
         <p ref={result} tabIndex={-1}>
           {changed && moved >= 0
             ? <>«{chapters[moved].title}» теперь глава {moved + 1}</>
-            : <><span className="lnd-board__mouse">Перетащите любую карточку</span><span className="lnd-board__touch">Удержите карточку и перетащите</span></>}
+            : !failed && <><span className="lnd-board__mouse">Перетащите любую карточку</span><span className="lnd-board__touch">Удержите карточку и перетащите</span></>}
         </p>
         {changed && (
           <button type="button" onClick={() => { setChapters(CHAPTERS); setMovedId(null); result.current?.focus({ preventScroll: true }); }}>

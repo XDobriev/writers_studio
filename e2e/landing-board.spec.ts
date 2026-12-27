@@ -46,6 +46,8 @@ test('с клавиатуры карточка переставляется и �
   await board.locator('.lnd-board__card').first().focus();
   await page.keyboard.press('Space');
   await expect(board.locator('li[data-dragging]')).toHaveCount(1);
+  // dnd-kit слушает стрелки не сразу, а через setTimeout после взятия: человек так быстро не жмёт, тест — жмёт.
+  await page.waitForTimeout(150);
   await page.keyboard.press('ArrowRight');
   await expect(board.locator('li[data-dragging]')).toContainText('Гл. 02');
   await page.keyboard.press('Space');

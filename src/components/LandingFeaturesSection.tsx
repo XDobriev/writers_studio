@@ -201,8 +201,10 @@ function MockStudioFull() {
   const other = wanted !== null && wanted !== open ? wanted : open > 1 ? open - 1 : 2;
   const isNarrow = useMediaQuery('(max-width: 639px)');
 
-  const showSidebar = !isNarrow && (mode === 'Студия' || mode === 'Рукопись');
-  const showRight   = !isNarrow && (mode === 'Студия' || mode === 'Заметки');
+  const showSidebar = mode === 'Студия' || mode === 'Рукопись';
+  const showRight   = mode === 'Студия' || mode === 'Заметки';
+
+  const panel = <MockRightPanel activeTab={rightTab} onTabChange={setRightTab} open={open} other={other} onOther={setWanted} />;
 
   return (
     <BrowserMock mockHeight={500}>
@@ -225,22 +227,25 @@ function MockStudioFull() {
         </div>
 
         {/* Layout */}
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isNarrow ? '1fr' : MODE_COLUMNS[mode], minHeight: 0, position: 'relative', overflow: 'hidden' }}>
+        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isNarrow ? 'minmax(0, 1fr)' : MODE_COLUMNS[mode], gridTemplateRows: isNarrow ? `${showSidebar ? 'auto ' : ''}minmax(0, 1fr)${showRight ? ' 278px' : ''}` : undefined, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
           {isNarrow ? (
             <>
-              <MockPaper open={open} wide={mode === 'Фокус'} />
-              {/* В студии на телефоне правая панель тоже выезжает поверх листа. */}
-              {(mode === 'Студия' || mode === 'Заметки') && (
-                <div style={{ position: 'absolute', inset: '0 0 0 auto', width: '60%', minWidth: 190, boxShadow: 'var(--shadow-modal)' }}>
-                  <MockRightPanel activeTab={rightTab} onTabChange={setRightTab} open={open} other={other} onOther={setWanted} />
+              {/* Рядом на телефоне не помещаются: список глав, лист и панель стоят друг под другом. */}
+              {showSidebar && (
+                <div className="lnd-mock-pick">
+                  <select className="rp-chapter-select" aria-label="Какую главу открыть" value={open} onChange={(e) => setOpen(Number(e.target.value))}>
+                    {CHAPTERS.map((c) => <option key={c.num} value={c.num}>{c.num} · {c.title}</option>)}
+                  </select>
                 </div>
               )}
+              <MockPaper open={open} />
+              {showRight && <div style={{ minHeight: 0, borderTop: '1px solid var(--border-soft)' }}>{panel}</div>}
             </>
           ) : (
             <>
               {showSidebar ? <MockSidebar open={open} onOpen={setOpen} /> : <div />}
               <MockPaper open={open} wide={mode === 'Фокус'} />
-              {showRight ? <MockRightPanel activeTab={rightTab} onTabChange={setRightTab} open={open} other={other} onOther={setWanted} /> : <div />}
+              {showRight ? panel : <div />}
             </>
           )}
         </div>

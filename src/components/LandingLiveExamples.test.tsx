@@ -87,6 +87,19 @@ describe('пример редактора', () => {
     expect(select().value).toBe('5');
   });
 
+  it('на телефоне глава выбирается из списка над листом', async () => {
+    const wide = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query === '(max-width: 639px)', media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      await mount(createElement(LandingFeatures));
+      const pick = host.querySelector<HTMLSelectElement>('.lnd-mock-pick select')!;
+      expect([...pick.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5', '6']);
+      act(() => { pick.value = '6'; pick.dispatchEvent(new Event('change', { bubbles: true })); });
+      expect(host.textContent).toContain('Глава шестая');
+      expect(select().value).toBe('5');
+    } finally { window.matchMedia = wide; }
+  });
+
   it('рядом можно выбрать любую главу, кроме открытой', async () => {
     await mount(createElement(LandingFeatures));
     expect([...select().options].map((o) => o.value)).toEqual(['1', '2', '3', '5', '6']);

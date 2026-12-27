@@ -11,12 +11,16 @@ import { LandingBoardCard, type BoardChapter } from './LandingBoardCard';
 const MOUSE = { activationConstraint: { distance: 6 } };
 // Палец сначала удерживает карточку: короткий жест по-прежнему прокручивает страницу.
 const TOUCH = { activationConstraint: { delay: 180, tolerance: 8 } };
+// Подсказки для программ чтения с экрана — вне списка: внутри <ol> могут лежать только <li>.
+const ACCESSIBILITY = { ...dndAccessibility, container: document.body };
 const KEYBOARD = { coordinateGetter: sortableKeyboardCoordinates };
 
-export default function LandingBoardLive({ chapters, onMove }: {
+export interface LiveCardsProps {
   chapters: BoardChapter[];
   onMove: (next: BoardChapter[], movedId: string) => void;
-}) {
+}
+
+export default function LandingBoardLive({ chapters, onMove }: LiveCardsProps) {
   const sensors = useSensors(useSensor(MouseSensor, MOUSE), useSensor(TouchSensor, TOUCH), useSensor(KeyboardSensor, KEYBOARD));
   // Номера меняются уже во время переноса: видно, какой главой станет карточка.
   const [target, setTarget] = useState<{ from: number; to: number } | null>(null);
@@ -31,7 +35,7 @@ export default function LandingBoardLive({ chapters, onMove }: {
 
   return (
     <DndContext
-      accessibility={dndAccessibility}
+      accessibility={ACCESSIBILITY}
       sensors={sensors}
       collisionDetection={closestCenter}
       autoScroll={false}
