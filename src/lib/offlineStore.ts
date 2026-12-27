@@ -1005,6 +1005,7 @@ function convertCreateToUpdate(item: OutboxItem): OutboxItem {
           text: item.payload.text,
           custom_label: item.payload.custom_label,
           custom_color: item.payload.custom_color,
+          position: item.payload.position,
         },
         queuedAt: item.queuedAt,
         rev: nextRev,
