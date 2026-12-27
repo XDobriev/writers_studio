@@ -202,7 +202,7 @@ export default function Changelog() {
         {ENTRIES.map((entry) => (
           <section key={entry.date} style={{ marginBottom: 32 }}>
             <h2 style={{ font: '500 var(--fs-lg) var(--font-ui)', color: 'var(--ink)', marginBottom: 10 }}>{entry.date}</h2>
-            <ul style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', margin: 0, paddingLeft: 20 }}>
+            <ul style={{ font: '400 var(--fs-md)/1.7 var(--font-ui)', color: 'var(--ink-2)', margin: 0, paddingLeft: 20, listStyle: 'disc' }}>
               {entry.items.map((item) => <li key={item}>{item}</li>)}
             </ul>
           </section>
