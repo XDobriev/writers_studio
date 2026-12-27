@@ -167,7 +167,7 @@ export function CharacterQuestionnaire() {
     unsaved.current = null;
     const saved = await savePendingHero({ ...draft, saveRequested: true });
     setBusy(null);
-    if (saved) navigate(SIGNUP);
+    if (saved) navigate(SIGNUP, { state: { heroSaved: true } });
     else setNoStorage(true);
   };
 

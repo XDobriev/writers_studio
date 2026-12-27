@@ -72,7 +72,7 @@ export default function CharacterSheetPage() {
 
       <section className="hq-rel">
         <h2>Герои меняются по ходу книги, и студия это помнит</h2>
-        <p className="asheet__muted">Кто Лето для Иней в учебной книге «Город, которого нет»</p>
+        <p className="asheet__muted">Кто Лето для Иней в учебной книге «Северный архив»</p>
         <ol>
           {EXAMPLE_HISTORY.map(({ chapter, label }) => (
             <li key={chapter}><small>Глава <span>{chapter}</span></small>{label}</li>
@@ -83,7 +83,7 @@ export default function CharacterSheetPage() {
 
       <section className="hq-example">
         <h2>Пример заполненной анкеты</h2>
-        <p className="asheet__muted">Иней Ворон, героиня учебной книги «Город, которого нет»</p>
+        <p className="asheet__muted">Иней Ворон, героиня учебной книги «Северный архив»</p>
         <dl>
           <div><dt>Возраст</dt><dd>{EXAMPLE_AGE}</dd></div>
           {CHARACTER_QUESTIONS.map(({ id, label, example }) => <div key={id}><dt>{label}</dt><dd>{example}</dd></div>)}

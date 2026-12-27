@@ -20,7 +20,10 @@ const draft = (sheet: Partial<HeroDraft['sheet']>): HeroDraft => ({
 let root: Root;
 let host: HTMLDivElement;
 const writeText = vi.fn();
-const Where = () => createElement('i', { id: 'where' }, useLocation().pathname + useLocation().search);
+const Where = () => {
+  const { pathname, search, state } = useLocation();
+  return createElement('i', { id: 'where', 'data-hero-saved': state?.heroSaved }, pathname + search);
+};
 const where = () => host.querySelector('#where')!.textContent;
 const names = () => [...host.querySelectorAll('.ngen__list button')].map((b) => b.textContent!);
 const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label);
@@ -119,6 +122,7 @@ describe('окно генератора имён', () => {
     await click('Сохранить в книгу');
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ sheet: { ...EMPTY_SHEET, name }, saveRequested: true }));
     expect(where()).toBe('/login?tab=signup');
+    expect(host.querySelector('#where[data-hero-saved="true"]')).not.toBeNull();
     await click('Заполнить анкету');
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ saveRequested: false }));
     expect(where()).toBe('/anketa-personazha');

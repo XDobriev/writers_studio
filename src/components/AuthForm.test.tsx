@@ -65,12 +65,12 @@ afterEach(() => {
   container.remove();
 });
 
-function renderForm(initialEntry = '/login', from?: string) {
+function renderForm(initialEntry = '/login', from?: string, heroSaved?: boolean) {
   act(() => {
     root.render(
       createElement(
         MemoryRouter,
-        { initialEntries: [{ ...parsePath(initialEntry), state: { from } }] },
+        { initialEntries: [{ ...parsePath(initialEntry), state: { from, heroSaved } }] },
         createElement(AuthForm, { telegramAuth: fakeTgAuth })
       )
     );
@@ -92,6 +92,20 @@ describe('AuthForm — вкладка регистрации в Метрике (
 
     openTab('Войти');
     expect(mockTrackSignupTab).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AuthForm — герой из анкеты', () => {
+  const NOTE = 'Герой сохранён. После входа он появится в книге.';
+
+  it.each(['/login', '/login?tab=signup'])('говорит, что герой сохранён, на %s', (entry) => {
+    renderForm(entry, undefined, true);
+    expect(container.textContent).toContain(NOTE);
+  });
+
+  it('без героя о нём не говорит', () => {
+    renderForm('/login?tab=signup');
+    expect(container.textContent).not.toContain('Герой сохранён');
   });
 });
 

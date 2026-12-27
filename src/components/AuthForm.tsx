@@ -17,7 +17,7 @@ type Flow = 'auth' | 'reset-request' | 'reset-sent';
 
 export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<typeof useTelegramAuth> }) {
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from;
+  const { from, heroSaved } = (location.state ?? {}) as { from?: string; heroSaved?: boolean };
   const isInvitation = typeof from === 'string' && matchPath('/invite/:token', from) !== null;
   const { signIn, signUp, resetPasswordForEmail } = useAuth();
   const { data: registrationOpen = true } = useRegistrationOpen();
@@ -191,6 +191,7 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
               <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 16 }}>
                 {isInvitation
                   ? 'После входа вы сможете принять приглашение.'
+                  : heroSaved ? 'Герой сохранён. После входа он появится в книге.'
                   : tab === 'signin' ? 'Войдите по почте или через Telegram / VK.' : 'По почте или в один клик через Telegram / VK.'}
               </p>
             </>

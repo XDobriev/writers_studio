@@ -87,7 +87,8 @@ export function NameGenerator() {
       sheet: EMPTY_SHEET, full: false, heroId: newClientUuid(), bookId: newClientUuid(), saveRequested: false,
     };
     const saved = await savePendingHero({ ...base, sheet: { ...base.sheet, name: chosen }, saveRequested: target === 'book' });
-    if (saved) navigate(target === 'book' ? '/login?tab=signup' : '/anketa-personazha');
+    if (saved && target === 'book') navigate('/login?tab=signup', { state: { heroSaved: true } });
+    else if (saved) navigate('/anketa-personazha');
     else setError('Браузер не дал запомнить имя: возможно, открыто приватное окно. Скопируйте его.');
   };
   const send = async (target: Target) => {
