@@ -72,3 +72,23 @@ for (const view of ['characters', 'map']) {
     }
   });
 }
+
+for (const [width, height] of [[320, 454], [320, 568], [667, 375]]) {
+  test(`demo map keeps every place clear of the hint and road names (${width}×${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/demo?view=map');
+    const hint = page.getByText('Перетащите карту');
+    await expect(hint).toBeVisible();
+    await expect(page.locator('g[data-loc-id] text[font-weight="500"]')).toHaveCount(5);
+    const overlaps = await page.evaluate(() => {
+      const rect = (el: Element) => el.getBoundingClientRect();
+      const cross = (a: DOMRect, b: DOMRect) =>
+        Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const hintEl = [...document.querySelectorAll('div')].filter((d) => d.textContent?.startsWith('Перетащите карту')).pop()!;
+      const covers = [hintEl, ...document.querySelectorAll('g[data-conn-id] text')];
+      return [...document.querySelectorAll('g[data-loc-id] text[font-weight="500"]')].flatMap((name) =>
+        covers.filter((c) => cross(rect(name), rect(c))).map((c) => `${name.textContent} × ${c.textContent}`));
+    });
+    expect(overlaps).toEqual([]);
+  });
+}

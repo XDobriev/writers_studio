@@ -22,14 +22,14 @@ beforeAll(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
-function mount(connections: LocationConnection[]) {
+function mount(connections: LocationConnection[], locations = [loc('a', 'Север', 0.2), loc('b', 'Юг', 0.8)], readOnly = false) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   const noop = () => {};
   act(() => {
     root.render(createElement(WorldMap, {
-      locations: [loc('a', 'Север', 0.2), loc('b', 'Юг', 0.8)], connections, bgUrl: null, mode: 'pan',
+      locations, connections, bgUrl: null, mode: 'pan', readOnly,
       onUpdate: noop, onCreate: noop, onDelete: noop, onCreateConnection: async () => undefined,
       onDeleteConnection: noop, onUpdateConnection: noop, stamps: [], onCreateStamp: noop, onUpdateStamp: noop, onDeleteStamp: noop,
     }));
@@ -68,6 +68,30 @@ describe('WorldMap: подписи дорог (B-27)', () => {
     const { namePx, roadPx } = fitInto(995, 856);
     expect(namePx).toBeCloseTo(10);
     expect(roadPx).toBeCloseTo(10);
+  });
+
+  // Подпись на экране постоянные 10 px, а места сближаются вместе с картой: длинная дорога между близкими местами наезжает.
+  describe('подпись дороги легла бы на название места', () => {
+    const near = [loc('a', 'Сольва', 0.43), { ...loc('b', 'Серая Цапля', 0.56), y: 0.64 } as Location];
+    const labelAt = (width: number, height: number, readOnly: boolean) => {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+        { x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON: () => ({}) } as DOMRect);
+      mount([conn('Северный тракт')], near, readOnly);
+      const text = host.querySelector('[data-conn-id="c1"] text')?.textContent ?? null;
+      vi.restoreAllMocks();
+      return text;
+    };
+
+    it('в демо появляется после приближения', () => {
+      expect(labelAt(700, 800, true)).toBeNull(); // масштаб 0,37
+      act(() => root.unmount()); host.remove();
+      expect(labelAt(1600, 900, true)).toBe('Северный тракт'); // масштаб 0,85
+    });
+
+    // Автор решил бы, что название дороги потерялось: у него она не прячется.
+    it('на карте автора видна всегда', () => {
+      expect(labelAt(700, 800, false)).toBe('Северный тракт');
+    });
   });
 
   it('на крупной карте подпись растёт вместе с ней', () => {
