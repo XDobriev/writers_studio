@@ -101,7 +101,7 @@ export function DocxConverter() {
   /** На телефоне список глав стоит под страницей книги: без прокрутки нажатие ничего бы не показало. */
   function openChapter(index: number) {
     show('chapter', index);
-    if (window.matchMedia?.('(max-width: 700px)').matches) desk.current?.scrollIntoView({ block: 'start' });
+    if (window.matchMedia?.('(max-width: 767px)').matches) desk.current?.scrollIntoView({ block: 'start' });
   }
 
   async function pickCover(e: ChangeEvent<HTMLInputElement>) {

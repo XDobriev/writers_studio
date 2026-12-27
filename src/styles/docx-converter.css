@@ -93,7 +93,8 @@
   .conv .sb-body { overflow: visible; }
   .conv .sb-section { position: static; }
   .conv .sb-item { min-height: 44px; }
-  .conv .conv__desk .tb { height: 56px; padding: 0 10px; }
+  .conv .conv__desk .tb { flex-wrap: wrap; height: auto; min-height: 56px; padding: 6px 10px; }
+  .conv .conv__step { margin-left: auto; }
   .conv .conv__pages .tb-btn { min-height: 44px; padding: 0 9px; }
   .conv .conv__step .tb-btn { min-width: 40px; min-height: 44px; }
   .conv .conv__mode .input { height: 44px; }
@@ -105,4 +106,8 @@
   .conv .status { flex-wrap: wrap; row-gap: 0; height: auto; min-height: 48px; padding-block: 6px; white-space: normal; }
   .conv .conv__other { min-height: 44px; margin-left: 0; }
 }
-@media (pointer: coarse) { .conv :is(.sb-item, .book-preview-toc-row) { min-height: 44px; } }
+@media (pointer: coarse) {
+  .conv .conv__desk .tb { height: auto; padding-block: 4px; }
+  .conv :is(.sb-item, .book-preview-toc-row, .conv__desk .tb-btn) { min-height: 44px; }
+}
+@media (pointer: coarse) and (min-width: 768px) { .conv .conv__step .tb-btn { min-width: 44px; } }

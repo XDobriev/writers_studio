@@ -12,7 +12,8 @@
 
 .hq__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
 .hq__form { padding: 18px; background: var(--bg-deep); border-right: 1px solid var(--border); }
-.hq__mode { display: flex; align-items: center; gap: 4px; margin-bottom: 18px; }
+.hq__mode { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 18px; }
+.hq__mode .asheet__seg { flex: none; flex-wrap: nowrap; }
 .hq__mode .asheet__muted { margin-left: auto; }
 .hq__f { margin-bottom: 16px; }
 .hq__f > .label { margin-bottom: 2px; }

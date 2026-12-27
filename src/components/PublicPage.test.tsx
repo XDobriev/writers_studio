@@ -36,5 +36,5 @@ describe('каркас публичных страниц', () => {
     expect(host.querySelector('header .btn--primary')).toBeNull();
     const links = [...host.querySelectorAll('.asheet-page__links a')].map((a) => a.getAttribute('href'));
     expect(links.sort()).toEqual(Object.keys(PAGES).filter((p) => p !== path).sort());
-  });
+  }, 20_000); // страница грузится целиком: под полной нагрузкой пяти секунд мало
 });

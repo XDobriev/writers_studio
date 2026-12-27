@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -66,6 +67,23 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 describe('конвертер DOCX', () => {
+  it('в телефонной раскладке выбор главы прокручивает к странице книги', async () => {
+    // Граница берётся из стилей: разойдутся — нажатие снова ничего не покажет.
+    const phone = readFileSync('src/styles/docx-converter.css', 'utf8').match(/Телефон:[^@]*@media (\([^)]*\))/)![1];
+    const scroll = vi.fn();
+    const was = { matchMedia: window.matchMedia, scroll: Element.prototype.scrollIntoView };
+    window.matchMedia = ((query: string) => ({ matches: query === phone })) as unknown as typeof window.matchMedia;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await choose();
+      await click('Вторая');
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      window.matchMedia = was.matchMedia;
+      Element.prototype.scrollIntoView = was.scroll;
+    }
+  });
+
   // На телефоне свёрнутый лист обрезан, а «Раскрыть главу» есть только у главы.
   it('оглавление показано целиком, глава свёрнута с кнопкой', async () => {
     await choose();

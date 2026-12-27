@@ -174,3 +174,7 @@
   .asheet-page__demo, .asheet-page__rest { display: none; }
   .asheet-page__act .btn { width: 100%; justify-content: center; }
 }
+@media (max-width: 379px) {
+  .asheet .asheet__bar .asheet__actions { flex-direction: column; }
+  .asheet .asheet__bar .asheet__actions .btn { flex: none; width: 100%; }
+}
