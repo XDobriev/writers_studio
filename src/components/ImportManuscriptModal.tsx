@@ -6,6 +6,7 @@ import { getChapterParagraphPreviews, type SplitMode } from '../lib/importSplit'
 import { plural } from '../lib/i18n';
 import type { PlanLimits } from '../lib/profiles';
 import { ArchiveRestore } from './ArchiveRestore';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { ErrorBanner } from './ErrorBanner';
 
@@ -42,14 +43,22 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
   const { state, reset, loadFile } = imp;
   const [archiveFile, setArchiveFile] = useState<File | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const busy = state.kind === 'parsing' || state.kind === 'creating';
 
   const close = () => {
     if (state.kind === 'creating' || restoring) return;
     setArchiveFile(null);
     setExpandedSplitIndex(null);
+    setConfirmDiscard(false);
     reset();
     onClose();
+  };
+
+  // Esc и касание мимо окна легко задеть случайно; «Отмена» — осознанное решение, она не спрашивает.
+  const requestClose = () => {
+    if (state.kind === 'preview' && (imp.isCustomized || imp.title !== state.parsed.title)) setConfirmDiscard(true);
+    else close();
   };
 
   const takeFile = (file: File | undefined) => {
@@ -91,7 +100,8 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
   const totalWords = imp.chapters.reduce((s, c) => s + c.words, 0);
 
   return (
-    <Dialog open={isOpen} onClose={close} label="Импорт рукописи" width={560} panelRef={panelRef}>
+    <>
+    <Dialog open={isOpen} onClose={requestClose} label="Импорт рукописи" width={560} panelRef={panelRef}>
       <h2 style={{ font: '600 var(--fs-headline) var(--font-serif)' }}>Импорт рукописи</h2>
 
       {imp.error && <ErrorBanner message={imp.error} onDismiss={imp.clearError} size="sm" />}
@@ -327,5 +337,13 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
         )}
       </div>
     </Dialog>
+    <ConfirmDialog
+      open={isOpen && confirmDiscard}
+      message={'Закрыть импорт?\nПравки глав и названия пропадут, файл придётся выбрать заново.'}
+      confirmLabel="Закрыть"
+      onConfirm={close}
+      onCancel={() => setConfirmDiscard(false)}
+    />
+    </>
   );
 }

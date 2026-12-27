@@ -23,6 +23,7 @@ vi.mock('../lib/useVersionMutations', () => ({ useVersionMutations: () => ({ cre
 import { CharacterChaptersTab } from './CharacterChaptersTab';
 import { VersionsPanel } from './VersionsPanel';
 import { ActivityHeatmap } from './ActivityHeatmap';
+import { computeActivityData } from '../lib/activity';
 import { StatusBar } from './StatusBar';
 import { QUERY_KEYS } from '../lib/queries';
 
@@ -92,6 +93,22 @@ describe('цифры до загрузки', () => {
     mount(createElement(ActivityHeatmap, { activityData: null }));
     expect(host.textContent).not.toContain('Данных пока нет');
     expect(host.textContent).toContain('Загрузка…');
+  });
+
+  it('рекорд активности — только настоящий: без написанных слов его нет', () => {
+    const show = (written: number[]) => mount(createElement(ActivityHeatmap, {
+      activityData: computeActivityData(
+        written.map((w, i) => ({ date: `2026-12-${27 - i}`, words: 1000, written_words: w })), new Date(2026, 11, 27)),
+    }));
+    for (const none of [[], [0, 0]]) {
+      show(none);
+      expect(host.textContent).toContain('Данных пока нет');
+      expect(host.textContent).not.toContain('рекорд');
+    }
+    show([1]);
+    expect(host.textContent).toContain('рекорд: 1 слово');
+    show([120, 300]);
+    expect(host.textContent).toContain('рекорд: 300 слов');
   });
 
   it('строка статуса: вместо нуля знаков прочерк, пока текст главы не пришёл', () => {

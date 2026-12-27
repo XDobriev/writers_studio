@@ -1,6 +1,6 @@
 import { test, expect, loginAndGetBookHref } from './fixtures';
 
-// Планшет: список десктопный, но нажимают пальцем — крестик удаления не меньше 44 px.
+// Планшет: список десктопный, но нажимают пальцем — кнопка удаления не меньше 44 px.
 test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
 
 test('timeline на планшете: удаление события не меньше 44 px', async ({ page }) => {

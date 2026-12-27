@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const upload = vi.hoisted(() => vi.fn().mockResolvedValue({ error: null }));
+const remove = vi.hoisted(() => vi.fn());
 const fetchSearch = vi.hoisted(() => vi.fn<typeof fetch>(async () => Response.json([])));
 vi.mock('./supabase', async () => {
   const { createClient } = await import('@supabase/supabase-js');
@@ -10,10 +11,11 @@ vi.mock('./supabase', async () => {
   });
   return {
     ensureAuthReady: vi.fn(),
+    storagePathFromPublicUrl: (url: string, bucket: string) => url.split(`/${bucket}/`)[1]?.split('?')[0] ?? null,
     supabase: {
       from: client.from.bind(client),
       auth: { getSession: vi.fn().mockResolvedValue({ data: { session: { user: { id: 'editor-1' } } } }) },
-      storage: { from: () => ({ upload, getPublicUrl: (path: string) => ({ data: { publicUrl: path } }) }) },
+      storage: { from: () => ({ upload, remove, getPublicUrl: (path: string) => ({ data: { publicUrl: path } }) }) },
     },
   };
 });
@@ -22,7 +24,7 @@ vi.mock('./imageOptimize', () => ({
   optimizeImage: vi.fn().mockResolvedValue({ type: 'image/webp' }),
 }));
 
-import { initialsFromName, ROLE_LABELS, searchCharactersServer, uploadCharacterAvatar } from './characters';
+import { deleteCharacterAvatar, initialsFromName, ROLE_LABELS, searchCharactersServer, uploadCharacterAvatar } from './characters';
 
 describe('searchCharactersServer', () => {
   const people = [
@@ -56,6 +58,29 @@ describe('uploadCharacterAvatar', () => {
     const url = await uploadCharacterAvatar('char-1', new File([], 'a.png'));
     expect(upload).toHaveBeenCalledWith('editor-1/char-1.webp', expect.anything(), expect.anything());
     expect(url).toMatch(/^editor-1\/char-1\.webp\?t=\d+$/);
+  });
+});
+
+describe('deleteCharacterAvatar', () => {
+  const url = 'https://cdn.example.com/character-avatars/editor-1/char-1.webp?t=1';
+
+  // Иначе у героя остаётся ссылка на картинку, которой уже нет.
+  it('сервер не принял удаление — файл портрета остаётся', async () => {
+    remove.mockClear();
+    fetchSearch.mockResolvedValueOnce(Response.json({ message: 'internal error' }, { status: 500 }));
+    await expect(deleteCharacterAvatar('char-1', url)).rejects.toThrow();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('стирает файл после записи, а сбой хранилища удалению не мешает', async () => {
+    remove.mockClear();
+    remove.mockRejectedValueOnce(new Error('storage down'));
+    fetchSearch.mockImplementationOnce(async () => {
+      expect(remove).not.toHaveBeenCalled();
+      return Response.json({ id: 'char-1', avatar_url: null });
+    });
+    await deleteCharacterAvatar('char-1', url);
+    expect(remove).toHaveBeenCalledWith(['editor-1/char-1.webp']);
   });
 });
 

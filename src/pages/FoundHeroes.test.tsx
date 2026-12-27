@@ -9,12 +9,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const state = vi.hoisted(() => ({
   profile: null as Record<string, unknown> | null,
   owner: 'u1',
+  title: 'Капитанская дочка',
   texts: { data: undefined, error: null, isFetching: false } as { data: unknown; error: unknown; isFetching: boolean },
   cast: [] as { id: string; name: string; aliases: string[] }[],
 }));
 const spies = vi.hoisted(() => ({ create: vi.fn(), sync: vi.fn(), goal: vi.fn() }));
 
-const book = () => ({ id: 'b1', user_id: state.owner, title: 'Капитанская дочка', is_sample: false, words: 5000, imported_words: 5000 });
+const book = () => ({ id: 'b1', user_id: state.owner, title: state.title, is_sample: false, words: 5000, imported_words: 5000 });
 vi.mock('../lib/supabase', () => ({ supabase: {}, storagePathFromPublicUrl: vi.fn() }));
 vi.mock('../lib/auth', async (original) => ({ ...(await original<typeof import('../lib/auth')>()), useAuth: () => ({ user: { id: 'u1' }, isOfflineSession: false }) }));
 vi.mock('../lib/queries', async (original) => ({
@@ -90,6 +91,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   state.profile = pro;
   state.owner = 'u1';
+  state.title = 'Капитанская дочка';
   state.cast = [];
   state.texts = { data: entries, error: null, isFetching: false };
   spies.create.mockReset().mockImplementation((_b: string, _u: string, patch: { id: string }) => Promise.resolve(patch));
@@ -107,6 +109,17 @@ describe('что видно', () => {
     expect(host.querySelector('.fh-places')?.textContent).toContain('Оренбург');
     expect(host.querySelector('.fh-list')?.textContent).not.toContain('Оренбург');
     expect(spies.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Клятва смотрителей маяка в ночь равноденствия: роман о море и людях порта', '«Клятва смотрителей маяка в ночь равноденствия…» теперь в студии'], // без «:» перед многоточием
+    ['Осколки неба над старым портовым городом: книга первая, исправленная', '«Осколки неба над старым портовым городом: книга…» теперь в студии'],
+    ['Б'.repeat(120), `«${'Б'.repeat(50)}…» теперь в студии`],
+    ['Повесть о том, как поссорились два старых капитана', '«Повесть о том, как поссорились два старых капитана» теперь в студии'], // ровно 50 знаков
+  ])('длинное название в заголовке короче, а «теперь в студии» на месте: %s', async (title, heading) => {
+    state.title = title;
+    await mount();
+    expect(host.querySelector('h1')!.textContent).toBe(heading);
   });
 
   it('уже заведённый герой не предлагается', async () => {

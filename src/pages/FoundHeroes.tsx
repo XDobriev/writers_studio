@@ -21,6 +21,7 @@ import { countWords } from '../lib/textCount';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterTextEntries } from '../lib/useLocationChapters';
 import { newClientUuid } from '../lib/uuid';
+import { quoteStart } from '../lib/displayQuote';
 import '../styles/found-heroes.css';
 
 const SHOWN = 10;
@@ -213,7 +214,8 @@ export default function FoundHeroes() {
   return (
     <div className="as fh">
       <main className="fh-page">
-        <h1 className="fh-title" id="fh-title" tabIndex={-1}>«{book.title}» теперь в студии</h1>
+        {/* Целиком длинное название занимало на телефоне больше половины экрана, и герои уходили вниз. */}
+        <h1 className="fh-title" id="fh-title" tabIndex={-1}>«{quoteStart(book.title, 50)}» теперь в студии</h1>
         <p className="fh-sum">
           {chapters.length.toLocaleString('ru-RU')} {plural(chapters.length, 'глава', 'главы', 'глав')}, {words.toLocaleString('ru-RU')} {plural(words, 'слово', 'слова', 'слов')}.
           {heroes.length > 0 && ` Имён, которые повторяются в тексте: ${heroes.length}.`}

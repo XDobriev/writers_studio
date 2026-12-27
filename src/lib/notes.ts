@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { createRepository } from './repository';
 import type { Tables } from './database.types';
+import { quoteStart } from './displayQuote';
 import { updateKeepingForeignText } from './foreignText';
 import type { SeenText } from './longText';
 
@@ -81,4 +82,10 @@ export async function reorderNotes(updates: { id: string; position: number }[]):
   // и WITH CHECK insert-политики до разрешения конфликта и падал (20261022000600).
   const { error } = await supabase.rpc('reorder_notes', { updates });
   if (error) throw error;
+}
+
+/** Вопрос перед удалением показывает саму заметку: карточек рядом много, а вернуть её нельзя. */
+export function noteDeleteQuestion(text: string): string {
+  const shown = quoteStart(text, 120);
+  return `Удалить заметку${shown ? ` «${shown}»` : ''}?\nЭто действие нельзя отменить.`;
 }

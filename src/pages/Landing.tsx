@@ -68,7 +68,7 @@ export default function Landing() {
   if (session) return <Navigate to="/books" replace />;
 
   return (
-    <div className="as" onClickCapture={showAllBeforeAnchor} style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', overflowX: 'hidden' }}>
+    <div className="as doc-page" onClickCapture={showAllBeforeAnchor} style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--ink)', overflowX: 'hidden' }}>
       <LandingNav />
       <main>
         <LandingHero />

@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { Icon } from './Icon';
 import type { ChapterMeta } from '../lib/chapters';
-import type { DraftConvertPlacement, DraftInsertPosition } from '../lib/draftScenes';
+import type { DraftConvertPlacement, DraftInsertPosition, DraftScene } from '../lib/draftScenes';
+import { plural } from '../lib/i18n';
 
 export interface ConvertDraftModalProps {
   open: boolean;
@@ -245,5 +247,22 @@ export function InsertDraftModal({
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/** Вопрос перед удалением: сцен в списке много, поэтому видно, какая и сколько в ней текста. */
+export function DeleteDraftDialog({ scene, onCancel, onConfirm }: {
+  scene: Pick<DraftScene, 'title' | 'words'> | null | undefined;
+  onCancel: () => void;
+  onConfirm: () => void | Promise<void>;
+}) {
+  return (
+    <ConfirmDialog
+      open={Boolean(scene)}
+      message={scene ? `Удалить свободную сцену «${scene.title || 'Без названия'}» (${scene.words.toLocaleString('ru-RU')} ${plural(scene.words, 'слово', 'слова', 'слов')})? Её текст будет удалён без возможности восстановления.` : ''}
+      confirmLabel="Удалить черновик"
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }

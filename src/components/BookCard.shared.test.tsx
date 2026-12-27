@@ -27,6 +27,33 @@ function mount(sharedRole?: 'editor' | 'viewer', book: Book = BOOK) {
 
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
+describe('BookCard: процент цели', () => {
+  it('не пишет 100%, пока до цели остались слова, и не обрезает перевыполнение', () => {
+    mount(undefined, { ...BOOK, words: 79_900, goal: 80_000 });
+    expect(host.textContent).toContain('99%');
+    act(() => root.unmount()); host.remove();
+    mount(undefined, { ...BOOK, words: 90_500, goal: 80_000 });
+    expect(host.textContent).toContain('113%');
+  });
+});
+
+describe('BookCard: название', () => {
+  it('короткое не затухает снизу, длинное слово переносится, а не обрезается', () => {
+    mount();
+    const title = [...host.querySelectorAll<HTMLElement>('div')].find((el) => el.children.length === 0 && el.textContent === BOOK.title)!;
+    expect(title.getAttribute('style')).not.toContain('mask');
+    expect(title.style.overflowWrap).toBe('anywhere');
+  });
+});
+
+describe('BookCard: дата правки', () => {
+  it('правка другого года называет год', () => {
+    const year = new Date().getFullYear() - 1;
+    mount(undefined, { ...BOOK, updated_at: new Date(year, 5, 3, 12).toISOString() });
+    expect(host.textContent).toMatch(new RegExp(`изм\\. 3 июн\\S* ${year}`));
+  });
+});
+
 describe('BookCard: чужая книга', () => {
   it('у своей книги есть меню, роли нет', () => {
     mount();

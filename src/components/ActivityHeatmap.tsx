@@ -15,6 +15,7 @@ interface ActivityHeatmapProps {
 // легенда интенсивности и график накопленного объёма. Данные — из computeActivityData.
 export function ActivityHeatmap({ activityData, offline }: ActivityHeatmapProps) {
   const { isMobile } = useResponsive();
+  const hasActivity = activityData?.cells.some(c => c.delta > 0) ?? false;
   return (
     <div style={{ background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 12, padding: '20px 24px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 16 }}>
@@ -29,14 +30,15 @@ export function ActivityHeatmap({ activityData, offline }: ActivityHeatmapProps)
             {activityData.todayWords > 0 && (
               <span>{fmtNumber(activityData.todayWords)} {plural(activityData.todayWords, 'слово', 'слова', 'слов')} сегодня</span>
             )}
-            {activityData.maxDelta > 0 && (
+            {/* Не maxDelta > 0: в расчёте он не меньше 1, чтобы не делить на ноль. */}
+            {hasActivity && (
               <span>рекорд: {fmtNumber(activityData.maxDelta)} {plural(activityData.maxDelta, 'слово', 'слова', 'слов')}</span>
             )}
           </div>
         )}
       </div>
 
-      {!activityData || activityData.cells.every(c => c.delta === 0 || c.future) ? (
+      {!activityData || !hasActivity ? (
         <div style={{ color: 'var(--ink-3)', fontSize: 13, padding: '8px 0' }}>
           {activityData ? 'Данных пока нет — начните писать, и здесь появится график активности.' : offline ? NOT_LOADED_OFFLINE : 'Загрузка…'}
         </div>

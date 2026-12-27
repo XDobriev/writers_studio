@@ -1,3 +1,4 @@
+import { formatDay } from './dates';
 import { plural } from './i18n';
 
 /** Прогноз «завершение через N дней» показывается, только если он не дальше года. */
@@ -22,7 +23,7 @@ export function pickContinueChapter<T extends { updated_at: string }>(chapters: 
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
-/** «сегодня в 22:14», «вчера в 22:14», «3 дня назад», «12 дек» — по местному календарю, не по UTC. */
+/** «сегодня в 22:14», «вчера в 22:14», «3 дня назад», «12 дек», «12 дек 2025» — по местному календарю, не по UTC. */
 export function describeLastEdit(updatedAt: string, now: Date = new Date()): string {
   const edited = new Date(updatedAt);
   const daysAgo = Math.max(0, Math.round((startOfDay(now) - startOfDay(edited)) / 86_400_000));
@@ -30,7 +31,7 @@ export function describeLastEdit(updatedAt: string, now: Date = new Date()): str
   if (daysAgo === 0) return `сегодня в ${time}`;
   if (daysAgo === 1) return `вчера в ${time}`;
   if (daysAgo < 7) return `${daysAgo} ${plural(daysAgo, 'день', 'дня', 'дней')} назад`;
-  return edited.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+  return formatDay(updatedAt, 'short', now).replace('.', '');
 }
 
 /** Слова и число пишущих дней за последние 7 прошедших дней (ячейки из `computeActivityData`). */
@@ -48,6 +49,19 @@ export function forecastDays(wordsLeft: number, avg7: number, writingDays: numbe
   if (wordsLeft <= 0 || pace <= 0 || writingDays < FORECAST_MIN_WRITING_DAYS) return null;
   const days = Math.ceil(wordsLeft / pace);
   return days <= FORECAST_MAX_DAYS ? days : null;
+}
+
+/** Сколько слов в день автор написал в книге сам: текст импортированной рукописи не в счёт. `null` — показывать нечего. */
+export function averagePace(words: number, importedWords: number, days: number): number | null {
+  const pace = Math.round((words - importedWords) / days);
+  return pace > 0 ? pace : null;
+}
+
+/** Процент цели для полки и обзора: перевыполнение видно (113%), а 100% появляется, только когда цель достигнута. */
+export function goalPercent(words: number, goal: number): number {
+  if (goal <= 0) return 0;
+  const percent = Math.round((words / goal) * 100);
+  return words < goal ? Math.min(99, percent) : percent;
 }
 
 /** Объём в страницах А4 для карточки «Время чтения»; «≈ 0 страниц» не показываем. */

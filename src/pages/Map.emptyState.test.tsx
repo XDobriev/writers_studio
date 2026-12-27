@@ -5,23 +5,26 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-const { onCreate, data } = vi.hoisted(() => ({ onCreate: vi.fn(), data: { stamps: [] as Record<string, unknown>[] } }));
+const { onCreate, onDeleteConnection, data } = vi.hoisted(() => ({
+  onCreate: vi.fn(),
+  onDeleteConnection: vi.fn(async (_id: string) => {}),
+  data: { stamps: [] as Record<string, unknown>[], locations: [] as Record<string, unknown>[], connections: [] as Record<string, unknown>[] },
+}));
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u' } }), translateAuthError: (message: string) => message }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 vi.mock('../lib/queries', () => {
   const book = { id: 'b', user_id: 'u', title: 'Книга', map_bg_url: null, map_template: null };
-  const empty: never[] = [];
   return {
     useBook: () => ({ data: book }),
-    useLocations: () => ({ data: empty, error: null }),
-    useConnections: () => ({ data: empty, error: null }),
+    useLocations: () => ({ data: data.locations, error: null }),
+    useConnections: () => ({ data: data.connections, error: null }),
     useStamps: () => ({ data: data.stamps }),
   };
 });
 vi.mock('../lib/useLocationChapters', () => ({ useLocationChapters: () => ({ byLocation: new Map(), isPending: false }) }));
-vi.mock('../lib/useMapMutations', () => ({ useMapMutations: () => ({ onCreate }) }));
+vi.mock('../lib/useMapMutations', () => ({ useMapMutations: () => ({ onCreate, onDeleteConnection }) }));
 vi.mock('../components/Chrome', () => ({
   WithMode: (p: { children: ReactNode }) => createElement('div', null, p.children),
   Sidebar: () => null,
@@ -50,7 +53,7 @@ function mount() {
   });
 }
 const unmount = () => { act(() => root.unmount()); host.remove(); };
-beforeEach(() => { onCreate.mockClear(); data.stamps = []; mount(); });
+beforeEach(() => { onCreate.mockClear(); onDeleteConnection.mockReset().mockResolvedValue(undefined); Object.assign(data, { stamps: [], locations: [], connections: [] }); mount(); });
 afterEach(unmount);
 
 function parts() {
@@ -109,5 +112,46 @@ describe('Пустая карта мира', () => {
     expect(card.style.pointerEvents).toBe('auto');
     press(canvas.querySelector(':scope > svg')!);
     expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Удаление связи на карте', () => {
+  const dialog = () => document.querySelector('[role="alertdialog"]');
+  const inDialog = (label: string) => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === label)!;
+  const name = () => host.querySelector<HTMLInputElement>('input[aria-label="Название связи"]');
+
+  beforeEach(() => {
+    unmount();
+    data.locations = [0.2, 0.8].map((x, i) => ({ id: `l${i}`, name: `Место ${i}`, type: 'city', x, y: 0.5, role: '', description: '', size: 1 }));
+    data.connections = [{ id: 'c1', from_id: 'l0', to_id: 'l1', label: 'Старый тракт', style: 'road' }];
+    mount();
+    const line = host.querySelector('[data-conn-id="c1"] path')!;
+    act(() => { line.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })); });
+    act(() => { line.closest('svg')!.parentElement!.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 })); });
+    act(() => { host.querySelector<HTMLElement>('[aria-label="Удалить связь"]')!.click(); });
+  });
+
+  it('сначала спрашивает и называет связь: значок рядом с полями легко принять за «закрыть»', async () => {
+    expect(onDeleteConnection).not.toHaveBeenCalled();
+    expect(dialog()?.textContent).toContain('Удалить связь «Старый тракт»?');
+    await act(async () => { inDialog('Удалить').click(); });
+    expect(onDeleteConnection).toHaveBeenCalledWith('c1');
+  });
+
+  it.each(['Отмена', 'Escape'])('%s: связь на месте, её окошко открыто', (way) => {
+    act(() => {
+      if (way === 'Отмена') inDialog('Отмена').click();
+      else document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(onDeleteConnection).not.toHaveBeenCalled();
+    expect(name()?.value).toBe('Старый тракт');
+  });
+
+  it('сбой виден в окне, и удаление можно повторить', async () => {
+    onDeleteConnection.mockRejectedValueOnce(new Error('сервер не ответил'));
+    await act(async () => { inDialog('Удалить').click(); });
+    expect(dialog()?.querySelector('[role="alert"]')).not.toBeNull();
+    await act(async () => { inDialog('Удалить').click(); });
+    expect(onDeleteConnection).toHaveBeenCalledTimes(2);
   });
 });

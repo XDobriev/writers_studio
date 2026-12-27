@@ -736,7 +736,7 @@ function CharacterCard({ character: c, onSelect, onDelete }: { character: Charac
           title="Удалить персонажа"
           aria-label="Удалить персонажа"
         >
-          ×
+          <Icon name="trash" size={14} />
         </button>
       )}
     </div>

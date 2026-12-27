@@ -208,6 +208,34 @@ describe('Dashboard — действия с главами в сайдбаре',
   const settle = async () => { for (let i = 0; i < 10; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); }); };
   const charactersTile = () => [...container!.querySelectorAll('.dash-stat-grid > div')].find((el) => el.textContent?.startsWith('Персонажей'))?.textContent;
 
+  const daysTile = (patch: Partial<Book>) => {
+    queryClient.setQueryData(QUERY_KEYS.book(BOOK_ID), { ...dummyBook, created_at: new Date().toISOString(), ...patch });
+    mountDashboard();
+    return [...container!.querySelectorAll('.dash-stat-grid > div')].find((el) => el.textContent?.startsWith('Дней в работе'))?.textContent;
+  };
+
+  it('только что импортированная рукопись не выдаётся за написанное за день', () => {
+    expect(daysTile({ words: 52_000, imported_words: 52_000 })).not.toContain('в среднем');
+  });
+
+  it('среднее за день склоняется по числу', () => {
+    expect(daysTile({ words: 52_001, imported_words: 52_000 })).toContain('в среднем 1 слово/день');
+  });
+
+  it('книга, начатая в другом году, называет год', () => {
+    const year = new Date().getFullYear() - 1;
+    expect(daysTile({ created_at: new Date(year, 10, 22, 12).toISOString() })).toContain(`с 22 ноября ${year}`);
+  });
+
+  it('перевыполненная цель: процент настоящий, полоса не шире дорожки', () => {
+    queryClient.setQueryData(QUERY_KEYS.book(BOOK_ID), { ...dummyBook, words: 90_500, goal: 80_000 });
+    mountDashboard();
+    expect(container!.textContent).toContain('113% от цели');
+    expect(container!.textContent).toMatch(/90.500 \/ 80.000 · 113%/);
+    const bar = [...container!.querySelectorAll<HTMLElement>('div')].find((el) => el.style.background.includes('linear-gradient(90deg'));
+    expect(bar?.style.width).toBe('100%');
+  });
+
   it('сбой загрузки обложки доходит до окна книги, а не остаётся в консоли', async () => {
     mountDashboard();
     await settle();

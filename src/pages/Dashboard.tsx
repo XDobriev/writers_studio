@@ -23,12 +23,12 @@ import { useErrorState } from '../lib/useErrorState';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { useResponsive } from '../lib/useResponsive';
 import { computeActivityData } from '../lib/activity';
-import { toLocalISODate } from '../lib/dates';
+import { formatDay, toLocalISODate } from '../lib/dates';
 import { parseLocalISODate, useLocalDateKey } from '../lib/useLocalDateKey';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { OfflineBookCard } from '../components/OfflineBookCard';
 import { ContinueWriting } from '../components/ContinueWriting';
-import { forecastDays, lastWeekWriting, pagesLabel, pickContinueChapter } from '../lib/continueWriting';
+import { averagePace, forecastDays, goalPercent, lastWeekWriting, pagesLabel, pickContinueChapter } from '../lib/continueWriting';
 import { returnFocus, trapTab } from '../lib/useModalFocus';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 
@@ -140,7 +140,7 @@ export default function Dashboard() {
     const progress = chapters.filter((c) => c.status === 'progress').length;
     const draft = chapters.filter((c) => c.status === 'draft').length;
     const daysActive = daysBetween(new Date(book.created_at), new Date());
-    const goalPct = book.goal > 0 ? Math.min(100, Math.round((book.words / book.goal) * 100)) : 0;
+    const goalPct = goalPercent(book.words, book.goal);
     return { done, progress, draft, daysActive, goalPct };
   }, [book, chapters, characters]);
 
@@ -184,6 +184,7 @@ export default function Dashboard() {
     if (!book || !chapters || !characters || !stats) return [];
     const protagonistCount = characters.filter((c) => c.role === 'protagonist').length;
     const secondaryCount = characters.filter((c) => c.role === 'secondary').length;
+    const pace = averagePace(book.words, book.imported_words, stats.daysActive);
     return [
       {
         l: 'Слов в главах',
@@ -214,10 +215,8 @@ export default function Dashboard() {
       {
         l: 'Дней в работе',
         v: `${stats.daysActive}`,
-        sub: `с ${new Date(book.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}`,
-        delta: book.words > 0
-          ? `в среднем ${fmtNumber(Math.round(book.words / stats.daysActive))} слов/день`
-          : '—',
+        sub: `с ${formatDay(book.created_at, 'long')}`,
+        delta: pace === null ? '—' : `в среднем ${fmtNumber(pace)} ${plural(pace, 'слово', 'слова', 'слов')}/день`,
       },
       (() => {
         const totalMins = Math.round(book.words / READING_WPM);
@@ -412,7 +411,7 @@ export default function Dashboard() {
                   <span style={{ font: '500 var(--fs-meta) var(--font-mono)', color: 'var(--ink)' }}>{fmtNumber(book.words)} / {fmtNumber(book.goal)} · {stats.goalPct}%</span>
                 </div>
                 <div style={{ height: 8, background: 'var(--surface-2)', borderRadius: 'var(--r-full)', position: 'relative', overflow: 'hidden' }}>
-                  <div style={{ position: 'absolute', inset: 0, width: `${stats.goalPct}%`, background: 'linear-gradient(90deg, oklch(0.50 0.14 30), var(--accent))' }} />
+                  <div style={{ position: 'absolute', inset: 0, width: `${Math.min(100, stats.goalPct)}%`, background: 'linear-gradient(90deg, oklch(0.50 0.14 30), var(--accent))' }} />
                 </div>
                 {book.goal > book.words && (
                   <div style={{ marginTop: 10, fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
@@ -432,7 +431,7 @@ export default function Dashboard() {
                       ) : (
                         <>
                           Темп за 7 дней:{' '}
-                          <span style={{ color: 'var(--ink-2)' }}>{fmtNumber(pace)} слов/день</span>
+                          <span style={{ color: 'var(--ink-2)' }}>{fmtNumber(pace)} {plural(pace, 'слово', 'слова', 'слов')}/день</span>
                           {' · '}завершение через{' '}
                           <span style={{ color: 'var(--ink-2)' }}>≈ {etaDays} {pluralDays(etaDays)}</span>
                         </>
@@ -464,7 +463,7 @@ export default function Dashboard() {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ font: '500 var(--fs-ui) var(--font-ui)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ch.title}</div>
                         <div style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.04em' }}>
-                          {fmtNumber(ch.words)} {plural(ch.words, 'слово', 'слова', 'слов')} · {new Date(ch.updated_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
+                          {fmtNumber(ch.words)} {plural(ch.words, 'слово', 'слова', 'слов')} · {formatDay(ch.updated_at)}
                         </div>
                       </div>
                     </Link>

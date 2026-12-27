@@ -54,6 +54,7 @@ export default function MapScreen() {
 
   const [mode, setMode] = useState<MapMode>('place');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [connToDelete, setConnToDelete] = useState<{ id: string; label: string } | null>(null);
 
   const tbRef = useRef<HTMLDivElement>(null);
   const [tbOverflowing, setTbOverflowing] = useState(false);
@@ -262,7 +263,7 @@ export default function MapScreen() {
               onCreate={(x, y) => { void onCreate(x, y); }}
               onDelete={onDelete}
               onCreateConnection={onCreateConnection}
-              onDeleteConnection={onDeleteConnection}
+              onDeleteConnection={(id) => setConnToDelete({ id, label: connections.find((c) => c.id === id)?.label.trim() ?? '' })}
               onUpdateConnection={onUpdateConnection}
               stamps={stamps}
               onCreateStamp={(x, y) => { void onCreateStamp(x, y); }}
@@ -337,6 +338,13 @@ export default function MapScreen() {
         message="Удалить локацию? Действие нельзя отменить."
         onConfirm={async () => { await onDeleteConfirmed(confirmDeleteId!); setConfirmDeleteId(null); }}
         onCancel={() => setConfirmDeleteId(null)}
+      />
+
+      <ConfirmDialog
+        open={!!connToDelete}
+        message={`Удалить связь${connToDelete?.label ? ` «${connToDelete.label}»` : ''}? Места останутся на карте. Действие нельзя отменить.`}
+        onConfirm={async () => { await onDeleteConnection(connToDelete!.id); setConnToDelete(null); }}
+        onCancel={() => setConnToDelete(null)}
       />
 
       <MobileSidebarDrawer

@@ -14,7 +14,7 @@ import { SidebarNav } from './SidebarNav';
 import { SidebarFoot } from './SidebarFoot';
 import { OwnBookInvite } from '../OwnBookInvite';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { ConvertDraftModal, InsertDraftModal } from '../DraftModals';
+import { ConvertDraftModal, DeleteDraftDialog, InsertDraftModal } from '../DraftModals';
 import { useFeatureFlag } from '../../lib/useFeatureFlag';
 import { useEscapeToClose } from '../../lib/useEscapeToClose';
 import { focusMenu, onMenuKeyDown } from '../../lib/menuKeys';
@@ -23,7 +23,7 @@ import { ErrorBanner } from '../ErrorBanner';
 import { useProfile } from '../../lib/queries';
 import { useAuth } from '../../lib/auth';
 import { isBookOwner } from '../../lib/collaborators';
-import { DELETE_CHAPTER_CONFIRM } from '../../lib/deletedChapters';
+import { deleteChapterQuestion } from '../../lib/deletedChapters';
 import { toUserMessage } from '../../lib/errors';
 
 const SB_STATUS_LABEL: Record<ChapterStatus, string> = {
@@ -81,7 +81,8 @@ export function Sidebar({
   const [draftMenuFor, setDraftMenuFor] = useState<string | null>(null);
   const [convertDraftId, setConvertDraftId] = useState<string | null>(null);
   const [insertDraftId, setInsertDraftId] = useState<string | null>(null);
-  const [deleteDraftId, setDeleteDraftId] = useState<string | null>(null);
+  // Сама сцена, не id: из списка она уходит раньше ответа сервера, а вопрос ещё на экране.
+  const [draftToDelete, setDraftToDelete] = useState<DraftScene | null>(null);
   const statusMenuRef = useRef<HTMLButtonElement>(null);
   const draftMenuRef = useRef<HTMLButtonElement>(null);
   const chapterRanks = useMemo(() => computeChapterRanks(chapters ?? []), [chapters]);
@@ -396,10 +397,10 @@ export function Sidebar({
                               {onDeleteChapter && (
                                 deleteConfirmFor === c.id ? (
                                   <div style={{ padding: '6px 8px' }}>
-                                    <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
-                                      {DELETE_CHAPTER_CONFIRM}
+                                    <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4, maxWidth: 360, overflowWrap: 'anywhere' }}>
+                                      {deleteChapterQuestion(c.title)}
                                     </div>
-                                    <div style={{ display: 'flex', gap: 4 }}>
+                                    <div className="inline-confirm">
                                       <button
                                         type="button"
                                         role="menuitem"
@@ -411,7 +412,8 @@ export function Sidebar({
                                         role="menuitem"
                                         autoFocus
                                         onClick={() => setDeleteConfirmFor(null)}
-                                        style={{ flex: 1, fontSize: 'var(--fs-meta)', padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 'var(--r-1)', cursor: 'pointer', font: '400 var(--fs-meta) var(--font-ui)' }}
+                                        className="btn-inline-cancel"
+                                        style={{ background: 'var(--bg-deep)' }}
                                       >Отмена</button>
                                     </div>
                                   </div>
@@ -616,7 +618,7 @@ export function Sidebar({
                                       role="menuitem"
                                       className="ctx-item ctx-item--danger"
                                       onClick={() => {
-                                        setDeleteDraftId(d.id);
+                                        setDraftToDelete(d);
                                         setDraftMenuFor(null);
                                       }}
                                     >
@@ -692,16 +694,14 @@ export function Sidebar({
         }}
       />
 
-      <ConfirmDialog
-        open={Boolean(deleteDraftId)}
-        message="Свободная сцена и её текст будут удалены без возможности восстановления."
-        confirmLabel="Удалить черновик"
-        onCancel={() => setDeleteDraftId(null)}
+      <DeleteDraftDialog
+        scene={draftToDelete}
+        onCancel={() => setDraftToDelete(null)}
         onConfirm={async () => {
-          if (deleteDraftId && onDeleteDraft) {
-            await onDeleteDraft(deleteDraftId);
+          if (draftToDelete && onDeleteDraft) {
+            await onDeleteDraft(draftToDelete.id);
           }
-          setDeleteDraftId(null);
+          setDraftToDelete(null);
         }}
       />
 
