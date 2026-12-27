@@ -112,6 +112,24 @@ describe('удалённая глава', () => {
   });
 });
 
+describe('свободная сцена, удалённая в другом месте', () => {
+  const sendScene = (content: string) => sendDraftPatch({
+    id: 'd1', bookId: 'b1', userId: 'u1', patch: { content }, baseUpdatedAt: 't0', knownServerContent: '<p>Было</p>', title: 'Сцена',
+  });
+
+  it('сцена из одной картинки спасается так же, как текст', async () => {
+    rescueDeletedScene.mockResolvedValue(scene);
+    const image = '<img src="https://x/map.png"><p></p>';
+    await expect(sendScene(image)).resolves.toEqual({ status: 'gone', rescued: scene });
+    expect(rescueDeletedScene.mock.calls[0][0]).toMatchObject({ content: image });
+  });
+
+  it('пустую возвращать незачем', async () => {
+    await expect(sendScene('<p></p><p><br></p>')).resolves.toEqual({ status: 'gone', rescued: null });
+    expect(rescueDeletedScene).not.toHaveBeenCalled();
+  });
+});
+
 describe('книга больше недоступна', () => {
   beforeEach(() => { bookVisible = false; });
   afterEach(() => { vi.restoreAllMocks(); });

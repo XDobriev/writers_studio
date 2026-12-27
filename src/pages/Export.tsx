@@ -27,8 +27,10 @@ import { BookArchiveCard } from '../components/BookArchiveCard';
 import { BookExportPreview } from '../components/BookExportPreview';
 import { isImageUrl } from '../components/CoverPicker';
 import { listChapters } from '../lib/chapters';
+import { readDraft } from '../lib/chapterDrafts';
 import { isBookOwner } from '../lib/collaborators';
 import { listAllCharacters } from '../lib/characters';
+import { listOutboxItems } from '../lib/offlineStore';
 import { generateMapPngBuffer } from '../lib/mapExport';
 import { plural } from '../lib/i18n';
 import { todayLocalISODate } from '../lib/dates';
@@ -187,10 +189,21 @@ export default function Export() {
     const bookWithAuthor: Book = { ...book, author: trimmedAuthor || book.author };
     const selectedIds = new Set(selectedChapters.map((c) => c.id));
     try {
+      // До чтения с сервера: правка, ушедшая между двумя запросами, в файл уже попадёт.
+      const queued = new Set((await listOutboxItems(bookId))
+        .filter((item) => item.kind === 'chapter_create' || item.kind === 'chapter_update')
+        .map((item) => item.entityId));
       const [full, charactersList] = await Promise.all([
         listChapters(bookId),
         includeCharacters && characterCount > 0 ? listAllCharacters(bookId) : Promise.resolve([]),
       ]);
+      const unsent = selectedChapters.find((c) => {
+        const draft = readDraft(c.id);
+        return queued.has(c.id) || (draft !== null && draft.content !== full.find((f) => f.id === c.id)?.content);
+      });
+      if (unsent) {
+        throw new Error(`Последние правки главы «${unsent.title.trim() || 'Без названия'}» ещё не дошли до сервера, и в файл они не попали бы. Откройте её в редакторе, дождитесь сохранения и повторите.`);
+      }
       const chaptersWithContent = full
         .filter((c) => selectedIds.has(c.id))
         .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
@@ -623,8 +636,6 @@ export default function Export() {
               </div>
             )}
 
-            {error && <ErrorBanner message={error} onDismiss={clearError} size="sm" style={{ marginBottom: 8 }} />}
-
             {isBookOwner(book, user?.id) && <BookArchiveCard book={book} />}
           </div>
 
@@ -651,6 +662,9 @@ export default function Export() {
           </div>
 
         </div>
+
+        {/* Вне прокрутки, у кнопки: в конце параметров сбой скачивания был не виден. */}
+        {error && <ErrorBanner message={error} onDismiss={clearError} size="sm" style={{ margin: '12px 16px', flexShrink: 0 }} />}
 
         {/* Footer */}
         <div className="export-footer" style={{ padding: '16px 28px', borderTop: '1px solid var(--border-soft)', display: 'flex', alignItems: 'center', gap: 12, background: 'var(--surface)' }}>
