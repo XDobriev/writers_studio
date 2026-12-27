@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route, useLocation, useParams, Navigate } from '
 import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createIndexedDbQueryPersister } from './lib/queryPersister';
-import { revalidateRestoredCounts, shouldDehydrateAppQuery } from './lib/queries';
+import { keepUnsavedQueriesShort, retryRead, revalidateRestoredCounts, shouldDehydrateAppQuery } from './lib/queries';
 import { AuthProvider, useAuth } from './lib/auth';
 import { AuthQuerySync } from './components/AuthQuerySync';
 import { AuthGuard } from './components/AuthGuard';
@@ -187,21 +187,18 @@ const OFFLINE_CACHE_MAX_AGE = 7 * 24 * 60 * 60_000;
 const persister = createIndexedDbQueryPersister();
 
 export default function App() {
-  const [queryClient] = useState(() => new QueryClient({
-    defaultOptions: {
-      queries: {
-        gcTime: OFFLINE_CACHE_MAX_AGE,
-        retry: (count, error) => {
-          if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-          const code = (error as { code?: string })?.code;
-          if (code === 'PGRST301' || code === 'PGRST116' || code === 'NOT_FOUND') return false;
-          const status = (error as { status?: number })?.status;
-          if (status === 401 || status === 406) return false;
-          return count < 2;
+  const [queryClient] = useState(() => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: {
+          gcTime: OFFLINE_CACHE_MAX_AGE,
+          retry: retryRead,
         },
       },
-    },
-  }));
+    });
+    keepUnsavedQueriesShort(client);
+    return client;
+  });
   return (
     <PersistQueryClientProvider
       client={queryClient}

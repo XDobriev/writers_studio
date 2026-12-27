@@ -24,7 +24,7 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { data: profile, isError: loadFailed, refetch } = useProfile(user?.id);
+  const { data: profile, isError: loadFailed, error: loadError, refetch } = useProfile(user?.id);
   const { displayName, initials, avatarUrl, plan, planLoaded } = useUserDisplay();
   const queryClient = useQueryClient();
   const { error, setError, clearError } = useErrorState();
@@ -158,7 +158,7 @@ export default function ProfilePage() {
       <div className="as profile-page">
         <div className="profile-wrap">
           {top}
-          <SectionEmptyState title="Профиль не загрузился." description="Имя, фото и тариф на месте. Проверьте интернет и попробуйте ещё раз.">
+          <SectionEmptyState title="Профиль не загрузился." description={`Имя, фото и тариф на месте. ${toUserMessage(loadError, 'Сервер не ответил. Попробуйте ещё раз.')}`}>
             <button type="button" className="btn btn--primary" onClick={() => void refetch()}>Повторить</button>
           </SectionEmptyState>
         </div>

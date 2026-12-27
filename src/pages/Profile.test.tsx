@@ -139,6 +139,8 @@ describe('профиль не загрузился', () => {
     ));
     await settle();
     expect(container!.textContent).toContain('Профиль не загрузился');
+    expect(container!.textContent).toContain('Сервер не ответил. Попробуйте ещё раз.');
+    expect(container!.textContent).not.toContain('Проверьте интернет');
     expect(container!.textContent).not.toMatch(/Free|Перейти на Pro/);
 
     act(() => [...container!.querySelectorAll('button')].find((b) => b.textContent === 'Повторить')!.click());

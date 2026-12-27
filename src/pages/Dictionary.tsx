@@ -27,7 +27,7 @@ export default function Dictionary() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { data: profile, isError: loadFailed, refetch } = useProfile(user?.id);
+  const { data: profile, isError: loadFailed, error: loadError, refetch } = useProfile(user?.id);
   const loaded = profile !== undefined;
 
   const [newWord, setNewWord] = useState('');
@@ -194,7 +194,7 @@ export default function Dictionary() {
           <div style={{ height: 1, background: 'var(--border-soft)' }} />
 
           {!loaded && (loadFailed ? (
-            <SectionEmptyState title="Словарь не загрузился." description="Ваши слова на месте. Проверьте интернет и попробуйте ещё раз.">
+            <SectionEmptyState title="Словарь не загрузился." description={`Ваши слова на месте. ${toUserMessage(loadError, 'Сервер не ответил. Попробуйте ещё раз.')}`}>
               <button className="btn btn--primary" onClick={() => void refetch()}>Повторить</button>
             </SectionEmptyState>
           ) : (

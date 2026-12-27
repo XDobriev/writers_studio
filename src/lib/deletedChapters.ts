@@ -3,7 +3,7 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { displayQuote, quoteStart } from './displayQuote';
-import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
+import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS, retryRpc } from './queries';
 import { offlineChapters } from './offlineEntities';
 import {
   forgetKeptDelete,
@@ -86,6 +86,7 @@ export function useDeletedChapters(bookId: string | undefined) {
     queryKey: bookId ? QUERY_KEYS.deletedChapters(bookId) : ['deleted-chapters', null],
     queryFn: () => listDeletedChapters(bookId!),
     enabled: !!bookId && isOnline,
+    retry: retryRpc,
     // Главу могли удалить на другом устройстве: при открытии всегда спрашиваем заново.
     refetchOnMount: 'always',
   });

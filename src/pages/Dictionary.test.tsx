@@ -54,6 +54,12 @@ describe('Словарь', () => {
     expect(refetch).toHaveBeenCalledOnce();
   });
 
+  it('сервер не успел ответить — интернет автора не винит', () => {
+    mount({ data: undefined, isError: true, error: { code: '57014', message: 'canceling statement due to statement timeout' } });
+    expect(host.textContent).toContain('Ваши слова на месте. Сервер не успел ответить.');
+    expect(host.textContent).not.toContain('Проверьте интернет');
+  });
+
   it('загруженный словарь без слов — пуст, слово можно добавить', () => {
     mount({ data: { user_dictionary: [] }, isError: false });
     expect(host.textContent).toContain('Словарь пуст');
