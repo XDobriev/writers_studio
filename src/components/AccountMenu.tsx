@@ -92,6 +92,18 @@ export function AccountMenu({ placement = 'above', children }: AccountMenuProps)
                 <Icon name="settings" size={14} />
                 Настройки
               </button>
+              {/* Новая вкладка: справку читают рядом с открытой главой. */}
+              <a
+                href="/help"
+                target="_blank"
+                rel="noopener"
+                role="menuitem"
+                className="sb-dropdown-item"
+                onClick={() => setOpen(false)}
+              >
+                <Icon name="help" size={14} />
+                Помощь
+              </a>
               <div style={{ height: 1, background: 'var(--border-soft)', margin: '2px 0' }} />
               <button
                 type="button"

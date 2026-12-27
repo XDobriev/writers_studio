@@ -45,6 +45,7 @@ const ROUTES = [
   { path: '/offer', out: 'offer.html' },
   { path: '/changelog', out: 'changelog.html' },
   { path: '/roadmap', out: 'roadmap.html' },
+  { path: '/help', out: 'help.html' },
   { path: '/import-docx', out: 'import-docx.html' },
   { path: '/docx-v-fb2', out: 'docx-v-fb2.html' },
   { path: '/svyazi-personazhey', out: 'svyazi-personazhey.html' },
