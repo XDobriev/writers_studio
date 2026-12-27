@@ -1,0 +1,108 @@
+/* Конвертер DOCX: окно собрано из .asheet, .sb, .tb, .sheet, .rp и .status. Здесь только отличия.
+   Каждый селектор начинается с .conv: порядок файлов в сборке не гарантирован (sharedWindowOverrides.test.ts). */
+.conv .btn { gap: 8px; }
+.conv .conv__ask { flex: 1 1 300px; align-self: center; margin: 0; font: 400 var(--fs-title)/1.5 var(--font-ui); color: var(--ink); }
+.conv .conv__grow { flex: 1 1 200px; width: auto; max-width: 330px; }
+.conv .conv__grow .input { width: 100%; font: 500 var(--fs-title) var(--font-serif); }
+.conv .asheet__actions { margin-left: auto; }
+.conv .asheet__notice p { max-width: none; }
+.conv .asheet__notice b { font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+
+.conv .conv__body { display: grid; grid-template-columns: 248px minmax(0, 1fr) 236px; height: 600px; }
+
+.conv .conv__mode { padding: 2px 14px 10px; }
+.conv .conv__mode .input { width: 100%; height: 36px; min-height: 0; font-size: var(--fs-ui); }
+.conv .sb-item { grid-template-columns: 22px minmax(0, 1fr); align-items: baseline; align-content: center; width: 100%; text-align: left; }
+.conv .sb-item-title { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.conv :is(.sb-item, .sheet-wrap):focus-visible { outline-offset: -2px; }
+
+.conv .conv__desk { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.conv .conv__desk .tb { justify-content: space-between; gap: 12px; }
+.conv .conv__pages { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border-soft); border-radius: var(--r-2); background: var(--bg-deep); }
+.conv .conv__pages .tb-btn { padding: 0 10px; }
+.conv .conv__step { display: flex; align-items: center; gap: 4px; font: 400 var(--fs-meta) var(--font-mono); color: var(--ink-3); }
+.conv .conv__step .tb-btn:disabled { opacity: 0.35; cursor: default; }
+.conv .conv__back svg { transform: scaleX(-1); }
+
+.conv .sheet-wrap { padding: 28px 28px 0; }
+.conv .conv__sheet { flex: 1 0 auto; min-height: 100%; padding: 44px 52px 60px; }
+/* Рукопись без глав показывается целиком: без content-visibility роман верстался бы секунды. */
+.conv .conv__sheet p { margin: 0; hyphens: auto; overflow-wrap: break-word; content-visibility: auto; contain-intrinsic-size: auto 90px; }
+.conv .conv__sheet h2.ch-title { margin: 0 0 22px; font-size: 28px; overflow-wrap: anywhere; text-wrap: balance; }
+.conv .conv__sheet .ch-title + div > p:first-child { text-indent: 0; }
+.conv .conv__sheet img { max-width: 100%; height: auto; }
+.conv .conv__sheet :is(ul, ol) { margin: 0 0 1em; padding-left: 1.6em; }
+.conv .conv__sheet ul { list-style: disc; }
+.conv .conv__sheet ol { list-style: decimal; }
+.conv .conv__sheet li p { text-indent: 0; }
+
+.conv :is(.conv__sheet--title, .conv__sheet--cover) { display: grid; align-content: center; justify-items: center; }
+.conv .conv__sheet--cover img { max-height: 440px; border-radius: var(--r-1); }
+.conv .conv__sheet .conv__title { font: 600 var(--fs-display)/1.15 var(--font-serif); letter-spacing: -0.02em; text-indent: 0; text-align: center; overflow-wrap: anywhere; text-wrap: balance; }
+.conv .conv__sheet .conv__author { margin-top: 18px; font: italic 400 18px/1.4 var(--font-serif); color: var(--paper-ink-2); text-indent: 0; text-align: center; }
+
+.conv .book-preview-section-heading { margin-bottom: 18px; font-size: 26px; text-align: left; }
+.conv .book-preview-toc-row { min-height: 36px; padding: 6px 0; font: inherit; }
+.conv .book-preview-toc-name { font-size: 16px; white-space: normal; overflow-wrap: anywhere; }
+.conv :is(.book-preview-toc-num, .book-preview-toc-meta) { font-size: var(--fs-sm); }
+.conv .book-preview-toc-dots { border-color: var(--paper-ink-2); opacity: 0.5; }
+
+.conv .conv__side { gap: 10px; padding: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+.conv .conv__side > * { flex-shrink: 0; }
+.conv .conv__side > div { display: flex; flex-direction: column; gap: 10px; }
+.conv .conv__side p { margin: 0; }
+.conv .conv__side p:not(.sb-section-title) { font: 400 var(--fs-ui)/1.6 var(--font-ui); color: var(--ink-2); }
+.conv .conv__notices { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border-soft); }
+.conv .conv__cover {
+  align-self: flex-start; display: grid; place-content: center; justify-items: center; gap: 10px;
+  width: 136px; aspect-ratio: 2 / 3; padding: 12px;
+  border: 1px dashed var(--border-strong); border-radius: var(--r-1);
+  font: 500 var(--fs-ui)/1.35 var(--font-ui); color: var(--ink-3); text-align: center;
+}
+.conv .conv__cover:hover { border-color: var(--ink-3); color: var(--ink); }
+.conv .conv__cover--set { display: block; justify-items: stretch; aspect-ratio: auto; padding: 0; border: 0; }
+.conv .conv__cover--set img { width: 136px; border-radius: var(--r-1); }
+.conv .conv__cover--set span { display: block; padding: 8px 0; color: var(--ink-2); text-align: left; }
+
+.conv .status { height: 36px; }
+.conv .conv__other { margin-left: auto; height: 100%; padding: 0 4px; font: 500 var(--fs-sm) var(--font-ui); color: var(--ink-2); }
+.conv .conv__other:hover { color: var(--ink); }
+
+/* Таблица под окном: слова, а не числа. */
+.asheet-page .conv-readers td { font-family: var(--font-ui); }
+
+@media (max-width: 1020px) {
+  .conv .conv__body { grid-template-columns: 220px minmax(0, 1fr); height: auto; }
+  .conv :is(.sb, .conv__desk) { height: 560px; }
+  .conv .conv__side { grid-column: 1 / -1; height: auto; border-left: 0; border-top: 1px solid var(--border); }
+  .conv .conv__side:has(.conv__cover) { flex-direction: row; gap: 32px; }
+  .conv .conv__notices { flex: 1 1 0; margin: 0; padding: 0; border: 0; }
+}
+
+/* Телефон: сначала страница книги, потом обложка и главы. Своей прокрутки у частей нет: она перехватывала бы палец. */
+@media (max-width: 700px) {
+  .conv .conv__grow { flex-basis: 100%; max-width: none; }
+  .conv .asheet__actions { margin: 0; }
+  .conv .conv__body { display: flex; flex-direction: column; }
+  .conv .conv__desk { order: -2; height: auto; }
+  .conv .conv__side { order: -1; border-top: 0; border-bottom: 1px solid var(--border); }
+  .conv .conv__side:has(.conv__cover) { flex-direction: column; gap: 18px; }
+  .conv .conv__cover:not(.conv__cover--set) { grid-auto-flow: column; align-items: center; width: 100%; height: 56px; aspect-ratio: auto; }
+  .conv .sb { height: auto; border-right: 0; }
+  .conv .sb-head { display: none; }
+  .conv .sb-body { overflow: visible; }
+  .conv .sb-section { position: static; }
+  .conv .sb-item { min-height: 44px; }
+  .conv .conv__desk .tb { height: 56px; padding: 0 10px; }
+  .conv .conv__pages .tb-btn { min-height: 44px; padding: 0 9px; }
+  .conv .conv__step .tb-btn { min-width: 40px; min-height: 44px; }
+  .conv .conv__mode .input { height: 44px; }
+  .conv .sheet-wrap { max-height: 400px; padding: 14px 14px 0; overflow: hidden; }
+  .conv .sheet-wrap--open { max-height: none; }
+  .conv .conv__sheet { padding: 26px 20px 40px; }
+  .conv .conv__sheet h2.ch-title { font-size: 24px; }
+  .conv .conv__sheet p { text-align: left; }
+  .conv .status { flex-wrap: wrap; row-gap: 0; height: auto; min-height: 48px; padding-block: 6px; white-space: normal; }
+  .conv .conv__other { min-height: 44px; margin-left: 0; }
+}
+@media (pointer: coarse) { .conv :is(.sb-item, .book-preview-toc-row) { min-height: 44px; } }

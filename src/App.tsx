@@ -67,6 +67,7 @@ const Roadmap  = lazy(() => import('./pages/Roadmap'));
 const Offer      = lazy(() => import('./pages/Offer'));
 const ImportDocxPage = lazy(() => import('./pages/ImportDocxPage'));
 const AuthorSheetPage = lazy(() => import('./pages/AuthorSheetPage'));
+const DocxToFb2Page = lazy(() => import('./pages/DocxToFb2Page'));
 const CharacterSheetPage = lazy(() => import('./pages/CharacterSheetPage'));
 const NameGeneratorPage = lazy(() => import('./pages/NameGeneratorPage'));
 const WritingAppsPage = lazy(() => import('./pages/WritingAppsPage'));
@@ -163,6 +164,7 @@ function AnimatedRoutes() {
       <Route path="/roadmap" element={<PageMotion><Roadmap /></PageMotion>} />
       <Route path="/offer" element={<PageMotion><Offer /></PageMotion>} />
       <Route path="/import-docx" element={<PageMotion><ImportDocxPage /></PageMotion>} />
+      <Route path="/docx-v-fb2" element={<PageMotion><DocxToFb2Page /></PageMotion>} />
       <Route path="/avtorskiy-list" element={<PageMotion><AuthorSheetPage /></PageMotion>} />
       <Route path="/anketa-personazha" element={<PageMotion><CharacterSheetPage /></PageMotion>} />
       <Route path="/generator-imen" element={<PageMotion><NameGeneratorPage /></PageMotion>} />

@@ -4,7 +4,7 @@ import {
 } from '../data/calculatorExample';
 import { trackGoal } from '../lib/analytics';
 import { a4Pages, approxWords, formatSheets, parseChars, sheetUnit } from '../lib/authorSheets';
-import { useManuscriptFile } from '../lib/useManuscriptFile';
+import { ANY_MANUSCRIPT, useManuscriptFile } from '../lib/useManuscriptFile';
 import '../styles/author-sheet.css';
 
 const VISIBLE_CHAPTERS = 10;
@@ -26,6 +26,7 @@ export function AuthorSheetCalculator() {
   const counted = useRef(false);
 
   const manuscript = useManuscriptFile(
+    ANY_MANUSCRIPT,
     () => {
       setTyped(null);
       setAllChapters(false);

@@ -149,6 +149,7 @@
 |---|---|
 | `/demo` | живой редактор, герой с отношениями и карта на примере романа |
 | `/avtorskiy-list` | калькулятор авторских листов по числу знаков или файлу ([подробно](features/author-sheet.md)) |
+| `/docx-v-fb2` | конвертер рукописи Word в FB2 и EPUB ([подробно](features/docx-converter.md)) |
 | `/anketa-personazha` | анкета героя, скачивается в DOCX ([подробно](features/character-sheet.md)) |
 | `/generator-imen` | генератор имён героев и названий городов из словарей, без нейросети ([подробно](features/name-generator.md)) |
 | `/programmy-dlya-pisateley` | сравнение программ для писателей ([подробно](features/writing-apps.md)) |

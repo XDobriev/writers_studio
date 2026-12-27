@@ -6,7 +6,7 @@ import { trackGoal } from '../lib/analytics';
 import { formatSheets, sheetUnit } from '../lib/authorSheets';
 import { plural } from '../lib/i18n';
 import { breadcrumbJsonLd, useJsonLd } from '../lib/useJsonLd';
-import { useManuscriptFile } from '../lib/useManuscriptFile';
+import { ANY_MANUSCRIPT, useManuscriptFile } from '../lib/useManuscriptFile';
 import { usePageMeta } from '../lib/usePageMeta';
 import '../styles/import-docx.css';
 
@@ -27,6 +27,7 @@ export default function ImportDocxPage() {
   useJsonLd('breadcrumb', breadcrumbJsonLd('Импорт из Word', '/import-docx'));
   const [allChapters, setAllChapters] = useState(false);
   const manuscript = useManuscriptFile(
+    ANY_MANUSCRIPT,
     () => { setAllChapters(false); trackGoal('import_file_open'); },
     () => trackGoal('import_save_click'),
   );
@@ -154,6 +155,7 @@ export default function ImportDocxPage() {
             <li>Сноски Word — переносятся в конец соответствующей главы, чтобы текст не потерялся.</li>
             <li>Объём рукописи и каждой главы виден здесь же, после выбора файла. Если файла под рукой нет, по числу знаков посчитает <Link to="/avtorskiy-list" style={{ color: 'var(--accent)' }}>калькулятор авторских листов</Link>.</li>
             <li>Импорт DOCX, TXT и Markdown доступен бесплатно; импорт EPUB и FB2 входит в тариф Pro.</li>
+            <li>Нужна только готовая книга для читалки? Её соберёт <Link to="/docx-v-fb2" style={{ color: 'var(--accent)' }}>конвертер Word в FB2 и EPUB</Link>.</li>
           </ul>
         </section>
 

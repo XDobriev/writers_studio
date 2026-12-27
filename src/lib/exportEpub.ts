@@ -1,9 +1,9 @@
 import JSZip from 'jszip';
-import type { Book } from './supabase';
-import type { Chapter } from './chapters';
 import {
   type BuildOpts,
   type ChapterImage,
+  type EbookChapter,
+  type EbookSource,
   type ParagraphStyle,
   escapeHtml,
   exportChapterTitle,
@@ -122,7 +122,7 @@ function chapterXhtml(title: string, html: string, lang: string, includeTitle: b
 </html>`;
 }
 
-function titleXhtml(book: Book, lang: string): string {
+function titleXhtml(book: EbookSource, lang: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" lang="${lang}" xml:lang="${lang}">
@@ -148,12 +148,12 @@ function simpleXhtml(title: string, lang: string, body: string): string {
 </html>`;
 }
 
-export function buildEpubBlob(book: Book, chapters: Chapter[], opts: BuildOpts): Promise<Blob> {
+export function buildEpubBlob(book: EbookSource, chapters: EbookChapter[], opts: BuildOpts): Promise<Blob> {
   // DEFLATE для всего архива; mimetype остаётся STORE (опция на уровне файла приоритетнее).
   return buildEpubZip(book, chapters, opts).generateAsync({ type: 'blob', mimeType: 'application/epub+zip', compression: 'DEFLATE' });
 }
 
-export function buildEpubZip(book: Book, chapters: Chapter[], opts: BuildOpts): JSZip {
+export function buildEpubZip(book: EbookSource, chapters: EbookChapter[], opts: BuildOpts): JSZip {
   // Стабильный идентификатор: повторный экспорт обновляет книгу в читалке, а не дублирует её.
   const uuid = book.id;
   const hasCover = !!opts.cover;

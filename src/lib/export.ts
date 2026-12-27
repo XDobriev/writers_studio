@@ -1,10 +1,12 @@
 import { sanitizeChapterHtml } from './sanitizeChapter';
 import { isImageUrl } from '../components/CoverPicker';
-import { type Book } from './supabase';
-import { type Chapter } from './chapters';
-import { type Note } from './notes';
-import { ROLE_LABELS, type Character } from './characters';
-import { TYPE_LABELS, type Location } from './locations';
+import type { Book } from './supabase';
+import type { Chapter } from './chapters';
+import type { Note } from './notes';
+import type { Character } from './characters';
+import type { Location } from './locations';
+import { ROLE_LABELS } from './characterRoles';
+import { TYPE_LABELS } from './locationTypes';
 import { plural } from './i18n';
 import { OWN_EXPORT_MARK, UNTITLED_CHAPTER_TITLE, parseHtmlBlocks, runsText, stripXmlInvalid, type Block, type Run } from './exportModel';
 import { plainSpaces } from './keepSpaces';
@@ -359,6 +361,19 @@ function chapterImageUrls(chapters: Pick<Chapter, 'content'>[]): string[] {
   return [...urls];
 }
 
+/** Картинка с размером для выгрузки. `forEbook` — всё, кроме JPEG/PNG, перекодируется; не вышло — undefined. */
+export async function toChapterImage(raw: CoverData | undefined, forEbook: boolean): Promise<ChapterImage | undefined> {
+  const data = forEbook ? await toEbookCover(raw) : raw;
+  if (!data) return undefined;
+  let size = { width: 600, height: 400 };
+  try {
+    const bmp = await createImageBitmap(new Blob([data.data], { type: data.mime }));
+    size = { width: bmp.width, height: bmp.height };
+    bmp.close();
+  } catch { /* размер по умолчанию */ }
+  return { ...data, ...size };
+}
+
 /**
  * Скачивает картинки глав. `forEbook` — перекодирует всё, кроме JPEG/PNG, в JPEG
  * (DOCX/EPUB/FB2). Не скачалась — не попадёт в файл, экспорт из-за неё не падает.
@@ -368,16 +383,8 @@ export async function loadChapterImages(chapters: Pick<Chapter, 'content'>[], fo
   const queue = chapterImageUrls(chapters);
   const worker = async () => {
     for (let url = queue.shift(); url; url = queue.shift()) {
-      const raw = await fetchCoverData(url);
-      const data = forEbook ? await toEbookCover(raw) : raw;
-      if (!data) continue;
-      let size = { width: 600, height: 400 };
-      try {
-        const bmp = await createImageBitmap(new Blob([data.data], { type: data.mime }));
-        size = { width: bmp.width, height: bmp.height };
-        bmp.close();
-      } catch { /* размер по умолчанию */ }
-      out.set(url, { ...data, ...size });
+      const image = await toChapterImage(await fetchCoverData(url), forEbook);
+      if (image) out.set(url, image);
     }
   };
   await Promise.all(Array.from({ length: 4 }, worker));
@@ -392,6 +399,10 @@ function inlineChapterImages(html: string, images: Map<string, ChapterImage> | u
     return img ? `${a}data:${img.mime};base64,${arrayBufferToBase64(img.data)}${c}` : m;
   });
 }
+
+/** Что сборщикам FB2 и EPUB нужно знать о книге: конвертер собирает её без записи в базе. */
+export type EbookSource = Pick<Book, 'id' | 'title' | 'author' | 'genres' | 'genre'>;
+export type EbookChapter = Pick<Chapter, 'id' | 'title' | 'content'>;
 
 export interface BuildOpts {
   includeChapterTitles: boolean;

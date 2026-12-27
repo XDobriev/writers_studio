@@ -89,6 +89,7 @@ export default function WritingAppsPage() {
           <Link to="/avtorskiy-list">Калькулятор авторских листов</Link>
           <Link to="/anketa-personazha">Анкета персонажа</Link>
           <Link to="/generator-imen">Генератор имён</Link>
+          <Link to="/docx-v-fb2">Word в FB2 и EPUB</Link>
           <Link to="/svyazi-personazhey">Как вести связи героев по главам</Link>
         </p>
       </main>
