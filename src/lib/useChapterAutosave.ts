@@ -110,6 +110,8 @@ export interface RestoreHold {
 const CHAPTER_COPY_NOTICE = 'В другой вкладке набрали другой текст этой главы. Он сохранится в «Версиях», здесь — ваш.';
 const DRAFT_COPY_NOTICE = 'В другой вкладке набрали другой текст этой сцены. Он сохранится отдельной сценой-копией, здесь — ваш.';
 
+const foreignRescued = (title: string) => `Набранное в другой вкладке сохранено отдельной сценой «${title}».`;
+
 const BOOK_UNAVAILABLE_NOTICE = 'Эта книга вам больше недоступна: вас убрали из соавторов или книгу удалили. Правки в неё не сохраняются.';
 
 // fromDraft — текст из локального черновика (chapters.ts): на сервере его может не быть.
@@ -404,7 +406,9 @@ export function useChapterAutosave({
     if (queuedCreate) await copyForeignCreate(offlineChapters.key(id), by, patch.content ?? queuedCreate.content);
     const sentContent = ownSentText(text, queued, patch.content, by);
     const writtenContent = patch.content ?? queuedCreate?.content;
-    if (patch.content !== undefined && !sending.behind(writtenContent)) text.sent = patch.content;
+    // Чужому тексту — своя спасённая сцена: в нашей он лёг бы поверх набранного здесь.
+    const foreign = sending.behind(writtenContent);
+    if (patch.content !== undefined && !foreign) text.sent = patch.content;
 
     const result = await sendChapterPatch({
       id,
@@ -417,7 +421,7 @@ export function useChapterAutosave({
       sentContent,
       chapterTitle: () => metaOf(id)?.title ?? 'Глава',
       isCancelled: () => flight.cancelled,
-      rescuedInto: rescuedChapterRef.current.get(id) ?? null,
+      rescuedInto: foreign ? null : rescuedChapterRef.current.get(id) ?? null,
     });
     if (result.status === 'gone') {
       if (flight.cancelled) return false;
@@ -432,14 +436,14 @@ export function useChapterAutosave({
       }
       const { rescued } = result;
       if (rescued) {
-        rescuedChapterRef.current.set(id, rescued);
+        if (!foreign) rescuedChapterRef.current.set(id, rescued);
         queryClient.setQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(b), (prev) => {
           if (!prev) return prev;
           return prev.some((d) => d.id === rescued.id)
             ? prev.map((d) => (d.id === rescued.id ? rescued : d))
             : [...prev, rescued];
         });
-        setNotice(`Эту главу удалили в другом окне или на другом устройстве. Ваш текст сохранён свободной сценой «${rescued.title}»; всё, что допишете здесь, уйдёт в неё.`);
+        setNotice(foreign ? foreignRescued(rescued.title) : `Эту главу удалили в другом окне или на другом устройстве. Ваш текст сохранён свободной сценой «${rescued.title}»; всё, что допишете здесь, уйдёт в неё.`);
       } else if (result.bookUnavailable) {
         noticeBookUnavailable(id);
       } else if (!rescuedChapterRef.current.has(id)) {
@@ -820,8 +824,10 @@ export function useChapterAutosave({
     if (queuedCreate) await copyForeignCreate(offlineDrafts.key(id), by, patch.content ?? queuedCreate.content);
     const sentContent = ownSentText(text, queued, patch.content, by);
     const writtenContent = patch.content ?? queuedCreate?.content;
-    if (patch.content !== undefined && !sending.behind(writtenContent)) text.sent = patch.content;
-    const target = rescuedRef.current.get(id) ?? id;
+    // Чужому тексту — своя спасённая сцена: в нашей он лёг бы поверх набранного здесь.
+    const foreign = sending.behind(writtenContent);
+    if (patch.content !== undefined && !foreign) text.sent = patch.content;
+    const target = (foreign ? undefined : rescuedRef.current.get(id)) ?? id;
     const result = await sendDraftPatch({
       id: target,
       title: (ctxBookId
@@ -852,8 +858,8 @@ export function useChapterAutosave({
     const updated = result.status === 'saved' ? result.scene : result.rescued!;
     const copy = result.status === 'saved' ? result.copy : null;
     if (result.status === 'gone') {
-      rescuedRef.current.set(id, updated.id);
-      setNotice(`Эту сцену удалили или перенесли в главу. Ваш текст сохранён отдельной сценой «${updated.title}» — продолжайте в ней.`);
+      if (!foreign) rescuedRef.current.set(id, updated.id);
+      setNotice(foreign ? foreignRescued(updated.title) : `Эту сцену удалили или перенесли в главу. Ваш текст сохранён отдельной сценой «${updated.title}» — продолжайте в ней.`);
     }
     if (draftQueue.pending.get(id)?.content === undefined) text.typed = false;
     if (writtenContent !== undefined) sending.confirm(writtenContent, updated.updated_at);
