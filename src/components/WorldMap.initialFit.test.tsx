@@ -13,13 +13,19 @@ vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: mockM
 const loc = (id: string, x: number): Location =>
   ({ id, name: id, type: 'city', x, y: 0.5, role: '', description: '', size: 1 }) as unknown as Location;
 
+const observers: (() => void)[] = [];
 let root: Root;
 let host: HTMLDivElement;
 beforeAll(() => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(cb: () => void) { observers.push(cb); }
+    observe() {}
+    disconnect() {}
+  });
 });
 afterEach(() => {
   mockMobile = false;
+  observers.length = 0;
   act(() => root.unmount());
   host.remove();
   vi.restoreAllMocks();
@@ -62,5 +68,31 @@ describe('WorldMap: начальный масштаб (B-27)', () => {
     const { y, scale } = renderWithBox(390, 780, true);
     expect(scale).toBeCloseTo(780 / 900, 4);
     expect(y).toBe(0);
+  });
+
+  describe('высота холста изменилась: закрыли баннер о куки, повернули экран', () => {
+    const resize = (width: number, height: number) => {
+      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({
+        x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON: () => ({}),
+      } as DOMRect);
+      act(() => { observers.forEach((cb) => cb()); });
+    };
+    const svg = () => host.querySelector<SVGSVGElement>('svg[viewBox="0 0 1600 900"]')!;
+
+    it('нетронутая карта вписывается заново, без пустой полосы снизу', () => {
+      renderWithBox(390, 668, true);
+      resize(390, 800);
+      expect(parseFloat(svg().style.width) / 1600).toBeCloseTo(800 / 900, 4);
+    });
+
+    it('масштаб и сдвиг, выбранные автором, не сбрасываются', () => {
+      renderWithBox(390, 668, true);
+      const canvas = svg().parentElement!;
+      act(() => { canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 })); });
+      const chosen = svg().style.width;
+      expect(parseFloat(chosen) / 1600).not.toBeCloseTo(668 / 900, 4);
+      resize(390, 800);
+      expect(svg().style.width).toBe(chosen);
+    });
   });
 });

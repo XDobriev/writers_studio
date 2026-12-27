@@ -32,7 +32,7 @@ export type MapMode = 'place' | 'connect' | 'pan' | 'stamp';
 export default function MapScreen() {
   const { id: bookId } = useParams<{ id: string }>();
   const { user } = useAuth();
-  const { isMobile } = useResponsive();
+  const { isMobile, isNarrow } = useResponsive();
 
   const { data: book, error: bookError } = useBook(bookId);
   // Фон и шаблон карты хранятся в books: менять их может только владелец.
@@ -158,10 +158,11 @@ export default function MapScreen() {
                   <Icon name="panel" size={16} />
                 </button>
               )}
-              <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: isMobile ? 'var(--ink-2)' : 'var(--ink)', flexShrink: 0 }}>
-                {isMobile ? book.title : 'Карта мира'}
+              {/* На узком экране подпись вытолкнула бы за край «Рельеф», «Стиль карты» и «Скачать PNG». */}
+              <span className={isNarrow ? 'sr-only' : undefined} style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)', flexShrink: 0 }}>
+                Карта мира
               </span>
-              <span className="tb-sep" />
+              {!isNarrow && <span className="tb-sep" />}
               <div className="tb-grp" style={{ border: '1px solid var(--border)', borderRadius: 7, overflow: 'hidden', flexShrink: 0 }}>
                 {modeButtons.map(m => (
                   <button
@@ -258,6 +259,7 @@ export default function MapScreen() {
               bgUrl={book.map_bg_url ?? null}
               template={book.map_template}
               mode={mode}
+              onModeChange={setMode}
               onUpdate={onUpdate}
               onPatchLocal={onPatchLocal}
               onCreate={(x, y) => { void onCreate(x, y); }}
@@ -311,7 +313,7 @@ export default function MapScreen() {
                       </button>
                     )}
                     <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-4)', lineHeight: 1.6 }}>
-                      или кликните в любую точку, чтобы сразу добавить локацию
+                      или нажмите на любую точку, чтобы сразу добавить локацию
                     </div>
                   </div>
                 </div>

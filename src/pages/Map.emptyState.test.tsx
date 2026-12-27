@@ -5,7 +5,8 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-const { onCreate, onDeleteConnection, data } = vi.hoisted(() => ({
+const { onCreate, onDeleteConnection, data, screen } = vi.hoisted(() => ({
+  screen: { isMobile: false, isNarrow: false },
   onCreate: vi.fn(),
   onDeleteConnection: vi.fn(async (_id: string) => {}),
   data: { stamps: [] as Record<string, unknown>[], locations: [] as Record<string, unknown>[], connections: [] as Record<string, unknown>[] },
@@ -13,7 +14,7 @@ const { onCreate, onDeleteConnection, data } = vi.hoisted(() => ({
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u' } }), translateAuthError: (message: string) => message }));
-vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
+vi.mock('../lib/useResponsive', () => ({ useResponsive: () => screen }));
 vi.mock('../lib/queries', () => {
   const book = { id: 'b', user_id: 'u', title: 'Книга', map_bg_url: null, map_template: null };
   return {
@@ -153,5 +154,19 @@ describe('Удаление связи на карте', () => {
     expect(dialog()?.querySelector('[role="alert"]')).not.toBeNull();
     await act(async () => { inDialog('Удалить').click(); });
     expect(onDeleteConnection).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Шапка карты на телефоне', () => {
+  afterEach(() => { Object.assign(screen, { isMobile: false, isNarrow: false }); });
+
+  // Длинное название книги выталкивало за край «Рельеф», «Стиль карты» и «Скачать PNG».
+  it('не показывает название книги, а имя раздела на узком экране оставляет программам чтения', () => {
+    unmount();
+    Object.assign(screen, { isMobile: true, isNarrow: true });
+    mount();
+    const bar = host.querySelector('.tb')!;
+    expect(bar.textContent).not.toContain('Книга');
+    expect(bar.querySelector('.sr-only')?.textContent).toBe('Карта мира');
   });
 });
