@@ -54,12 +54,12 @@ describe('подвал лендинга', () => {
     act(() => { root.render(createElement(MemoryRouter, null, createElement(Landing))); });
 
     const columns = [...host.querySelectorAll('.lnd-footer-grid > div')].slice(1);
-    expect(columns.map((c) => c.querySelectorAll('a').length)).toEqual([5, 5, 4]);
+    expect(columns.map((c) => c.querySelectorAll('a').length)).toEqual([5, 5, 5]);
     const hrefs = [...host.querySelectorAll('.lnd-footer-grid a')].map((a) => a.getAttribute('href'));
     expect(hrefs).toEqual(expect.arrayContaining([
       '#features', '/import-docx', '/svyazi-personazhey', '#pricing', '#faq',
       '/anketa-personazha', '/generator-imen', '/avtorskiy-list', '/docx-v-fb2', '/programmy-dlya-pisateley',
-      '/changelog', '/roadmap', 'https://t.me/avtorstudio_app', 'https://vk.com/avtorstudio_app',
+      '/help', '/changelog', '/roadmap', 'https://t.me/avtorstudio_app', 'https://vk.com/avtorstudio_app',
       '/login', '/login?tab=signup',
     ]));
   });

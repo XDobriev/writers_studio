@@ -23,7 +23,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   const { data: profile } = useProfile(user?.id);
   const isFreePlan = profile ? !isPaidPlan(profile) : false;
   const [activeTab, setActiveTab] = useState<Tab>('profile');
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
 
   return (
     <Dialog open={open} onClose={onClose} label="Настройки" width={440} flush>
@@ -85,11 +85,11 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
         )}
       </div>
 
-      {/* Help collapsible */}
+      {/* Shortcuts collapsible */}
       <div style={{ borderTop: '1px solid var(--border-soft)', padding: '0 24px', flexShrink: 0 }}>
         <button
-          onClick={() => setHelpOpen(v => !v)}
-          aria-expanded={helpOpen}
+          onClick={() => setKeysOpen(v => !v)}
+          aria-expanded={keysOpen}
           style={{
             width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             background: 'none', border: 'none', cursor: 'pointer',
@@ -98,12 +98,12 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             color: 'var(--ink-4)', letterSpacing: '0.09em', textTransform: 'uppercase',
           }}
         >
-          Помощь
-          <span style={{ transition: 'transform 0.15s', transform: helpOpen ? 'rotate(180deg)' : 'rotate(0deg)', display: 'flex' }}>
+          Горячие клавиши
+          <span style={{ transition: 'transform 0.15s', transform: keysOpen ? 'rotate(180deg)' : 'rotate(0deg)', display: 'flex' }}>
             <Icon name="chevd" size={12} />
           </span>
         </button>
-        {helpOpen && (
+        {keysOpen && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingBottom: 14 }}>
             {EDITOR_SHORTCUTS.map((s, idx) => {
               const prevGroup = idx > 0 ? EDITOR_SHORTCUTS[idx - 1].group : null;

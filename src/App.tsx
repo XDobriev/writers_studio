@@ -65,6 +65,7 @@ const Terms      = lazy(() => import('./pages/Terms'));
 const Changelog  = lazy(() => import('./pages/Changelog'));
 const Roadmap  = lazy(() => import('./pages/Roadmap'));
 const Offer      = lazy(() => import('./pages/Offer'));
+const Help = lazy(() => import('./pages/Help'));
 const ImportDocxPage = lazy(() => import('./pages/ImportDocxPage'));
 const AuthorSheetPage = lazy(() => import('./pages/AuthorSheetPage'));
 const DocxToFb2Page = lazy(() => import('./pages/DocxToFb2Page'));
@@ -162,6 +163,7 @@ function AnimatedRoutes() {
       <Route path="/terms" element={<PageMotion><Terms /></PageMotion>} />
       <Route path="/changelog" element={<PageMotion><Changelog /></PageMotion>} />
       <Route path="/roadmap" element={<PageMotion><Roadmap /></PageMotion>} />
+      <Route path="/help" element={<PageMotion><Help /></PageMotion>} />
       <Route path="/offer" element={<PageMotion><Offer /></PageMotion>} />
       <Route path="/import-docx" element={<PageMotion><ImportDocxPage /></PageMotion>} />
       <Route path="/docx-v-fb2" element={<PageMotion><DocxToFb2Page /></PageMotion>} />
