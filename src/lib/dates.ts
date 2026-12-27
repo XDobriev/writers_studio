@@ -15,3 +15,10 @@ export function toLocalISODate(date: Date): string {
 export function todayLocalISODate(): string {
   return toLocalISODate(new Date());
 }
+
+/** День для подписи: «22 ноября», а если год не текущий — «22 ноября 2025»: без него дату прочтут как недавнюю. */
+export function formatDay(iso: string, month: 'short' | 'long' = 'short', now: Date = new Date()): string {
+  const date = new Date(iso);
+  const day = date.toLocaleDateString('ru-RU', { day: 'numeric', month });
+  return date.getFullYear() === now.getFullYear() ? day : `${day} ${date.getFullYear()}`;
+}

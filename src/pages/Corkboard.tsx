@@ -33,7 +33,7 @@ import { computeChapterRanks } from '../lib/chapterNumbering';
 import { useBook, useChapters } from '../lib/queries';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { plural } from '../lib/i18n';
-import { DELETE_CHAPTER_CONFIRM } from '../lib/deletedChapters';
+import { deleteChapterQuestion } from '../lib/deletedChapters';
 
 type Filter = 'all' | ChapterStatus;
 
@@ -252,10 +252,10 @@ function SortableCorkCard({
               <div style={{ height: 1, background: 'var(--border-soft)', margin: '4px 0' }} />
               {deleteConfirm ? (
                 <div style={{ padding: '6px 8px' }}>
-                  <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
-                    {DELETE_CHAPTER_CONFIRM}
+                  <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4, maxWidth: 360, overflowWrap: 'anywhere' }}>
+                    {deleteChapterQuestion(c.title)}
                   </div>
-                  <div style={{ display: 'flex', gap: 4 }}>
+                  <div className="inline-confirm">
                     <button
                       type="button"
                       role="menuitem"
@@ -267,7 +267,8 @@ function SortableCorkCard({
                       role="menuitem"
                       autoFocus
                       onClick={() => setDeleteConfirm(false)}
-                      style={{ flex: 1, fontSize: 'var(--fs-meta)', padding: '5px 0', background: 'var(--bg-deep)', color: 'var(--ink-2)', border: 'none', borderRadius: 'var(--r-1)', cursor: 'pointer', font: '400 var(--fs-meta) var(--font-ui)' }}
+                      className="btn-inline-cancel"
+                      style={{ background: 'var(--bg-deep)' }}
                     >Отмена</button>
                   </div>
                 </div>

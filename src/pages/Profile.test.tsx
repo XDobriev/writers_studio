@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProfilePage from './Profile';
 import { useUserDisplay } from '../lib/useUserDisplay';
 import { BookCard } from '../components/BookCard';
@@ -196,6 +196,10 @@ describe('useUserDisplay — приоритет profile.avatar_url и profile.di
   });
 });
 
+const pressInDialog = (label: string) => act(async () => {
+  [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((b) => b.textContent === label)!.click();
+});
+
 describe('Страница /profile (F-2)', () => {
   it('отображает текущие данные профиля и блокирует кнопку «Сохранить», пока имя не изменено', () => {
     renderWithProviders(<ProfilePage />, makeProfile({ display_name: 'Иван Бунин', plan: 'free' }));
@@ -251,6 +255,33 @@ describe('Страница /profile (F-2)', () => {
     expect(cached?.display_name).toBeNull();
   });
 
+  // Мутация React Query без сети по умолчанию ждёт её молча: «Сохраняем…» и заблокированное поле без объяснения.
+  it('без сети имя и фото не зависают, а называют причину', async () => {
+    const noNetwork = () => Promise.reject(new TypeError('Failed to fetch'));
+    mockUpdateProfile.mockImplementationOnce(noNetwork);
+    mockUploadAvatar.mockImplementationOnce(noNetwork);
+    onlineManager.setOnline(false);
+    try {
+      renderWithProviders(<ProfilePage />, makeProfile());
+      const input = container!.querySelector('#profile-name') as HTMLInputElement;
+      const saveBtn = container!.querySelector('.profile-save-btn') as HTMLButtonElement;
+      act(() => setNativeInputValue(input, 'Анна Ветрова'));
+      await act(async () => { saveBtn.click(); });
+      expect(container!.querySelector('[role="alert"]')!.textContent).toMatch(/соединения/);
+      expect(input.disabled).toBe(false);
+      expect(input.value).toBe('Анна Ветрова');
+      expect(saveBtn.textContent).toBe('Сохранить');
+
+      const fileInput = container!.querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(fileInput, 'files', { value: [new File([new Uint8Array(8)], 'a.png', { type: 'image/png' })], configurable: true });
+      await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })); });
+      expect(container!.querySelector('[role="alert"]')!.textContent).toMatch(/соединения/);
+      expect(container!.textContent).not.toContain('Загрузка…');
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it('отклоняет файл > 2 МБ и не-изображение с понятным сообщением об ошибке', () => {
     renderWithProviders(<ProfilePage />, makeProfile());
     const fileInput = container!.querySelector('input[type="file"]') as HTMLInputElement;
@@ -298,12 +329,47 @@ describe('Страница /profile (F-2)', () => {
     await act(async () => {
       deleteBtn.click();
     });
+    expect(mockDeleteAvatar).not.toHaveBeenCalled();
+    await pressInDialog('Удалить');
 
     expect(mockDeleteAvatar).toHaveBeenCalledWith(
       'u1',
       'https://cdn.example.com/storage/v1/object/public/avatars/u1/new.webp',
     );
     expect(queryClient.getQueryData<Profile>(QUERY_KEYS.profile('u1'))?.avatar_url).toBeNull();
+  });
+
+  it('«Отмена» оставляет аватар, а сбой удаления виден в окне', async () => {
+    renderWithProviders(<ProfilePage />, makeProfile({ avatar_url: 'https://cdn.example.com/a.webp' }));
+    const ask = () => act(async () => {
+      [...container!.querySelectorAll('button')].find((b) => b.textContent === 'Удалить аватар')!.click();
+    });
+
+    await ask();
+    await pressInDialog('Отмена');
+    expect(mockDeleteAvatar).not.toHaveBeenCalled();
+
+    mockDeleteAvatar.mockRejectedValueOnce(new Error('internal error'));
+    await ask();
+    await pressInDialog('Удалить');
+    expect(document.querySelector('[role="alertdialog"] [role="alert"]')).not.toBeNull();
+    expect(queryClient.getQueryData<Profile>(QUERY_KEYS.profile('u1'))?.avatar_url).toBe('https://cdn.example.com/a.webp');
+  });
+
+  it('аватар убрали на другом устройстве, пока открыт вопрос: окно закрывается, а не зависает', async () => {
+    renderWithProviders(<ProfilePage />, makeProfile({ avatar_url: 'https://cdn.example.com/a.webp' }));
+    mockDeleteAvatar.mockClear();
+    await act(async () => {
+      [...container!.querySelectorAll('button')].find((b) => b.textContent === 'Удалить аватар')!.click();
+    });
+    await act(async () => {
+      queryClient.setQueryData(QUERY_KEYS.profile('u1'), makeProfile({ avatar_url: null }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await pressInDialog('Удалить');
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    expect(mockDeleteAvatar).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 
   it('не сбрасывает несохранённый ввод имени при загрузке аватара и корректно отображает VK и активный триал', async () => {

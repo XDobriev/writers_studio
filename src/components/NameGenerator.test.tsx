@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -143,6 +144,23 @@ describe('окно генератора имён', () => {
     await click('Начать новую');
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ sheet: { ...EMPTY_SHEET, name } }));
     expect(save.mock.calls[0][0].heroId).not.toBe('h1');
+  });
+
+  it('сбой показан в прилипшей панели с кнопками, а следующий выбор его убирает', async () => {
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    await pickFirst();
+    await click('Скопировать');
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('Браузер не дал скопировать имя');
+    expect(alert.closest('.ngen__chosen--on')).not.toBeNull();
+
+    await click(names()[1]);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('панель выбранного имени прилипает над баннером куки, а не под ним', () => {
+    const css = readFileSync('src/styles/name-generator.css', 'utf8');
+    expect(css).toMatch(/\.ngen__chosen--on \{[^}]*bottom: var\(--cookie-banner-space, 0px\)/);
   });
 
   it('хранилища нет: объясняет и никуда не уводит', async () => {

@@ -9,12 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ShareBook from './ShareBook';
 
 const layout = vi.hoisted(() => ({ isMobile: true }));
+const shared = vi.hoisted(() => ({ bookId: 'b1' }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => layout }));
 vi.mock('../lib/supabase', () => ({
   supabase: {
     rpc: vi.fn(async () => ({
       data: {
-        book: { title: 'Книга' },
+        book: { id: shared.bookId, title: 'Книга' },
         chapters: [
           { id: 'c1', title: 'Первая', position: 0, content: '<p>Начало</p>', words: 1 },
           { id: 'c2', title: '', position: 1, content: '<p>Продолжение</p>', words: 1 },
@@ -42,8 +43,8 @@ async function render(isMobile: boolean) {
 }
 
 const scrollTo = vi.fn();
-beforeEach(() => { scrollTo.mockClear(); vi.stubGlobal('scrollTo', scrollTo); });
-afterEach(() => { vi.unstubAllGlobals(); act(() => root.unmount()); document.body.innerHTML = ''; });
+beforeEach(() => { localStorage.clear(); shared.bookId = 'b1'; scrollTo.mockClear(); vi.stubGlobal('scrollTo', scrollTo); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); act(() => root.unmount()); document.body.innerHTML = ''; });
 
 describe('главы на странице общей ссылки', () => {
   it('на телефоне выбираются из списка над текстом', async () => {
@@ -78,5 +79,53 @@ describe('главы на странице общей ссылки', () => {
       expect(container.querySelector('.tiptap')!.textContent).toBe(text);
       expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
     }
+  });
+
+  describe('книга открывается на главе, где читатель остановился', () => {
+    const text = (container: HTMLElement) => container.querySelector('.tiptap')!.textContent;
+    const next = (container: HTMLElement) => [...container.querySelectorAll('button')].find(b => b.textContent!.includes('Следующая'))!;
+    async function reopen() {
+      act(() => root.unmount());
+      document.body.innerHTML = '';
+      return render(true);
+    }
+
+    it('после перезагрузки страницы', async () => {
+      const first = await render(true);
+      expect(text(first)).toBe('Начало');
+      act(() => next(first).click());
+
+      const again = await reopen();
+      expect(text(again)).toBe('Продолжение');
+      expect(again.querySelector<HTMLSelectElement>('nav select')!.value).toBe('c2');
+    });
+
+    it('другая книга начинается с первой главы', async () => {
+      const first = await render(true);
+      act(() => next(first).click());
+      shared.bookId = 'b2';
+      expect(text(await reopen())).toBe('Начало');
+    });
+
+    it('автор удалил эту главу: открывается первая', async () => {
+      localStorage.setItem('sharedChapter_b1', 'удалённая');
+      expect(text(await render(true))).toBe('Начало');
+    });
+
+    it('токен ссылки на устройстве не остаётся', async () => {
+      const container = await render(true);
+      act(() => next(container).click());
+      expect(Object.entries(localStorage)).toEqual([['sharedChapter_b1', 'c2']]);
+    });
+
+    it('браузер не даёт хранилище: книга читается, главы листаются', async () => {
+      const denied = () => { throw new DOMException('denied', 'SecurityError'); };
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+      const container = await render(true);
+      expect(text(container)).toBe('Начало');
+      act(() => next(container).click());
+      expect(text(container)).toBe('Продолжение');
+    });
   });
 });

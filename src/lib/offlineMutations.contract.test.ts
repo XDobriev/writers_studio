@@ -552,6 +552,69 @@ describe.each(mapCases)('онлайн-сущность карты: $name', (c) =
   });
 });
 
+describe.each<EntityCase>([...cases, ...mapCases].filter((c) => c.net.remove))('сбой удаления: $name', (c) => {
+  const seedThree = () => {
+    const rows = [c.row('a', 0), c.row('b', 1), c.row('d', 2)];
+    qc.setQueryData(key(c), c.infinite ? { pages: [rows.slice(0, 2), rows.slice(2)], pageParams: [0, 1] } : rows);
+  };
+  const ids = () => read(c).map((r) => r.id);
+
+  it('возвращает строку на её место', async () => {
+    seedThree();
+    c.net.remove!.mockRejectedValueOnce(serverError());
+    await expect(c.mutations.remove(env(), 'b')).rejects.toThrow('row-level security');
+    expect(ids()).toEqual(['a', 'b', 'd']);
+    if (c.infinite) expect(qc.getQueryData<InfiniteData<{ id: string }[]>>(key(c))!.pages.map((p) => p.map((r) => r.id))).toEqual([['a', 'b'], ['d']]);
+  });
+
+  // Снимок второго удаления первой строки уже не видит: без неё порядок не восстановить.
+  it.each([
+    { order: ['a', 'b'], fails: ['a', 'b'] }, { order: ['a', 'b'], fails: ['b', 'a'] },
+    { order: ['b', 'd'], fails: ['b', 'd'] }, { order: ['b', 'd'], fails: ['d', 'b'] },
+    { order: ['d', 'b', 'a'], fails: ['b', 'd', 'a'] },
+  ])('несколько отклонённых удалений сразу не меняют порядок: $order, ошибки $fails', async ({ order, fails }) => {
+    seedThree();
+    const reject: Record<string, (e: Error) => void> = {};
+    c.net.remove!.mockImplementation((id: string) => new Promise((_, no) => { reject[id] = no; }));
+    const pending = Object.fromEntries(order.map((id) => [id, c.mutations.remove(env(), id)]));
+    await vi.waitFor(() => expect(Object.keys(reject)).toHaveLength(order.length));
+    for (const id of fails) {
+      reject[id](serverError());
+      await expect(pending[id]).rejects.toThrow('row-level security');
+    }
+    expect(ids()).toEqual(['a', 'b', 'd']);
+  });
+
+  it('удалённая строка не возвращается, когда отклонено другое удаление', async () => {
+    seedThree();
+    const settle: Record<string, { ok: () => void; no: (e: Error) => void }> = {};
+    c.net.remove!.mockImplementation((id: string) => new Promise<void>((ok, no) => { settle[id] = { ok, no }; }));
+    const first = c.mutations.remove(env(), 'a');
+    const second = c.mutations.remove(env(), 'b');
+    await vi.waitFor(() => expect(Object.keys(settle)).toHaveLength(2));
+    settle.a.ok();
+    await first;
+    settle.b.no(serverError());
+    await expect(second).rejects.toThrow('row-level security');
+    expect(ids()).toEqual(['b', 'd']);
+  });
+
+  it('не отменяет то, что автор сделал, пока запрос шёл', async () => {
+    seedThree();
+    let fail: (e: Error) => void = () => {};
+    c.net.remove!.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    const failed = c.mutations.remove(env(), 'a');
+    c.net.remove!.mockResolvedValueOnce(undefined);
+    await c.mutations.remove(env(), 'b');
+    c.adapter.cache.update(qc, key(c), 'd', { [c.field]: c.values[1] });
+    c.adapter.cache.add(qc, key(c), c.row('new', 3), 'append');
+    fail(serverError());
+    await expect(failed).rejects.toThrow('row-level security');
+    expect(ids()).toEqual(['a', 'd', 'new']);
+    expect(find(c, 'd')[c.field]).toBe(c.values[1]);
+  });
+});
+
 describe('запрос, ответивший после выхода из аккаунта', () => {
   const payload = { id: 'x', era: '', title: 'Текст автора', description: '', type: 'plot', chapter_id: null, position: 0 };
   it('успешный create не возвращает строку в очищенный кэш', async () => {

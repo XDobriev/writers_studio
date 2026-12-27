@@ -17,6 +17,15 @@ interface Chapter {
 
 type State = 'loading' | 'found' | 'not_found' | 'error';
 
+// Где читатель остановился — на его устройстве. Ключ по id книги, а не по токену: токен открывает рукопись.
+const readingKey = (bookId: string) => `sharedChapter_${bookId}`;
+function readChapter(bookId: string): string | null {
+  try { return localStorage.getItem(readingKey(bookId)); } catch { return null; } // хранилище запрещено — с первой главы
+}
+function rememberChapter(bookId: string, chapterId: string) {
+  try { localStorage.setItem(readingKey(bookId), chapterId); } catch { /* не запомнили — читать это не мешает */ }
+}
+
 export default function ShareBook() {
   const { token } = useParams<{ token: string }>();
   const [state, setState] = useState<State>('loading');
@@ -51,7 +60,8 @@ export default function ShareBook() {
       setBook(bookData);
       const chaps = chapData ?? [];
       setChapters(chaps);
-      if (chaps.length > 0) setActiveId(chaps[0].id);
+      const stopped = readChapter(bookData.id);
+      if (chaps.length > 0) setActiveId((chaps.find(c => c.id === stopped) ?? chaps[0]).id);
       setState('found');
     }
 
@@ -62,6 +72,7 @@ export default function ShareBook() {
   // С начала: иначе «Следующая» под текстом открывала бы новую главу на её последних строках.
   function openChapter(id: string) {
     setActiveId(id);
+    if (book) rememberChapter(book.id, id);
     window.scrollTo({ top: 0, behavior: 'instant' }); // в CSS включена плавная: тысячи пикселей листались бы на глазах
   }
 
@@ -105,7 +116,7 @@ export default function ShareBook() {
   const meta = [book?.author, book?.genre].filter(Boolean).join(' · ');
 
   return (
-    <div className="as" style={{ minHeight: '100dvh', background: 'var(--bg-deep)', display: 'flex', flexDirection: 'column' }}>
+    <div className="as doc-page" style={{ minHeight: '100dvh', background: 'var(--bg-deep)', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
       <header style={{ borderBottom: '1px solid var(--border-soft)', background: 'var(--bg)', position: 'sticky', top: 0, zIndex: 'var(--z-dropdown)' }}>
         <div style={{ maxWidth: 760, margin: '0 auto', padding: '0 24px', display: 'flex', alignItems: 'center', gap: 12, height: 48 }}>

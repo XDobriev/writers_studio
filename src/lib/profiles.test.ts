@@ -264,4 +264,17 @@ describe('updateProfile / uploadAvatar / deleteAvatar (F-2)', () => {
     expect(mockRemove).toHaveBeenCalledWith(['u1/123.png']);
     expect(mockUpdateEq).toHaveBeenCalledWith({ avatar_url: null }, 'user_id', 'u1');
   });
+
+  // Иначе в профиле остаётся ссылка на картинку, которой уже нет.
+  it('deleteAvatar: сервер не принял удаление — файл остаётся', async () => {
+    mockUpdateEq.mockResolvedValue({ data: null, error: new Error('internal error') });
+    await expect(deleteAvatar('u1', 'https://cdn.example.com/storage/v1/object/public/avatars/u1/123.png')).rejects.toThrow();
+    expect(mockRemove).not.toHaveBeenCalled();
+  });
+
+  it('deleteAvatar: сбой хранилища удалению не мешает', async () => {
+    mockRemove.mockRejectedValue(new Error('storage down'));
+    await deleteAvatar('u1', 'https://cdn.example.com/storage/v1/object/public/avatars/u1/123.png');
+    expect(mockUpdateEq).toHaveBeenCalledWith({ avatar_url: null }, 'user_id', 'u1');
+  });
 });

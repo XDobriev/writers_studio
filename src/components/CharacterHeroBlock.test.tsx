@@ -4,11 +4,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CharacterHeroBlock } from './CharacterHeroBlock';
-import type { Character } from '../lib/characters';
+import { deleteCharacterAvatar, type Character } from '../lib/characters';
 
 vi.mock('../lib/crossrefs', () => ({
   listMatchableCharacters: vi.fn().mockResolvedValue([]),
   loadChapterTexts: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('../lib/characters', async (original) => ({
+  ...(await original<typeof import('../lib/characters')>()),
+  deleteCharacterAvatar: vi.fn(),
 }));
 vi.mock('../lib/supabase', () => ({
   supabase: {},
@@ -370,5 +374,45 @@ describe('CharacterHeroBlock — возраст', () => {
     expect(onChange).toHaveBeenLastCalledWith({ age: 26 });
     await type('');
     expect(onChange).toHaveBeenLastCalledWith({ age: null });
+  });
+});
+
+describe('CharacterHeroBlock — удаление портрета', () => {
+  const remove = vi.mocked(deleteCharacterAvatar);
+  const dialog = () => document.querySelector('[role="alertdialog"]');
+  const press = (label: string) => act(async () => {
+    [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
+  });
+  async function ask() {
+    remove.mockReset().mockResolvedValue(undefined);
+    const mounted = await mount({ name: 'Анна', avatar_url: 'https://example.com/a.jpg' });
+    const upload = vi.spyOn(el!.querySelector<HTMLInputElement>('input[type="file"]')!, 'click');
+    await act(async () => { el!.querySelector<HTMLElement>('[aria-label="Удалить портрет"]')!.click(); });
+    return { ...mounted, upload };
+  }
+
+  it('сначала спрашивает; «Отмена» оставляет портрет и не открывает выбор файла', async () => {
+    const { onChange, upload } = await ask();
+    expect(remove).not.toHaveBeenCalled();
+    expect(dialog()?.textContent).toContain('Удалить портрет?');
+    await press('Отмена');
+    expect(remove).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('после согласия удаляет один раз', async () => {
+    const { onChange } = await ask();
+    await press('Удалить');
+    expect(remove).toHaveBeenCalledExactlyOnceWith('char-1', 'https://example.com/a.jpg');
+    expect(onChange).toHaveBeenCalledWith({ avatar_url: null });
+  });
+
+  it('сбой виден в окне, портрет на месте', async () => {
+    const { onChange } = await ask();
+    remove.mockRejectedValueOnce(new Error('Failed to fetch'));
+    await press('Удалить');
+    expect(dialog()?.querySelector('[role="alert"]')).not.toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

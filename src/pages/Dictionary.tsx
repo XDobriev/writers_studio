@@ -33,6 +33,7 @@ export default function Dictionary() {
   const [newWord, setNewWord] = useState('');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
+  const [duplicate, setDuplicate] = useState<string | null>(null);
   const addingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const { error, setError, clearError } = useErrorState();
@@ -47,24 +48,30 @@ export default function Dictionary() {
 
   const groups = useMemo(() => groupByLetter(filtered), [filtered]);
 
+  // Правим и откатываем только своё слово: возврат прежнего списка целиком отменил бы и то,
+  // что автор успел сделать, пока запрос шёл.
+  const updateWords = (userId: string, change: (current: string[]) => string[]) =>
+    queryClient.setQueryData<Profile>(QUERY_KEYS.profile(userId), old =>
+      old ? { ...old, user_dictionary: change(old.user_dictionary) } : old
+    );
+  const withWord = (word: string) => (current: string[]) => (current.includes(word) ? current : [...current, word]);
+  const withoutWord = (word: string) => (current: string[]) => current.filter(w => w !== word);
+
   const handleAdd = async () => {
     if (!user || !newWord.trim() || addingRef.current) return;
     const word = newWord.trim().toLowerCase();
     // Курсор остаётся в поле и после кнопки: слова обычно добавляют по нескольку подряд.
     inputRef.current?.focus();
-    if (words.includes(word)) { setNewWord(''); return; }
+    clearError();
+    if (words.includes(word)) { setNewWord(''); setDuplicate(word); return; }
     addingRef.current = true;
     setAdding(true);
-    clearError();
-    const prev = queryClient.getQueryData<Profile>(QUERY_KEYS.profile(user.id));
-    queryClient.setQueryData<Profile>(QUERY_KEYS.profile(user.id), old =>
-      old ? { ...old, user_dictionary: [...old.user_dictionary, word] } : old
-    );
+    updateWords(user.id, withWord(word));
     setNewWord('');
     try {
       await addWordToDictionary(user.id, word);
     } catch (e) {
-      if (prev) queryClient.setQueryData<Profile>(QUERY_KEYS.profile(user.id), prev);
+      updateWords(user.id, withoutWord(word));
       setNewWord(newWord);
       setError(toUserMessage(e, 'Не удалось добавить слово. Попробуйте ещё раз.'));
     } finally {
@@ -76,14 +83,12 @@ export default function Dictionary() {
   const handleRemove = async (word: string) => {
     if (!user) return;
     clearError();
-    const prev = queryClient.getQueryData<Profile>(QUERY_KEYS.profile(user.id));
-    queryClient.setQueryData<Profile>(QUERY_KEYS.profile(user.id), old =>
-      old ? { ...old, user_dictionary: old.user_dictionary.filter(w => w !== word) } : old
-    );
+    setDuplicate(null);
+    updateWords(user.id, withoutWord(word));
     try {
       await removeWordFromDictionary(user.id, word);
     } catch (e) {
-      if (prev) queryClient.setQueryData<Profile>(QUERY_KEYS.profile(user.id), prev);
+      updateWords(user.id, withWord(word));
       setError(toUserMessage(e, 'Не удалось удалить слово. Попробуйте ещё раз.'));
     }
   };
@@ -102,7 +107,8 @@ export default function Dictionary() {
           borderBottom: '1px solid var(--border-soft)',
         }}>
           <button
-            onClick={() => navigate(-1)}
+            // Открыли из закладки или новой вкладки: возвращаться некуда, ведём на полку.
+            onClick={() => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/books'))}
             aria-label="Назад"
             className="tap-area"
             style={{
@@ -143,7 +149,7 @@ export default function Dictionary() {
               ref={inputRef}
               className="input"
               value={newWord}
-              onChange={e => setNewWord(e.target.value)}
+              onChange={e => { setNewWord(e.target.value); setDuplicate(null); }}
               onKeyDown={e => { if (e.key === 'Enter') handleAdd(); }}
               aria-label="Новое слово"
               placeholder="Новое слово…"
@@ -160,6 +166,10 @@ export default function Dictionary() {
             >
               Добавить
             </button>
+          </div>
+          {/* Блок есть всегда: программа чтения с экрана объявляет только изменение уже стоящего на странице. */}
+          <div role="status" style={{ marginTop: duplicate ? -4 : -12, font: '400 var(--fs-sm)/1.5 var(--font-ui)', color: 'var(--ink-2)', overflowWrap: 'anywhere' }}>
+            {duplicate && `Слово «${duplicate}» уже есть в словаре.`}
           </div>
 
           {/* Search */}

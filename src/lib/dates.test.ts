@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { toLocalISODate, todayLocalISODate } from './dates';
+import { formatDay, toLocalISODate, todayLocalISODate } from './dates';
+
+describe('formatDay', () => {
+  const now = new Date(2026, 11, 27, 12);
+
+  it('в текущем году — без года', () => {
+    expect(formatDay(new Date(2026, 10, 22, 12).toISOString(), 'long', now)).toBe('22 ноября');
+    expect(formatDay(new Date(2026, 0, 1, 0, 0).toISOString(), 'long', now)).toBe('1 января');
+  });
+
+  it('дата другого года называет год, без «г.»', () => {
+    expect(formatDay(new Date(2025, 10, 22, 12).toISOString(), 'long', now)).toBe('22 ноября 2025');
+    expect(formatDay(new Date(2025, 11, 31, 23, 59).toISOString(), 'short', now)).toBe('31 дек. 2025');
+  });
+});
 
 describe('toLocalISODate', () => {
   it('совпадает с эталонным форматом en-CA на каждом дне нескольких лет', () => {

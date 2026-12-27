@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ChapterMeta } from '../lib/chapters';
 import type { TimelineEvent } from '../lib/timeline';
+import { TimelineEventCard } from './TimelineEventCard';
 import { TimelineEventSummary, chapterLabel } from './TimelineEventSummary';
 
 const chapters = [
@@ -88,5 +90,25 @@ describe('TimelineEventSummary', () => {
       host.querySelector<HTMLButtonElement>('button.tl-summary')!.click();
     });
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TimelineEventCard: строка типов', () => {
+  it('удаление — корзина вне списка типов: крестик под ними читался как «закрыть»', () => {
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    act(() => root.render(<TimelineEventCard event={event()} chapters={chapters} onUpdate={() => {}} onDelete={() => {}} />));
+    const types = host.querySelector('[role="group"][aria-label="Тип события"]')!;
+    expect([...types.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Сюжет', 'Персонаж', 'Мир', 'Другое']);
+    const del = host.querySelector('[aria-label="Удалить событие"]')!;
+    expect(types.contains(del)).toBe(false);
+    expect(del.textContent).toBe('');
+    expect(del.querySelector('svg')).not.toBeNull();
+    act(() => root.unmount());
+  });
+
+  it('на телефоне типы высотой 36 px, а не 22', () => {
+    const css = readFileSync('src/styles/design-system.css', 'utf8');
+    expect(css).toMatch(/@media \(max-width: 767px\), \(pointer: coarse\) \{[^@]*\.tl-types \.chip \{ height: 36px;/);
   });
 });

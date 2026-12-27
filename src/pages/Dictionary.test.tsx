@@ -3,7 +3,7 @@
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,6 +22,7 @@ vi.mock('../lib/profiles', async (original) => ({
 }));
 
 import Dictionary from './Dictionary';
+import { QUERY_KEYS } from '../lib/queries';
 
 let root: Root;
 let host: HTMLDivElement;
@@ -88,6 +89,23 @@ describe('Словарь', () => {
     host.remove();
   });
 
+  it('слово уже есть: говорит об этом, а не молча очищает поле', async () => {
+    mount({ data: { user_dictionary: ['лиарис'] }, isError: false });
+    const type = (value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const status = () => host.querySelector('[role=status]')!.textContent;
+    addWord.mockClear();
+    expect(status()).toBe('');
+    type(' Лиарис ');
+    await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === 'Добавить')!.click());
+    expect(status()).toBe('Слово «лиарис» уже есть в словаре.');
+    expect(addWord).not.toHaveBeenCalled();
+    type('в');
+    expect(status()).toBe('');
+  });
+
   it('слово не удалилось: сообщение закреплено с шапкой, а не вверху списка', async () => {
     removeWord.mockRejectedValueOnce(new Error('Failed to fetch'));
     mount({ data: { user_dictionary: ['верхнеозёрск'] }, isError: false });
@@ -99,9 +117,61 @@ describe('Словарь', () => {
     expect(host.textContent).toContain('верхнеозёрск');
   });
 
+  it.each(['удаление', 'добавление'])('сбой (%s) откатывает только своё слово: удалённое тем временем не возвращается', async (kind) => {
+    let fail: (e: Error) => void = () => {};
+    const pending = () => new Promise((_, reject) => { fail = reject; });
+    const client = new QueryClient();
+    const key = QUERY_KEYS.profile('u1');
+    const start = kind === 'удаление' ? ['вельд', 'лиарис', 'маяк'] : ['лиарис', 'маяк'];
+    client.setQueryData(key, { user_dictionary: start });
+    const render = () => act(() => {
+      profile.current = { data: client.getQueryData(key), isError: false };
+      root.render(<QueryClientProvider client={client}><MemoryRouter><Dictionary /></MemoryRouter></QueryClientProvider>);
+    });
+    const remove = (word: string) => act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Удалить «${word}»"]`)!.click());
+    render();
+    if (kind === 'удаление') {
+      removeWord.mockImplementationOnce(pending);
+      await remove('вельд');
+    } else {
+      addWord.mockImplementationOnce(pending);
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'вельд');
+        input().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === 'Добавить')!.click());
+    }
+    render();
+    removeWord.mockResolvedValueOnce(undefined);
+    await remove('лиарис');
+    await act(async () => fail(new Error('Failed to fetch')));
+    const left = client.getQueryData<{ user_dictionary: string[] }>(key)!.user_dictionary;
+    expect([...left].sort()).toEqual(kind === 'удаление' ? ['вельд', 'маяк'] : ['маяк']);
+  });
+
   it('сорвавшееся фоновое обновление не прячет слова', () => {
     mount({ data: { user_dictionary: ['верхнеозёрск'] }, isError: true });
     expect(host.textContent).toContain('верхнеозёрск');
     expect(host.textContent).not.toContain('не загрузился');
+  });
+
+  it.each([
+    ['открыт из закладки — ведёт на полку', 0, '/books'],
+    ['открыт из раздела — возвращает в раздел', 1, null],
+  ])('«Назад»: словарь %s', (_name, idx, path) => {
+    window.history.replaceState({ idx }, '', '/dictionary');
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    profile.current = { data: { user_dictionary: [] }, isError: false };
+    act(() => root.render(
+      <QueryClientProvider client={new QueryClient()}><BrowserRouter><Dictionary /></BrowserRouter></QueryClientProvider>,
+    ));
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Назад"]')!.click());
+    if (path) {
+      expect(go).not.toHaveBeenCalled();
+      expect(window.location.pathname).toBe(path);
+    } else {
+      expect(go).toHaveBeenCalledWith(-1);
+    }
+    go.mockRestore();
   });
 });

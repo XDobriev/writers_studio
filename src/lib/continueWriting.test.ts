@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeLastEdit, forecastDays, lastWeekWriting, pagesLabel, pickContinueChapter } from './continueWriting';
+import { averagePace, describeLastEdit, forecastDays, goalPercent, lastWeekWriting, pagesLabel, pickContinueChapter } from './continueWriting';
 
 const at = (y: number, mo: number, d: number, h = 12, mi = 0) => new Date(y, mo - 1, d, h, mi);
 
@@ -40,6 +40,10 @@ describe('describeLastEdit', () => {
     expect(describeLastEdit(at(2026, 12, 2).toISOString(), now)).toBe('2 дек');
   });
 
+  it('правка прошлого года называет год', () => {
+    expect(describeLastEdit(at(2025, 11, 22).toISOString(), now)).toMatch(/^22 ноя\S* 2025$/);
+  });
+
   it('правка «из будущего» из-за разницы часов считается сегодняшней', () => {
     expect(describeLastEdit(at(2026, 12, 13, 23, 0).toISOString(), now)).toBe('сегодня в 23:00');
   });
@@ -74,6 +78,40 @@ describe('forecastDays', () => {
   it('ровно год ещё показывается, на день больше — нет', () => {
     expect(forecastDays(36_500, 100, 3)).toBe(365);
     expect(forecastDays(36_501, 100, 3)).toBeNull();
+  });
+});
+
+describe('averagePace', () => {
+  it('слова импортированной рукописи не считаются написанными', () => {
+    expect(averagePace(52_000, 52_000, 1)).toBeNull();
+    expect(averagePace(52_600, 52_000, 3)).toBe(200);
+  });
+
+  it('молчит, когда от импорта осталось меньше, чем принесли, и когда среднее меньше слова', () => {
+    expect(averagePace(40_000, 52_000, 5)).toBeNull();
+    expect(averagePace(0, 0, 1)).toBeNull();
+    expect(averagePace(3, 0, 30)).toBeNull();
+  });
+
+  it('без импорта — слова книги на день', () => {
+    expect(averagePace(1_500, 0, 10)).toBe(150);
+  });
+});
+
+describe('goalPercent', () => {
+  it('перевыполненную цель показывает как есть, а не обрезает до 100', () => {
+    expect(goalPercent(90_500, 80_000)).toBe(113);
+  });
+
+  it('100% — только когда цель достигнута', () => {
+    expect(goalPercent(79_900, 80_000)).toBe(99);
+    expect(goalPercent(80_000, 80_000)).toBe(100);
+  });
+
+  it('до цели округляет как обычно, без цели — 0', () => {
+    expect(goalPercent(52_000, 80_000)).toBe(65);
+    expect(goalPercent(0, 80_000)).toBe(0);
+    expect(goalPercent(500, 0)).toBe(0);
   });
 });
 

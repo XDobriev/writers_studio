@@ -8,6 +8,7 @@ import { updateProfile, uploadAvatar, deleteAvatar, isTrialActive, type Profile 
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { SectionEmptyState } from '../components/SectionEmptyState';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { UpgradeModal } from '../components/UpgradeModal';
 import { toUserMessage } from '../lib/errors';
@@ -32,6 +33,7 @@ export default function ProfilePage() {
   const [savedFlash, setSavedFlash] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [askAvatarDelete, setAskAvatarDelete] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const profileLoaded = profile !== undefined;
@@ -49,7 +51,9 @@ export default function ProfilePage() {
 
   const isDirty = nameInput.trim() !== (profile?.display_name ?? '').trim();
 
+  // offlineFirst: иначе без сети сохранение молча ждёт её, а поле заблокировано.
   const nameMutation = useMutation({
+    networkMode: 'offlineFirst',
     mutationFn: (displayNameValue: string | null) =>
       updateProfile(user!.id, { display_name: displayNameValue }),
     onSuccess: (_data, displayNameValue) => {
@@ -66,6 +70,7 @@ export default function ProfilePage() {
   });
 
   const avatarMutation = useMutation({
+    networkMode: 'offlineFirst',
     mutationFn: (file: File) => uploadAvatar(user!.id, file, profile?.avatar_url),
     onSuccess: (publicUrl) => {
       if (!user) return;
@@ -79,19 +84,18 @@ export default function ProfilePage() {
     },
   });
 
-  const deleteAvatarMutation = useMutation({
-    mutationFn: () => deleteAvatar(user!.id, profile!.avatar_url!),
-    onSuccess: () => {
-      if (!user) return;
+  /** Сбой бросает: его показывает окно подтверждения. Не useMutation: без сети она ждёт, и окно бы зависло. */
+  const onAvatarDeleteConfirmed = async () => {
+    // Аватара уже нет, если его убрали на другом устройстве: удалять нечего, только закрыть вопрос.
+    if (user && profile?.avatar_url) {
+      await deleteAvatar(user.id, profile.avatar_url);
       queryClient.setQueryData<Profile | null>(QUERY_KEYS.profile(user.id), (prev) =>
         prev ? { ...prev, avatar_url: null } : prev,
       );
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profile(user.id) });
-    },
-    onError: (err: unknown) => {
-      setError(toUserMessage(err, 'Не удалось удалить аватар. Попробуйте ещё раз.'));
-    },
-  });
+    }
+    setAskAvatarDelete(false);
+  };
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -119,7 +123,7 @@ export default function ProfilePage() {
 
   const validInitials = initials && initials !== '?' ? initials : null;
   const fallback = validInitials || (displayName?.trim() ? displayName.trim()[0]?.toUpperCase() : null);
-  const avatarBusy = avatarMutation.isPending || deleteAvatarMutation.isPending;
+  const avatarBusy = avatarMutation.isPending;
   const trialLabel = isTrialActive(profile) && profile?.trial_ends_at
     ? `Пробный Pro до ${new Date(profile.trial_ends_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}`
     : null;
@@ -232,11 +236,11 @@ export default function ProfilePage() {
                   className="profile-avatar-link profile-avatar-link--danger"
                   onClick={() => {
                     clearError();
-                    deleteAvatarMutation.mutate();
+                    setAskAvatarDelete(true);
                   }}
                   disabled={avatarBusy}
                 >
-                  {deleteAvatarMutation.isPending ? 'Удаление…' : 'Удалить аватар'}
+                  Удалить аватар
                 </button>
               )}
             </div>
@@ -295,6 +299,13 @@ export default function ProfilePage() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={askAvatarDelete}
+        message="Удалить аватар? Картинка сотрётся, вернуть её можно будет, только загрузив файл заново."
+        onConfirm={onAvatarDeleteConfirmed}
+        onCancel={() => setAskAvatarDelete(false)}
+      />
 
       {showUpgradeModal && (
         <UpgradeModal
