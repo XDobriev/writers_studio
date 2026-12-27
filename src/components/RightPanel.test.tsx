@@ -123,9 +123,10 @@ vi.mock('../lib/useRelationshipHistory', () => ({
   useRelationshipHistory: () => ({ data: historyState.data }),
 }));
 
+const onAdd = vi.hoisted(() => vi.fn());
 vi.mock('../lib/useNoteMutations', () => ({
   useNoteMutations: () => ({
-    onAdd: vi.fn(),
+    onAdd,
     onUpdate: vi.fn(),
     onDelete: vi.fn(),
     isSaving: false,
@@ -158,6 +159,7 @@ beforeEach(() => {
   notArrived.notes = false;
   notArrived.characters = false;
   notArrived.offline = false;
+  Element.prototype.scrollIntoView = vi.fn(); // в jsdom его нет
   mockNavigate.mockClear();
   rpc.mockReset().mockResolvedValue({ error: null });
   queryClient = new QueryClient();
@@ -481,6 +483,83 @@ describe('RightPanel: курсор возвращается в текст пос
     const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
     act(() => { cancel.click(); });
     expect(document.activeElement).toBe(editor);
+  });
+
+  it.each([['на экране', undefined, true], ['в шторке', 'true', false]])('форма открыта по Alt+N, панель %s', (_name, modal, returns) => {
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    editor.tabIndex = 0;
+    document.body.appendChild(editor);
+    editor.focus();
+    const el = document.createElement('div');
+    if (modal) el.setAttribute('aria-modal', modal);
+    document.body.appendChild(el);
+    root = createRoot(el);
+    act(() => root!.render(createElement(QueryClientProvider, { client: queryClient },
+      createElement(RightPanel, { bookId: 'book-1', chapterId: 'chap-1', userId: 'user-1', showNoteForm: true }))));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Текст заметки');
+
+    const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
+    act(() => { cancel.click(); });
+    expect(document.activeElement === editor).toBe(returns);
+  });
+});
+
+describe('RightPanel: недописанная заметка', () => {
+  const field = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Текст заметки"]');
+  const type = (value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), value);
+    field()!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const press = async (label: string) => {
+    const button = [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)!;
+    await act(async () => { button.click(); });
+  };
+  const openChapter = (chapterId: string) => act(() => root!.render(
+    createElement(QueryClientProvider, { client: queryClient }, createElement(RightPanel, { bookId: 'book-1', chapterId, userId: 'user-1' })),
+  ));
+  const reopen = () => { act(() => root!.unmount()); mount(); };
+
+  it('остаётся за своей главой и туда же сохраняется', async () => {
+    onAdd.mockReset().mockResolvedValue({ id: 'new' });
+    mount();
+    await press('Добавить заметку');
+    type('Мысль о первой главе');
+    openChapter('chap-2');
+    expect(field()).toBeNull();
+    openChapter('chap-1');
+    expect(field()?.value).toBe('Мысль о первой главе');
+    expect(document.activeElement).not.toBe(field());
+    await press('Сохранить');
+    expect(onAdd).toHaveBeenCalledWith('idea', 'Мысль о первой главе', undefined, undefined, 'chap-1');
+    reopen();
+    expect(field()).toBeNull();
+  });
+
+  it('переживает закрытие панели, пустая форма и «Отмена» — нет', async () => {
+    mount();
+    await press('Добавить заметку');
+    type('Не дописал');
+    reopen();
+    expect(field()?.value).toBe('Не дописал');
+    await press('Отмена');
+    reopen();
+    expect(field()).toBeNull();
+    await press('Добавить заметку');
+    reopen();
+    expect(field()).toBeNull();
+  });
+
+  it('начатая правка заметки тоже на месте', async () => {
+    mount();
+    await press('Редактировать заметку');
+    type('Заметка к главе, дополненная');
+    openChapter('chap-2');
+    expect(field()).toBeNull();
+    reopen();
+    expect(field()?.value).toBe('Заметка к главе, дополненная');
+    await press('Отмена');
+    expect(document.body.textContent).toContain('Заметка к главе');
   });
 });
 

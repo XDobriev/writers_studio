@@ -26,6 +26,20 @@ describe('строка состояния редактора', () => {
     expect(text).not.toContain('слов');
   });
 
+  it('на телефоне правка цели тоже короткая', async () => {
+    await mount(440);
+    const goal = document.querySelector<HTMLElement>('.status [role="button"]')!;
+    await act(async () => goal.click());
+    expect(document.querySelector('.status input')).toBeTruthy();
+    expect(document.querySelector('.status')!.textContent).not.toContain('слов');
+  });
+
+  it('на телефоне боком цель короткая, но кнопки на месте', async () => {
+    expect(await mount(667)).toContain('сегодня 123/1 000');
+    expect(document.querySelector('.status')!.textContent).not.toContain('1 000 слов');
+    expect(document.querySelector('[aria-label="Шрифт редактора"]')).toBeTruthy();
+  });
+
   it('на компьютере полная', async () => {
     expect(await mount(1440)).toContain('сегодня · 123/1 000 слов');
   });

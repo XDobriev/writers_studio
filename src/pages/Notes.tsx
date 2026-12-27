@@ -59,6 +59,14 @@ const KIND_COLORS: Record<NoteKind, string> = {
   custom: 'var(--note-idea)',
 };
 
+/** Цвет своего типа называем цветом: «Идея» и «Вопрос» — имена готовых типов в ряду выше. */
+const COLOR_NAMES: Record<BaseKind, string> = {
+  idea: 'Янтарный',
+  question: 'Синий',
+  todo: 'Зелёный',
+  important: 'Красный',
+};
+
 const KIND_COLORS_SOFT: Record<NoteKind, string> = {
   idea: 'var(--note-idea-soft)',
   question: 'var(--note-question-soft)',
@@ -460,22 +468,22 @@ export default function Notes() {
     ? (liveChapterTitle ?? (lastActiveChapterTitleRef.current.id === activeChapterId ? lastActiveChapterTitleRef.current.title : null) ?? 'Без названия')
     : null;
 
-  const colorSwatch = (color: BaseKind, selected: string, onSelect: (c: BaseKind) => void) => (
-    <button
-      key={color}
-      type="button"
-      onClick={() => onSelect(color)}
-      aria-label={KIND_LABELS[color]}
-      title={KIND_LABELS[color]}
-      style={{
-        width: 16, height: 16, borderRadius: '50%',
-        background: KIND_COLORS[color],
-        border: `2px solid ${selected === color ? 'var(--ink)' : 'transparent'}`,
-        outline: selected === color ? '1px solid var(--bg)' : 'none',
-        outlineOffset: -3,
-        cursor: 'pointer', flexShrink: 0,
-      }}
-    />
+  const colorSwatches = (selected: BaseKind, onSelect: (c: BaseKind) => void) => (
+    <div className="note-colors" role="group" aria-label="Цвет типа">
+      {BASE_KINDS.map((c) => (
+        <button
+          key={c}
+          type="button"
+          className="note-color"
+          onClick={() => onSelect(c)}
+          aria-label={COLOR_NAMES[c]}
+          aria-pressed={selected === c}
+          title={COLOR_NAMES[c]}
+        >
+          <span style={{ background: KIND_COLORS[c] }} />
+        </button>
+      ))}
+    </div>
   );
 
   const kindChips = (
@@ -486,7 +494,7 @@ export default function Notes() {
     const pad = size === 'xs' ? '3px 10px' : '4px 12px';
     const fs = size === 'xs' ? 11 : 12;
     return (
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="note-kinds" role="group" aria-label="Тип заметки">
         {BASE_KINDS.map((k) => (
           <button
             key={k}
@@ -600,19 +608,17 @@ export default function Notes() {
                 }}>
                   {kindChips(formKind, setFormKind)}
                   {formKind === 'custom' && (
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div className="note-custom-type">
                       <input
                         className="input"
                         aria-label="Название своего типа заметки"
                         placeholder="Название типа…"
                         value={formCustomLabel}
                         onChange={(e) => setFormCustomLabel(e.target.value)}
-                        style={{ fontSize: 'var(--fs-sm)', flex: 1, padding: '5px 10px' }}
+                        style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                         maxLength={32}
                       />
-                      <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-                        {BASE_KINDS.map((c) => colorSwatch(c, formCustomColor, setFormCustomColor))}
-                      </div>
+                      {colorSwatches(formCustomColor, setFormCustomColor)}
                     </div>
                   )}
                   <textarea
@@ -732,19 +738,17 @@ export default function Notes() {
                 <>
                   {kindChips(modalEditKind, setModalEditKind, 'xs')}
                   {modalEditKind === 'custom' && (
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div className="note-custom-type">
                       <input
                         className="input"
                         aria-label="Название своего типа заметки"
                         placeholder="Название типа…"
                         value={modalEditCustomLabel}
                         onChange={(e) => setModalEditCustomLabel(e.target.value)}
-                        style={{ fontSize: 'var(--fs-sm)', flex: 1, padding: '5px 10px' }}
+                        style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                         maxLength={32}
                       />
-                      <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-                        {BASE_KINDS.map((c) => colorSwatch(c, modalEditCustomColor, setModalEditCustomColor))}
-                      </div>
+                      {colorSwatches(modalEditCustomColor, setModalEditCustomColor)}
                     </div>
                   )}
                   <textarea

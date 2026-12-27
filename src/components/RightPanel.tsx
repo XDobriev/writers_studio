@@ -23,6 +23,7 @@ const VersionsPanel = lazy(() => import('./VersionsPanel').then(m => ({ default:
 const OtherChapterPanel = lazy(() => import('./OtherChapterPanel').then(m => ({ default: m.OtherChapterPanel })));
 import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
+import { useKeptDraft } from '../lib/keptDraft';
 import { ErrorBanner } from './ErrorBanner';
 import { toUserMessage } from '../lib/errors';
 import { formatDay } from '../lib/dates';
@@ -46,6 +47,15 @@ function ChapterCharacterName({ member }: { member: ChapterMemberRow }) {
     </>
   );
 }
+
+const NEW_NOTE = { open: false, kind: 'idea' as NoteKind, text: '', label: '' };
+const isBlankNote = (d: typeof NEW_NOTE) => !d.text.trim();
+
+/** `note` — какой заметку начали править: цвет своего типа не должен теряться, а текст сверяется
+ *  с сервером при сохранении (foreignText.ts). */
+const NO_EDIT = { note: null as Note | null, kind: 'idea' as NoteKind, text: '', label: '' };
+const isUnchangedNote = (d: typeof NO_EDIT) =>
+  !d.note || (d.text === d.note.text && d.kind === d.note.kind && d.label === (d.note.custom_label ?? ''));
 
 type CharacterLinkAction = 'setPov' | 'clearPov' | 'attach' | 'detach';
 
@@ -230,37 +240,54 @@ export function RightPanel({
   // Вкладке есть что показать, только когда в книге есть хотя бы вторая глава (в демо список не грузится).
   const hasOtherChapter = bookChapters.length > 1;
   const shownTab = activeTab === 'chapter' && !hasOtherChapter ? 'notes' : activeTab;
-  const [showForm, setShowForm] = useState(false);
-  const [formKind, setFormKind] = useState<NoteKind>('idea');
-  const [formText, setFormText] = useState('');
-  const [formCustomLabel, setFormCustomLabel] = useState('');
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editKind, setEditKind] = useState<NoteKind>('idea');
-  const [editText, setEditText] = useState('');
-  const [editCustomLabel, setEditCustomLabel] = useState('');
-  // Заметка, какой её начали править: цвет своего типа не должен теряться, а текст сверяется
-  // с сервером при сохранении (foreignText.ts).
-  const editedNoteRef = useRef<Note | null>(null);
+  const draftKey = `${userId}:${bookId}:${draftId ?? chapterId}`;
+  const { draft: { open: showForm, kind: formKind, text: formText, label: formCustomLabel }, patch: patchForm, reset: resetForm } = useKeptDraft(`note-new:${draftKey}`, NEW_NOTE, isBlankNote);
+  const { draft: { note: editedNote, kind: editKind, text: editText, label: editCustomLabel }, patch: patchEdit, reset: resetEdit } = useKeptDraft(`note-edit:${draftKey}`, NO_EDIT, isUnchangedNote);
+  // Заметку могли удалить, пока её правка ждала.
+  const editingId = notes.some((n) => n.id === editedNote?.id) ? editedNote?.id : null;
   const formTextRef = useAutoResize(formText);
   const editTextRef = useAutoResize(editText);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; text: string } | null>(null);
 
+  // Форма, вернувшаяся вместе с главой, фокус не забирает: его ждёт только тот, кто открыл её сам.
+  const openedHere = useRef(false);
+
+  // Писатель добавляет заметку посреди фразы: после формы курсор возвращается туда же.
+  const panelRef = useRef<HTMLElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const rememberCursor = () => {
+    const active = document.activeElement;
+    // Из открытой шторки фокус в текст под ней не уходит: его вернёт сама шторка, когда закроется.
+    const inDrawer = panelRef.current?.closest('[aria-modal="true"]');
+    returnFocusRef.current = !inDrawer && active instanceof HTMLElement && active.closest('[contenteditable="true"]') ? active : null;
+  };
+  const openForm = () => {
+    if (demo) { navigate('/login?tab=signup'); return; }
+    rememberCursor();
+    openedHere.current = true;
+    patchForm({ open: true });
+  };
+  const closeNoteForm = useRef(onNoteFormClose);
+  useEffect(() => { closeNoteForm.current = onNoteFormClose; });
+  useEffect(() => () => {
+    openedHere.current = false;
+    returnFocusRef.current = null;
+    closeNoteForm.current?.();
+  }, [draftKey]);
   useEffect(() => {
     if (!showNoteForm) return;
     setActiveTab('notes');
-    setShowForm(true);
+    rememberCursor();
+    openedHere.current = true;
+    patchForm({ open: true });
+    // Только нажатие Alt+N: смена главы форму не открывает.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showNoteForm]);
-
-  // Писатель добавляет заметку посреди фразы: после формы курсор возвращается туда же.
-  const returnFocusRef = useRef<HTMLElement | null>(null);
-  const openForm = () => {
-    if (demo) { navigate('/login?tab=signup'); return; }
-    const active = document.activeElement;
-    returnFocusRef.current = active instanceof HTMLElement && active.closest('[contenteditable="true"]') ? active : null;
-    setShowForm(true);
-  };
+  const formWasOpen = useRef(false);
   useEffect(() => {
-    if (showForm) return;
+    const closed = formWasOpen.current && !showForm;
+    formWasOpen.current = showForm;
+    if (!closed) return;
     if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus();
     returnFocusRef.current = null;
   }, [showForm]);
@@ -270,10 +297,7 @@ export function RightPanel({
       formKind === 'custom' ? formCustomLabel || undefined : undefined,
       undefined, chapterId);
     if (!note) return;
-    setFormText('');
-    setFormCustomLabel('');
-    setFormKind('idea');
-    setShowForm(false);
+    resetForm();
     onNoteFormClose?.();
   };
 
@@ -282,25 +306,21 @@ export function RightPanel({
   };
 
   const startEdit = (n: Note) => {
-    editedNoteRef.current = n;
-    setEditingId(n.id);
-    setEditKind(n.kind);
-    setEditText(n.text);
-    setEditCustomLabel(n.custom_label ?? '');
+    openedHere.current = true;
+    patchEdit({ note: n, kind: n.kind, text: n.text, label: n.custom_label ?? '' });
   };
 
   const handleUpdate = async () => {
     if (!editingId) return;
-    const edited = editedNoteRef.current;
     const updated = await onUpdate(editingId, editKind, editText,
       editKind === 'custom' ? editCustomLabel || undefined : undefined,
-      editKind === 'custom' ? edited?.custom_color ?? undefined : undefined,
-      edited ? { text: edited.text } : undefined);
-    if (updated) setEditingId(null);
+      editKind === 'custom' ? editedNote?.custom_color ?? undefined : undefined,
+      editedNote ? { text: editedNote.text } : undefined);
+    if (updated) resetEdit();
   };
 
   return (
-    <aside className="rp">
+    <aside className="rp" ref={panelRef}>
       <div className="rp-head" role="tablist" onKeyDown={onTablistKeyDown} aria-label="Панели редактора">
         <button
           type="button"
@@ -339,7 +359,7 @@ export function RightPanel({
         )}
         <span style={{ flex: 1 }} />
         {shownTab === 'notes' && (
-          <button className="tb-btn" onMouseDown={keepTextFocus} onClick={() => (showForm ? setShowForm(false) : openForm())} title="Добавить заметку" aria-label="Добавить заметку">
+          <button className="tb-btn" onMouseDown={keepTextFocus} onClick={() => { if (showForm) { patchForm({ open: false }); onNoteFormClose?.(); } else openForm(); }} title="Добавить заметку" aria-label="Добавить заметку">
             <Icon name="plus" size={14} />
           </button>
         )}
@@ -600,7 +620,7 @@ export function RightPanel({
                       key={k}
                       type="button"
                       aria-pressed={formKind === k}
-                      onClick={() => setFormKind(k)}
+                      onClick={() => patchForm({ kind: k })}
                       className="note-kind-chip"
                       style={{
                         fontSize: 'var(--fs-label)', padding: '2.5px 7px', flexShrink: 0,
@@ -615,7 +635,7 @@ export function RightPanel({
                   <button
                     type="button"
                     aria-pressed={formKind === 'custom'}
-                    onClick={() => setFormKind('custom')}
+                    onClick={() => patchForm({ kind: 'custom' })}
                     className="note-kind-chip"
                     style={{
                       fontSize: 'var(--fs-label)', padding: '2.5px 7px', flexShrink: 0,
@@ -632,7 +652,7 @@ export function RightPanel({
                     aria-label="Название своего типа заметки"
                     placeholder="Название типа…"
                     value={formCustomLabel}
-                    onChange={(e) => setFormCustomLabel(e.target.value)}
+                    onChange={(e) => patchForm({ label: e.target.value })}
                     style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                     maxLength={32}
                   />
@@ -644,15 +664,15 @@ export function RightPanel({
                   placeholder="Текст заметки…"
                   aria-label="Текст заметки"
                   value={formText}
-                  onChange={(e) => setFormText(e.target.value)}
+                  onChange={(e) => patchForm({ text: e.target.value })}
                   style={{ fontSize: 'var(--fs-sm)' }}
-                  autoFocus
+                  autoFocus={openedHere.current}
                 />
                 <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                   <button
                     className="btn btn--ghost"
                     style={{ fontSize: 'var(--fs-sm)', padding: '4px 10px' }}
-                    onClick={() => { setShowForm(false); setFormText(''); setFormCustomLabel(''); setFormKind('idea'); onNoteFormClose?.(); }}
+                    onClick={() => { resetForm(); onNoteFormClose?.(); }}
                   >Отмена</button>
                   <button
                     className="btn btn--primary"
@@ -687,7 +707,8 @@ export function RightPanel({
                     <button
                       key={k}
                       type="button"
-                      onClick={() => setEditKind(k)}
+                      aria-pressed={editKind === k}
+                      onClick={() => patchEdit({ kind: k })}
                       className="note-kind-chip"
                       style={{
                         fontSize: 'var(--fs-label)', padding: '2.5px 7px', flexShrink: 0,
@@ -701,7 +722,8 @@ export function RightPanel({
                   <span style={{ width: 1, height: 12, background: 'var(--border)', flexShrink: 0, margin: '0 1px' }} />
                   <button
                     type="button"
-                    onClick={() => setEditKind('custom')}
+                    aria-pressed={editKind === 'custom'}
+                    onClick={() => patchEdit({ kind: 'custom' })}
                     className="note-kind-chip"
                     style={{
                       fontSize: 'var(--fs-label)', padding: '2.5px 7px', flexShrink: 0,
@@ -718,7 +740,7 @@ export function RightPanel({
                     aria-label="Название своего типа заметки"
                     placeholder="Название типа…"
                     value={editCustomLabel}
-                    onChange={(e) => setEditCustomLabel(e.target.value)}
+                    onChange={(e) => patchEdit({ label: e.target.value })}
                     style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                     maxLength={32}
                   />
@@ -729,15 +751,15 @@ export function RightPanel({
                   className="input input--textarea"
                   rows={3}
                   value={editText}
-                  onChange={(e) => setEditText(e.target.value)}
+                  onChange={(e) => patchEdit({ text: e.target.value })}
                   style={{ fontSize: 'var(--fs-sm)' }}
-                  autoFocus
+                  autoFocus={openedHere.current}
                 />
                 <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                   <button
                     className="btn btn--ghost"
                     style={{ fontSize: 'var(--fs-sm)', padding: '4px 10px' }}
-                    onClick={() => setEditingId(null)}
+                    onClick={resetEdit}
                   >Отмена</button>
                   <button
                     className="btn btn--primary"
