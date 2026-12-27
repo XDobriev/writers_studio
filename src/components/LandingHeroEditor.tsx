@@ -4,10 +4,11 @@
  * пререндер снят на широком экране, а телефон показывает его до загрузки JavaScript.
  */
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { CharacterCard } from './CharacterCard';
 import { HERO_CAPTURE, type HeroShot } from '../data/heroCapture';
 import { SAMPLE_CHARACTERS } from '../data/sampleCharacters';
+import { trackGoal } from '../lib/analytics';
 import { HOVER_DELAY_MS } from '../lib/useCharacterHover';
 
 const HERO = { ...SAMPLE_CHARACTERS[0], avatar_url: null };
@@ -42,7 +43,6 @@ export function LandingHeroEditor() {
   const [mouseInside, setMouseInside] = useState(false);
   const closedOnce = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
-  const pressedWith = useRef<string | null>(null);
   const nameRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   // Сборка кладёт телефонный снимок прямо в пререндер (scripts/inline-hero.mjs, G-16). Берём ту же
@@ -84,14 +84,6 @@ export function LandingHeroEditor() {
         style={FRAME_STYLE}
         onPointerMove={handleMove}
         onPointerLeave={handleLeave}
-        onPointerDown={(e) => { pressedWith.current = e.pointerType; }}
-        onClick={(e) => {
-          const target = e.target as Node;
-          const byTouch = pressedWith.current !== null && pressedWith.current !== 'mouse';
-          pressedWith.current = null;
-          if (nameRef.current?.contains(target)) show(true);
-          else if (byTouch && !cardRef.current?.contains(target)) show(false);
-        }}
         onKeyDown={(e) => {
           if (e.key !== 'Escape' || !open) return;
           if (cardRef.current?.contains(document.activeElement)) nameRef.current?.focus();
@@ -116,9 +108,12 @@ export function LandingHeroEditor() {
             {...{ fetchpriority: 'high' }}
           />
         </picture>
+        {/* Окно выглядит рабочим: нажатие мимо имени открывает тот же редактор в демо. */}
+        <Link to="/demo" className="lnd-hero-open" aria-label="Открыть этот редактор в демо" onClick={() => trackGoal('cta_demo_window')} />
         <button
           ref={nameRef}
           type="button"
+          onClick={() => show(true)}
           className="lnd-hero-name"
           aria-label={`${HERO.name} — карточка героя`}
           aria-expanded={open}
@@ -142,7 +137,7 @@ export function LandingHeroEditor() {
       <figcaption className="lnd-hero-caption">
         <span className="lnd-hero-by-hover">Наведите</span>
         <span className="lnd-hero-by-tap">Нажмите</span>
-        {' '}на имя героя, чтобы открыть его карточку.
+        {' '}на имя героя, чтобы открыть его карточку. Нажмите на окно, чтобы открыть демо.
       </figcaption>
     </figure>
   );

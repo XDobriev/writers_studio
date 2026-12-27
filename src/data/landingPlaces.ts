@@ -21,7 +21,7 @@ export const LANDING_PLACES: readonly LandingPlace[] = [
 
 /** Герои по главам, именами из текста. */
 export const LANDING_CAST: Record<number, string> = {
-  1: 'Иней', 2: 'Иней, Стен', 3: 'Иней, Лето', 5: 'Иней, Стен, Лето', 6: 'Иней, Лето',
+  1: 'Иней', 2: 'Иней, Стен', 3: 'Иней, Лето', 4: 'Иней, Лето', 5: 'Иней, Стен, Лето', 6: 'Иней, Лето',
 };
 
 export const placeNote = (name: string) => NOVEL.locations.find((l) => l.name === name)!.note;

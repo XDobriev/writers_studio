@@ -69,6 +69,35 @@ describe('карта', () => {
   });
 });
 
+describe('пример редактора', () => {
+  const chapterButton = (title: string) => [...host.querySelectorAll<HTMLButtonElement>('.lnd-mock-chapter')].find((b) => b.textContent!.includes(title))!;
+  const select = () => host.querySelector<HTMLSelectElement>('.lnd-mock-other')!;
+
+  it('глава из списка открывается на листе, а рядом встаёт предыдущая', async () => {
+    await mount(createElement(LandingFeatures));
+    expect(host.textContent).toContain('Два дня дорога шла вдоль Тихой');
+    expect(select().value).toBe('3');
+    expect(host.textContent).toContain('по пути не оглядываться');
+
+    act(() => chapterButton('Снег и колокол').click());
+    expect(chapterButton('Снег и колокол').getAttribute('aria-pressed')).toBe('true');
+    expect(host.textContent).toContain('Глава шестая');
+    expect(host.textContent).toContain('Колокол они услышали раньше, чем кончился лес');
+    expect(host.textContent).not.toContain('Два дня дорога шла вдоль Тихой');
+    expect(select().value).toBe('5');
+  });
+
+  it('рядом можно выбрать любую главу, кроме открытой', async () => {
+    await mount(createElement(LandingFeatures));
+    expect([...select().options].map((o) => o.value)).toEqual(['1', '2', '3', '5', '6']);
+    act(() => { select().value = '2'; select().dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(host.textContent).toContain('маленький крест у северных ворот');
+    // Открыли выбранную главу на листе: дважды одну и ту же не показываем.
+    act(() => chapterButton('Письмо из Корны').click());
+    expect(select().value).toBe('1');
+  });
+});
+
 it('примеры доступны с клавиатуры и программам чтения с экрана', async () => {
   await mount(createElement(LandingFeatures));
   const buttons = [...host.querySelectorAll('button')];

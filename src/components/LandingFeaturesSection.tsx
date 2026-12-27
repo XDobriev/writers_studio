@@ -1,8 +1,11 @@
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { LANDING_CAST } from '../data/landingPlaces';
 import { NOVEL } from '../data/sample';
+import { SAMPLE_CHARACTERS } from '../data/sampleCharacters';
 import { SAMPLE_CHAPTERS } from '../data/sampleChapters';
 import { trackGoal } from '../lib/analytics';
+import { countChars, countWords } from '../lib/textCount';
 import { LandingBoard } from './LandingBoard';
 import { LandingMap } from './LandingMap';
 import { SectionLabel } from './LandingSectionLabel';
@@ -10,24 +13,35 @@ import { useMediaQuery } from '../lib/useResponsive';
 
 // ─── Mock components ──────────────────────────────────────────────────────────
 
-/** Открыта четвёртая глава, рядом третья: в ней герои познакомились и договорились о дороге. */
-const OPEN_CHAPTER = 4;
-const OTHER_CHAPTER = 3;
+/** Главы учебной книги, у которых есть текст. */
+const CHAPTERS = NOVEL.chapters.slice(0, 6);
+const ORDINALS = ['первая', 'вторая', 'третья', 'четвёртая', 'пятая', 'шестая'];
+/** Сначала открыта четвёртая, а рядом третья: в ней герои познакомились и договорились о дороге. */
+const FIRST_OPEN = 4;
 
-const paragraphs = (num: number) => [...SAMPLE_CHAPTERS[num - 1].content.matchAll(/<p[^>]*>(.*?)<\/p>/g)].map((m) => m[1]);
+const paragraphs = (num: number) => [...SAMPLE_CHAPTERS[num - 1].content.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+
+/** Чем кончилась глава: последние абзацы, которые помещаются в боковую панель целиком. */
+function ending(num: number): string[] {
+  const all = paragraphs(num);
+  let from = all.length - 1;
+  for (let size = all[from].length; from > 0 && size + all[from - 1].length <= 220; from--) size += all[from - 1].length;
+  return all.slice(from);
+}
 
 const STUDIO_VERSIONS = [
   { tag: 'v3', name: 'Переработал начало', when: '14 мин назад', current: true },
-  { tag: 'v2', name: 'Без разговора у брода', when: '2 ч назад', current: false },
+  { tag: 'v2', name: 'Короче диалог', when: '2 ч назад', current: false },
   { tag: 'v1', name: 'Черновик', when: 'вчера', current: false },
 ];
 
-function MockStatusBar() {
+function MockStatusBar({ open }: { open: number }) {
+  const { content } = SAMPLE_CHAPTERS[open - 1];
   return (
     <div className="lnd-mock-status">
       <span className="lnd-mock-status__ok">Сохранено</span>
-      <span className="lnd-mock-status__wide">Слов: 1 247</span>
-      <span className="lnd-mock-status__wide">Знаков: 7 043</span>
+      <span className="lnd-mock-status__wide">Слов: {countWords(content).toLocaleString('ru')}</span>
+      <span className="lnd-mock-status__wide">Знаков: {countChars(content).toLocaleString('ru')}</span>
       <span className="lnd-mock-status__day">сегодня 312 из 1 000 слов</span>
     </div>
   );
@@ -43,7 +57,7 @@ const MODE_COLUMNS: Record<EditorMode, string> = {
   'Фокус':    '0px 1fr 0px',
 };
 
-function MockSidebar() {
+function MockSidebar({ open, onOpen }: { open: number; onOpen: (num: number) => void }) {
   return (
     <div style={{ background: 'var(--bg-deep)', borderRight: '1px solid var(--border-soft)', display: 'flex', flexDirection: 'column', overflow: 'hidden', height: '100%' }}>
       <div style={{ padding: '12px 12px 10px', borderBottom: '1px solid var(--border-soft)', flexShrink: 0 }}>
@@ -56,16 +70,16 @@ function MockSidebar() {
           <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)' }}>23%</span>
         </div>
       </div>
-      <div style={{ flex: 1, padding: '6px 5px', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 1 }}>
-        {NOVEL.chapters.slice(0, 8).map((c) => {
-          const active = c.num === OPEN_CHAPTER;
+      <div role="group" aria-label="Главы книги" style={{ flex: 1, padding: '6px 5px', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {CHAPTERS.map((c) => {
+          const active = c.num === open;
           return (
-            <div key={c.num} style={{ padding: '5px 7px', borderRadius: 'var(--r-1)', background: active ? 'var(--surface)' : 'transparent', border: active ? '1px solid var(--border-soft)' : '1px solid transparent', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ font: '500 var(--fs-meta) var(--font-mono)', color: c.status === 'done' ? 'var(--ok)' : c.status === 'progress' ? 'var(--accent-2)' : 'var(--ink-4)', flexShrink: 0, width: 16, textAlign: 'center' }}>
+            <button key={c.num} type="button" aria-pressed={active} onClick={() => onOpen(c.num)} className="lnd-mock-chapter">
+              <span aria-hidden="true" style={{ font: '500 var(--fs-meta) var(--font-mono)', color: c.status === 'done' ? 'var(--ok)' : c.status === 'progress' ? 'var(--accent-2)' : 'var(--ink-4)', flexShrink: 0, width: 16, textAlign: 'center' }}>
                 {c.status === 'done' ? '✓' : c.status === 'progress' ? '●' : '○'}
               </span>
-              <span style={{ font: `${active ? '500' : '400'} var(--fs-meta) var(--font-serif)`, color: active ? 'var(--ink)' : 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.title}</span>
-            </div>
+              <span className="lnd-mock-chapter__title">{c.title}</span>
+            </button>
           );
         })}
       </div>
@@ -80,21 +94,25 @@ function MockSidebar() {
   );
 }
 
-function MockPaper({ wide }: { wide?: boolean }) {
+function MockPaper({ open, wide }: { open: number; wide?: boolean }) {
   return (
     <div style={{ background: 'var(--bg)', display: 'flex', justifyContent: 'center', padding: wide ? '22px 10%' : '22px 18px 14px', overflow: 'hidden', height: '100%' }}>
       <div style={{ background: 'var(--paper)', width: '100%', maxWidth: wide ? 560 : 440, borderRadius: '2px 2px 0 0', padding: '26px 30px 20px', boxShadow: 'var(--shadow-pop)', overflow: 'hidden', flexShrink: 0 }}>
-        <div style={{ font: '400 var(--fs-meta) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 6 }}>Глава четвёртая</div>
-        <div style={{ font: '700 20px var(--font-serif)', color: 'var(--paper-ink)', letterSpacing: '-0.01em', marginBottom: 18, lineHeight: 1.1 }}>{NOVEL.chapters[OPEN_CHAPTER - 1].title}</div>
+        <div style={{ font: '400 var(--fs-meta) var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--paper-ink-2)', marginBottom: 6 }}>Глава {ORDINALS[open - 1]}</div>
+        <div style={{ font: '700 20px var(--font-serif)', color: 'var(--paper-ink)', letterSpacing: '-0.01em', marginBottom: 18, lineHeight: 1.1 }}>{CHAPTERS[open - 1].title}</div>
         <div style={{ font: '400 var(--fs-sm)/1.85 var(--font-serif)', color: 'var(--paper-ink)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {paragraphs(OPEN_CHAPTER).map((text) => <p key={text} style={{ margin: 0 }}>{text}</p>)}
+          {paragraphs(open).map((text, i) => <p key={i} style={{ margin: 0 }}>{text}</p>)}
         </div>
       </div>
     </div>
   );
 }
 
-function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTabChange: (t: RightTab) => void }) {
+function MockRightPanel({ activeTab, onTabChange, open, other, onOther }: {
+  activeTab: RightTab; onTabChange: (t: RightTab) => void;
+  open: number; other: number; onOther: (num: number) => void;
+}) {
+  const cast = LANDING_CAST[open].split(', ').map((name) => SAMPLE_CHARACTERS.find((c) => c.name.startsWith(name))!);
   return (
     <div style={{ background: 'var(--bg-deep)', borderLeft: '1px solid var(--border-soft)', display: 'flex', flexDirection: 'column', overflow: 'hidden', height: '100%' }}>
 
@@ -121,39 +139,36 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
               <span style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)' }}>Заметки</span>
               <span style={{ font: '500 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', lineHeight: 1 }}>+</span>
             </div>
+            {open < 3 ? (
+              <p style={{ margin: 0, font: '400 var(--fs-meta)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>К этой главе заметок нет.</p>
+            ) : (
             <div style={{ background: 'color-mix(in oklch, var(--accent-2) 6%, var(--surface))', border: '1px solid color-mix(in oklch, var(--accent-2) 18%, var(--border-soft))', borderRadius: 'var(--r-1)', padding: '6px 8px' }}>
               <div style={{ font: '500 var(--fs-meta) var(--font-serif)', color: 'var(--ink)', marginBottom: 3 }}>Уговор с Лето</div>
               <div style={{ font: '400 var(--fs-meta)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>По пути не оглядываться. Кто нарушит первым?</div>
             </div>
+            )}
           </div>
 
           {/* Characters section */}
           <div style={{ padding: '9px 9px', flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
             <div style={{ font: '500 var(--fs-meta) var(--font-mono)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 7 }}>Персонажи главы</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {/* POV character */}
-              <div style={{ background: 'color-mix(in oklch, var(--accent) 7%, var(--surface))', border: '1px solid color-mix(in oklch, var(--accent) 20%, var(--border-soft))', borderRadius: 'var(--r-1)', padding: '5px 7px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 2 }}>
-                  <span style={{ font: '600 var(--fs-meta) var(--font-mono)', color: 'var(--accent)', letterSpacing: '0.08em', background: 'color-mix(in oklch, var(--accent) 14%, var(--surface))', padding: '1px 4px', borderRadius: 'var(--r-1)' }}>POV</span>
-                  <span style={{ font: '500 var(--fs-meta) var(--font-serif)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Иней Ворон</span>
+              {cast.map((c, i) => (
+                <div key={c.name} style={{ background: i === 0 ? 'color-mix(in oklch, var(--accent) 7%, var(--surface))' : 'transparent', border: `1px solid ${i === 0 ? 'color-mix(in oklch, var(--accent) 20%, var(--border-soft))' : 'var(--border-soft)'}`, borderRadius: 'var(--r-1)', padding: '5px 7px' }}>
+                  <div style={{ font: '500 var(--fs-meta) var(--font-serif)', color: 'var(--ink)', marginBottom: 2 }}>{c.name}</div>
+                  <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)' }}>{i === 0 ? 'Главный герой · POV' : 'Второй план'}</div>
                 </div>
-                <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)' }}>Главный герой</div>
-              </div>
-              {/* Other character */}
-              <div style={{ background: 'transparent', border: '1px solid var(--border-soft)', borderRadius: 'var(--r-1)', padding: '5px 7px' }}>
-                <div style={{ font: '500 var(--fs-meta) var(--font-serif)', color: 'var(--ink)', marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Лето Маркис</div>
-                <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)' }}>Второй план</div>
-              </div>
+              ))}
             </div>
           </div>
         </>
       ) : activeTab === 'Другая глава' ? (
         <div style={{ padding: '10px 9px', flex: 1, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)', marginBottom: 8 }}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>03 · {NOVEL.chapters[OTHER_CHAPTER - 1].title}</span><span style={{ whiteSpace: 'nowrap' }}>чтение</span>
-          </div>
+          <select className="rp-chapter-select lnd-mock-other" aria-label="Какую главу показать рядом" value={other} onChange={(e) => onOther(Number(e.target.value))}>
+            {CHAPTERS.filter((c) => c.num !== open).map((c) => <option key={c.num} value={c.num}>{c.num} · {c.title}</option>)}
+          </select>
           <div style={{ font: '400 var(--fs-meta)/1.7 var(--font-serif)', color: 'var(--ink-2)', display: 'grid', gap: 8 }}>
-            {paragraphs(OTHER_CHAPTER).slice(-4).map((text) => <p key={text} style={{ margin: 0 }}>{text}</p>)}
+            {ending(other).map((text, i) => <p key={i} style={{ margin: 0 }}>{text}</p>)}
           </div>
         </div>
       ) : (
@@ -180,6 +195,10 @@ function MockRightPanel({ activeTab, onTabChange }: { activeTab: RightTab; onTab
 function MockStudioFull() {
   const [mode, setMode] = useState<EditorMode>('Студия');
   const [rightTab, setRightTab] = useState<RightTab>('Другая глава');
+  const [open, setOpen] = useState(FIRST_OPEN);
+  const [wanted, setWanted] = useState<number | null>(null);
+  // Как в студии (OtherChapterPanel): без выбора рядом стоит предыдущая глава.
+  const other = wanted !== null && wanted !== open ? wanted : open > 1 ? open - 1 : 2;
   const isNarrow = useMediaQuery('(max-width: 639px)');
 
   const showSidebar = !isNarrow && (mode === 'Студия' || mode === 'Рукопись');
@@ -209,25 +228,25 @@ function MockStudioFull() {
         <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isNarrow ? '1fr' : MODE_COLUMNS[mode], minHeight: 0, position: 'relative', overflow: 'hidden' }}>
           {isNarrow ? (
             <>
-              <MockPaper wide={mode === 'Фокус'} />
+              <MockPaper open={open} wide={mode === 'Фокус'} />
               {/* В студии на телефоне правая панель тоже выезжает поверх листа. */}
               {(mode === 'Студия' || mode === 'Заметки') && (
                 <div style={{ position: 'absolute', inset: '0 0 0 auto', width: '60%', minWidth: 190, boxShadow: 'var(--shadow-modal)' }}>
-                  <MockRightPanel activeTab={rightTab} onTabChange={setRightTab} />
+                  <MockRightPanel activeTab={rightTab} onTabChange={setRightTab} open={open} other={other} onOther={setWanted} />
                 </div>
               )}
             </>
           ) : (
             <>
-              {showSidebar ? <MockSidebar /> : <div />}
-              <MockPaper wide={mode === 'Фокус'} />
-              {showRight ? <MockRightPanel activeTab={rightTab} onTabChange={setRightTab} /> : <div />}
+              {showSidebar ? <MockSidebar open={open} onOpen={setOpen} /> : <div />}
+              <MockPaper open={open} wide={mode === 'Фокус'} />
+              {showRight ? <MockRightPanel activeTab={rightTab} onTabChange={setRightTab} open={open} other={other} onOther={setWanted} /> : <div />}
             </>
           )}
         </div>
 
         {/* Status bar */}
-        <MockStatusBar />
+        <MockStatusBar open={open} />
       </div>
     </BrowserMock>
   );

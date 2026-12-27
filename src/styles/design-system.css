@@ -3400,6 +3400,12 @@ select.input {
 .lnd-mock-status__ok { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
 .lnd-mock-status__ok::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--ok); }
 .lnd-mock-status__day { margin-left: auto; }
+.lnd-mock-chapter { flex-shrink: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 7px; border: 1px solid transparent; border-radius: var(--r-1); text-align: left; font: 400 var(--fs-meta) var(--font-serif); color: var(--ink-2); transition: background var(--dur-hover), color var(--dur-hover); }
+.lnd-mock-chapter[aria-pressed='true'] { background: var(--surface); border-color: var(--border-soft); color: var(--ink); font-weight: 500; }
+.lnd-mock-chapter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lnd-mock-chapter__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .lnd-mock-chapter:hover { color: var(--ink); } }
+.lnd-mock-other { width: 100%; height: 44px; margin-bottom: 10px; }
 @media (max-width: 639px) {
   .lnd-mock-status__wide { display: none; }
   .lnd-board__cards { grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
@@ -3448,6 +3454,7 @@ select.input {
 }
 @media (max-width: 639px) {
   .lnd-mock-content { height: 340px !important; }
+  .lnd-mock-content:has(.lnd-mock-status) { height: 420px !important; }
   .lnd-cta-deco { opacity: 0.18; }
 }
 .lnd-nav-signup { display: inline-flex; align-items: center; }
@@ -3471,6 +3478,8 @@ select.input {
   background: var(--bg); color: var(--ink); box-shadow: var(--lnd-shadow);
 }
 .lnd-hero-shot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: calc(var(--r-3) - 1px); }
+.lnd-hero-open { position: absolute; inset: 0; border-radius: calc(var(--r-3) - 1px); }
+.lnd-hero-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .lnd-hero-name {
   position: absolute; left: var(--name-x-d); top: var(--name-y-d); width: var(--name-w-d); height: var(--name-h-d);
   padding: 0; background: none; border: none; border-radius: var(--r-1); cursor: pointer;
