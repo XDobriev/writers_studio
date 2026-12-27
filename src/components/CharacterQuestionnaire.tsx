@@ -62,7 +62,8 @@ export function CharacterQuestionnaire() {
   const [excerpt, setExcerpt] = useState<string | null>(null);
   const [stored, setStored] = useState(true);
   const [nameMissing, setNameMissing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** Анкета длиннее экрана: сообщение стоит у нажатой кнопки, вверху или внизу. */
+  const [error, setError] = useState<{ text: string; place: 'top' | 'bottom' } | null>(null);
   const [noStorage, setNoStorage] = useState(false);
   const [busy, setBusy] = useState<'download' | 'save' | null>(null);
   const [copied, setCopied] = useState(false);
@@ -124,7 +125,7 @@ export function CharacterQuestionnaire() {
     change({ ...draft, sheet: { ...sheet, ...patch } });
   };
 
-  const download = async (blank: boolean) => {
+  const download = async (blank: boolean, place: 'top' | 'bottom' = 'top') => {
     if (busy) return;
     setBusy('download');
     setError(null);
@@ -134,7 +135,7 @@ export function CharacterQuestionnaire() {
       triggerDownload(await buildSheetDocx(target), sheetFileName(target));
       trackGoal(blank ? 'hero_blank' : 'hero_download');
     } catch {
-      setError('Файл не скачался. Проверьте связь и попробуйте ещё раз.');
+      setError({ text: 'Файл не скачался. Проверьте связь и попробуйте ещё раз.', place });
     } finally {
       setBusy(null);
     }
@@ -148,7 +149,7 @@ export function CharacterQuestionnaire() {
       setTimeout(() => setCopied(false), 1600);
       trackGoal('hero_copy');
     } catch {
-      setError('Браузер не дал скопировать текст. Скачайте анкету файлом.');
+      setError({ text: 'Браузер не дал скопировать текст. Скачайте анкету файлом: кнопка вверху.', place: 'bottom' });
     }
   };
 
@@ -225,7 +226,7 @@ export function CharacterQuestionnaire() {
         </div>
 
         {nameMissing && <p className="asheet__error" id="hq-name-error" role="alert">Впишите имя героя, чтобы сохранить его в книгу.</p>}
-        {error && <p className="asheet__error" role="alert">{error}</p>}
+        {error?.place === 'top' && <p className="asheet__error" role="alert">{error.text}</p>}
         {noStorage && (
           <div className="asheet__notice" role="alert">
             <p>
@@ -277,6 +278,7 @@ export function CharacterQuestionnaire() {
           </div>
         </div>
 
+        {error?.place === 'bottom' && <p className="asheet__error hq__error-low" role="alert">{error.text}</p>}
         <div className="asheet__status">
           <span>
             <i className="status-dot" aria-hidden="true" />
@@ -292,7 +294,7 @@ export function CharacterQuestionnaire() {
       <p className="asheet__foot">
         Анкета хранится 7 дней и только в этом браузере, поэтому входите в нём же.
         На сервер она попадёт, когда вы сохраните героя в книгу.
-        {started && <> <button type="button" className="hq__link" onClick={() => void download(true)}>Скачать пустой бланк (DOCX)</button></>}
+        {started && <> <button type="button" className="hq__link" onClick={() => void download(true, 'bottom')}>Скачать пустой бланк (DOCX)</button></>}
       </p>
       <ConfirmDialog
         open={confirmClear}

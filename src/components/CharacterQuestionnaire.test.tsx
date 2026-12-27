@@ -183,6 +183,29 @@ describe('анкета персонажа', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Файл не скачался');
   });
 
+  it('сбой показан у нажатой кнопки: копирование внизу анкеты, скачивание вверху', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+    await mount();
+    await type('hq-name', 'Марта');
+    const alerts = () => [...host.querySelectorAll('[role="alert"]')];
+    const status = () => host.querySelector('.asheet__status')!;
+
+    await click('Скопировать текстом');
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0].textContent).toContain('Браузер не дал скопировать текст');
+    expect(alerts()[0].nextElementSibling).toBe(status());
+
+    build.mockRejectedValue(new Error('offline'));
+    await click('Скачать DOCX');
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0].textContent).toContain('Файл не скачался');
+    expect(alerts()[0].previousElementSibling).toBe(host.querySelector('.hq__bar'));
+
+    await click('Скачать пустой бланк (DOCX)');
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0].nextElementSibling).toBe(status());
+  });
+
   it('в цели Метрики не попадают ответы', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });

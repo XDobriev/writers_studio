@@ -155,6 +155,16 @@ describe('Метрика: просмотры страниц в SPA', async () =>
     expect(JSON.stringify(calls)).not.toContain('SECRET');
   });
 
+  // Яндекс и Facebook дописывают свою метку к обычному адресу: это не токен, такие визиты нужны в записи.
+  it.each(['/?ysclid=m1abc', '/?etext=2202.x', '/?fbclid=x', '/?_openstat=x'])('переход из поиска или соцсети записывается: %s', async (path) => {
+    vi.resetModules();
+    history.pushState({}, '', path);
+    const fresh = await import('./analytics');
+    calls.length = 0;
+    fresh.initAnalyticsIfConsented();
+    expect(calls[0][2]).toMatchObject({ webvisor: true, clickmap: true, accurateTrackBounce: true, trackLinks: true });
+  });
+
   it('цель кнопки: после согласия уходит reachGoal с её именем', () => {
     trackGoal('cta_signup_hero');
     expect(calls[calls.length - 1]).toEqual([109723861, 'reachGoal', 'cta_signup_hero']);

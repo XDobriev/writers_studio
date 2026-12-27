@@ -39,7 +39,7 @@ import { characterFill, characterInk, getCharacterColor, setPovCharacter, remove
 import { characterLabel } from '../lib/characterNames';
 import { plural } from '../lib/i18n';
 import { CharacterAvatar } from '../components/CharacterAvatar';
-import { DELETE_CHAPTER_CONFIRM, useDeletedChapters } from '../lib/deletedChapters';
+import { deleteChapterQuestion, useDeletedChapters } from '../lib/deletedChapters';
 import { TrashDialog } from '../components/TrashDialog';
 import { isBookOwner } from '../lib/collaborators';
 
@@ -379,6 +379,8 @@ interface RowProps {
   onPovChanged: () => void;
   setError: (msg: string) => void;
   compact: boolean;
+  /** Объём и статус под названием: телефон и планшет. */
+  stacked: boolean;
   rankInfo: ChapterRankInfo;
   onTypeChange: (chapterId: string, type: ChapterType) => void;
 }
@@ -405,6 +407,7 @@ function SortableChapterRow({
   onPovChanged,
   setError,
   compact,
+  stacked,
   rankInfo,
   onTypeChange,
 }: RowProps) {
@@ -427,6 +430,18 @@ function SortableChapterRow({
   };
 
   const isRenaming = renameFor === c.id;
+
+  const volume = (
+    <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', marginTop: stacked ? 0 : 4, flexShrink: 0, whiteSpace: 'nowrap' }}>
+      {c.words.toLocaleString('ru')} сл
+    </span>
+  );
+  const status = (
+    <span
+      aria-label={c.status === 'done' ? 'Готово' : c.status === 'progress' ? 'В работе' : 'Черновик'}
+      style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', marginTop: stacked ? 0 : 8, background: STATUS_COLOR[c.status] }}
+    />
+  );
 
   return (
     <div
@@ -494,7 +509,7 @@ function SortableChapterRow({
             {rankInfo.displayNumber}
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ font: '500 var(--fs-lg) var(--font-serif)', color: c.status === 'draft' ? 'var(--ink-3)' : 'var(--ink)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+            <div style={{ font: '500 var(--fs-lg) var(--font-serif)', color: c.status === 'draft' ? 'var(--ink-3)' : 'var(--ink)', overflow: 'hidden', ...(stacked ? { overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' } : { whiteSpace: 'nowrap', textOverflow: 'ellipsis' }) }}>
               {c.title || 'Без названия'}
             </div>
             {pct > 0 && (
@@ -503,14 +518,11 @@ function SortableChapterRow({
                 <div style={{ position: 'absolute', left: 0, top: 0, height: '100%', width: '100%', background: 'var(--accent)', borderRadius: 1, opacity: 0.7, transform: `scaleX(${pct / 100})`, transformOrigin: 'left', transition: 'transform 0.3s ease' }} />
               </div>
             )}
+            {/* Рядом с названием они оставляли ему около 60 px: «Глава,…», «Возвр…» (на планшете — у глав с POV). */}
+            {stacked && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 5 }}>{volume}{status}</div>}
           </div>
-          <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', marginTop: 4, flexShrink: 0, whiteSpace: 'nowrap' }}>
-            {c.words.toLocaleString('ru')} сл
-          </span>
-          <span
-            aria-label={c.status === 'done' ? 'Готово' : c.status === 'progress' ? 'В работе' : 'Черновик'}
-            style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', marginTop: 8, background: STATUS_COLOR[c.status] }}
-          />
+          {!stacked && volume}
+          {!stacked && status}
         </Link>
       )}
 
@@ -559,10 +571,10 @@ function SortableChapterRow({
           }}>
             {deleteConfirmFor === c.id ? (
               <div style={{ padding: '6px 8px' }}>
-                <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4 }}>
-                  {DELETE_CHAPTER_CONFIRM}
+                <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4, maxWidth: 360, overflowWrap: 'anywhere' }}>
+                  {deleteChapterQuestion(c.title)}
                 </div>
-                <div style={{ display: 'flex', gap: 4 }}>
+                <div className="inline-confirm">
                   <button
                     type="button"
                     onClick={() => void onDelete(c.id)}
@@ -571,7 +583,8 @@ function SortableChapterRow({
                   <button
                     type="button"
                     onClick={() => setDeleteConfirmFor(null)}
-                    style={{ flex: 1, fontSize: 'var(--fs-meta)', padding: '5px 0', background: 'var(--surface)', color: 'var(--ink-2)', border: 'none', borderRadius: 'var(--r-1)', cursor: 'pointer', font: '400 var(--fs-meta) var(--font-ui)' }}
+                    className="btn-inline-cancel"
+                    style={{ background: 'var(--surface)' }}
                   >Отмена</button>
                 </div>
               </div>
@@ -650,7 +663,7 @@ export default function Outline() {
   const { onCreate, onDelete, onRename, onDragEnd, onPovChanged, onRenumber, onTypeChange } = useOutlineMutations({
     bookId, userId: user?.id, chapters, navigate, setError,
   });
-  const { isMobile } = useResponsive();
+  const { isMobile, isTablet } = useResponsive();
   const [sbOpen, setSbOpen] = useState(false);
   const [renumbering, setRenumbering] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -827,6 +840,7 @@ export default function Outline() {
                           onPovChanged={onPovChanged}
                           setError={setError}
                           compact={isMobile}
+                          stacked={isTablet}
                           rankInfo={chapterRanks.get(c.id) ?? { id: c.id, type: 'regular', regularNumber: i + 1, displayNumber: String(i + 1).padStart(2, '0'), badgeLabel: `ГЛ. ${String(i + 1).padStart(2, '0')}`, tocNumber: `${i + 1}.` }}
                           onTypeChange={onTypeChange}
                         />

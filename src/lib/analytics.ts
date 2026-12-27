@@ -34,8 +34,9 @@ let recording = false;
 let cameByInvite = false;
 let lastUrl: string | null = null;
 
-// Параметры, которые нужны отчётам: рекламные метки, цели по адресу и раздел демо.
-const REPORTED_PARAM = /^(?:utm_\w+|yclid|gclid|plan|tab|view)$/;
+// Параметры, которые нужны отчётам: метки рекламы и поиска (ysclid Яндекс ставит на переходы из выдачи),
+// цели по адресу и раздел демо.
+const REPORTED_PARAM = /^(?:utm_\w+|yclid|ysclid|gclid|fbclid|etext|_openstat|plan|tab|view)$/;
 
 // Ключ книги, токены входа и сброса пароля, подпись платежа не уходят в Метрику и referer: по адресам
 // из счётчика потом ходит робот Яндекса. Список разрешающий, чтобы новый токен не утёк сам собой.

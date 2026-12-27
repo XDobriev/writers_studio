@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Dialog } from './Dialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { ErrorBanner } from './ErrorBanner';
 import { GenrePicker } from './GenrePicker';
@@ -58,6 +59,10 @@ export function OnboardingForkModal({
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // Паспорт в том виде, в каком окно открылось: с ним сравниваем, есть ли что терять.
+  const initialRef = useRef('');
+
   const prevIsOpenRef = useRef(false);
   const initialCoverRef = useRef(initialCover);
   initialCoverRef.current = initialCover;
@@ -74,19 +79,34 @@ export function OnboardingForkModal({
       setError(null);
       setLoading(false);
       setLoadingAction(null);
-      setBookTitle('');
-      setSelectedForm('novel');
-      setTargetWords(70000);
-      setGenres([]);
-      setCover(initialCoverRef.current || COVERS[0]);
+      const fields = {
+        bookTitle: '',
+        selectedForm: 'novel' as LiteraryFormId,
+        targetWords: 70000,
+        genres: [],
+        cover: initialCoverRef.current || COVERS[0],
+        seriesTransfer: initialSeriesTransferRef.current || INITIAL_SERIES_TRANSFER,
+      };
+      initialRef.current = JSON.stringify(fields);
+      setBookTitle(fields.bookTitle);
+      setSelectedForm(fields.selectedForm);
+      setTargetWords(fields.targetWords);
+      setGenres(fields.genres);
+      setCover(fields.cover);
       setUploadingCover(false);
       setCoverError(null);
-      setSeriesTransfer(initialSeriesTransferRef.current || INITIAL_SERIES_TRANSFER);
+      setSeriesTransfer(fields.seriesTransfer);
+      setConfirmDiscard(false);
     }
   }, [isOpen]);
 
+  // Esc, касание мимо окна и крестик легко задеть случайно; «Отмена» — осознанное решение, она не спрашивает.
   const requestClose = () => {
-    if (!loading) onClose();
+    if (loading) return;
+    const changed = uploadingCover
+      || JSON.stringify({ bookTitle, selectedForm, targetWords, genres, cover, seriesTransfer }) !== initialRef.current;
+    if (changed) setConfirmDiscard(true);
+    else onClose();
   };
 
   // Автофокус на поле названия при переходе к шагу паспорта книги
@@ -195,6 +215,7 @@ export function OnboardingForkModal({
   };
 
   return (
+    <>
     <Dialog
       open={isOpen}
       onClose={requestClose}
@@ -268,7 +289,7 @@ export function OnboardingForkModal({
         <button
           type="button"
           className="tb-btn"
-          onClick={onClose}
+          onClick={requestClose}
           disabled={loading}
           aria-label="Закрыть"
           style={{ width: 32, height: 32, flexShrink: 0 }}
@@ -797,5 +818,13 @@ export function OnboardingForkModal({
         </div>
       </div>
     </Dialog>
+    <ConfirmDialog
+      open={isOpen && confirmDiscard}
+      message={'Закрыть, не создав книгу?\nЗаполненный паспорт новой книги пропадёт.'}
+      confirmLabel="Не создавать"
+      onConfirm={() => { setConfirmDiscard(false); onClose(); }}
+      onCancel={() => setConfirmDiscard(false)}
+    />
+    </>
   );
 }

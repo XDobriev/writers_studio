@@ -140,6 +140,43 @@ describe('EditBookModal', () => {
     expect(save.disabled).toBe(false);
   });
 
+  const type = (input: HTMLInputElement, value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const escape = () => act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text)!;
+
+  it('Esc с несохранёнными правками сначала спрашивает', async () => {
+    const container = mount();
+    const title = container.querySelector('#edit-book-title') as HTMLInputElement;
+    type(title, 'Новое название');
+    escape();
+    expect(mockOnClose).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Закрыть без сохранения?');
+    escape();
+    expect(mockOnClose).not.toHaveBeenCalled();
+    expect(title.value).toBe('Новое название');
+    escape();
+    await act(async () => { button('Не сохранять').click(); });
+    expect(mockOnClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('без правок, с возвращённым прежним текстом и по «Отмена» закрывается сразу', () => {
+    const container = mount();
+    escape();
+    expect(mockOnClose).toHaveBeenCalledTimes(1);
+    const title = container.querySelector('#edit-book-title') as HTMLInputElement;
+    type(title, 'Другое');
+    type(title, 'Старое название');
+    escape();
+    expect(mockOnClose).toHaveBeenCalledTimes(2);
+    type(title, 'Другое');
+    act(() => button('Отмена').click());
+    expect(mockOnClose).toHaveBeenCalledTimes(3);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
   it('вызывает onDelete при нажатии «Удалить книгу»', () => {
     const container = mount();
     const deleteBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Удалить книгу'));

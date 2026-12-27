@@ -130,15 +130,16 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
     }
   }, [env, fail]);
 
+  /** Сбой бросает: его показывает окно подтверждения. */
   const onDeleteConnection = useCallback(async (id: string) => {
     if (!env) return;
     try {
       await connectionsMutations.remove(env, id);
     } catch (e) {
-      fail(e);
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections(env.bookId) });
+      throw e;
     }
-  }, [env, queryClient, fail]);
+  }, [env, queryClient]);
 
   // ── Background / template ─────────────────────────────────────────────────
 

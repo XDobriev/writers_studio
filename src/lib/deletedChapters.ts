@@ -2,6 +2,7 @@
 // Права и срок хранения проверяет БД (20261213120000_deleted_chapters.sql); здесь — вызовы и тексты.
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
+import { displayQuote, quoteStart } from './displayQuote';
 import { invalidateBookStats, invalidateChapterCharacterLinks, QUERY_KEYS } from './queries';
 import { offlineChapters } from './offlineEntities';
 import {
@@ -15,7 +16,9 @@ import {
 import { isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 
 /** Подтверждение удаления главы: в структуре, на доске и в боковой панели. */
-export const DELETE_CHAPTER_CONFIRM = 'Удалить главу? Её можно вернуть из корзины в течение 30 дней.';
+export function deleteChapterQuestion(title: string): string {
+  return `Удалить главу ${displayQuote(quoteStart(title, 60) || 'Без названия')}? Её можно вернуть из корзины в течение 30 дней.`;
+}
 
 export interface DeletedChapter {
   id: string;

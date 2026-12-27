@@ -95,6 +95,7 @@ describe('отношения по главам', () => {
     await act(async () => el.querySelector<HTMLButtonElement>('[aria-label^="Удалить связь"]')!.click());
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((b) => b.textContent === 'Удалить')!.click());
     const dialog = () => document.querySelector('[role="alertdialog"]')!;
+    expect(dialog().textContent).toMatch(/Удалить связь «[^»]+ — [^»]+»\?/); // корзин в списке много: видно, та ли
     expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(reason);
     await act(async () => [...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!.click());
 

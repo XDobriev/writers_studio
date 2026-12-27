@@ -27,7 +27,7 @@ vi.mock('../lib/auth', async (original) => ({
   useIsOfflineSession: () => false,
 }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
-vi.mock('../lib/deletedChapters', () => ({ DELETE_CHAPTER_CONFIRM: '', useDeletedChapters: () => ({ data: [] }) }));
+vi.mock('../lib/deletedChapters', () => ({ deleteChapterQuestion: () => '', useDeletedChapters: () => ({ data: [] }) }));
 vi.mock('../components/Chrome', () => ({ WithMode: ({ children }: { children: ReactNode }) => children, Sidebar: () => null }));
 
 import Timeline from './Timeline';

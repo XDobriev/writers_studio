@@ -3,11 +3,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RightPanel } from './RightPanel';
 import type { Character } from '../lib/characters';
 import type { ChapterMemberRow } from '../lib/crossrefs';
-import type { Note } from '../lib/notes';
+import { noteDeleteQuestion, type Note } from '../lib/notes';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({
@@ -225,6 +225,22 @@ describe('RightPanel: оживление блока «Персонажи гла�
     expect(rpc).toHaveBeenLastCalledWith('change_chapter_character_links', {
       p_chapter_ids: ['chap-1'], p_character_id: 'char-alexey', p_link: 'manual', p_enabled: false, p_replace: false,
     });
+  });
+
+  // Мутация React Query без сети по умолчанию ждёт её молча: кнопки блока не отвечали бы без объяснения.
+  it('без сети называет причину и не блокирует кнопки', async () => {
+    rpc.mockRejectedValue(new TypeError('Failed to fetch'));
+    onlineManager.setOnline(false);
+    try {
+      const el = mount();
+      act(() => button(el, 'Добавить персонажа').click());
+      await act(async () => button(el.querySelector<HTMLElement>('.rp-character-options')!, 'Анна Каренина').click());
+      // React Query сообщает об ошибке следующим тактом таймера, а не сразу после клика.
+      await vi.waitFor(() => expect(el.querySelector('[aria-label="Персонажи главы"] [role="alert"]')?.textContent).toMatch(/соединения/));
+      expect(button(el, 'Добавить персонажа').getAttribute('aria-disabled')).not.toBe('true');
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it('по Escape закрывает список и возвращает фокус на кнопку', () => {
@@ -529,5 +545,25 @@ describe('RightPanel: вкладка «Другая глава»', () => {
     expect(el.querySelector('#rp-panel-chapter')?.textContent).toContain('Чужой текст');
     expect(el.querySelector('#rp-panel-notes')).toBeNull();
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('noteDeleteQuestion', () => {
+  // Вопрос был один на все короткие заметки: промах по соседней карточке не заметить, а вернуть её нельзя.
+  it('короткая заметка видна в вопросе целиком, переносы строк не растягивают окно', () => {
+    expect(noteDeleteQuestion('  Маяк построил\n\nдед Анны. ')).toBe('Удалить заметку «Маяк построил дед Анны.»?\nЭто действие нельзя отменить.');
+  });
+
+  it('длинная обрезана по слову', () => {
+    const text = 'Проверить имя капитана. '.repeat(20);
+    const shown = noteDeleteQuestion(text).match(/«(.*)…»/)![1];
+    expect(shown.length).toBeLessThanOrEqual(120);
+    expect(text.startsWith(shown)).toBe(true);
+    expect(text.slice(shown.length)).toMatch(/^[ .]/); // не посередине слова
+    expect(noteDeleteQuestion('а'.repeat(500))).toContain(`«${'а'.repeat(120)}…»`);
+  });
+
+  it('пустая заметка — без пустых кавычек', () => {
+    expect(noteDeleteQuestion(' ')).toBe('Удалить заметку?\nЭто действие нельзя отменить.');
   });
 });

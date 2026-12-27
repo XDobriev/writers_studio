@@ -56,7 +56,8 @@ export interface UseOutlineMutationsOptions {
   draftScenes?: DraftScene[];
   navigate?: NavigateFunction;
   setError?: (msg: string) => void;
-  onCancelChapterSave?: (id: string, opts?: { clearOutbox?: boolean }) => void;
+  /** Возвращает «вернуть неотправленное» на случай, если удаление не состоится. */
+  onCancelChapterSave?: (id: string, opts?: { clearOutbox?: boolean }) => (() => void) | void;
   onCancelDraftSave?: (id: string, opts?: { clearOutbox?: boolean }) => void;
   onRebaseChapter?: (chapterId: string, updatedAt: string, words?: number) => void;
   /** Что редактор видел в сцене; без этого сверка перед удалением идёт со списком. */
@@ -139,8 +140,9 @@ export function useOutlineMutations({
     const seen = chapterSeenTexts?.(id) ?? [];
     // Решение синхронное: отмена автосохранения должна пройти до любого await.
     const useOfflinePath = isOfflineNow(env) || offlineChapters.isQueuedSync(id);
-    if (useOfflinePath) onCancelChapterSave?.(id, { clearOutbox: false });
-    else onCancelChapterSave?.(id);
+    const restoreUnsent = useOfflinePath
+      ? onCancelChapterSave?.(id, { clearOutbox: false })
+      : onCancelChapterSave?.(id);
     const prevChapters = queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId));
     const removedIndex = prevChapters ? prevChapters.findIndex((c) => c.id === id) : -1;
     const removedChapter = removedIndex >= 0 && prevChapters ? prevChapters[removedIndex] : undefined;
@@ -205,6 +207,7 @@ export function useOutlineMutations({
         if (prevContent !== undefined) {
           queryClient.setQueryData(QUERY_KEYS.chapterContent(id), prevContent);
         }
+        restoreUnsent?.();
         invalidateChaptersCache(queryClient, bookId);
         return false;
       }

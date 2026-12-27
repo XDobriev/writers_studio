@@ -10,6 +10,7 @@ import { stripSoftHyphensFromHtml } from './RichEditor';
 import { invalidateBookStats, QUERY_KEYS } from '../lib/queries';
 import type { RestoreHold } from '../lib/useChapterAutosave';
 import { toUserMessage } from '../lib/errors';
+import { formatDay } from '../lib/dates';
 
 type WordDiff = { type: 'same' | 'added' | 'removed'; text: string };
 type ParaDiff = { type: 'same'; text: string } | { type: 'changed'; parts: WordDiff[] } | { type: 'added'; text: string } | { type: 'removed'; text: string };
@@ -401,7 +402,7 @@ function formatDate(iso: string): string {
   const time = d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
   if (d.toDateString() === now.toDateString()) return `Сегодня, ${time}`;
   if (d.toDateString() === yesterday.toDateString()) return `Вчера, ${time}`;
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long' }) + `, ${time}`;
+  return `${formatDay(iso, 'long', now)}, ${time}`;
 }
 
 function formatDateFull(iso: string): string {

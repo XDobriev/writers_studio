@@ -244,6 +244,15 @@ describe('Export page (G-9: интерактивный предпросмотр 
     expect(downloadBtn.textContent).not.toContain('(Pro)');
   });
 
+  it('длинное название не вытесняет настройки: в шапке две строки, объём над ним, целиком — в метаданных', () => {
+    const el = mount();
+    const heading = el.querySelector<HTMLElement>('.export-header h2')!;
+    expect(heading.textContent).toBe('Повелитель Ветра'); // без объёма: его срезало бы вместе с хвостом названия
+    expect(heading.style.webkitLineClamp).toBe('2');
+    expect(el.querySelector('.export-header__title')!.firstElementChild!.textContent).toMatch(/^Экспорт книги · .+ сло/);
+    expect(el.querySelector('.export-settings-col')!.textContent).toContain('НазваниеПовелитель Ветра');
+  });
+
   it('карточка «Автор» целиком ведёт в поле ввода', async () => {
     const el = mount();
     const input = el.querySelector<HTMLInputElement>('input[aria-label="Автор"]')!;

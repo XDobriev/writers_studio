@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from './Dialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { ErrorBanner } from './ErrorBanner';
 import { GenrePicker } from './GenrePicker';
@@ -43,6 +44,9 @@ export function EditBookModal({
   const [coverError, setCoverError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // Поля в том виде, в каком окно открылось: с ними сравниваем, есть ли что терять.
+  const initialRef = useRef<string | null>(null);
 
   const prevIsOpenRef = useRef(false);
   const lastBookIdRef = useRef<string | null>(null);
@@ -58,11 +62,20 @@ export function EditBookModal({
 
     if (book && (!wasOpen || lastBookIdRef.current !== book.id)) {
       lastBookIdRef.current = book.id;
-      setTitle(book.title || '');
-      setAuthor(book.author || defaultAuthor || '');
-      setGenres(book.genres ?? (book.genre ? [book.genre] : []));
-      setGoal(book.goal || 0);
-      setCover(book.cover || COVERS[0]);
+      const fields = {
+        title: book.title || '',
+        author: book.author || defaultAuthor || '',
+        genres: book.genres ?? (book.genre ? [book.genre] : []),
+        goal: book.goal || 0,
+        cover: book.cover || COVERS[0],
+      };
+      initialRef.current = JSON.stringify(fields);
+      setTitle(fields.title);
+      setAuthor(fields.author);
+      setGenres(fields.genres);
+      setGoal(fields.goal);
+      setCover(fields.cover);
+      setConfirmDiscard(false);
       setError(null);
       setSaving(false);
       setUploadingCover(false);
@@ -70,8 +83,12 @@ export function EditBookModal({
     }
   }, [isOpen, book, defaultAuthor]);
 
+  // Esc, касание мимо окна и крестик легко задеть случайно; «Отмена» — осознанное решение, она не спрашивает.
   const requestClose = () => {
-    if (!saving) onClose();
+    if (saving) return;
+    const changed = uploadingCover || JSON.stringify({ title, author, genres, goal, cover }) !== initialRef.current;
+    if (changed) setConfirmDiscard(true);
+    else onClose();
   };
 
   const handleCoverFileSelect = async (file: File) => {
@@ -117,6 +134,7 @@ export function EditBookModal({
   };
 
   return (
+    <>
     <Dialog
       open={isOpen && !!book}
       onClose={requestClose}
@@ -166,7 +184,7 @@ export function EditBookModal({
         <button
           type="button"
           className="tb-btn"
-          onClick={onClose}
+          onClick={requestClose}
           disabled={saving}
           aria-label="Закрыть"
           style={{ width: 32, height: 32, flexShrink: 0 }}
@@ -312,5 +330,13 @@ export function EditBookModal({
         </div>
       </div>
     </Dialog>
+    <ConfirmDialog
+      open={isOpen && confirmDiscard}
+      message={'Закрыть без сохранения?\nИзменения в паспорте книги пропадут.'}
+      confirmLabel="Не сохранять"
+      onConfirm={() => { setConfirmDiscard(false); onClose(); }}
+      onCancel={() => setConfirmDiscard(false)}
+    />
+    </>
   );
 }

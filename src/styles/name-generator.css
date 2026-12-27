@@ -19,10 +19,12 @@
 .ngen .ngen__list button:hover { background: var(--surface); }
 .ngen .ngen__list button[aria-pressed="true"] { background: var(--surface-3); }
 
-.ngen__chosen--on { position: sticky; bottom: 0; }
+/* Пока на баннер о куки не ответили, панель стоит над ним: под ним выбор имени выглядел как «ничего не произошло». */
+.ngen__chosen--on { position: sticky; bottom: var(--cookie-banner-space, 0px); }
 .ngen__chosen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; min-height: 77px; padding: 16px 18px; border-top: 1px solid var(--border); background: var(--bg-deep); }
 .ngen__chosen b { font: 600 var(--fs-display-sm)/1.2 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; }
 .ngen__chosen p { margin: 0; font: 400 var(--fs-md)/1.5 var(--font-ui); color: var(--ink-2); }
+.ngen .ngen__chosen .asheet__error { flex: 1 1 100%; padding: 0; border: 0; color: var(--danger); }
 
 @media (max-width: 1023px) {
   .ngen .ngen__list { grid-template-columns: repeat(3, minmax(0, 1fr)); }

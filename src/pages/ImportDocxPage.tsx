@@ -1,5 +1,5 @@
 // Поисковая страница «Импорт рукописи из Word (DOCX)» (G-22).
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PublicPage } from '../components/PublicPage';
 import { trackGoal } from '../lib/analytics';
@@ -36,6 +36,11 @@ export default function ImportDocxPage() {
   const listed = book && (allChapters ? book.chapters : book.chapters.slice(0, VISIBLE_CHAPTERS));
   const picker = useRef<HTMLElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
+
+  // На телефоне сообщение встаёт ниже края экрана или под баннер куки: без прокрутки кнопка будто не сработала.
+  const revealMessage = useCallback((message: HTMLElement | null) => {
+    if (message && window.matchMedia?.('(max-width: 700px)').matches) picker.current?.scrollIntoView({ block: 'start' });
+  }, []);
 
   // Нижняя кнопка: к выбору файла, а когда он уже выбран — к сохранению.
   const toPicker = () => {
@@ -86,9 +91,9 @@ export default function ImportDocxPage() {
             : <>DOCX, TXT, Markdown, FB2 и EPUB до 20 МБ<span className="idocx__drag">, можно перетащить сюда</span>. Файл читает ваш браузер, на сервер он не уходит.</>}
         </p>
 
-        {error && <p className="idocx__error" role="alert">{error}</p>}
+        {error && <p ref={revealMessage} className="idocx__error" role="alert">{error}</p>}
         {notice && (
-          <div className="idocx__notice" role="alert">
+          <div ref={revealMessage} className="idocx__notice" role="alert">
             <p>{notice}</p>
             <button type="button" className="btn" onClick={manuscript.proceed}>Продолжить</button>
           </div>

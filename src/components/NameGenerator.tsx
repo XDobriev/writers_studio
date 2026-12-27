@@ -151,10 +151,11 @@ export function NameGenerator() {
           ))}
         </ul>
 
-        {error && <p className="asheet__error" role="alert">{error}</p>}
         <div className={chosen ? 'ngen__chosen ngen__chosen--on' : 'ngen__chosen'}>
           {chosen ? (
             <>
+              {/* В панели, а не над ней: панель прилипает к низу экрана, и сообщение осталось бы под краем. */}
+              {error && <p className="asheet__error" role="alert">{error}</p>}
               <b>{chosen}</b>
               <div className="asheet__actions">
                 <button type="button" className="btn" onClick={() => void copy()}>{copied ? 'Скопировано' : 'Скопировать'}</button>
