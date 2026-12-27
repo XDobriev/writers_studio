@@ -30,7 +30,7 @@ import { listChapters } from '../lib/chapters';
 import { readDraft } from '../lib/chapterDrafts';
 import { isBookOwner } from '../lib/collaborators';
 import { listAllCharacters } from '../lib/characters';
-import { listOutboxItems } from '../lib/offlineStore';
+import { waitForOutbox } from '../lib/outboxWait';
 import { generateMapPngBuffer } from '../lib/mapExport';
 import { plural } from '../lib/i18n';
 import { todayLocalISODate } from '../lib/dates';
@@ -190,8 +190,8 @@ export default function Export() {
     const selectedIds = new Set(selectedChapters.map((c) => c.id));
     try {
       // До чтения с сервера: правка, ушедшая между двумя запросами, в файл уже попадёт.
-      const queued = new Set((await listOutboxItems(bookId))
-        .filter((item) => item.kind === 'chapter_create' || item.kind === 'chapter_update')
+      const queued = new Set((await waitForOutbox(bookId, (item) =>
+        (item.kind === 'chapter_create' || item.kind === 'chapter_update') && selectedIds.has(item.entityId)))
         .map((item) => item.entityId));
       const [full, charactersList] = await Promise.all([
         listChapters(bookId),

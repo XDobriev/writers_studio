@@ -13,7 +13,7 @@ import type { Book } from '../lib/supabase';
 import type { Profile } from '../lib/profiles';
 import type { Location } from '../lib/locations';
 import { writeDraft } from '../lib/chapterDrafts';
-import { clearOfflineStore, upsertOutboxItem, type OutboxItem } from '../lib/offlineStore';
+import { clearOfflineStore, removeOutboxItem, upsertOutboxItem, type OutboxItem } from '../lib/offlineStore';
 
 let mockProfile: Profile | null = null;
 let mockLocations: Location[] = [];
@@ -388,7 +388,11 @@ describe('Export page: правки, не дошедшие до сервера',
     vi.mocked(listChapters).mockResolvedValue([{ ...dummyChapters[0], content: '<p>Старый</p>' }] as unknown as Chapter[]);
     const el = mount();
     const button = () => el.querySelector('.export-footer-actions .btn--primary') as HTMLButtonElement;
-    await act(async () => { button().click(); });
+    vi.useFakeTimers();
+    try {
+      await act(async () => { button().click(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(11_000); }); // дольше, чем экспорт ждёт отправку
+    } finally { vi.useRealTimers(); }
     await vi.waitFor(() => expect(button().disabled).toBe(false));
     return el;
   };
@@ -397,6 +401,26 @@ describe('Export page: правки, не дошедшие до сервера',
     localStorage.clear();
     await clearOfflineStore();
     vi.unstubAllGlobals();
+  });
+
+  // Перешли к экспорту сразу после набора: фоновая отправка заканчивает через секунду.
+  it('правка ещё отправляется: экспорт дожидается её и берёт новый текст', async () => {
+    vi.mocked(downloadText).mockClear();
+    await queue({});
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+    let onServer = '<p>Старый</p>';
+    vi.mocked(listChapters).mockImplementation(async () => [{ ...dummyChapters[0], content: onServer }] as unknown as Chapter[]);
+    const el = mount();
+    const button = el.querySelector('.export-footer-actions .btn--primary') as HTMLButtonElement;
+    await act(async () => { button.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    expect(button.disabled).toBe(true);
+    expect(downloadText).not.toHaveBeenCalled();
+    onServer = '<p>Новый</p>';
+    await act(async () => { await removeOutboxItem('chapter:ch-1'); });
+    await vi.waitFor(() => expect(downloadText).toHaveBeenCalled());
+    expect(vi.mocked(downloadText).mock.calls[0][0]).toContain('Новый');
+    expect(el.querySelector('[role="alert"]')).toBeNull();
   });
 
   it.each([
