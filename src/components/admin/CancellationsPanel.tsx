@@ -67,7 +67,7 @@ export function CancellationsPanel({ data }: Props) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: entry.comment ? 5 : 0 }}>
               <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {CANCEL_REASON_LABELS[entry.reason] ?? entry.reason}
+                {entry.plan === 'pro_pause' && 'Пауза: '}{CANCEL_REASON_LABELS[entry.reason] ?? entry.reason}
               </span>
               <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)', flexShrink: 0 }}>
                 {fmtDate(entry.created_at)}
