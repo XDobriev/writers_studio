@@ -160,10 +160,14 @@ for (const { path, out } of ROUTES) {
     await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
     // Ждём рендера самой страницы (h1), а не промежуточного Suspense-спиннера
     await page.waitForSelector('#root h1', { timeout: 10_000 });
-    // Активируем whileInView-секции, чтобы в статическом HTML не оставались блоки с opacity: 0
+    // Прокрутка и ожидание: в статическом HTML не должно остаться блоков с opacity: 0
     await revealAllScrollSections(page);
     // Vite 8 вставляет modulepreload ленивых чанков с абсолютным href — origin этого
     // preview-сервера попал бы в прод-HTML (у посетителей — ERR_CONNECTION_REFUSED).
+    // Доска лендинга грузит перетаскивание, только когда её прокрутили: предзагрузка отдала бы его всем.
+    await page.evaluate(() => document.querySelectorAll('link[rel="modulepreload"]').forEach((l) => {
+      if (/\/(vendor-dnd|LandingBoardLive|dndAccessibility)-/.test(l.href)) l.remove();
+    }));
     const html = (await page.content()).split(base + '/').join('/');
     const outPath = join(DIST, out);
     mkdirSync(dirname(outPath), { recursive: true });

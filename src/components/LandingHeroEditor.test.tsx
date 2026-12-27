@@ -39,6 +39,8 @@ afterEach(() => {
 const frame = () => host.querySelector<HTMLElement>('.lnd-hero-frame')!;
 const name = () => host.querySelector<HTMLButtonElement>('.lnd-hero-name')!;
 const card = () => host.querySelector('.ym-hide-content');
+const openDemo = () => host.querySelector<HTMLAnchorElement>('.lnd-hero-open')!;
+const escape = (target: Element) => act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
 
 /** jsdom не знает PointerEvent: событие мыши с типом указателя React принимает так же. */
 function pointer(type: string, target: Element, pointerType: 'mouse' | 'touch', relatedTarget: EventTarget | null = null) {
@@ -86,32 +88,36 @@ describe('LandingHeroEditor', () => {
     expect(card()).not.toBeNull();
   });
 
-  it('касание мимо имени закрывает, по имени открывает; прокрутка ничего не меняет', () => {
-    tap(frame());
-    expect(card()).toBeNull();
-    act(() => { window.dispatchEvent(new Event('scroll')); });
+  it('касание имени открывает карточку и не уводит в демо', () => {
+    escape(frame());
     expect(card()).toBeNull();
     tap(name());
     expect(card()).not.toBeNull();
     // После касания браузер шлёт pointerout: карточка от него не меняется.
-    tap(frame());
     pointer('pointerout', frame(), 'touch', document.body);
     wait();
-    expect(card()).toBeNull();
+    expect(card()).not.toBeNull();
+    expect(path).toBe('/');
+  });
+
+  it('нажатие на окно мимо имени открывает редактор в демо', () => {
+    tap(openDemo());
+    expect(path).toBe('/demo');
+    expect(search).toBe('');
   });
 
   it('с клавиатуры имя открывает, Escape закрывает', () => {
-    act(() => { frame().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    escape(frame());
     expect(card()).toBeNull();
     click(name()); // Enter и пробел на кнопке браузер превращает в click
     expect(card()).not.toBeNull();
-    act(() => { name().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    escape(name());
     expect(card()).toBeNull();
   });
 
   it('первая карточка стоит без анимации, открытая заново появляется с ней', () => {
     expect((card() as HTMLElement).style.animation).toBe('');
-    tap(frame());
+    escape(frame());
     tap(name());
     expect((card() as HTMLElement).style.animation).toContain('toast-in');
   });

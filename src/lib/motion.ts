@@ -37,35 +37,10 @@ export const dropdownVariants: Variants = {
 
 export const heroContainerVariants: Variants = {
   initial: {},
-  animate: { transition: { staggerChildren: 0.15, delayChildren: 0.1 } },
+  animate: { transition: { staggerChildren: 0.05 } },
 };
 
 export const heroItemVariants: Variants = {
   initial: { opacity: 0, y: 28 },
-  animate: { opacity: 1, y: 0, transition: springLanding },
-};
-
-export const featTextVariants: Variants = {
-  initial: { opacity: 0, x: -36 },
-  animate: { opacity: 1, x: 0, transition: { ...springLanding, delay: 0 } },
-};
-
-export const featMockVariants: Variants = {
-  initial: { opacity: 0, x: 36 },
-  animate: { opacity: 1, x: 0, transition: { ...springLanding, delay: 0.12 } },
-};
-
-export const featTextVariantsRev: Variants = {
-  initial: { opacity: 0, x: 36 },
-  animate: { opacity: 1, x: 0, transition: { ...springLanding, delay: 0 } },
-};
-
-export const featMockVariantsRev: Variants = {
-  initial: { opacity: 0, x: -36 },
-  animate: { opacity: 1, x: 0, transition: { ...springLanding, delay: 0.12 } },
-};
-
-export const revealVariants: Variants = {
-  initial: { opacity: 0, y: 44 },
   animate: { opacity: 1, y: 0, transition: springLanding },
 };
