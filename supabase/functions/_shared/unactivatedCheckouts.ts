@@ -9,7 +9,17 @@ const MINUTE = 60_000;
 /** Робокасса повторяет ResultURL около 4 минут: раньше счёт ещё может подтвердиться сам. */
 const SETTLE_MS = 10 * MINUTE;
 const LOOKBACK_MS = 90 * 24 * 60 * MINUTE;
-const MAX_INVOICES = 40;
+/** За запуск: самые новые счета и столько же из остальных по кругу, иначе до старой ссылки очередь не дойдёт. */
+const BATCH = 20;
+/** Шаг pg_cron: номер запуска выбирает следующую порцию. */
+const RUN_EVERY = 15 * MINUTE;
+
+function invoicesForRun(all: Invoice[], now: Date): Invoice[] {
+  const rest = all.slice(BATCH);
+  const pages = Math.max(1, Math.ceil(rest.length / BATCH));
+  const page = Math.floor(now.getTime() / RUN_EVERY) % pages;
+  return [...all.slice(0, BATCH), ...rest.slice(page * BATCH, (page + 1) * BATCH)];
+}
 
 type Invoice = { id: string; inv_id: string; user_id: string | null; plan: PaidPlan; amount: number };
 
@@ -25,7 +35,7 @@ export async function alertUnactivatedCheckouts(
     .eq('source', 'checkout').is('confirmed_at', null)
     .gt('paid_at', new Date(now.getTime() - LOOKBACK_MS).toISOString())
     .lt('paid_at', new Date(now.getTime() - SETTLE_MS).toISOString())
-    .order('paid_at', { ascending: false }).limit(MAX_INVOICES);
+    .order('paid_at', { ascending: false });
   if (error) {
     console.error('[checkout-check] query failed:', error.message);
     return;
@@ -55,7 +65,7 @@ export async function alertUnactivatedCheckouts(
     if (auditError) console.error('[checkout-check] audit failed:', auditError.message);
   };
 
-  const results = await Promise.allSettled(((data ?? []) as Invoice[]).map(check));
+  const results = await Promise.allSettled(invoicesForRun((data ?? []) as Invoice[], now).map(check));
   for (const result of results) {
     if (result.status === 'rejected') {
       console.error('[checkout-check] failed:', result.reason instanceof Error ? result.reason.message : 'unknown');

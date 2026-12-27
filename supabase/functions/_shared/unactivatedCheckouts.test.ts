@@ -17,10 +17,11 @@ interface Db {
   /** Счёт при повторном чтении уже подтверждён. */
   confirmedMeanwhile?: boolean;
   alerted?: boolean;
+  now?: Date;
 }
 
 /** Настоящий клиент Supabase, подменён только fetch. */
-async function run({ invoices = [invoice], confirmedMeanwhile = false, alerted = false }: Db = {}) {
+async function run({ invoices = [invoice], confirmedMeanwhile = false, alerted = false, now = NOW }: Db = {}) {
   const queries: URL[] = [];
   const audit: Array<Record<string, unknown>> = [];
   const db = createClient('https://project.example.test', 'service-key', {
@@ -39,7 +40,7 @@ async function run({ invoices = [invoice], confirmedMeanwhile = false, alerted =
       },
     },
   });
-  await alertUnactivatedCheckouts(db as never, 'shop', 'pw2', NOW);
+  await alertUnactivatedCheckouts(db as never, 'shop', 'pw2', now);
   return { audit, queries };
 }
 
@@ -108,6 +109,20 @@ describe('оплата с сайта без включённого тарифа'
   it('база не ответила — планировщик не падает', async () => {
     await expect(run({ invoices: Response.json({ message: 'boom' }, { status: 500 }) })).resolves.toBeTruthy();
     expect(notifyOwner).not.toHaveBeenCalled();
+  });
+
+  it('старый счёт не теряется за новыми: за несколько запусков проверены все, за раз не больше 40', async () => {
+    const invoices = Array.from({ length: 95 }, (_, i) => ({ ...invoice, id: `p${i}`, inv_id: String(i) }));
+    fetchOpState.mockResolvedValue(null);
+    const seen = new Set<string>();
+    for (let n = 0; n < 4; n++) {
+      fetchOpState.mockClear();
+      await run({ invoices, now: new Date(NOW.getTime() + n * 15 * 60_000) });
+      expect(fetchOpState.mock.calls.length).toBeLessThanOrEqual(40);
+      expect(fetchOpState).toHaveBeenCalledWith('shop', '0', 'pw2');
+      fetchOpState.mock.calls.forEach(([, invId]) => seen.add(invId));
+    }
+    expect(seen.size).toBe(95);
   });
 
   it('сбой на одном счёте не мешает сообщить о другом', async () => {
