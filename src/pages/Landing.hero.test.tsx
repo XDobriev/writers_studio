@@ -14,13 +14,6 @@ vi.mock('../components/LandingPricingSection', () => ({ LandingPricing: () => nu
 
 import Landing from './Landing';
 
-(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-  takeRecords() { return []; }
-};
-
 let root: Root;
 let host: HTMLDivElement;
 

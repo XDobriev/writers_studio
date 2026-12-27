@@ -31,7 +31,6 @@ export function SpotlightButton({ to, children, className = '', style, onClick }
       className={`spotlight-btn ${className}`}
       style={style}
       onMouseMove={handleMouseMove}
-      whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       transition={{ type: 'spring', stiffness: 400, damping: 25 }}
       onClick={onClick}

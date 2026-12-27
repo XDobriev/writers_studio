@@ -20,13 +20,6 @@ vi.mock('../lib/checkout', () => ({
 
 import { LandingPricing } from './LandingPricingSection';
 
-(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-  takeRecords() { return []; }
-};
-
 window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
 
 let url = '';

@@ -14,14 +14,6 @@ import Landing from './Landing';
 import { PageMotion } from '../components/PageMotion';
 import { settlePrerender } from '../lib/prerendered';
 
-// whileInView у секций ниже героя; в jsdom IntersectionObserver нет, а нас интересует только первый экран.
-(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-  takeRecords() { return []; }
-};
-
 let root: Root;
 let host: HTMLDivElement;
 

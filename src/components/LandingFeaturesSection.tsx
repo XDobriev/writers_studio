@@ -1,10 +1,4 @@
 import { type ReactNode, useState } from 'react';
-import { motion } from 'framer-motion';
-import {
-  featTextVariants, featMockVariants,
-  featTextVariantsRev, featMockVariantsRev,
-  revealVariants,
-} from '../lib/motion';
 import { SectionLabel } from './LandingSectionLabel';
 import { useMediaQuery } from '../lib/useResponsive';
 
@@ -352,7 +346,7 @@ function MockStudioFull() {
               key={m}
               onClick={() => setMode(m)}
               tabIndex={-1}
-              style={{ height: 26, padding: '0 11px', borderRadius: 5, display: 'flex', alignItems: 'center', gap: 5, font: '500 var(--fs-meta) var(--font-ui)', color: mode === m ? 'var(--ink)' : 'var(--ink-4)', background: mode === m ? 'var(--surface)' : 'transparent', border: mode === m ? '1px solid var(--border-soft)' : '1px solid transparent', cursor: 'pointer', transition: 'all 150ms', flexShrink: 0 }}
+              style={{ height: 26, padding: '0 11px', borderRadius: 5, display: 'flex', alignItems: 'center', gap: 5, font: '500 var(--fs-meta) var(--font-ui)', color: mode === m ? 'var(--ink)' : 'var(--ink-4)', background: mode === m ? 'var(--surface)' : 'transparent', border: mode === m ? '1px solid var(--border-soft)' : '1px solid transparent', cursor: 'pointer', transition: 'background var(--dur-hover), color var(--dur-hover), border-color var(--dur-hover)', flexShrink: 0 }}
             >
               {mode === m && <span style={{ width: 5, height: 5, borderRadius: 'var(--r-full)', background: 'var(--accent)', display: 'inline-block' }} />}
               {m}
@@ -361,7 +355,7 @@ function MockStudioFull() {
         </div>
 
         {/* Layout */}
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isNarrow ? '1fr' : MODE_COLUMNS[mode], minHeight: 0, position: 'relative', transition: 'grid-template-columns 220ms ease-out', overflow: 'hidden' }}>
+        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isNarrow ? '1fr' : MODE_COLUMNS[mode], minHeight: 0, position: 'relative', overflow: 'hidden' }}>
           {isNarrow ? (
             <>
               <MockPaper wide={mode === 'Фокус'} />
@@ -485,7 +479,7 @@ function MockWorld() {
 function BrowserMock({ children, mockHeight = 380 }: { children: ReactNode; mockHeight?: number }) {
   return (
     <div data-theme="dark">
-    <div className="lnd-browser-mock" style={{ borderRadius: 14, overflow: 'hidden', background: 'var(--bg-deep)', border: '1px solid var(--border)', boxShadow: '0 0 0 1px var(--border), 0 24px 72px oklch(0 0 0 / 0.55), 0 0 56px oklch(0.63 0.16 30 / 0.07)' }}>
+    <div style={{ borderRadius: 14, overflow: 'hidden', background: 'var(--bg-deep)', border: '1px solid var(--border)', boxShadow: '0 0 0 1px var(--border), 0 24px 72px oklch(0 0 0 / 0.55), 0 0 56px oklch(0.63 0.16 30 / 0.07)' }}>
       <div style={{ height: 32, background: 'oklch(0.20 0.014 50)', display: 'flex', alignItems: 'center', padding: '0 12px', gap: 6, borderBottom: '1px solid var(--border-soft)' }}>
         <span style={{ width: 11, height: 11, borderRadius: 'var(--r-full)', background: 'oklch(0.62 0.16 25)' }} />
         <span style={{ width: 11, height: 11, borderRadius: 'var(--r-full)', background: 'oklch(0.78 0.12 80)' }} />
@@ -500,19 +494,13 @@ function BrowserMock({ children, mockHeight = 380 }: { children: ReactNode; mock
 
 function FeatureRowFull({ headline, body, mock }: { headline: string; body: string; mock: ReactNode }) {
   return (
-    <motion.div
-      className="lnd-feat-row-full"
-      variants={revealVariants}
-      initial="initial"
-      whileInView="animate"
-      viewport={{ once: true, margin: '-80px' }}
-    >
+    <div className="lnd-feat-row-full">
       <div style={{ marginBottom: 36, maxWidth: 700 }}>
         <h3 style={{ font: '600 clamp(24px,3vw,38px)/1.1 var(--font-serif)', letterSpacing: '-0.015em', marginBottom: 16, color: 'var(--ink)' }}>{headline}</h3>
         <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 580 }}>{body}</p>
       </div>
       <div aria-hidden="true">{mock}</div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -524,29 +512,24 @@ function FeatureRow({ headline, body, mock, reverse, noBrowserChrome, mockHeight
   largeHeadline?: boolean;
 }) {
   return (
-    <motion.div
-      className={`lnd-feat-row${reverse ? ' lnd-feat-row--rev' : ''}`}
-      initial="initial"
-      whileInView="animate"
-      viewport={{ once: true, margin: '-80px' }}
-    >
-      <motion.div variants={reverse ? featTextVariantsRev : featTextVariants}>
+    <div className={`lnd-feat-row${reverse ? ' lnd-feat-row--rev' : ''}`}>
+      <div>
         <h3 style={{ font: `600 ${largeHeadline ? 'clamp(28px,3.5vw,48px)' : 'clamp(24px,3vw,38px)'}/1.1 var(--font-serif)`, letterSpacing: '-0.015em', marginBottom: 18, color: 'var(--ink)' }}>{headline}</h3>
         <p style={{ font: '400 var(--fs-lg)/1.65 var(--font-serif)', color: 'var(--ink-2)', maxWidth: 480 }}>{body}</p>
-      </motion.div>
-      <motion.div variants={reverse ? featMockVariantsRev : featMockVariants} aria-hidden="true">
+      </div>
+      <div aria-hidden="true">
         {noBrowserChrome
           ? (
             <div data-theme="dark">
-              <div className="lnd-browser-mock" style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', boxShadow: '0 0 0 1px var(--border), 0 24px 72px oklch(0 0 0 / 0.55)', height: mockHeight ?? 380 }}>
+              <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--border)', boxShadow: '0 0 0 1px var(--border), 0 24px 72px oklch(0 0 0 / 0.55)', height: mockHeight ?? 380 }}>
                 {mock}
               </div>
             </div>
           )
           : <BrowserMock mockHeight={mockHeight}>{mock}</BrowserMock>
         }
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }
 

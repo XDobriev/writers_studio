@@ -1,10 +1,10 @@
-import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
 import { Icon } from '../components/Icon';
 import { LogoMark } from '../components/LogoMark';
-import { heroContainerVariants, heroItemVariants, revealVariants } from '../lib/motion';
+import { heroContainerVariants, heroItemVariants } from '../lib/motion';
 import { SpotlightButton } from '../components/SpotlightButton';
 import { LandingHeroEditor } from '../components/LandingHeroEditor';
 import { LandingFeatures } from '../components/LandingFeaturesSection';
@@ -327,31 +327,10 @@ function LandingFAQ() {
 // ─── CTA ──────────────────────────────────────────────────────────────────────
 
 function LandingCTA() {
-  const decoRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = decoRef.current;
-    if (!el) return;
-    const onScroll = () => {
-      const rect = el.parentElement!.getBoundingClientRect();
-      const centerOffset = (window.innerHeight / 2 - rect.top - rect.height / 2) * 0.25;
-      el.style.transform = `translateY(calc(-50% + ${centerOffset}px)) rotate(-8deg)`;
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
   return (
     <section style={{ padding: 'clamp(48px,12vw,140px) clamp(20px,4vw,56px)', background: 'var(--bg-deep)', borderTop: '1px solid var(--border-soft)', position: 'relative', overflow: 'hidden' }}>
-      <div ref={decoRef} className="lnd-cta-deco" style={{ position: 'absolute', right: -100, top: '50%', transform: 'translateY(-50%) rotate(-8deg)', color: 'var(--surface-2)', pointerEvents: 'none', letterSpacing: '-0.04em', userSelect: 'none' }} aria-hidden="true">книга</div>
-      <motion.div
-        style={{ position: 'relative', maxWidth: 880, margin: '0 auto', textAlign: 'center' }}
-        variants={revealVariants}
-        initial="initial"
-        whileInView="animate"
-        viewport={{ once: true, margin: '-80px' }}
-      >
+      <div className="lnd-cta-deco" style={{ position: 'absolute', right: -100, top: '50%', transform: 'translateY(-50%) rotate(-8deg)', color: 'var(--surface-2)', pointerEvents: 'none', letterSpacing: '-0.04em', userSelect: 'none' }} aria-hidden="true">книга</div>
+      <div style={{ position: 'relative', maxWidth: 880, margin: '0 auto', textAlign: 'center' }}>
         <h2 style={{ font: '600 clamp(44px,6vw,76px)/1.02 var(--font-serif)', letterSpacing: '-0.022em', marginBottom: 24, color: 'var(--ink)' }}>
           Садитесь за свою <em style={{ fontWeight: 500, color: 'var(--accent-2)' }}>книгу</em><br />сегодня вечером
         </h2>
@@ -366,7 +345,7 @@ function LandingCTA() {
             Попробовать без регистрации
           </Link>
         </div>
-      </motion.div>
+      </div>
     </section>
   );
 }

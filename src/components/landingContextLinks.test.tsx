@@ -13,12 +13,6 @@ import Landing from '../pages/Landing';
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null, initializing: false }) }));
 vi.mock('./LandingPricingSection', () => ({ LandingPricing: () => null }));
 
-(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-  takeRecords() { return []; }
-};
 window.matchMedia ??= ((query: string) => ({
   matches: false, media: query, addEventListener() {}, removeEventListener() {},
 })) as unknown as typeof window.matchMedia;
