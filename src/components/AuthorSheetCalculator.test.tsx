@@ -14,7 +14,7 @@ vi.mock('../lib/analytics', () => ({ trackGoal }));
 import { AuthorSheetCalculator } from './AuthorSheetCalculator';
 
 const manuscript = (title: string, over: Partial<MeasuredManuscript> = {}): MeasuredManuscript => ({
-  title, needsPro: false, chars: 80_000, words: 12_000,
+  title, needsPro: false, hasNotes: false, chars: 80_000, words: 12_000,
   chapters: [
     { title: 'Первая', html: '<p>Текст первой</p>', chars: 60_000, words: 9_000 },
     { title: 'Вторая', html: '<p>Текст второй</p>', chars: 20_000, words: 3_000 },
@@ -79,6 +79,38 @@ describe('калькулятор авторских листов', () => {
     expect(text()).toContain('Северный архив');
     await type('');
     expect(answer()).toContain('—');
+  });
+
+  it('в примере сумма глав сходится с ответом', () => {
+    const volumes = [...host.querySelectorAll('.asheet__volume')].map((v) => Number(v.textContent!.replace(',', '.')));
+    expect(volumes.reduce((sum, v) => sum + v, 0)).toBeCloseTo(7.8, 5);
+  });
+
+  it('о стихах сказано рядом с ответом, до рукописи', () => {
+    expect(host.querySelector('.asheet__bar')!.textContent).toContain('700 строк');
+  });
+
+  it('очищенное поле возвращает объём открытого файла', async () => {
+    await choose('Роман.docx');
+    const input = host.querySelector<HTMLInputElement>('#asheet-chars')!;
+    await act(async () => { input.focus(); });
+    await type('400000');
+    expect(answer()).toContain('10 авторских листов');
+    await type('');
+    expect(input.value).toBe('');
+    await act(async () => { input.blur(); });
+    expect(input.value.replace(/\u00a0/g, ' ')).toBe('80 000');
+    expect(answer()).toContain('2 авторских листа');
+    expect(text()).toContain('Файл прочитан на вашем устройстве');
+  });
+
+  it('о посчитанных сносках говорит, пока ответ относится к файлу с ними', async () => {
+    expect(text()).not.toContain('Сноски посчитаны');
+    measure.mockResolvedValueOnce(manuscript('Мой роман', { hasNotes: true }));
+    await choose('Роман.docx');
+    expect(text()).toContain('Сноски посчитаны');
+    await type('400000');
+    expect(text()).not.toContain('Сноски посчитаны');
   });
 
   it('файл показывает свои главы, свой текст и предлагает сохранить книгу', async () => {

@@ -3397,7 +3397,7 @@ select.input {
   .sb-item, .sb-share-btn { min-height: 44px; }
   .sb-section-add { width: 44px; height: 44px; margin: -8px -8px -8px 0; }
   .sb-status-btn { width: 44px; height: 44px; margin: -14px; }
-  .sb-book-title { position: relative; padding-bottom: 20px; margin-bottom: -20px; } /* касание и по строке автора */
+  a.sb-book-title { position: relative; padding-bottom: 20px; margin-bottom: -20px; } /* касание и по строке автора */
 }
 
 /* ── Listbox option (language picker, any portal dropdown) ── */

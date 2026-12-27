@@ -35,6 +35,11 @@ describe('/avtorskiy-list', () => {
     expect(calculator.compareDocumentPosition(story) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('увеличенная зона касания названия книги — только у ссылки в меню: в калькуляторе она накрывала подпись под названием', () => {
+    const grown = read('src/styles/design-system.css').match(/^.*\.sb-book-title \{[^}]*margin-bottom: -.*$/gm) ?? [];
+    expect(grown.map((rule) => rule.trim().split(' ')[0])).toEqual(['a.sb-book-title']);
+  });
+
   it('в таблице верный пересчёт', () => {
     const row = [...host.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent!.replace(/\u00a0/g, ' ')));
     expect(row).toEqual([['1', '40 000', '22'], ['5', '200 000', '111'], ['10', '400 000', '222'], ['15', '600 000', '333']]);

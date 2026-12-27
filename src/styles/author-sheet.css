@@ -18,6 +18,7 @@
 .asheet__pages { margin: 0; font: 400 var(--fs-md) var(--font-ui); color: var(--ink-2); }
 .asheet__pages b { font: 500 var(--fs-md) var(--font-mono); color: var(--ink); }
 .asheet__actions { display: flex; gap: 10px; }
+.asheet__rule-note { flex: 1 0 100%; }
 
 .asheet__error, .asheet__notice { margin: 0; padding: 12px 18px; border-bottom: 1px solid var(--border); font: 400 var(--fs-md)/1.6 var(--font-ui); }
 .asheet__error { color: var(--danger); }
