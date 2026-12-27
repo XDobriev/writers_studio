@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import {
-  forgetKeptEdit, keepEditForNextLaunch, registerOfflineClearHook, registerUnsavedProbe, type KeptEdit,
+  forgetKeptEdit, keepEditForNextLaunch, registerOfflineClearHook, registerUnsavedProbe, upsertOutboxItem, type KeptEdit,
 } from './offlineStore';
 import { mergeSeen, type SeenText } from './longText';
 
@@ -12,6 +12,10 @@ type Entry<P> = { patch: P; seen?: SeenText };
 /** Куда переедет незаписанная правка, если страница уйдёт раньше ответа сервера. */
 export type KeepAs = { kind: Exclude<KeptEdit['kind'], 'draft_update'>; bookId: string };
 
+/** Когда поле записи правили в последний раз — в любом экземпляре хука этой вкладки. */
+const lastEdits = new Map<string, number>();
+let editSeq = 0;
+
 /** Более поздняя правка поверх более ранней. */
 function layer<P>(older: Entry<P> | undefined, newer: Entry<P> | undefined): Entry<P> {
   return { patch: { ...older?.patch, ...newer?.patch } as P, seen: mergeSeen(older?.seen, newer?.seen) };
@@ -21,6 +25,7 @@ function layer<P>(older: Entry<P> | undefined, newer: Entry<P> | undefined): Ent
 // Очередь по id: смена сущности не выбрасывает незаписанный патч предыдущей.
 // Один запрос в полёте: ответы не приходят «не по порядку».
 // Ошибка — патч возвращается в очередь, повтор с нарастающей паузой.
+// Ушли в другой раздел, а сервер отказал: повторять здесь некому, правка уходит в outbox.
 // Уход со страницы: незаписанное синхронно откладывается в localStorage (`keepAs`), потому что
 // асинхронные шаги записи уходящая страница уже не выполнит (L-35).
 // pendingPatchRef/targetIdRef — патч и id последней правки, для keepalive (Plan).
@@ -43,6 +48,7 @@ export function useDebouncedSave<P extends object>(
   // Растёт при сбросе всей очереди: запрос, упавший после сброса, свой патч не возвращает.
   const generationRef = useRef(0);
   const mountedRef = useRef(true);
+  const leftAtRef = useRef(0);
   const pendingPatchRef = useRef<P | null>(null);
   const targetIdRef = useRef<string | null>(null);
 
@@ -78,6 +84,25 @@ export function useDebouncedSave<P extends object>(
     }
   }, []);
 
+  /** Раздел закрыт, отправка упала: дальше правку повторяет фоновая отправка очереди. */
+  const handOver = useCallback(async () => {
+    for (const [id, { patch, seen }] of [...queueRef.current]) {
+      const target = keepAsRef.current?.(id);
+      if (!target) continue;
+      queueRef.current.delete(id);
+      const name = target.kind.slice(0, -'_update'.length);
+      // Вернулся и поправил то же поле заново, пока старая запись ждала отказа: новее та правка.
+      const rest = Object.fromEntries(Object.entries(patch)
+        .filter(([field]) => (lastEdits.get(`${id}:${field}`) ?? 0) <= leftAtRef.current));
+      if (Object.keys(rest).length > 0) {
+        await upsertOutboxItem({
+          ...target, id: `${name}:${id}`, entityId: id, patch: rest, seen, queuedAt: Date.now(),
+        } as KeptEdit);
+      }
+      forget(id);
+    }
+  }, [forget]);
+
   const drain = useCallback(async () => {
     while (queueRef.current.size > 0) {
       const [id, entry] = queueRef.current.entries().next().value as [string, Entry<P>];
@@ -111,19 +136,21 @@ export function useDebouncedSave<P extends object>(
       failuresRef.current = 0;
     } catch {
       failuresRef.current += 1;
-      if (!mountedRef.current) return;
+      if (!mountedRef.current) { await handOver(); return; }
       const wait = RETRY_DELAYS_MS[Math.min(failuresRef.current - 1, RETRY_DELAYS_MS.length - 1)];
       if (!timerRef.current) timerRef.current = setTimeout(() => { void flush(); }, wait);
     } finally {
       if (loopRef.current === loop) loopRef.current = null;
     }
-  }, [drain]);
+  }, [drain, handOver]);
 
   const scheduleSave = useCallback((id: string, patch: P, seen?: SeenText) => {
     // Смена сущности: незаписанный патч прежней отправляется сразу, а не ждёт таймер.
     const switched = targetIdRef.current !== null && targetIdRef.current !== id && queueRef.current.has(targetIdRef.current);
     targetIdRef.current = id;
     put(id, queueRef.current.get(id), { patch, seen });
+    editSeq += 1;
+    for (const field of Object.keys(patch)) lastEdits.set(`${id}:${field}`, editSeq);
     syncMirror();
     if (timerRef.current) clearTimeout(timerRef.current);
     const wait = failuresRef.current > 0
@@ -183,6 +210,7 @@ export function useDebouncedSave<P extends object>(
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onHidden);
       mountedRef.current = false;
+      leftAtRef.current = editSeq;
       if (timerRef.current) clearTimeout(timerRef.current);
       // Пока уходящая отправка не закончена, о ней должны знать выход из аккаунта и уход со
       // страницы: вкладка по-прежнему спрашивает перед закрытием.

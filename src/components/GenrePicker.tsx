@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
 
 const GENRE_LIST = [
   'Фэнтези', 'Фэнтези (городское)', 'Фэнтези (тёмное)', 'Фэнтези (эпическое)',
@@ -24,6 +24,7 @@ export function GenrePicker({
   const [customInput, setCustomInput] = useState(customVal);
   const [showCustom, setShowCustom] = useState(customVal !== '');
   const inputRef = useRef<HTMLInputElement>(null);
+  const labelId = useId();
 
   useEffect(() => {
     if (showCustom) inputRef.current?.focus();
@@ -62,14 +63,15 @@ export function GenrePicker({
 
   return (
     <div>
-      <label className="label">Жанры</label>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+      <span id={labelId} className="label">Жанры</span>
+      <div className="genre-tags" role="group" aria-labelledby={labelId}>
         {allTags.map((g) => {
           const active = g === OTHER ? otherActive : value.some((v) => v.toLowerCase() === g.toLowerCase());
           return (
             <button
               key={g}
               type="button"
+              aria-pressed={active}
               onClick={() => toggle(g)}
               style={{
                 padding: '4px 10px',
@@ -77,8 +79,8 @@ export function GenrePicker({
                 fontSize: 'var(--fs-sm)',
                 fontFamily: 'var(--font-ui)',
                 cursor: 'pointer',
-                border: active ? '1px solid var(--accent)' : '1px solid var(--border)',
-                background: active ? 'var(--accent)' : 'var(--surface-2)',
+                border: active ? '1px solid var(--accent-deep)' : '1px solid var(--border)',
+                background: active ? 'var(--accent-deep)' : 'var(--surface-2)',
                 color: active ? 'var(--on-accent)' : 'var(--ink-2)',
                 transition: 'background 0.12s, border-color 0.12s, color 0.12s',
               }}

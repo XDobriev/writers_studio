@@ -7,11 +7,12 @@ interface StampPopupProps {
   onUpdate: (patch: StampPatch) => void;
   onDelete: () => void;
   onClose: () => void;
-  onSizePreview?: (size: number) => void;
+  /** Каждый шаг ползунка, мышью или стрелками: показать и отложенно записать. */
+  onSizeChange: (size: number) => void;
   isMobile?: boolean;
 }
 
-export function StampPopup({ stamp, position, onUpdate, onDelete, onClose, onSizePreview, isMobile }: StampPopupProps) {
+export function StampPopup({ stamp, position, onUpdate, onDelete, onClose, onSizeChange, isMobile }: StampPopupProps) {
   const [localSize, setLocalSize] = useState(stamp.size);
   // Only sync on stamp change, not on each server update — avoids interrupting active drag
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -81,8 +82,7 @@ export function StampPopup({ stamp, position, onUpdate, onDelete, onClose, onSiz
         type="range"
         min={0.5} max={3.0} step={0.1}
         value={localSize}
-        onChange={e => { const s = parseFloat(e.target.value); setLocalSize(s); onSizePreview?.(s); }}
-        onPointerUp={e => onUpdate({ size: (e.target as HTMLInputElement).valueAsNumber })}
+        onChange={e => { const s = e.target.valueAsNumber; setLocalSize(s); onSizeChange(s); }}
         aria-label={`Размер штампа: ${localSize.toFixed(1)}×`}
         style={{ width: '100%', marginBottom: 12 }}
       />

@@ -321,7 +321,9 @@ function getHtmlStyle(paragraphStyle: ParagraphStyle): string {
     ? 'p{margin:0 0 0.9em;text-indent:1.4em}p.no-indent{text-indent:0}'
     : 'p{margin:0 0 1.1em;text-indent:0}';
   return `
-  body{font:16px/1.7 Georgia,'Times New Roman',serif;max-width:720px;margin:48px auto;padding:0 24px;color:#1a1715;background:#faf8f4}
+  body{font:16px/1.7 Georgia,'Times New Roman',serif;max-width:720px;margin:48px auto;padding:0 24px;color:#1a1715;background:#faf8f4;overflow-wrap:break-word}
+  img{display:block;max-width:100%;height:auto;margin:1em auto}
+  pre{white-space:pre-wrap}
   h1.book-title{font-size:32px;letter-spacing:-0.01em;margin-bottom:4px}
   .book-meta{color:#6a635c;font:13px/1.5 system-ui,sans-serif;margin-bottom:48px}
   h2.chapter-title{font-size:22px;letter-spacing:-0.01em;margin:56px 0 24px;padding-top:32px;border-top:1px solid #e6dfd4}
@@ -333,7 +335,7 @@ function getHtmlStyle(paragraphStyle: ParagraphStyle): string {
   .appendix-entry{margin:0 0 1.4em}
   .appendix-entry h3{font-size:17px;margin:0 0 0.2em}
   .appendix-meta{margin:0 0 0.4em;color:#6a635c;font-style:italic;text-indent:0}
-  .cover-img{display:block;max-width:400px;margin:0 auto 2.5em;border-radius:6px}
+  .cover-img{max-width:min(400px,100%);margin:0 auto 2.5em;border-radius:6px}
   @media print{h2.chapter-title{page-break-before:always}}
 `;
 }

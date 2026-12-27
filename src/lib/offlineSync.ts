@@ -27,6 +27,7 @@ import { createNote, deleteNote, reorderNotes, updateNote } from './notes';
 import { createCharacter, deleteCharacter, updateCharacter, type Character } from './characters';
 import { readCharacterNames, syncCharacterAcrossAllChapters } from './crossrefs';
 import { captureException } from './monitoring';
+import { isServerTimeout } from './errors';
 import { createTimelineEvent, deleteTimelineEvent, updateTimelineEvent, type TimelineEvent } from './timeline';
 import { createArticle, deleteArticle, updateArticle, type Article } from './encyclopedia';
 import { updateLocation, type Location } from './locations';
@@ -575,7 +576,7 @@ async function readNamesOrNull(characterId: string): Promise<Pick<Character, 'na
   }
 }
 
-/** Пауза перед повтором, если запрос упал из-за сети, а события `online` не будет (navigator.onLine и так true). */
+/** Пауза перед повтором, если сервер не успел ответить или запрос упал из-за сети, а события `online` не будет (navigator.onLine и так true). */
 export const NETWORK_RETRY_MIN_MS = 5_000;
 const NETWORK_RETRY_MAX_MS = 60_000;
 
@@ -611,7 +612,7 @@ export function useGlobalOfflineSync(): void {
       if (runningRef.current || cancelled) return;
       runningRef.current = true;
       rerunPending = false;
-      let networkFailed = false;
+      let retryLater = false;
       try {
         const rawItems = await listOutboxItems();
         if (rawItems.length === 0) return;
@@ -642,8 +643,8 @@ export function useGlobalOfflineSync(): void {
             }
           } catch (err) {
             // Оставляем элемент в outbox — повторим при следующем online / изменении очереди,
-            // а при сбое сети — ещё и по таймеру (см. ниже).
-            if (isNetworkFailure(err)) networkFailed = true;
+            // а при сбое сети или перегруженном сервере — ещё и по таймеру (см. ниже).
+            if (isNetworkFailure(err) || isServerTimeout(err)) retryLater = true;
             // Лимит заняли не этой вкладкой: перечитываем список, чтобы автор увидел чем.
             if (trackPlanLimit(item, err) && item.bookId) AFTER_SYNC[entityOf(item)](queryClient, item.bookId);
           }
@@ -659,7 +660,7 @@ export function useGlobalOfflineSync(): void {
         runningRef.current = false;
         if (retryTimer) clearTimeout(retryTimer);
         retryTimer = null;
-        if (networkFailed && !cancelled) {
+        if (retryLater && !cancelled) {
           retryTimer = setTimeout(scheduleRun, retryDelay);
           retryDelay = Math.min(retryDelay * 2, NETWORK_RETRY_MAX_MS);
         } else {

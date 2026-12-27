@@ -601,14 +601,19 @@ export function EditorHybrid({
   const articles = useMemo(() => bookArticles ?? [], [bookArticles]);
   const [focusedChar, setFocusedChar] = useState<{ id: string; ts: number } | null>(null);
 
-  const handleFocusCharacter = useCallback((charId: string) => {
+  // Правая панель в любом режиме и на любой ширине: шторкой или в ряду.
+  const openRightPanel = useCallback(() => {
     if (rightIsDrawer) {
       right.open();
     } else if (!showRight) {
       setMode('right');
     }
-    setFocusedChar({ id: charId, ts: Date.now() });
   }, [rightIsDrawer, right, showRight, setMode]);
+
+  const handleFocusCharacter = useCallback((charId: string) => {
+    openRightPanel();
+    setFocusedChar({ id: charId, ts: Date.now() });
+  }, [openRightPanel]);
 
   // У уничтоженного редактора чтение view.dom бросает исключение и роняет всю страницу.
   const editorDom = editor && !editor.isDestroyed ? (editor.view.dom as HTMLElement) : null;
@@ -654,10 +659,9 @@ export function EditorHybrid({
     chapterActions,
     chapters,
     activeChapter,
-    isMobile,
     isReal,
     setMode,
-    openMobileRight: right.open,
+    openRightPanel,
     focusChapterList: () => {
       if (isMobile) { sidebar.open(); return; }
       document.querySelector<HTMLElement>('nav[aria-label="Главы книги"] .sb-item--on')?.focus();

@@ -31,7 +31,7 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
   const [shareOpen, setShareOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState(false);
   const [goalInput, setGoalInput] = useState('');
-  const { isNarrow } = useResponsive();
+  const { isNarrow, isMobile } = useResponsive();
 
   const barRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
@@ -95,16 +95,12 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
       <span><span className="status-dot" style={{ display: 'inline-block', marginRight: 6, verticalAlign: 'middle', background: saveState === 'error' ? 'var(--danger)' : saveState === 'offline' ? 'var(--warn)' : saveState === 'saving' ? 'var(--accent-2)' : 'var(--ok)' }} />{statusLabel ?? (savedAt ? `Сохранено · ${savedAt}` : 'Сохранение…')}</span>
       {!isNarrow && (
         <>
-          <span style={{ color: 'var(--ink-4)' }}>·</span>
-          <span>Слов: {words.toLocaleString('ru')}</span>
-        </>
-      )}
-      {!isNarrow && (
-        <>
-          <span style={{ color: 'var(--ink-4)' }}>·</span>
-          <span>Знаков: {chars?.toLocaleString('ru') ?? '—'}</span>
-          <span style={{ color: 'var(--ink-4)' }}>·</span>
-          <span>{words < READING_WPM ? '< 1 мин чтения' : `~${Math.round(words / READING_WPM)} мин чтения`}</span>
+          <span className="status__words status__dot">·</span>
+          <span className="status__words">Слов: {words.toLocaleString('ru')}</span>
+          <span className="status__chars status__dot">·</span>
+          <span className="status__chars">Знаков: {chars?.toLocaleString('ru') ?? '—'}</span>
+          <span className="status__reading status__dot">·</span>
+          <span className="status__reading">{words < READING_WPM ? '< 1 мин чтения' : `~${Math.round(words / READING_WPM)} мин чтения`}</span>
         </>
       )}
       <span style={{ flex: 1 }} />
@@ -112,8 +108,9 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
         <>
           {editingGoal ? (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-              <span>сегодня · {todayWords?.toLocaleString('ru') ?? '—'}/</span>
+              <span>сегодня {isMobile ? '' : '· '}{todayWords?.toLocaleString('ru') ?? '—'}/</span>
               <input
+                className="status__goal-input"
                 autoFocus
                 aria-label="Дневная цель, слов"
                 value={goalInput}
@@ -129,26 +126,26 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
                   padding: '0 4px', outline: 'none', textAlign: 'right',
                 }}
               />
-              <span> {plural(parseInt(goalInput, 10) || 0, 'слово', 'слова', 'слов')}</span>
+              {!isMobile && <span> {plural(parseInt(goalInput, 10) || 0, 'слово', 'слова', 'слов')}</span>}
             </span>
           ) : (
             <span
+              className="status__goal"
               role="button"
               tabIndex={0}
               aria-label={`Дневная цель: ${goalWords.toLocaleString('ru')} ${plural(goalWords, 'слово', 'слова', 'слов')}. Нажмите, чтобы изменить`}
               title="Нажмите, чтобы изменить цель"
               onClick={() => { setGoalInput(String(goalWords)); setEditingGoal(true); }}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGoalInput(String(goalWords)); setEditingGoal(true); } }}
-              style={{ cursor: 'pointer', borderBottom: '1px dashed var(--border)', display: 'inline-flex', alignItems: 'center', alignSelf: 'stretch', padding: '0 2px' }}
             >
-              {isNarrow
+              {isMobile
                 ? `сегодня ${todayWords?.toLocaleString('ru') ?? '—'}/${goalWords.toLocaleString('ru')}`
                 : `сегодня · ${todayWords?.toLocaleString('ru') ?? '—'}/${goalWords.toLocaleString('ru')} ${plural(goalWords, 'слово', 'слова', 'слов')}`}
             </span>
           )}
           {streak !== undefined && streak > 0 && (
             <>
-              {!isNarrow && <span style={{ color: 'var(--ink-4)' }}>·</span>}
+              {!isNarrow && <span className="status__streak status__dot">·</span>}
               <span className="status__streak" style={{ color: 'var(--accent-2)' }}>серия {streak} {pluralDays(streak)}</span>
             </>
           )}

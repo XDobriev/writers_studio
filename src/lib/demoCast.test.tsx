@@ -232,6 +232,7 @@ describe('карточка героя в демо', () => {
   });
 
   it('DemoMapView показывает карту в режиме чтения без кнопок редактирования', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }); // в jsdom его нет
     await render(
       createElement(DemoMapView, {
         locations,

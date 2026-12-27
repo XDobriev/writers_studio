@@ -10,9 +10,10 @@ vi.mock(import('./chapters'), async (importOriginal) => ({
 }));
 
 import { QueryClient } from '@tanstack/react-query';
-import { QUERY_KEYS, fetchChapterList, invalidateBookStats, isBookScopedKey, revalidateRestoredCounts, shouldDehydrateAppQuery } from './queries';
+import { QUERY_KEYS, fetchChapterList, invalidateBookStats, isBookScopedKey, keepUnsavedQueriesShort, retryRead, retryRpc, revalidateRestoredCounts, shouldDehydrateAppQuery } from './queries';
 import { listChaptersMeta, type ChapterMeta } from './chapters';
 import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
+import { DbError } from './repository';
 import { offlineChapters } from './offlineEntities';
 
 describe('QUERY_KEYS — структура', () => {
@@ -156,6 +157,38 @@ describe('shouldDehydrateAppQuery — исключение тяжёлых клю
     expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.bookCollaborators('b1')))).toBe(false);
     expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.characters('b1'), 'pending'))).toBe(false);
     expect(shouldDehydrateAppQuery(asQuery(QUERY_KEYS.characters('b1')))).toBe(true);
+  });
+});
+
+describe('keepUnsavedQueriesShort — сколько данные живут в памяти', () => {
+  it('тексты глав и версии — 5 минут, разделы книги — весь срок офлайн-кэша', () => {
+    const week = 7 * 24 * 60 * 60_000;
+    const client = new QueryClient({ defaultOptions: { queries: { gcTime: week } } });
+    keepUnsavedQueriesShort(client);
+    const gcTime = (queryKey: readonly unknown[]) => client.defaultQueryOptions({ queryKey }).gcTime;
+    expect(gcTime(QUERY_KEYS.chapterContent('c1'))).toBe(5 * 60_000);
+    expect(gcTime(QUERY_KEYS.chapterVersions('c1'))).toBe(5 * 60_000);
+    expect(gcTime(QUERY_KEYS.timelineEvents('b1'))).toBe(week);
+    expect(gcTime(QUERY_KEYS.chapters('b1'))).toBe(week);
+  });
+});
+
+describe('повторы запросов', () => {
+  const dropped = new DbError('TypeError: Failed to fetch', '', 'chapters');
+  const attempts = (retry: typeof retryRead, error: unknown) => [0, 1, 2].filter((count) => retry(count, error)).length;
+
+  it('обрыв связи: чтение уже повторил клиент базы, RPC — нет', () => {
+    expect(attempts(retryRead, dropped)).toBe(0);
+    expect(attempts(retryRpc, dropped)).toBe(2);
+  });
+
+  it('сбой сервера повторяют оба, отказ в доступе и «не найдено» — никто', () => {
+    for (const retry of [retryRead, retryRpc]) {
+      expect(attempts(retry, new DbError('internal', 'XX000', 'chapters'))).toBe(2);
+      expect(attempts(retry, { code: 'PGRST301' })).toBe(0);
+      expect(attempts(retry, { code: 'PGRST116' })).toBe(0);
+      expect(attempts(retry, { status: 401 })).toBe(0);
+    }
   });
 });
 

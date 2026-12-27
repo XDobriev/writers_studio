@@ -788,7 +788,7 @@ export default function Outline() {
           {error && <ErrorBanner message={error} style={{ margin: '8px 24px 0', flexShrink: 0 }} />}
 
           {!chapters && chaptersError ? (
-            <SectionEmptyState title="Главы не загрузились." description="Сервер не ответил. Проверьте интернет и попробуйте ещё раз.">
+            <SectionEmptyState title="Главы не загрузились." description={toUserMessage(chaptersError, 'Сервер не ответил. Попробуйте ещё раз.')}>
               <button className="btn btn--primary" onClick={() => void refetchChapters()}>Повторить</button>
             </SectionEmptyState>
           ) : chapters?.length === 0 ? (

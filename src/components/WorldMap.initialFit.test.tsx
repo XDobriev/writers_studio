@@ -7,20 +7,26 @@ import { WorldMap } from './WorldMap';
 import type { Location } from '../lib/locations';
 
 let mockMobile = false;
-let resized = () => {};
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: mockMobile }) }));
 
 const loc = (id: string, x: number): Location =>
   ({ id, name: id, type: 'city', x, y: 0.5, role: '', description: '', size: 1 }) as unknown as Location;
 
+const observers: (() => void)[] = [];
+const resized = () => observers.forEach((cb) => cb());
 let root: Root;
 let host: HTMLDivElement;
 beforeAll(() => {
-  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(cb: () => void) { observers.push(cb); }
+    observe() {}
+    disconnect() {}
+  });
 });
 afterEach(() => {
   mockMobile = false;
+  observers.length = 0;
   act(() => root.unmount());
   host.remove();
   vi.restoreAllMocks();
@@ -69,6 +75,30 @@ describe('WorldMap: начальный масштаб (B-27)', () => {
     expect(y).toBe(0);
   });
 
+  describe('высота холста изменилась: закрыли баннер о куки, повернули экран', () => {
+    const resize = (width: number, height: number) => {
+      setBox(width, height);
+      act(resized);
+    };
+    const svg = () => host.querySelector<SVGSVGElement>('svg[viewBox="0 0 1600 900"]')!;
+
+    it('нетронутая карта вписывается заново, без пустой полосы снизу', () => {
+      renderWithBox(390, 668, true);
+      resize(390, 800);
+      expect(parseFloat(svg().style.width) / 1600).toBeCloseTo(800 / 900, 4);
+    });
+
+    it('масштаб и сдвиг, выбранные автором, не сбрасываются', () => {
+      renderWithBox(390, 668, true);
+      const canvas = svg().parentElement!;
+      act(() => { canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 })); });
+      const chosen = svg().style.width;
+      expect(parseFloat(chosen) / 1600).not.toBeCloseTo(668 / 900, 4);
+      resize(390, 800);
+      expect(svg().style.width).toBe(chosen);
+    });
+  });
+
   it('в режиме чтения на телефоне все места видны и не закрыты подсказкой', () => {
     const { x, y, scale } = renderWithBox(320, 333, true, true);
     expect(x + 0.08 * 1600 * scale).toBeGreaterThan(0);
@@ -80,7 +110,7 @@ describe('WorldMap: начальный масштаб (B-27)', () => {
   it('в режиме чтения перевписывает карту под новый размер холста, пока её не двигали', () => {
     renderWithBox(320, 500, true, true);
     setBox(320, 200);
-    act(() => resized());
+    act(resized);
     expect(view().y + 0.5 * 900 * view().scale + 17 * view().scale + 12).toBeLessThan(200 - 16 - 42);
   });
 
@@ -90,7 +120,7 @@ describe('WorldMap: начальный масштаб (B-27)', () => {
     act(() => { canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: 10, clientY: 10, bubbles: true, cancelable: true })); });
     const moved = view();
     setBox(320, 200);
-    act(() => resized());
+    act(resized);
     expect(view()).toEqual(moved);
   });
 

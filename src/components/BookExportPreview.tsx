@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { sanitizeChapterHtml } from '../lib/sanitizeChapter';
+import { isBlankChapterHtml, sanitizeChapterHtml } from '../lib/sanitizeChapter';
+import { toUserMessage } from '../lib/errors';
 import { type Book } from '../lib/supabase';
 import { type ChapterMeta } from '../lib/chapters';
 import { computeChapterRanks } from '../lib/chapterNumbering';
@@ -32,12 +33,6 @@ export interface BookExportPreviewProps {
   hasMapContent: boolean;
   series?: { name: string; number?: number | null };
 }
-
-const SAMPLE_PROSE = [
-  'В тишине кабинета мерцал ровный свет настольной лампы. За окном шумел ночной город, укрытый густым туманом, но здесь, среди книжных полок и исписанных листов бумаги, время словно замедлило свой ход.',
-  'Каждая строчка требовала точности и внимания. Слова складывались в образы, а те вели за собой сюжет — неторопливый, полный скрытого напряжения и недосказанности.',
-  'Писатель отложил перо и перечитал последний абзац. Рукопись оживала, обретая плотность и собственный голос, готовый зазвучать для первого читателя.',
-];
 
 export function BookExportPreview({
   book,
@@ -108,7 +103,11 @@ export function BookExportPreview({
   const chapterRanks = useMemo(() => computeChapterRanks(selectedChapters), [selectedChapters]);
 
   const activeChapter = selectedChapters[activeChapterIndex] ?? selectedChapters[0];
-  const { data: chapterData, isLoading: chapterLoading } = useChapterContent(activeChapter?.id);
+  const { data: chapterData, error: chapterError, refetch: refetchChapter } = useChapterContent(activeChapter?.id);
+  const chapterHtml = useMemo(
+    () => sanitizeChapterHtml(chapterData?.content ?? '', { checkboxes: false }),
+    [chapterData?.content],
+  );
 
   const displayAuthor = authorName.trim() || book.author || 'Автор не указан';
   const displayGenres = (book.genres?.length ? book.genres.join(', ') : book.genre) || '';
@@ -330,7 +329,12 @@ export function BookExportPreview({
 
                 {/* Prose content */}
                 <div className={`book-preview-prose ${paragraphClass}`}>
-                  {chapterLoading ? (
+                  {!chapterData && chapterError ? (
+                    <div className="book-preview-note" role="alert">
+                      <p>Глава не загрузилась. {toUserMessage(chapterError, 'Сервер не ответил. Попробуйте ещё раз.')}</p>
+                      <button type="button" className="btn btn--primary" onClick={() => void refetchChapter()}>Повторить</button>
+                    </div>
+                  ) : !chapterData ? (
                     <div className="book-preview-loading-skeletons">
                       <div className="book-preview-skeleton-line" style={{ width: '92%' }} />
                       <div className="book-preview-skeleton-line" style={{ width: '100%' }} />
@@ -338,18 +342,10 @@ export function BookExportPreview({
                       <div className="book-preview-skeleton-line" style={{ width: '96%', marginTop: 14 }} />
                       <div className="book-preview-skeleton-line" style={{ width: '70%' }} />
                     </div>
-                  ) : chapterData?.content && chapterData.content.trim() ? (
-                    <div
-                      dangerouslySetInnerHTML={{
-                        __html: sanitizeChapterHtml(chapterData.content, { checkboxes: false }),
-                      }}
-                    />
+                  ) : isBlankChapterHtml(chapterHtml) ? (
+                    <div className="book-preview-note"><p>В этой главе пока нет текста.</p></div>
                   ) : (
-                    SAMPLE_PROSE.map((p, idx) => (
-                      <p key={idx} className={idx === 0 ? 'no-indent' : undefined}>
-                        {p}
-                      </p>
-                    ))
+                    <div dangerouslySetInnerHTML={{ __html: chapterHtml }} />
                   )}
                 </div>
               </div>

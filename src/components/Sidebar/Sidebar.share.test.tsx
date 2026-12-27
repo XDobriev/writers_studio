@@ -71,6 +71,8 @@ describe('Sidebar — публичная ссылка', () => {
     await act(async () => { button(text)!.click(); });
   };
 
+  const linkField = () => container.querySelector<HTMLInputElement>('.sb-share-link input');
+
   it('«Поделиться» сначала объясняет, кто увидит книгу, и ничего не публикует', async () => {
     await click('Поделиться');
 
@@ -106,6 +108,30 @@ describe('Sidebar — публичная ссылка', () => {
 
     expect(button('🔗 Ссылка')).toBeTruthy();
     expect(button('✓ Скопировано')).toBeUndefined();
+    expect(linkField()?.value).toMatch(/\/share\/.+/);
+
+    await click('🔗 Ссылка');
+    expect(button('✓ Скопировано')).toBeTruthy();
+    expect(linkField()).toBeNull();
+  });
+
+  it('буфера обмена нет совсем: ссылка создана, её видно, ошибки создания нет', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    await click('Поделиться');
+    await click('Создать ссылку');
+
+    expect(linkField()?.value).toMatch(/\/share\/.+/);
+    expect(container.textContent).not.toContain('Не удалось создать ссылку');
+  });
+
+  it('после отзыва нескопированная ссылка исчезает', async () => {
+    render({ ...BOOK, share_token: 'token' });
+    writeText.mockRejectedValueOnce(new Error('Write permission denied'));
+    await click('🔗 Ссылка');
+    expect(linkField()?.value).toContain('/share/token');
+    await click('Отозвать');
+    await click('Отозвать доступ');
+    expect(linkField()).toBeNull();
   });
 
   it('окно отзыва не обещает закрыть уже открытую страницу', async () => {

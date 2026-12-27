@@ -26,10 +26,9 @@ describe('useKeyboardShortcuts', () => {
     onSelectChapter?: (id: string) => void;
     chapters?: ChapterMeta[];
     activeChapter?: ChapterMeta | null;
-    isMobile?: boolean;
     isReal?: boolean;
     setMode?: Dispatch<SetStateAction<Mode>>;
-    openMobileRight?: () => void;
+    openRightPanel?: () => void;
     focusChapterList?: () => void;
   } = {}) {
     function Probe() {
@@ -41,10 +40,9 @@ describe('useKeyboardShortcuts', () => {
         },
         chapters: props.chapters ?? sampleChapters,
         activeChapter: props.activeChapter !== undefined ? props.activeChapter : sampleChapters[1],
-        isMobile: props.isMobile ?? false,
         isReal: props.isReal ?? true,
         setMode: props.setMode ?? vi.fn(),
-        openMobileRight: props.openMobileRight ?? vi.fn(),
+        openRightPanel: props.openRightPanel ?? vi.fn(),
         focusChapterList: props.focusChapterList,
       });
       return null;
@@ -263,12 +261,12 @@ describe('useKeyboardShortcuts', () => {
       expect(e.defaultPrevented).toBe(true);
     });
 
-    it('на мобильных открывает правую панель (openMobileRight)', () => {
-      const openMobileRight = vi.fn();
-      mountHook({ isMobile: true, openMobileRight });
+    it('открывает правую панель', () => {
+      const openRightPanel = vi.fn();
+      mountHook({ openRightPanel });
 
       dispatchKey({ code: 'KeyN', altKey: true });
-      expect(openMobileRight).toHaveBeenCalledTimes(1);
+      expect(openRightPanel).toHaveBeenCalledTimes(1);
       expect(hookResult.showNoteForm).toBe(true);
     });
 

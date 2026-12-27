@@ -26,5 +26,7 @@ export function useResponsive() {
   const isTablet = useMediaQuery(`(max-width: ${BREAKPOINTS.TABLET - 1}px)`);
   const isNarrow = useMediaQuery(`(max-width: ${BREAKPOINTS.NARROW - 1}px)`);
   const isWide = useMediaQuery(`(min-width: ${BREAKPOINTS.WIDE}px)`);
-  return { isMobile, isTablet, isNarrow, isWide };
+  // Основной указатель — палец: планшет шире MOBILE, но мыши и Esc у него нет.
+  const isTouch = useMediaQuery('(pointer: coarse)');
+  return { isMobile, isTablet, isNarrow, isWide, isTouch };
 }

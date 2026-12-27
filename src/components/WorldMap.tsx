@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useResponsive } from '../lib/useResponsive';
+import { plural } from '../lib/i18n';
 import { TYPE_GLYPHS, TYPE_LABELS, type Location, type LocationPatch, type LocationType } from '../lib/locations';
 import { CONNECTION_STYLES, type LocationConnection, type ConnectionPatch } from '../lib/connections';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
@@ -14,6 +15,8 @@ import { StampPopup } from './StampPopup';
 import { Icon } from './Icon';
 import { type MapStamp, type StampPatch } from '../lib/mapStamps';
 
+/** Ширина карточки связи: название, стиль и корзина в одну строку. */
+const CONN_CARD_W = 304;
 const SCALE_MIN = 0.15;
 const SCALE_MAX = 5;
 const DRAG_THRESHOLD = 5;
@@ -27,6 +30,8 @@ interface WorldMapProps {
   bgUrl: string | null;
   template?: string | null;
   mode: MapMode;
+  /** «Разместить» сама включает режим «Место»: в других режимах касание карты место не ставит. */
+  onModeChange?: (mode: MapMode) => void;
   onUpdate: (id: string, patch: LocationPatch, seen?: SeenText) => Promise<boolean> | void;
   /** Немедленный локальный патч кэша при вводе названия, чтобы список мест и редактор не показывали старое имя (B-53). */
   onPatchLocal?: (id: string, patch: LocationPatch) => void;
@@ -37,7 +42,8 @@ interface WorldMapProps {
   onUpdateConnection: (id: string, patch: ConnectionPatch) => Promise<boolean> | void;
   stamps: MapStamp[];
   onCreateStamp: (x: number, y: number) => void;
-  onUpdateStamp: (id: string, patch: StampPatch) => void;
+  /** false — не записано: размер отправится ещё раз. */
+  onUpdateStamp: (id: string, patch: StampPatch) => Promise<boolean> | void;
   onDeleteStamp: (id: string) => void;
   /** Места, упомянутые в главах, и переход в главу (список локаций). */
   chaptersByLocation?: Map<string, ChapterRef[]>;
@@ -149,7 +155,7 @@ const labelSize = (scale: number) => Math.max(LABEL_PX, MIN_LABEL_PX / Math.max(
 const ROAD_LABEL_MIN_SCALE = 0.35;
 
 export function WorldMap({
-  locations, connections, bgUrl, template, mode,
+  locations, connections, bgUrl, template, mode, onModeChange,
   onUpdate, onPatchLocal, onCreate, onDelete,
   onCreateConnection, onDeleteConnection, onUpdateConnection,
   stamps,
@@ -161,7 +167,7 @@ export function WorldMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const locationsRef = useRef(locations);
   locationsRef.current = locations;
-  const { isMobile } = useResponsive();
+  const { isMobile, isTouch } = useResponsive();
 
   // ── Pan / zoom state ─────────────────────────────────────────────────────
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -207,39 +213,37 @@ export function WorldMap({
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const read = readOnly && isMobile;
-    const show = (s: number, p: { x: number; y: number }) => {
-      setScale(s); scaleRef.current = s;
-      setPan(p);   panValRef.current = p;
-      return p;
-    };
     // Читателю на телефоне (демо) нужны места, а не поля карты: вписываем их над подсказкой.
-    // Холст меняет размер и после открытия (загрузился шрифт — кнопки над картой перенеслись, телефон повернули):
-    // вписываем заново, пока читатель сам не сдвинул карту.
-    if (read) {
-      let fitted: { x: number; y: number } | null = null;
-      const fit = () => {
-        const { width, height } = el.getBoundingClientRect();
-        if (!width || !height || (fitted && panValRef.current !== fitted)) return;
+    const fitView = (width: number, height: number) => {
+      if (readOnly && isMobile) {
         const places = locationsRef.current.flatMap(l => (l.x == null || l.y == null ? [] : [{ x: l.x, y: l.y, name: l.name }]));
-        const v = fitPlaces(places, width, height - HINT_BOTTOM - HINT_PHONE_HEIGHT);
-        if (v) fitted = show(v.scale, { x: v.x, y: v.y });
-      };
-      fit();
-      const ro = new ResizeObserver(fit);
-      ro.observe(el);
-      return () => ro.disconnect();
-    }
-    const { width, height } = el.getBoundingClientRect();
-    if (!width || !height) return; // холст ещё без размера: вписывать не во что
-    // На телефоне (< 768 px) в портретной ориентации вписывание по ширине оставляет карту полоской в треть экрана —
-    // там масштаб по высоте и видна середина (docs/features/maps.md). На планшете и десктопе вписываем карту целиком.
-    const portrait = isMobile && height > width;
-    const s = portrait ? height / CH : Math.min(width / CW, height / CH) * 0.85;
-    show(s, {
-      x: (width - CW * s) / 2,
-      y: portrait ? 0 : (height - CH * s) / 2,
-    });
+        return fitPlaces(places, width, height - HINT_BOTTOM - HINT_PHONE_HEIGHT);
+      }
+      // На телефоне (< 768 px) в портретной ориентации вписывание по ширине оставляет карту полоской в треть экрана —
+      // там масштаб по высоте и видна середина (docs/features/maps.md). На планшете и десктопе вписываем карту целиком.
+      const portrait = isMobile && height > width;
+      const s = portrait ? height / CH : Math.min(width / CW, height / CH) * 0.85;
+      return { scale: s, x: (width - CW * s) / 2, y: portrait ? 0 : (height - CH * s) / 2 };
+    };
+    let fitted: ReturnType<typeof fitView> = null;
+    const fit = () => {
+      const { width, height } = el.getBoundingClientRect();
+      if (!width || !height) return; // холст ещё без размера: вписывать не во что
+      const pan = panValRef.current;
+      if (fitted && (scaleRef.current !== fitted.scale || pan.x !== fitted.x || pan.y !== fitted.y)) return;
+      const v = fitView(width, height);
+      if (!v) return;
+      const p = { x: v.x, y: v.y };
+      setScale(v.scale); scaleRef.current = v.scale;
+      setPan(p);         panValRef.current = p;
+      fitted = v;
+    };
+    fit();
+    // Холст меняет размер и после открытия: закрыли баннер о куки, повернули телефон, загрузился шрифт и кнопки
+    // над картой перенеслись. Вписываем заново, пока вид не сдвинули и не приблизили сами.
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [isMobile, readOnly]);
 
   // ── Wheel zoom ───────────────────────────────────────────────────────────
@@ -247,6 +251,7 @@ export function WorldMap({
     const el = containerRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest('.map-card')) return; // карточка места прокручивается сама
       e.preventDefault();
       const rect = el.getBoundingClientRect();
       const mx = e.clientX - rect.left;
@@ -334,15 +339,13 @@ export function WorldMap({
   // Reset connectFrom when mode changes away from connect
   useEffect(() => {
     if (mode !== 'connect') setConnectFrom(null);
+    // Иначе, вернувшись к «Месту», касание переставило бы забытую локацию вместо создания новой.
+    if (mode !== 'place') setPendingPlaceId(null);
   }, [mode]);
 
   useEffect(() => {
     if (mode !== 'stamp') setSelectedStampId(null);
   }, [mode]);
-
-  useEffect(() => {
-    if (!selectedStampId) setPreviewStampSize(null);
-  }, [selectedStampId]);
 
   // Clear pending positions once React Query cache confirms the new coordinates
   useEffect(() => {
@@ -409,6 +412,32 @@ export function WorldMap({
     return bookId ? { kind: 'connection_update', bookId } : null;
   });
 
+
+  // Не по отпусканию мыши: стрелки клавиатуры его не присылают, и размер терялся.
+  const changePinSize = (id: string, size: number) => {
+    setEditPinSize(size);
+    onPatchLocal?.(id, { size });
+    scheduleUpdate(id, { size });
+  };
+  const { scheduleSave: scheduleStampUpdate, flush: flushStampUpdate, cancel: cancelStampUpdate } =
+    useDebouncedSave<StampPatch>(async (id, p) => {
+      if ((await onUpdateStamp(id, p)) === false) throw new Error('stamp save failed');
+    }, 500);
+  const changeStampSize = (id: string, size: number) => {
+    setPreviewStampSize({ id, size });
+    scheduleStampUpdate(id, { size });
+  };
+  // Окно закрыли раньше паузы: пишем сразу, иначе рельеф на миг вернётся к старому размеру.
+  useEffect(() => {
+    if (selectedStampId) return;
+    void flushStampUpdate();
+    setPreviewStampSize(null);
+  }, [selectedStampId, flushStampUpdate]);
+
+  const startPlacing = (id: string) => {
+    setPendingPlaceId(id);
+    if (mode !== 'place') onModeChange?.('place');
+  };
 
   const pickForConnection = (id: string) => {
     if (!connectFrom) {
@@ -624,14 +653,14 @@ export function WorldMap({
     });
   };
 
-  // Popup position (desktop)
+  // Popup position (desktop). Снизу карточку ограничивает .map-card-slot: её высота зависит от описания.
   const containerW = containerRef.current?.clientWidth ?? 800;
   const containerH = containerRef.current?.clientHeight ?? 600;
   const popupLeft = selected?.x != null
     ? Math.min(Math.max(selected.x * CW * scale + pan.x + 20, 8), containerW - 258)
     : 0;
   const popupTop = selected?.y != null
-    ? Math.max(Math.min(selected.y * CH * scale + pan.y - 60, containerH - 320), 8)
+    ? Math.max(selected.y * CH * scale + pan.y - 60, 8)
     : 0;
 
   // Stamp popup position
@@ -644,21 +673,21 @@ export function WorldMap({
     : 0;
 
   // Hint text
+  const touch = isMobile || isTouch;
+  const zoomHint = touch ? 'щипком — масштаб' : 'колесо мыши — масштаб';
   const hintText = readOnly
-    ? isMobile
-      ? 'Перетащите карту · щипком — масштаб · нажмите на место для описания'
-      : 'Перетащите карту · колесо мыши — масштаб · кликните на место для описания'
+    ? `Перетащите карту · ${zoomHint} · нажмите на место для описания`
     : mode === 'stamp'
-    ? 'Кликните на карту чтобы поставить штамп · тяните штамп для перемещения'
+    ? 'Нажмите на карту, чтобы поставить штамп · тяните штамп для перемещения'
     : mode === 'connect'
     ? connectFrom
-      ? `«${locations.find(l => l.id === connectFrom)?.name ?? '…'}» → кликните вторую локацию · Esc отмена`
-      : 'Режим «Связь» — кликните первую локацию'
+      ? `«${locations.find(l => l.id === connectFrom)?.name ?? '…'}» → нажмите на вторую локацию · ${touch ? 'отмена — нажмите на пустое место' : 'Esc — отмена'}`
+      : 'Режим «Связь» — нажмите на первую локацию'
     : mode === 'pan'
-    ? 'Перетащите карту · колесо мыши — zoom'
+    ? `Перетащите карту · ${zoomHint}`
     : pendingPlaceId
-    ? 'Кликните на карту чтобы разместить · Esc отмена'
-    : 'Кликните на карту чтобы добавить локацию';
+    ? `Нажмите на карту, чтобы разместить «${locations.find(l => l.id === pendingPlaceId)?.name ?? '…'}»${touch ? '' : ' · Esc — отмена'}`
+    : 'Нажмите на карту, чтобы добавить локацию';
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
@@ -805,120 +834,128 @@ export function WorldMap({
 
         {/* ── Desktop popup (read-only) ── */}
         {readOnly && !isMobile && selected && selected.x != null && (
-          <div
-            role="dialog"
-            aria-label={`Локация: ${selected.name}`}
-            style={{
-              position: 'absolute', left: popupLeft, top: popupTop,
-              width: 248, background: 'var(--surface)', border: '1px solid var(--border)',
-              borderRadius: 10, padding: '12px 14px',
-              boxShadow: '0 6px 28px oklch(0 0 0 / 0.45)', zIndex: 20,
-            }}
-            onPointerDown={e => e.stopPropagation()}
-            onKeyDown={e => { if (e.key === 'Escape') { focusListItem(selected.id); setSelectedId(null); } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
-              <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-4)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
-                {TYPE_GLYPHS[selected.type]} {TYPE_LABELS[selected.type]}
-              </span>
-              <button type="button" onClick={() => { focusListItem(selected.id); setSelectedId(null); }} aria-label="Закрыть" title="Закрыть" style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'var(--ink-4)', cursor: 'pointer', font: '18px var(--font-ui)', lineHeight: 1, padding: '0 3px' }}>×</button>
+          <div className="map-card-slot" style={{ left: popupLeft }}>
+            <div style={{ flex: `0 1 ${popupTop - 8}px` }} />
+            <div
+              role="dialog"
+              aria-label={`Локация: ${selected.name}`}
+              className="map-card"
+              style={{
+                width: 248, background: 'var(--surface)', border: '1px solid var(--border)',
+                borderRadius: 10, padding: '12px 14px',
+                boxShadow: '0 6px 28px oklch(0 0 0 / 0.45)',
+              }}
+              onPointerDown={e => e.stopPropagation()}
+              onKeyDown={e => { if (e.key === 'Escape') { focusListItem(selected.id); setSelectedId(null); } }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
+                <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-3)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
+                  {TYPE_GLYPHS[selected.type]} {TYPE_LABELS[selected.type]}
+                </span>
+                <button type="button" onClick={() => { focusListItem(selected.id); setSelectedId(null); }} aria-label="Закрыть" title="Закрыть" className="icon-close-btn map-card__close">×</button>
+              </div>
+              <div style={{ font: '500 15px var(--font-serif)', color: 'var(--ink)', marginBottom: selected.description ? 6 : 0 }}>
+                {selected.name}
+              </div>
+              {selected.description && (
+                <p style={{ margin: 0, font: '400 12.5px/1.55 var(--font-serif)', color: 'var(--ink-2)' }}>
+                  {selected.description}
+                </p>
+              )}
             </div>
-            <div style={{ font: '500 15px var(--font-serif)', color: 'var(--ink)', marginBottom: selected.description ? 6 : 0 }}>
-              {selected.name}
-            </div>
-            {selected.description && (
-              <p style={{ margin: 0, font: '400 12.5px/1.55 var(--font-serif)', color: 'var(--ink-2)' }}>
-                {selected.description}
-              </p>
-            )}
           </div>
         )}
 
         {/* ── Desktop popup ── */}
         {!readOnly && !isMobile && selected && selected.x != null && mode === 'place' && (
-          <div
-            style={{
-              position: 'absolute', left: popupLeft, top: popupTop,
-              width: 240, background: 'var(--surface)', border: '1px solid var(--border)',
-              borderRadius: 10, padding: '12px 14px',
-              boxShadow: '0 6px 28px oklch(0 0 0 / 0.45)', zIndex: 20,
-            }}
-            onPointerDown={e => e.stopPropagation()}
-            onKeyDown={e => { if (e.key === 'Escape') focusListItem(selected.id); }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10 }}>
-              <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-4)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
-                {TYPE_GLYPHS[editType]} {TYPE_LABELS[editType]}
-              </span>
-              <button onClick={() => { focusListItem(selected.id); setSelectedId(null); }} aria-label="Закрыть" title="Закрыть" style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'var(--ink-4)', cursor: 'pointer', font: '18px var(--font-ui)', lineHeight: 1, padding: '0 3px' }}>×</button>
-            </div>
-            <input
-              ref={nameInputRef}
-              value={editName}
-              onChange={e => {
-                const nextName = e.target.value.trim() || 'Без названия';
-                setEditName(e.target.value);
-                onPatchLocal?.(selected.id, { name: nextName });
-                scheduleUpdate(selected.id, { name: nextName });
+          <div className="map-card-slot" style={{ left: popupLeft }}>
+            <div style={{ flex: `0 1 ${popupTop - 8}px` }} />
+            <div
+              className="map-card"
+              style={{
+                width: 240, background: 'var(--surface)', border: '1px solid var(--border)',
+                borderRadius: 10, padding: '12px 14px',
+                boxShadow: '0 6px 28px oklch(0 0 0 / 0.45)',
               }}
-              aria-label="Название локации"
-              style={{ width: '100%', height: 34, padding: '0 9px', border: '1px solid var(--border-input)', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', outline: 'none', marginBottom: 7 }}
-            />
-            <select
-              value={editType}
-              onChange={e => { const t = e.target.value as LocationType; setEditType(t); onUpdate(selected.id, { type: t }); }}
-              aria-label="Тип локации"
-              className="map-popup-select"
-              style={{ marginBottom: 7 }}
+              onPointerDown={e => e.stopPropagation()}
+              onKeyDown={e => { if (e.key === 'Escape') focusListItem(selected.id); }}
             >
-              {(['city','village','forest','sea','castle','other'] as const).map(t => (
-                <option key={t} value={t}>{TYPE_GLYPHS[t]} {TYPE_LABELS[t]}</option>
-              ))}
-            </select>
-            <div style={{ marginBottom: 7 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', font: '400 10px var(--font-mono)', color: 'var(--ink-4)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.12em' }}>
-                <span>Размер</span><span>{editPinSize.toFixed(1)}×</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10 }}>
+                <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-3)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
+                  {TYPE_GLYPHS[editType]} {TYPE_LABELS[editType]}
+                </span>
+                <button onClick={() => { focusListItem(selected.id); setSelectedId(null); }} aria-label="Закрыть" title="Закрыть" className="icon-close-btn map-card__close">×</button>
               </div>
               <input
-                type="range"
-                min={0.5} max={2.5} step={0.1}
-                value={editPinSize}
-                onChange={e => setEditPinSize(parseFloat(e.target.value))}
-                onPointerUp={e => onUpdate(selected.id, { size: (e.target as HTMLInputElement).valueAsNumber })}
-                aria-label={`Размер пина: ${editPinSize.toFixed(1)}×`}
-                style={{ width: '100%' }}
+                ref={nameInputRef}
+                value={editName}
+                onChange={e => {
+                  const nextName = e.target.value.trim() || 'Без названия';
+                  setEditName(e.target.value);
+                  onPatchLocal?.(selected.id, { name: nextName });
+                  scheduleUpdate(selected.id, { name: nextName });
+                }}
+                aria-label="Название локации"
+                className="inline-field"
+                style={{ width: '100%', height: 34, padding: '0 9px', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', marginBottom: 7 }}
               />
-            </div>
-            <input
-              value={editRole}
-              onChange={e => { setEditRole(e.target.value); scheduleUpdate(selected.id, { role: e.target.value }); }}
-              placeholder="Роль в сюжете…"
-              aria-label="Роль локации в сюжете"
-              style={{ width: '100%', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-input)', color: 'var(--ink-3)', padding: '3px 0 5px', font: '400 11px var(--font-mono)', outline: 'none', marginBottom: 9, letterSpacing: '0.02em' }}
-            />
-            <textarea
-              value={editDesc}
-              onChange={e => {
-                setEditDesc(e.target.value);
-                scheduleUpdate(selected.id, { description: e.target.value }, { description: editDesc });
-                autoResize(e.target);
-              }}
-              ref={el => { if (el) autoResize(el); }}
-              placeholder="Описание локации…"
-              aria-label="Описание локации"
-              style={{ width: '100%', background: 'var(--surface-2)', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--ink-3)', padding: '6px 8px', font: '400 11px/1.55 var(--font-serif)', outline: 'none', resize: 'none', minHeight: 32, overflowY: 'hidden', marginBottom: 10, scrollbarWidth: 'thin', scrollbarColor: 'var(--border) transparent' }}
-            />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-soft)', paddingTop: 8 }}>
-              <button type="button" className="map-popup-btn" onClick={() => { onUpdate(selected.id, { x: null, y: null }); setSelectedId(null); }}>
-                Снять с карты
-              </button>
-              <button
-                className="map-popup-del"
-                style={{ font: '400 10px var(--font-ui)' }}
-                onClick={() => { setSelectedId(null); onDelete(selected.id); }}
+              <select
+                value={editType}
+                onChange={e => { const t = e.target.value as LocationType; setEditType(t); onUpdate(selected.id, { type: t }); }}
+                aria-label="Тип локации"
+                className="map-popup-select"
+                style={{ marginBottom: 7 }}
               >
-                Удалить
-              </button>
+                {(['city','village','forest','sea','castle','other'] as const).map(t => (
+                  <option key={t} value={t}>{TYPE_GLYPHS[t]} {TYPE_LABELS[t]}</option>
+                ))}
+              </select>
+              <div style={{ marginBottom: 7 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', font: '400 10px var(--font-mono)', color: 'var(--ink-4)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.12em' }}>
+                  <span>Размер</span><span>{editPinSize.toFixed(1)}×</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5} max={2.5} step={0.1}
+                  value={editPinSize}
+                  onChange={e => changePinSize(selected.id, e.target.valueAsNumber)}
+                  aria-label={`Размер пина: ${editPinSize.toFixed(1)}×`}
+                  style={{ width: '100%' }}
+                />
+              </div>
+              <input
+                value={editRole}
+                onChange={e => { setEditRole(e.target.value); scheduleUpdate(selected.id, { role: e.target.value }); }}
+                placeholder="Роль в сюжете…"
+                aria-label="Роль локации в сюжете"
+                className="inline-field inline-field--line"
+                style={{ width: '100%', background: 'transparent', color: 'var(--ink-3)', font: '400 11px var(--font-mono)', marginBottom: 9, letterSpacing: '0.02em' }}
+              />
+              <textarea
+                value={editDesc}
+                onChange={e => {
+                  setEditDesc(e.target.value);
+                  scheduleUpdate(selected.id, { description: e.target.value }, { description: editDesc });
+                  autoResize(e.target);
+                }}
+                ref={el => { if (el) autoResize(el); }}
+                placeholder="Описание локации…"
+                aria-label="Описание локации"
+                className="inline-field"
+                style={{ width: '100%', background: 'var(--surface-2)', borderRadius: 6, color: 'var(--ink-3)', padding: '6px 8px', font: '400 11px/1.55 var(--font-serif)', resize: 'none', minHeight: 32, overflowY: 'hidden', marginBottom: 10, scrollbarWidth: 'thin', scrollbarColor: 'var(--border) transparent' }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-soft)', paddingTop: 8 }}>
+                <button type="button" className="map-popup-btn" onClick={() => { onUpdate(selected.id, { x: null, y: null }); setSelectedId(null); }}>
+                  Снять с карты
+                </button>
+                <button
+                  type="button"
+                  className="map-popup-btn map-popup-btn--danger"
+                  onClick={() => { setSelectedId(null); onDelete(selected.id); }}
+                >
+                  Удалить
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -930,8 +967,9 @@ export function WorldMap({
             position={{ left: stampPopupLeft, top: stampPopupTop }}
             isMobile={isMobile}
             onUpdate={patch => onUpdateStamp(selectedStamp.id, patch)}
-            onSizePreview={size => setPreviewStampSize({ id: selectedStamp.id, size })}
+            onSizeChange={size => changeStampSize(selectedStamp.id, size)}
             onDelete={() => {
+              cancelStampUpdate(selectedStamp.id);
               onDeleteStamp(selectedStamp.id);
               setSelectedStampId(null);
             }}
@@ -948,11 +986,12 @@ export function WorldMap({
           if (!from || !to || from.x == null || from.y == null || to.x == null || to.y == null) return null;
           const midX = ((from.x + to.x) / 2) * CW * scale + pan.x;
           const midY = ((from.y + to.y) / 2) * CH * scale + pan.y;
-          const clampedLeft = Math.min(Math.max(midX - 120, 8), containerW - 268);
+          const clampedLeft = Math.min(Math.max(midX - CONN_CARD_W / 2, 8), containerW - CONN_CARD_W - 8);
           const clampedTop  = Math.max(midY - 20, 8);
           return (
             <div
-              style={{ position: 'absolute', left: clampedLeft, top: clampedTop, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', boxShadow: '0 4px 16px oklch(0 0 0 / 0.4)', zIndex: 15, display: 'flex', gap: 8, alignItems: 'center' }}
+              className="map-conn"
+              style={{ position: 'absolute', left: clampedLeft, top: clampedTop, width: CONN_CARD_W, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', boxShadow: '0 4px 16px oklch(0 0 0 / 0.4)', zIndex: 15, display: 'flex', gap: 8, alignItems: 'center' }}
               onPointerDown={e => e.stopPropagation()}
             >
               <input
@@ -963,7 +1002,8 @@ export function WorldMap({
                 }}
                 placeholder="Название связи…"
                 aria-label="Название связи"
-                style={{ width: 120, background: 'var(--surface-2)', border: '1px solid var(--border-input)', borderRadius: 4, color: 'var(--ink-2)', padding: '3px 7px', font: '400 11px var(--font-ui)', outline: 'none' }}
+                className="inline-field"
+                style={{ background: 'var(--surface-2)', borderRadius: 'var(--r-6)', color: 'var(--ink-2)', padding: '0 9px', font: '400 var(--fs-sm) var(--font-ui)' }}
               />
               <select
                 value={editConnStyle}
@@ -973,7 +1013,7 @@ export function WorldMap({
                   scheduleConnUpdate(conn.id, { style: s });
                 }}
                 aria-label="Стиль связи"
-                style={{ background: 'var(--surface-2)', border: '1px solid var(--border-input)', borderRadius: 4, color: 'var(--ink-2)', padding: '3px 22px 3px 6px', font: '400 11px var(--font-ui)', outline: 'none', appearance: 'none', backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E\")", backgroundRepeat: 'no-repeat', backgroundPosition: 'right 5px center', cursor: 'pointer' }}
+                className="map-popup-select"
               >
                 {(Object.entries(CONNECTION_STYLES) as [LocationConnection['style'], typeof CONNECTION_STYLES[keyof typeof CONNECTION_STYLES]][]).map(([k, v]) => (
                   <option key={k} value={k}>{v.label}</option>
@@ -993,16 +1033,31 @@ export function WorldMap({
         {/* max-content: иначе ширина считается от left: 50% и текст жмётся в половину холста. */}
         <div style={{ position: 'absolute', bottom: HINT_BOTTOM, left: '50%', transform: 'translateX(-50%)', width: 'max-content', maxWidth: 'calc(100% - 24px)', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8, padding: '6px 14px', font: '400 11px var(--font-ui)', color: 'var(--ink-3)', boxShadow: '0 2px 10px oklch(0 0 0 / 0.1)', pointerEvents: 'none', zIndex: 10, whiteSpace: 'normal', textAlign: 'center' }}>
           {hintText}
+          {/* На телефоне нет ни Esc, ни списка мест, где размещение отменяют повторным нажатием «+». */}
+          {touch && mode === 'place' && pendingPlaceId && (
+            <button
+              type="button"
+              className="btn"
+              onPointerDown={e => e.stopPropagation()}
+              onClick={() => setPendingPlaceId(null)}
+              style={{ display: 'flex', margin: '6px auto 2px', minHeight: 44, pointerEvents: 'auto' }}
+            >
+              Отмена
+            </button>
+          )}
         </div>
 
         {/* ── Mobile: unmapped badge ── */}
         {isMobile && unmapped.length > 0 && (
           <button
+            type="button"
+            className="tap-area"
+            onPointerDown={e => e.stopPropagation()} // иначе холст под плашкой создаст новую локацию
             onClick={() => setUnmappedSheetOpen(true)}
             style={{ position: 'absolute', top: 10, right: 10, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20, padding: '5px 10px 5px 8px', display: 'flex', alignItems: 'center', gap: 5, font: '400 11px var(--font-ui)', color: 'var(--ink-3)', boxShadow: '0 2px 12px oklch(0 0 0 / 0.3)', cursor: 'pointer', zIndex: 10 }}
           >
             <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent-2)', flexShrink: 0, display: 'inline-block' }} />
-            {unmapped.length} не размещены
+            {unmapped.length} {plural(unmapped.length, 'не размещена', 'не размещены', 'не размещено')}
           </button>
         )}
       </div>
@@ -1016,7 +1071,7 @@ export function WorldMap({
           connectFrom={connectFrom}
           pendingPlaceId={pendingPlaceId}
           onActivate={handleListActivate}
-          onTogglePlace={(id) => setPendingPlaceId(prev => prev === id ? null : id)}
+          onTogglePlace={(id) => { if (pendingPlaceId === id) setPendingPlaceId(null); else startPlacing(id); }}
           onPlaceCenter={handleListPlaceCenter}
           onAdd={handleListAdd}
           onMove={handleListMove}
@@ -1031,7 +1086,7 @@ export function WorldMap({
         <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'var(--surface)', borderTop: '1px solid var(--border)', borderRadius: '16px 16px 0 0', padding: '0 16px 24px', boxShadow: '0 -4px 32px oklch(0 0 0 / 0.5)', zIndex: 30 }}>
           <div style={{ width: 36, height: 4, borderRadius: 2, background: 'var(--surface-3)', margin: '10px auto 12px' }} onPointerDown={() => setSelectedId(null)} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-4)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
+            <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-3)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
               {TYPE_GLYPHS[selected.type]} {TYPE_LABELS[selected.type]}
             </span>
             <button type="button" onClick={() => setSelectedId(null)} aria-label="Закрыть" title="Закрыть" className="icon-close-btn" style={{ marginLeft: 'auto', fontSize: 20 }}>×</button>
@@ -1049,10 +1104,10 @@ export function WorldMap({
 
       {/* ── Mobile: bottom sheet (edit location) ── */}
       {!readOnly && isMobile && selected && mode === 'place' && (
-        <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'var(--surface)', borderTop: '1px solid var(--border)', borderRadius: '16px 16px 0 0', padding: '0 16px 24px', boxShadow: '0 -4px 32px oklch(0 0 0 / 0.5)', zIndex: 30 }}>
-          <div style={{ width: 36, height: 4, borderRadius: 2, background: 'var(--surface-3)', margin: '10px auto 12px' }} onPointerDown={() => setSelectedId(null)} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-            <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-4)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
+        <div className="map-sheet" style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'var(--surface)', borderTop: '1px solid var(--border)', borderRadius: '16px 16px 0 0', padding: '0 16px 24px', boxShadow: '0 -4px 32px oklch(0 0 0 / 0.5)', zIndex: 30 }}>
+          <div style={{ width: 36, height: 4, borderRadius: 2, background: 'var(--surface-3)', margin: '8px auto 2px' }} onPointerDown={() => setSelectedId(null)} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            <span style={{ font: '400 10px var(--font-mono)', color: 'var(--ink-3)', background: 'var(--surface-2)', border: '1px solid var(--border-soft)', borderRadius: 4, padding: '2px 7px' }}>
               {TYPE_GLYPHS[editType]} {TYPE_LABELS[editType]}
             </span>
             <button onClick={() => setSelectedId(null)} aria-label="Закрыть" title="Закрыть" className="icon-close-btn" style={{ marginLeft: 'auto', fontSize: 20 }}>×</button>
@@ -1067,7 +1122,8 @@ export function WorldMap({
               scheduleUpdate(selected.id, { name: nextName });
             }}
             aria-label="Название локации"
-            style={{ width: '100%', height: 36, padding: '0 10px', border: '1px solid var(--border-input)', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', outline: 'none', marginBottom: 8 }}
+            className="inline-field"
+            style={{ width: '100%', padding: '0 10px', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--ink)', font: '500 14px var(--font-serif)', marginBottom: 8 }}
           />
           <select
             value={editType}
@@ -1088,8 +1144,7 @@ export function WorldMap({
               type="range"
               min={0.5} max={2.5} step={0.1}
               value={editPinSize}
-              onChange={e => setEditPinSize(parseFloat(e.target.value))}
-              onPointerUp={e => onUpdate(selected.id, { size: (e.target as HTMLInputElement).valueAsNumber })}
+              onChange={e => changePinSize(selected.id, e.target.valueAsNumber)}
               aria-label={`Размер пина: ${editPinSize.toFixed(1)}×`}
               style={{ width: '100%' }}
             />
@@ -1099,7 +1154,8 @@ export function WorldMap({
             onChange={e => { setEditRole(e.target.value); scheduleUpdate(selected.id, { role: e.target.value }); }}
             placeholder="Роль в сюжете…"
             aria-label="Роль локации в сюжете"
-            style={{ width: '100%', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-input)', color: 'var(--ink-3)', padding: '3px 0 5px', font: '400 11px var(--font-mono)', outline: 'none', marginBottom: 9 }}
+            className="inline-field inline-field--line"
+            style={{ width: '100%', background: 'transparent', color: 'var(--ink-3)', font: '400 11px var(--font-mono)', marginBottom: 9 }}
           />
           <textarea
             value={editDesc}
@@ -1111,7 +1167,8 @@ export function WorldMap({
             ref={el => { if (el) autoResize(el); }}
             placeholder="Описание локации…"
             aria-label="Описание локации"
-            style={{ width: '100%', background: 'var(--surface-2)', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--ink-3)', padding: '7px 9px', font: '400 12px/1.55 var(--font-serif)', outline: 'none', resize: 'none', minHeight: 36, overflowY: 'hidden', marginBottom: 12 }}
+            className="inline-field"
+            style={{ width: '100%', background: 'var(--surface-2)', borderRadius: 6, color: 'var(--ink-3)', padding: '7px 9px', font: '400 12px/1.55 var(--font-serif)', resize: 'none', minHeight: 36, overflowY: 'hidden', marginBottom: 12 }}
           />
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="map-loc-btn" onClick={() => { onUpdate(selected.id, { x: null, y: null }); setSelectedId(null); }}>
@@ -1136,7 +1193,7 @@ export function WorldMap({
               <span style={{ font: '13px var(--font-serif)', color: 'var(--ink-4)', width: 16, textAlign: 'center' }}>{TYPE_GLYPHS[loc.type]}</span>
               <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{loc.name}</span>
               <button
-                onClick={() => { setPendingPlaceId(loc.id); setUnmappedSheetOpen(false); }}
+                onClick={() => { startPlacing(loc.id); setUnmappedSheetOpen(false); }}
                 aria-label={`Разместить на карте: ${loc.name}`}
                 style={{ background: 'var(--accent-soft)', border: '1px solid oklch(0.63 0.16 30 / 0.3)', borderRadius: 5, color: 'var(--accent)', font: '400 11px var(--font-ui)', padding: '3px 10px', cursor: 'pointer' }}
               >

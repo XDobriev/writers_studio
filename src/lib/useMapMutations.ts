@@ -7,10 +7,11 @@ import type { StampPatch, StampType } from './mapStamps';
 import { mapBackgroundPath, removeMapBackgroundFile, updateBook } from './books';
 import { supabase, ensureAuthReady } from './supabase';
 import { QUERY_KEYS } from './queries';
-import { toUserMessage } from './errors';
+import { isBookNotFound, toUserMessage } from './errors';
 import { connectionsMutations, locationsMutations, stampsMutations } from './offlineAdapters';
 import type { MutationEnv } from './offlineMutations';
 import type { SeenText } from './longText';
+import { hasOutboxItemSync, upsertOutboxItem } from './offlineStore';
 import { optimizeImage, MAP_BG_OPTS } from './imageOptimize';
 
 interface UseMapMutationsOptions {
@@ -32,8 +33,9 @@ function isDuplicateTap(prev: TapMark, x: number, y: number, now: number): boole
 
 export function useMapMutations({ bookId, userId, locations, selectedStampType, setError }: UseMapMutationsOptions) {
   const queryClient = useQueryClient();
-  // Карта работает только онлайн (в outbox и offlineSync этих сущностей нет): общий модуль даёт
-  // оптимистичный кэш, откат и merge ответа сервера без «эха», но не очередь.
+  // Карта работает только онлайн: общий модуль даёт оптимистичный кэш, откат и merge ответа сервера
+  // без «эха», но не очередь. Правка места или связи попадает в outbox, только если раздел закрыли,
+  // не дождавшись записи (useDebouncedSave); пока она там, новые правки идут поверх неё, а не мимо.
   const env = useMemo<MutationEnv | null>(() => (bookId ? { queryClient, bookId } : null), [queryClient, bookId]);
   const lastLocTapRef = useRef<TapMark>(null);
   const lastStampTapRef = useRef<TapMark>(null);
@@ -61,6 +63,12 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
   const onUpdate = useCallback(async (id: string, patch: LocationPatch, seen?: SeenText): Promise<boolean> => {
     if (!env) return false;
     try {
+      const key = `location:${id}`;
+      if (hasOutboxItemSync(key)) {
+        locationsMutations.patchCache(env, id, patch);
+        await upsertOutboxItem({ id: key, kind: 'location_update', entityId: id, bookId: env.bookId, patch, seen, queuedAt: Date.now() });
+        return true;
+      }
       await locationsMutations.update(env, id, patch, { seen });
       return true;
     } catch (e) {
@@ -87,11 +95,15 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
     } catch (e) { fail(e); }
   }, [env, userId, selectedStampType, fail]);
 
-  const onUpdateStamp = useCallback(async (id: string, patch: StampPatch) => {
-    if (!env) return;
+  const onUpdateStamp = useCallback(async (id: string, patch: StampPatch): Promise<boolean> => {
+    if (!env) return false;
     try {
       await stampsMutations.update(env, id, patch);
-    } catch (e) { fail(e); }
+      return true;
+    } catch (e) {
+      fail(e);
+      return isBookNotFound(e); // рельеф уже удалили: повторять нечего
+    }
   }, [env, fail]);
 
   const onDeleteStamp = useCallback(async (id: string) => {
@@ -122,6 +134,12 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
   const onUpdateConnection = useCallback(async (id: string, patch: ConnectionPatch): Promise<boolean> => {
     if (!env) return false;
     try {
+      const key = `connection:${id}`;
+      if (hasOutboxItemSync(key)) {
+        connectionsMutations.patchCache(env, id, patch);
+        await upsertOutboxItem({ id: key, kind: 'connection_update', entityId: id, bookId: env.bookId, patch, queuedAt: Date.now() });
+        return true;
+      }
       await connectionsMutations.update(env, id, patch);
       return true;
     } catch (e) {

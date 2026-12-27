@@ -57,7 +57,7 @@ export function AmbientSoundControl() {
           boxShadow: 'var(--shadow-pop)',
           animation: 'dropdown-in 0.12s cubic-bezier(0.22, 1, 0.36, 1) both',
         }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+          <div className="note-kinds" style={{ marginBottom: 10 }}>
             {SOUNDS.map(s => (
               <button
                 key={s.id}

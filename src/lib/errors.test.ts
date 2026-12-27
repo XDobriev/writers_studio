@@ -19,6 +19,19 @@ describe('toUserMessage', () => {
     expect(toUserMessage(new TypeError('Failed to fetch'))).toMatch(/Нет соединения/);
   });
 
+  it('база не успела ответить: не отправляем проверять интернет и сообщаем в мониторинг', () => {
+    vi.mocked(captureMessage).mockClear();
+    const timeout = Object.assign(new Error('[notes] canceling statement due to statement timeout'), { code: '57014' });
+    expect(toUserMessage(timeout)).toBe('Сервер не успел ответить. Попробуйте ещё раз через минуту.');
+    expect(captureMessage).toHaveBeenCalledTimes(1);
+    expect(toUserMessage({ message: 'upstream request timeout' })).toMatch(/не успел ответить/);
+    expect(toUserMessage({ message: 'Timed out acquiring connection from connection pool.', code: 'PGRST003' })).toMatch(/не успел ответить/);
+  });
+
+  it('запрос оборвался по времени в браузере — это сеть', () => {
+    expect(toUserMessage(new Error('network timeout'))).toMatch(/Нет соединения/);
+  });
+
   it('лимит тарифа', () => {
     expect(toUserMessage({ message: 'plan_limit', code: 'P0001' })).toMatch(/лимит бесплатного тарифа/);
   });

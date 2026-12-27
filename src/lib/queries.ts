@@ -22,6 +22,7 @@ import { listConnections, type LocationConnection } from './connections';
 import { listStamps, type MapStamp } from './mapStamps';
 import { listVersions, type ChapterVersionMeta } from './versions';
 import { toLocalISODate } from './dates';
+import { isNavigatorOffline, isNetworkFailure } from './useOnlineStatus';
 import { getBookOwnerIsPaid, listCollaborators, listMyCollaborations, type CollaboratorEntry, type InviteRole } from './collaborators';
 import {
   listChapterCharacters,
@@ -124,6 +125,28 @@ const NON_PERSISTED_QUERY_ROOTS: ReadonlySet<unknown> = new Set([
   QUERY_KEYS.bookCollaborators('')[0],
 ]);
 
+/** Повторы для запросов через `supabase.rpc`: это POST, сам клиент базы их не повторяет. */
+export function retryRpc(count: number, error: unknown): boolean {
+  if (isNavigatorOffline()) return false;
+  const { code, status } = (error ?? {}) as { code?: string; status?: number };
+  if (code === 'PGRST301' || code === 'PGRST116' || code === 'NOT_FOUND') return false;
+  if (status === 401 || status === 406) return false;
+  return count < 2;
+}
+
+/**
+ * Повторы по умолчанию, для чтения таблиц. При обрыве связи клиент базы уже попробовал 4 раза за 7 секунд:
+ * повтор поверх него умножал попытки, и вместо причины полминуты висела «Загрузка…».
+ */
+export function retryRead(count: number, error: unknown): boolean {
+  return !isNetworkFailure(error) && retryRpc(count, error);
+}
+
+/** Что не сохраняется на диск, живёт в памяти 5 минут: тексты глав тяжёлые, и старый текст не должен всплывать спустя часы. */
+export function keepUnsavedQueriesShort(client: QueryClient) {
+  for (const root of NON_PERSISTED_QUERY_ROOTS) client.setQueryDefaults([root], { gcTime: 5 * 60_000 });
+}
+
 /** Фильтр персиста кэша в IndexedDB: исключает тяжёлые тексты глав, версии и временные проверки. */
 export function shouldDehydrateAppQuery(query: Query): boolean {
   return defaultShouldDehydrateQuery(query) && !NON_PERSISTED_QUERY_ROOTS.has(query.queryKey[0]);
@@ -176,11 +199,14 @@ export function useBook(id: string | undefined) {
 }
 
 export function useBookOwnerIsPaid(bookId: string | undefined) {
-  return useQuery<boolean | null>(makeQuery(
-    bookId ? QUERY_KEYS.bookOwnerPaid(bookId) : ['book-owner-paid', null],
-    () => getBookOwnerIsPaid(bookId!),
-    60_000,
-  ));
+  return useQuery<boolean | null>({
+    ...makeQuery(
+      bookId ? QUERY_KEYS.bookOwnerPaid(bookId) : ['book-owner-paid', null],
+      () => getBookOwnerIsPaid(bookId!),
+      60_000,
+    ),
+    retry: retryRpc,
+  });
 }
 
 // Глава, ждущая создания или удаления, есть в очереди: перечитанный список не должен терять
@@ -446,6 +472,7 @@ export function useBookCollaborators(bookId: string | undefined, enabled = true)
       30_000,
     ),
     enabled: enabled && !!bookId,
+    retry: retryRpc,
   });
 }
 
@@ -581,6 +608,7 @@ export function useCharacterSearch(
     queryFn: () => searchCharactersServer(bookId!, query, role),
     enabled: !!bookId && isActive,
     staleTime: 30_000,
+    gcTime: 5 * 60_000, // ключ меняется с каждым набранным словом: неделю копить незачем
   });
 }
 

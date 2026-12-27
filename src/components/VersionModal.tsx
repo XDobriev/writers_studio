@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { sanitizeChapterHtml } from '../lib/sanitizeChapter';
+import { isBlankChapterHtml, sanitizeChapterHtml } from '../lib/sanitizeChapter';
 import { useQueryClient } from '@tanstack/react-query';
 import { getVersionContent, createVersion, type ChapterVersionMeta } from '../lib/versions';
 import { updateChapter, getChapterState, countWords, type ChapterMeta } from '../lib/chapters';
@@ -129,6 +129,7 @@ export function VersionModal({
   const [content, setContent] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
@@ -176,7 +177,7 @@ export function VersionModal({
       active = false;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version?.id]);
+  }, [version?.id, attempt]);
 
   // Пока версия записывается, окно не закрываем: за ним редактор, и набранное там перетёрлось бы ответом (B-48).
   const close = () => { if (!restoring) onClose(); };
@@ -251,7 +252,7 @@ export function VersionModal({
           display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
         }}>
           <div>
-            <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600, color: 'var(--ink)' }}>{label}</div>
+            <div className="version-dialog__title" style={{ fontSize: 'var(--fs-md)', fontWeight: 600, color: 'var(--ink)' }}>{label}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
               <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-4)' }}>{meta}</span>
               {delta !== 0 && (
@@ -276,17 +277,22 @@ export function VersionModal({
           color: showDiff ? 'var(--ink)' : 'var(--paper-ink)',
         }}>
           {loading && (
-            <span style={{ color: 'var(--ink-4)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)' }}>
+            <span style={{ color: 'var(--paper-ink-2)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)' }}>
               Загрузка…
             </span>
           )}
           {!loading && loadError && (
-            <div style={{ color: 'var(--danger)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)', padding: '16px 0' }}>
-              {loadError}
+            <div role="alert" style={{ color: 'var(--paper-ink)', fontFamily: 'var(--font-ui)', fontSize: 'var(--fs-ui)', padding: '16px 0' }}>
+              <p style={{ margin: '0 0 12px' }}>{loadError}</p>
+              <button type="button" className="btn btn--primary" onClick={() => setAttempt((n) => n + 1)}>Повторить</button>
             </div>
           )}
           {!loading && !loadError && content !== null && !showDiff && (
-            <div dangerouslySetInnerHTML={{ __html: safeContent }} />
+            isBlankChapterHtml(safeContent) ? (
+              <p style={{ margin: 0, font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--paper-ink-2)' }}>В этой версии нет текста.</p>
+            ) : (
+              <div dangerouslySetInnerHTML={{ __html: safeContent }} />
+            )
           )}
           {!loading && showDiff && diff && (() => {
             const hasChanges = diff.some(p => p.type !== 'same');

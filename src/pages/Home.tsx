@@ -416,7 +416,7 @@ export default function Home() {
         )}
 
         {books == null && booksError && (
-          <SectionEmptyState title="Книги не загрузились." description="Они на месте, в вашем аккаунте. Проверьте интернет и попробуйте ещё раз.">
+          <SectionEmptyState title="Книги не загрузились." description={`Они на месте, в вашем аккаунте. ${toUserMessage(booksError, 'Сервер не ответил. Попробуйте ещё раз.')}`}>
             <button className="btn btn--primary" onClick={() => void refetchBooks()}>Повторить</button>
           </SectionEmptyState>
         )}

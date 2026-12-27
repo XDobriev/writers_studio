@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('../lib/supabase', () => ({ supabase: { rpc } }));
+vi.mock('../lib/auth', () => ({ translateAuthError: (m: string) => m }));
 vi.mock('../lib/usePageMeta', () => ({ usePageMeta: () => {} }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 
@@ -39,6 +40,17 @@ describe('книга по ссылке не открылась', () => {
     });
     await act(async () => retry()!.click());
     expect(host.querySelector('.tiptap')!.textContent).toBe('Начало');
+  });
+
+  it.each([
+    ['база не успела', { code: '57014', message: 'canceling statement due to statement timeout' }, 'Сервер не успел ответить', false],
+    ['сбой сервера', { code: 'XX000', message: 'internal error' }, 'Сервер не ответил. Попробуйте ещё раз.', false],
+    ['связь пропала', { code: '', message: 'TypeError: Failed to fetch' }, 'Нет соединения с сервером', true],
+  ])('%s: называет настоящую причину', async (_kind, error, reason, blamesInternet) => {
+    rpc.mockResolvedValue({ data: null, error });
+    await mount();
+    expect(host.textContent).toContain(reason);
+    expect(host.textContent!.includes('Проверьте интернет')).toBe(blamesInternet);
   });
 
   it('обрезанная ссылка — недействительная, а не сбой', async () => {

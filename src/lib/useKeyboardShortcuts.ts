@@ -10,10 +10,10 @@ interface UseKeyboardShortcutsParams {
   chapterActions?: ChapterActions;
   chapters?: ChapterMeta[];
   activeChapter?: ChapterMeta | null;
-  isMobile: boolean;
   isReal: boolean;
   setMode: Dispatch<SetStateAction<Mode>>;
-  openMobileRight: () => void;
+  /** Alt+N: показать правую панель, если её сейчас нет на экране. */
+  openRightPanel: () => void;
   /** Alt+L: фокус на открытую главу в списке (на телефоне — открыть список). */
   focusChapterList?: () => void;
 }
@@ -23,10 +23,9 @@ export function useKeyboardShortcuts({
   chapterActions,
   chapters,
   activeChapter,
-  isMobile,
   isReal,
   setMode,
-  openMobileRight,
+  openRightPanel,
   focusChapterList,
 }: UseKeyboardShortcutsParams) {
   const [showNoteForm, setShowNoteForm] = useState(false);
@@ -41,9 +40,7 @@ export function useKeyboardShortcuts({
   useEffect(() => { activeChapterRef.current = activeChapter; }, [activeChapter]);
   const focusChapterListRef = useRef(focusChapterList);
   useEffect(() => { focusChapterListRef.current = focusChapterList; }, [focusChapterList]);
-  const isMobileRef = useRef(false);
   const isRealRef = useRef(false);
-  useEffect(() => { isMobileRef.current = isMobile; }, [isMobile]);
   useEffect(() => { isRealRef.current = isReal; }, [isReal]);
 
   useEffect(() => {
@@ -128,7 +125,7 @@ export function useKeyboardShortcuts({
       } else if (e.altKey && !mod && !e.shiftKey && (e.code === 'KeyN' || e.key?.toLowerCase() === 'n' || e.key?.toLowerCase() === 'т')) {
         if (!inInput) {
           e.preventDefault();
-          if (isMobileRef.current) openMobileRight();
+          openRightPanel();
           setShowNoteForm(true);
         }
       }
@@ -136,7 +133,7 @@ export function useKeyboardShortcuts({
 
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [setMode, openMobileRight]);
+  }, [setMode, openRightPanel]);
 
   const resetShowNoteForm = () => setShowNoteForm(false);
 

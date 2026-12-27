@@ -9,6 +9,7 @@ import type { ChapterMeta } from '../lib/chapters';
 import type { Character } from '../lib/characters';
 import type { Location } from '../lib/locations';
 
+const refetch = vi.hoisted(() => vi.fn());
 vi.mock('../lib/queries', () => ({
   useChapterContent: (chapterId: string | undefined) => {
     if (chapterId === 'ch-1') {
@@ -20,7 +21,12 @@ vi.mock('../lib/queries', () => ({
         + '<ul data-type="taskList"><li data-checked="true"><label><input type="checkbox" checked><span></span></label><div><p>задача</p></div></li></ul>';
       return { data: { id: 'ch-markup', content }, isLoading: false };
     }
-    return { data: undefined, isLoading: false };
+    if (chapterId === 'ch-empty') return { data: { id: chapterId, content: '' }, error: null };
+    if (chapterId === 'ch-blank') return { data: { id: chapterId, content: '<p></p>' }, error: null };
+    if (chapterId === 'ch-failed') {
+      return { data: undefined, error: { code: '57014', message: 'canceling statement due to statement timeout' }, refetch };
+    }
+    return { data: undefined, error: null };
   },
 }));
 
@@ -255,6 +261,26 @@ describe('BookExportPreview', () => {
     expect(prose.querySelector('form, input, label, style')).toBeNull();
     expect(prose.querySelector('p')?.getAttribute('style')).toBe('text-align: center;');
     expect(prose.textContent).toContain('задача');
+  });
+
+  const prose = (id: string) =>
+    mount({ includeTitlePage: false, selectedChapters: [{ ...dummyChapters[0], id }] }).querySelector('.book-preview-prose')!;
+
+  it.each(['ch-empty', 'ch-blank'])('пустая глава (%s): говорит, что текста нет, и ничего не выдумывает', (id) => {
+    expect(prose(id).textContent).toBe('В этой главе пока нет текста.');
+  });
+
+  it('глава не загрузилась: причина и «Повторить» вместо чужого текста', () => {
+    const el = prose('ch-failed');
+    expect(el.querySelector('[role="alert"] p')!.textContent).toBe('Глава не загрузилась. Сервер не успел ответить. Попробуйте ещё раз через минуту.');
+    act(() => el.querySelector('button')!.click());
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it('пока глава грузится — скелет, а не «нет текста»', () => {
+    const el = prose('ch-loading');
+    expect(el.querySelector('.book-preview-loading-skeletons')).not.toBeNull();
+    expect(el.textContent).toBe('');
   });
 
   it('отображает карту книги', () => {

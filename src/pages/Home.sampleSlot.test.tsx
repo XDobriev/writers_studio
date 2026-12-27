@@ -107,6 +107,8 @@ describe('Полка не загрузилась', () => {
   it('книг нет даже в кэше — причина и «Повторить», а не «Не удалось выполнить действие»', () => {
     mount(undefined, new Error('internal error'));
     expect(host.textContent).toContain('Книги не загрузились');
+    expect(host.textContent).toContain('Сервер не ответил. Попробуйте ещё раз.');
+    expect(host.textContent).not.toContain('Проверьте интернет');
     expect(host.textContent).not.toMatch(/Не удалось выполнить действие|…/);
     click('Повторить');
     expect(state.refetch).toHaveBeenCalledOnce();

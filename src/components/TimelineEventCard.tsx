@@ -143,13 +143,12 @@ export function TimelineEventCard({
           onChange={onTitleChange}
           placeholder="Событие"
           aria-label="Название события"
+          className="inline-field inline-field--bare"
           style={{
             width: '100%',
             font: '500 var(--fs-title) var(--font-serif)',
             color: 'var(--ink)',
             background: 'transparent',
-            border: 'none',
-            outline: 'none',
             padding: '2px 0',
             marginBottom: 6,
             overflow: 'hidden',
@@ -158,7 +157,7 @@ export function TimelineEventCard({
         />
 
         <textarea
-          className="tl-event-desc"
+          className="tl-event-desc inline-field inline-field--bare"
           value={description}
           onChange={onDescChange}
           placeholder="Что произошло"
@@ -169,55 +168,43 @@ export function TimelineEventCard({
             font: '400 var(--fs-ui)/1.55 var(--font-serif)',
             color: 'var(--ink-2)',
             background: 'transparent',
-            border: 'none',
-            outline: 'none',
             resize: 'vertical',
             padding: 0,
             marginBottom: 12,
           }}
         />
 
-        <div
-          style={{
-            display: 'flex',
-            gap: 6,
-            flexWrap: 'wrap',
-            paddingTop: 10,
-            borderTop: '1px solid var(--border-soft)',
-          }}
-        >
+        <div className="tl-event-meta">
           <input
             value={era}
             onChange={onEraChange}
             aria-label="Когда"
+            className="inline-field"
             placeholder="когда (Зима 824)"
             style={{
               flex: '1 1 120px',
               height: 28,
               padding: '0 10px',
-              border: '1px solid var(--border-input)',
               borderRadius: 'var(--r-6)',
               background: 'var(--surface-2)',
               color: 'var(--ink)',
               font: '400 var(--fs-sm) var(--font-ui)',
-              outline: 'none',
             }}
           />
           <select
             value={event.chapter_id ?? ''}
             onChange={onChapterChange}
             aria-label="Глава"
+            className="inline-field"
             style={{
               flex: '1 1 120px',
               minWidth: 0,
               height: 28,
               padding: '0 8px',
-              border: '1px solid var(--border-input)',
               borderRadius: 'var(--r-6)',
               background: 'var(--surface-2)',
               color: 'var(--ink)',
               fontSize: 'var(--fs-sm)',
-              outline: 'none',
             }}
           >
             <option value="">без главы</option>

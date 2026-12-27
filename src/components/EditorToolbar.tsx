@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from './RichEditor';
 import { Icon } from './Icon';
+import { linkHref } from '../lib/linkHref';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { trapTab } from '../lib/useModalFocus';
 import { openBookSearch } from '../lib/bookSearchStore';
@@ -139,7 +140,9 @@ function PortalDropdown({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const rect = anchor.getBoundingClientRect();
-  const spaceBelow = window.innerHeight - rect.bottom;
+  // Клавиатура телефона закрывает низ экрана, не меняя innerHeight.
+  const view = window.visualViewport;
+  const spaceBelow = (view ? view.offsetTop + view.height : window.innerHeight) - rect.bottom;
   const openAbove = spaceBelow < 240 && rect.top > spaceBelow;
   const posY = openAbove
     ? { bottom: window.innerHeight - rect.top + 4 }
@@ -153,9 +156,15 @@ function PortalDropdown({
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!panel) return;
-    const maxLeft = viewportWidth - panel.getBoundingClientRect().width - 8;
+    const { width, height } = panel.getBoundingClientRect();
+    const maxLeft = viewportWidth - width - 8;
     panel.style.left = `${Math.max(8, Math.min(rect.left, maxLeft))}px`;
-  }, [rect.left, viewportWidth]);
+    // Прокрутка только когда не помещается: она срезает тень.
+    if (height > availableHeight - 8) {
+      panel.style.maxHeight = `${Math.max(0, availableHeight - 8)}px`;
+      panel.style.overflowY = 'auto';
+    }
+  }, [rect.left, viewportWidth, availableHeight]);
 
   useEscapeToClose(true, onClose);
 
@@ -358,27 +367,16 @@ function ColorPopover({ editor, kind }: ColorPopoverProps) {
       </button>
       {open && btnRef.current && (
         <PortalDropdown anchor={btnRef.current} onClose={() => setOpen(false)}>
-          <div style={{
-            background: 'var(--bg-deep)', border: '1px solid var(--border)', borderRadius: 'var(--r-2)',
-            padding: 8, boxShadow: 'var(--shadow-pop)',
-            display: 'flex', flexDirection: 'column', gap: 6,
-          }}>
+          <div className="tb-palette">
             <button
               type="button"
               title={kind === 'text' ? 'По умолчанию' : 'Снять выделение'}
               onMouseDown={keepFocus} onClick={apply('')}
-              className="tb-icon-btn"
-              style={{
-                height: 22, borderRadius: 5, padding: '0 8px',
-                border: '1px solid var(--border-soft)',
-                fontSize: 'var(--fs-meta)', color: 'var(--ink-3)',
-              }}
+              className="tb-icon-btn tb-palette__reset"
             >
               {kind === 'text' ? 'По умолчанию' : 'Снять выделение'}
             </button>
-            <div style={{
-              display: 'grid', gridTemplateColumns: 'repeat(6, 22px)', gap: 4,
-            }}>
+            <div className="tb-palette__colors">
               {palette.map((c) => (
                 <button
                   key={c.value}
@@ -386,12 +384,7 @@ function ColorPopover({ editor, kind }: ColorPopoverProps) {
                   title={c.label}
                   aria-label={c.label}
                   onMouseDown={keepFocus} onClick={apply(c.value)}
-                  style={{
-                    width: 22, height: 22, borderRadius: 5,
-                    border: '1px solid oklch(0 0 0 / 0.15)',
-                    background: c.value,
-                    cursor: 'pointer',
-                  }}
+                  style={{ background: c.value }}
                 />
               ))}
             </div>
@@ -446,8 +439,7 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
     if (!trimmed) {
       editor.chain().focus().extendMarkRange('link').unsetLink().run();
     } else {
-      const href = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-      editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
+      editor.chain().focus().extendMarkRange('link').setLink({ href: linkHref(trimmed) }).run();
     }
     setOpen(false);
   };
@@ -509,14 +501,11 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
             className="input"
             style={{ width: '100%', fontSize: 'var(--fs-ui)', boxSizing: 'border-box' }}
           />
-          <div style={{ display: 'flex', gap: 4 }}>
+          <div className="tb-link">
             <button
               type="button"
               onMouseDown={keepFocus} onClick={e => { e.preventDefault(); apply(); }}
-              style={{
-                flex: 1, height: 28, borderRadius: 'var(--r-6)', border: 'none', cursor: 'pointer',
-                background: 'var(--accent-deep)', color: 'var(--on-accent)', fontSize: 'var(--fs-sm)', fontWeight: 500,
-              }}
+              className="tb-link__apply"
             >Применить</button>
             {active && (
               <button
@@ -525,7 +514,6 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
                 aria-label="Открыть ссылку"
                 onMouseDown={keepFocus} onClick={openHref}
                 className="tb-icon-btn"
-                style={{ width: 28, height: 28, borderRadius: 'var(--r-6)', border: '1px solid var(--border-soft)', color: 'var(--ink-2)' }}
               ><Icon name="eye" size={13} /></button>
             )}
             {active && (
@@ -535,7 +523,6 @@ function LinkPopover({ editor }: { editor: Editor | null }) {
                 aria-label="Убрать ссылку"
                 onMouseDown={keepFocus} onClick={remove}
                 className="tb-icon-btn"
-                style={{ width: 28, height: 28, borderRadius: 'var(--r-6)', border: '1px solid var(--border-soft)', color: 'var(--ink-2)' }}
               ><Icon name="unlink" size={13} /></button>
             )}
           </div>

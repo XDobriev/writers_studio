@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { sanitizeChapterHtml } from '../lib/sanitizeChapter';
+import { isBlankChapterHtml, sanitizeChapterHtml } from '../lib/sanitizeChapter';
 import { supabase } from '../lib/supabase';
 import type { Book } from '../lib/supabase';
 import { LogoMark } from '../components/LogoMark';
+import { toUserMessage } from '../lib/errors';
 import { usePageMeta } from '../lib/usePageMeta';
 import { useResponsive } from '../lib/useResponsive';
 
@@ -33,6 +34,7 @@ export default function ShareBook() {
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [reason, setReason] = useState('');
   const { isMobile } = useResponsive();
 
   // Расшаренная рукопись не должна попасть в поисковую выдачу, даже если ссылка утекла.
@@ -53,7 +55,11 @@ export default function ShareBook() {
 
       if (cancelled) return;
       // 22P02: в ссылке не uuid — её обрезали при копировании, повторять незачем
-      if (error && error.code !== '22P02') { setState('error'); return; }
+      if (error && error.code !== '22P02') {
+        setReason(toUserMessage(error, 'Сервер не ответил. Попробуйте ещё раз.'));
+        setState('error');
+        return;
+      }
       if (error || !data) { setState('not_found'); return; }
 
       const { book: bookData, chapters: chapData } = data as unknown as { book: Book; chapters: Chapter[] };
@@ -101,7 +107,7 @@ export default function ShareBook() {
       <div className="as" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 0, background: 'var(--bg-deep)' }}>
         <div style={{ font: '300 6rem/1 var(--font-serif)', color: 'var(--ink-4)' }}>!</div>
         <div style={{ font: '400 1rem var(--font-serif)', color: 'var(--ink-2)', marginTop: 16 }}>Не удалось загрузить книгу</div>
-        <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginTop: 8 }}>Проверьте интернет и попробуйте ещё раз.</div>
+        <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginTop: 8, padding: '0 24px', textAlign: 'center' }}>{reason}</div>
         <button type="button" className="btn btn--primary" style={{ marginTop: 20 }} onClick={() => { setState('loading'); setAttempt(a => a + 1); }}>
           Повторить
         </button>
@@ -113,6 +119,7 @@ export default function ShareBook() {
   }
 
   const active = chapters.find(c => c.id === activeId) ?? null;
+  const html = active ? sanitizeChapterHtml(active.content ?? '') : '';
   const meta = [book?.author, book?.genre].filter(Boolean).join(' · ');
 
   return (
@@ -198,11 +205,15 @@ export default function ShareBook() {
               <h1 style={{ font: '600 var(--fs-display-sm) var(--font-serif)', color: 'var(--ink)', marginBottom: 28, letterSpacing: '-0.01em', overflowWrap: 'anywhere' }}>
                 {active.title || 'Без названия'}
               </h1>
-              <div
-                className="tiptap"
-                style={{ font: '400 var(--fs-title)/1.75 var(--font-serif)', color: 'var(--ink)', maxWidth: 640, overflowWrap: 'anywhere' }}
-                dangerouslySetInnerHTML={{ __html: sanitizeChapterHtml(active.content) }}
-              />
+              {isBlankChapterHtml(html) ? (
+                <p style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', margin: 0 }}>В этой главе пока нет текста.</p>
+              ) : (
+                <div
+                  className="tiptap"
+                  style={{ font: '400 var(--fs-title)/1.75 var(--font-serif)', color: 'var(--ink)', maxWidth: 640, overflowWrap: 'anywhere' }}
+                  dangerouslySetInnerHTML={{ __html: html }}
+                />
+              )}
               <div style={{ display: 'flex', gap: 8, marginTop: 40, paddingTop: 24, borderTop: '1px solid var(--border-soft)' }}>
                 {chapters.findIndex(c => c.id === activeId) > 0 && (
                   <button

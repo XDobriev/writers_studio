@@ -218,12 +218,15 @@ export function useOutlineMutations({
 
   // Правка метаданных главы (название, статус, синопсис) с оптимистичным кэшем.
   // Сеть недоступна или глава ещё в очереди — правка уходит в outbox, настоящая ошибка попадает в setError.
-  const onPatch = useCallback(async (id: string, patch: Omit<ChapterPatch, 'content' | 'words'>) => {
-    if (!env) return;
+  // Ответ false — правка не принята и откатилась: набранное должна сохранить форма.
+  const onPatch = useCallback(async (id: string, patch: Omit<ChapterPatch, 'content' | 'words'>): Promise<boolean> => {
+    if (!env) return false;
     try {
       await chaptersMutations.update(env, id, patch);
+      return true;
     } catch (e) {
       setError(toUserMessage(e));
+      return false;
     }
   }, [env, setError]);
 

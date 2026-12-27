@@ -15,7 +15,7 @@ vi.mock('../lib/queries', async (original) => ({
   useAllCharacters: () => ({ data: [] }),
   useChapterPovMap: () => ({ data: [] }),
 }));
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, offlineSession: false }) }));
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, offlineSession: false }), translateAuthError: (m: string) => m }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 vi.mock('../lib/useOutlineMutations', () => ({ useOutlineMutations: () => ({}) }));
 vi.mock('../lib/deletedChapters', () => ({ deleteChapterQuestion: () => '', useDeletedChapters: () => ({ data: [] }) }));
@@ -52,6 +52,16 @@ describe.each([['Структура', Outline], ['Доска', Corkboard]] as co
     const retry = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Повторить')!;
     act(() => retry.click());
     expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['база не успела', { code: '57014', message: 'canceling statement due to statement timeout' }, 'Сервер не успел ответить', false],
+    ['связь пропала', new TypeError('Failed to fetch'), 'Нет соединения с сервером', true],
+    ['сбой сервера', new Error('Internal error'), 'Сервер не ответил. Попробуйте ещё раз.', false],
+  ])('%s: называет настоящую причину', (_kind, error, reason, blamesInternet) => {
+    mount(Page, { data: undefined, error, refetch: vi.fn() });
+    expect(host.textContent).toContain(reason);
+    expect(host.textContent!.includes('Проверьте интернет')).toBe(blamesInternet);
   });
 
   it('сорвалось фоновое обновление: главы на месте, ошибки нет', () => {

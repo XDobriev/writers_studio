@@ -123,6 +123,19 @@ describe('Notes: поиск и глава', () => {
     expect(pressed()).toBe('Все');
   });
 
+  it('цвет своего типа назван цветом, а не готовым типом, и выбранный отмечен', async () => {
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Добавить заметку"]')!.click());
+    await act(async () => button('+ Тип').click());
+    const colors = () => [...el.querySelectorAll('[role="group"][aria-label="Цвет типа"] button')] as HTMLButtonElement[];
+    const chosen = () => colors().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('aria-label'));
+    expect(colors().map((b) => b.getAttribute('aria-label'))).toEqual(['Янтарный', 'Синий', 'Зелёный', 'Красный']);
+    expect(chosen()).toEqual(['Янтарный']);
+    await act(async () => colors()[2].click());
+    expect(chosen()).toEqual(['Зелёный']);
+    // Инлайновый outline прятал рамку фокуса с клавиатуры.
+    expect(colors().every((b) => !b.style.outline)).toBe(true);
+  });
+
   it('новая заметка, которой нет в результатах поиска, очищает поиск', async () => {
     await search('елка');
     await addIdea('Письмо в часах');

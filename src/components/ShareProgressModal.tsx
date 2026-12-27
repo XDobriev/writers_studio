@@ -19,12 +19,21 @@ export interface ShareProgressModalProps {
 
 export function ShareProgressModal({ isOpen, onClose, data }: ShareProgressModalProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const shareTextRef = useRef<HTMLDivElement>(null);
 
   const [theme, setTheme] = useState<ProgressCardTheme>('dark');
   const [format, setFormat] = useState<ProgressCardFormat>('story');
   const [copiedImage, setCopiedImage] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const [canShareFile, setCanShareFile] = useState(false);
+  // Браузер не пустил в буфер обмена: говорим, что вышло вместо копирования.
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const copyNoticeRef = useRef<HTMLDivElement>(null);
+
+  // На низком экране сообщение появляется ниже видимой части окна.
+  useEffect(() => {
+    if (copyNotice) copyNoticeRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [copyNotice]);
 
   // Отрисовка на Canvas при изменении настроек или данных
   const updateCanvas = useCallback(() => {
@@ -33,7 +42,10 @@ export function ShareProgressModal({ isOpen, onClose, data }: ShareProgressModal
   }, [data, theme, format]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setCopyNotice(null);
+      return;
+    }
     // Даем микротик для монтирования DOM-элемента canvas
     const timer = setTimeout(updateCanvas, 10);
     return () => clearTimeout(timer);
@@ -53,13 +65,16 @@ export function ShareProgressModal({ isOpen, onClose, data }: ShareProgressModal
 
   const handleCopyImage = async () => {
     if (!canvasRef.current) return;
+    setCopyNotice(null);
     const ok = await copyCanvasToClipboard(canvasRef.current);
     if (ok) {
       setCopiedImage(true);
       setTimeout(() => setCopiedImage(false), 2000);
     } else {
       // Фоллбэк: если буфер не принял PNG напрямую (например в Firefox без флага), скачиваем
+      if (!canvasRef.current) return;
       downloadCanvasImage(canvasRef.current, `progress-${format}-${theme}.png`);
+      setCopyNotice('Браузер не дал скопировать картинку, поэтому она скачивается файлом.');
     }
   };
 
@@ -74,12 +89,15 @@ export function ShareProgressModal({ isOpen, onClose, data }: ShareProgressModal
 
   const handleCopyText = async () => {
     const text = getProgressCardShareText(data);
+    setCopyNotice(null);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedText(true);
       setTimeout(() => setCopiedText(false), 2000);
     } catch {
-      // Игнорируем ошибку буфера
+      if (!shareTextRef.current) return;
+      window.getSelection()?.selectAllChildren(shareTextRef.current);
+      setCopyNotice('Браузер не дал скопировать текст. Он выделен: скопируйте его вручную.');
     }
   };
 
@@ -104,9 +122,9 @@ export function ShareProgressModal({ isOpen, onClose, data }: ShareProgressModal
   };
 
   return (
-    <Dialog open={isOpen} onClose={onClose} label="Поделиться прогрессом" width={560}>
+    <Dialog open={isOpen} onClose={onClose} label="Поделиться прогрессом" width={560} className="progress-share">
       {/* Шапка модалки */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 }}>
+      <div className="progress-share__head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <LogoMark size={28} />
           <div>
@@ -120,135 +138,56 @@ export function ShareProgressModal({ isOpen, onClose, data }: ShareProgressModal
         </div>
         <button
           type="button"
-          className="btn btn--ghost"
+          className="btn btn--ghost progress-share__close"
           onClick={onClose}
           aria-label="Закрыть окно"
-          style={{ padding: '4px 8px', font: '18px/1 var(--font-ui)', color: 'var(--ink-3)', minHeight: 'auto' }}
         >
           ✕
         </button>
       </div>
 
       {/* Переключатели формата и темы */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
-        {/* Формат */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--surface-2)', padding: 3, borderRadius: 8, border: '1px solid var(--border-soft)' }}>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => setFormat('story')}
-            style={{
-              padding: '4px 10px',
-              fontSize: 12,
-              borderRadius: 6,
-              background: format === 'story' ? 'var(--surface)' : 'transparent',
-              color: format === 'story' ? 'var(--ink)' : 'var(--ink-3)',
-              boxShadow: format === 'story' ? '0 1px 4px oklch(0 0 0 / 0.1)' : 'none',
-              minHeight: 'auto',
-            }}
-          >
+      <div className="progress-share__options">
+        <div className="progress-share__switch" role="group" aria-label="Формат">
+          <button type="button" className="btn btn--ghost" aria-pressed={format === 'story'} onClick={() => setFormat('story')}>
             📱 Сторис 9:16
           </button>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => setFormat('square')}
-            style={{
-              padding: '4px 10px',
-              fontSize: 12,
-              borderRadius: 6,
-              background: format === 'square' ? 'var(--surface)' : 'transparent',
-              color: format === 'square' ? 'var(--ink)' : 'var(--ink-3)',
-              boxShadow: format === 'square' ? '0 1px 4px oklch(0 0 0 / 0.1)' : 'none',
-              minHeight: 'auto',
-            }}
-          >
+          <button type="button" className="btn btn--ghost" aria-pressed={format === 'square'} onClick={() => setFormat('square')}>
             🖼 Квадрат 1:1
           </button>
         </div>
-
-        {/* Тема */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--surface-2)', padding: 3, borderRadius: 8, border: '1px solid var(--border-soft)' }}>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => setTheme('dark')}
-            style={{
-              padding: '4px 10px',
-              fontSize: 12,
-              borderRadius: 6,
-              background: theme === 'dark' ? 'var(--surface)' : 'transparent',
-              color: theme === 'dark' ? 'var(--ink)' : 'var(--ink-3)',
-              boxShadow: theme === 'dark' ? '0 1px 4px oklch(0 0 0 / 0.1)' : 'none',
-              minHeight: 'auto',
-            }}
-          >
+        <div className="progress-share__switch" role="group" aria-label="Оформление">
+          <button type="button" className="btn btn--ghost" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>
             🌑 Тёмная
           </button>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => setTheme('paper')}
-            style={{
-              padding: '4px 10px',
-              fontSize: 12,
-              borderRadius: 6,
-              background: theme === 'paper' ? 'var(--surface)' : 'transparent',
-              color: theme === 'paper' ? 'var(--ink)' : 'var(--ink-3)',
-              boxShadow: theme === 'paper' ? '0 1px 4px oklch(0 0 0 / 0.1)' : 'none',
-              minHeight: 'auto',
-            }}
-          >
+          <button type="button" className="btn btn--ghost" aria-pressed={theme === 'paper'} onClick={() => setTheme('paper')}>
             📜 Пергамент
           </button>
         </div>
       </div>
 
       {/* Интерактивное превью карточки (Canvas) */}
-      <div
-        style={{
-          flex: 1,
-          minHeight: 280,
-          maxHeight: 420,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--bg-deep)',
-          borderRadius: 12,
-          border: '1px solid var(--border-soft)',
-          padding: 12,
-          overflow: 'hidden',
-        }}
-      >
-        <canvas
-          ref={canvasRef}
-          style={{
-            maxHeight: 390,
-            maxWidth: '100%',
-            height: 'auto',
-            borderRadius: 8,
-            boxShadow: '0 8px 32px oklch(0 0 0 / 0.35)',
-            display: 'block',
-          }}
-        />
+      <div className="progress-preview">
+        <canvas ref={canvasRef} />
       </div>
 
       {/* Сопровождающий текст для соцсетей */}
-      <div style={{ marginTop: 12, marginBottom: 16 }}>
+      <div className="progress-share__text">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
           <span style={{ font: '500 11px var(--font-mono)', color: 'var(--ink-3)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             Текст к публикации
           </span>
           <button
             type="button"
-            className="btn btn--ghost"
+            className="btn btn--ghost progress-share__copy"
             onClick={handleCopyText}
-            style={{ padding: '2px 6px', fontSize: 11, minHeight: 'auto', color: copiedText ? 'var(--ok)' : 'var(--ink-3)' }}
+            style={copiedText ? { color: 'var(--ok)' } : undefined}
           >
             {copiedText ? '✓ Скопировано' : 'Скопировать текст'}
           </button>
         </div>
         <div
+          ref={shareTextRef}
           style={{
             font: '400 12px/1.4 var(--font-ui)',
             color: 'var(--ink-2)',
@@ -260,6 +199,11 @@ export function ShareProgressModal({ isOpen, onClose, data }: ShareProgressModal
           }}
         >
           {getProgressCardShareText(data)}
+        </div>
+        <div role="status" ref={copyNoticeRef}>
+          {copyNotice && (
+            <p style={{ margin: '8px 0 0', font: '400 13px/1.4 var(--font-ui)', color: 'var(--ink)' }}>{copyNotice}</p>
+          )}
         </div>
       </div>
 
