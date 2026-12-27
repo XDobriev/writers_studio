@@ -41,6 +41,7 @@ import {
   resetOfflineStoreLaunchForTest,
   unmarkOutboxCreateInFlight,
   upsertOutboxItem,
+  type OutboxItem,
 } from './offlineStore';
 import { offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
 import type { Character } from './characters';
@@ -919,6 +920,35 @@ describe('offlineStore', () => {
     expect(snap.pendingCount).toBe(1);
     expect(snap.items).toHaveLength(1);
     expect(snap.items[0].entityId).toBe('ch-b1');
+  });
+
+  // Новый вид *_create не соберётся без строки здесь, а забытое при переводе в *_update поле уронит тест.
+  type CreateKind = Extract<OutboxItem['kind'], `${string}_create`>;
+  const fullPayloads: { [K in CreateKind]: Extract<OutboxItem, { kind: K }>['payload'] } = {
+    chapter_create: { id: 'x', title: 'Т', position: 1, content: '<p>а</p>', words: 1, status: 'draft', synopsis: 'С' },
+    draft_create: { id: 'x', title: 'Т', content: '<p>а</p>', words: 1, position: 1 },
+    note_create: { id: 'x', kind: 'custom', text: 'а', position: 1, custom_label: 'М', custom_color: '#fff', chapter_id: null },
+    character_create: {
+      id: 'x', name: 'И', role: 'protagonist', position: 1, age: 30, quote: 'ц', appearance: 'в', personality: 'х', interior_life: 'вн',
+      exterior_life: 'вш', gap: 'р', backstory: 'п', notes: 'з', avatar_url: 'https://x/a.png', aliases: ['Иня'],
+    },
+    timeline_create: { id: 'x', era: 'э', title: 'Т', description: 'о', type: 'plot', chapter_id: 'c1', position: 1 },
+    article_create: { id: 'x', title: 'Т', category: 'К', body: 'т', aliases: ['д'], match_lowercase: true },
+  };
+
+  it.each(Object.entries(fullPayloads))('%s: правка во время создания доносит все поля', async (kind, payload) => {
+    const row = { id: `${kind}:x`, entityId: 'x', bookId: 'book-1', queuedAt: 1 };
+    await upsertOutboxItem({ ...row, kind, payload } as OutboxItem);
+    const sent = (await getOutboxItem(row.id))!;
+    await upsertOutboxItem({ ...row, kind: kind.replace('_create', '_update'), patch: {} } as OutboxItem);
+    await completeOutboxItem(sent);
+
+    const { id: _id, ...fields } = payload as Record<string, unknown>;
+    // Глава у заметки после создания не меняется: в правке заметки такого поля нет.
+    if (kind === 'note_create') delete fields.chapter_id;
+    expect(await getOutboxItem(row.id)).toMatchObject({
+      kind: kind.replace('_create', '_update'), patch: fields,
+    });
   });
 
   it('completeOutboxItem защищает свежие правки и tombstone от гонки с in-flight запросом', async () => {

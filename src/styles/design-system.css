@@ -442,6 +442,12 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   scrollbar-color: var(--surface-3) transparent;
 }
 
+.sb-own-book {
+  flex-shrink: 0; padding: 8px 14px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font: 400 var(--fs-sm)/1.4 var(--font-ui); color: var(--ink-3);
+}
+@media (max-width: 767px) { .sb-own-book .btn { min-height: 44px; } }
 .sb-foot {
   padding: 12px 14px;
   border: none;

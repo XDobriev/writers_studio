@@ -403,6 +403,7 @@ function LandingFooter() {
               { label: 'Программы для писателей', href: '/programmy-dlya-pisateley' },
             ]],
             ['Новости и общение', [
+              { label: 'Помощь', href: '/help' },
               { label: 'История изменений', href: '/changelog' },
               { label: 'Дорожная карта', href: '/roadmap' },
               { label: 'Telegram', href: 'https://t.me/avtorstudio_app', icon: <TgIcon /> },
