@@ -60,20 +60,26 @@ describe('refundDuplicatePayment', () => {
     expect(deps.audit).toHaveBeenCalledWith('duplicate_refund_manual', expect.objectContaining({ reason: 'insufficient_balance' }));
   });
 
-  it('NotEnoughOperationFunds — claim остаётся (возврат уже создан)', async () => {
-    const deps = makeDeps({ createRefund: vi.fn().mockResolvedValue({ kind: 'already_created' }) });
-    expect(await refundDuplicatePayment(payment, deps)).toBe('already_created');
-    expect(deps.release).not.toHaveBeenCalled();
-  });
-
-  it('отказ и сетевой сбой — claim снимается', async () => {
+  it('отказ — claim снимается', async () => {
     const rejected = makeDeps({ createRefund: vi.fn().mockResolvedValue({ kind: 'rejected', message: 'x' }) });
     expect(await refundDuplicatePayment(payment, rejected)).toBe('rejected');
     expect(rejected.release).toHaveBeenCalledTimes(1);
+    expect(rejected.notify).toHaveBeenCalledWith(expect.stringContaining('Вернуть вручную'));
+  });
 
-    const down = makeDeps({ createRefund: vi.fn().mockRejectedValue(new Error('timeout')) });
-    expect(await refundDuplicatePayment(payment, down)).toBe('unreachable');
-    expect(down.release).toHaveBeenCalledTimes(1);
+  // Возврат мог уже пройти: совет «вернуть вручную» был бы ложным.
+  it.each([
+    ['ответ не дошёл', 'unreachable', vi.fn().mockRejectedValue(new Error('timeout'))],
+    ['возврат уже создан', 'already_created', vi.fn().mockResolvedValue({ kind: 'already_created' })],
+  ])('%s — claim остаётся, владельца просят сверить', async (_name, outcome, createRefund) => {
+    const notify = vi.fn().mockResolvedValue(true);
+    const deps = makeDeps({ createRefund, notify });
+    expect(await refundDuplicatePayment(payment, deps)).toBe(outcome);
+    expect(deps.release).not.toHaveBeenCalled();
+    expect(deps.audit).toHaveBeenCalledWith('refund_needs_review', expect.objectContaining({ inv_id: '42', reason: outcome }));
+    const text = notify.mock.calls[0][0] as string;
+    expect(text).toContain('Сверить в ЛК Робокассы');
+    expect(text).not.toContain('Вернуть вручную');
   });
 
   it('заявка отменена — claim снимается, request_id не сохраняется', async () => {
