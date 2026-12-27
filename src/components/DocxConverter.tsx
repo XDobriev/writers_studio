@@ -276,7 +276,8 @@ export function DocxConverter() {
                 </div>
               )}
             </div>
-            <div className={expanded ? 'sheet-wrap sheet-wrap--open' : 'sheet-wrap'} ref={sheet} tabIndex={0} role="region" aria-label="Страница книги">
+            {/* На телефоне сворачивается только глава: у неё есть кнопка «Раскрыть главу». */}
+            <div className={expanded || page !== 'chapter' ? 'sheet-wrap sheet-wrap--open' : 'sheet-wrap'} ref={sheet} tabIndex={0} role="region" aria-label="Страница книги">
               <article className={`sheet conv__sheet conv__sheet--${page}`}>
                 {page === 'cover' && cover && <img src={cover.url} alt="Обложка книги" />}
                 {page === 'title' && (

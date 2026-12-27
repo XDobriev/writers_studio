@@ -66,6 +66,17 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 describe('конвертер DOCX', () => {
+  // На телефоне свёрнутый лист обрезан, а «Раскрыть главу» есть только у главы.
+  it('оглавление показано целиком, глава свёрнута с кнопкой', async () => {
+    await choose();
+    const open = () => host.querySelector('.sheet-wrap')!.classList.contains('sheet-wrap--open');
+    await click('Оглавление');
+    expect(open()).toBe(true);
+    await click('Вторая');
+    expect(open()).toBe(false);
+    expect(button('Раскрыть главу')).toBeDefined();
+  });
+
   it('открывается примером, скачать пример нельзя', () => {
     expect(text()).toContain('Северный архив');
     expect(host.querySelector('.status')!.textContent).toContain('Пример');

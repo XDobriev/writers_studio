@@ -50,6 +50,18 @@ describe('чтение DOCX для конвертера', () => {
     expect(revoked).toEqual(['blob:test/1']);
   });
 
+  it('пункт списка из одной картинки остаётся в книге', async () => {
+    const book = await readDocxBook(await docx([
+      heading('Глава 1'), text('Текст.'),
+      new Paragraph({ bullet: { level: 0 }, children: [new TextRun('Пункт')] }),
+      new Paragraph({ bullet: { level: 0 }, children: [new ImageRun({ type: 'png', data: PNG, transformation: { width: 10, height: 10 } })] }),
+    ]));
+    expect(book.chapters[0].preview).toContain('src="blob:test/1"');
+    const { blob, lostImages } = await book.build('fb2', { title: 'Архив', author: '', chapters: book.chapters });
+    expect(lostImages).toBe(0);
+    expect((await xml(blob)).querySelectorAll('binary')).toHaveLength(1);
+  });
+
   it('делит заново другим способом', async () => {
     const book = await readDocxBook(await novel());
     expect(book.modes).toEqual(['headings', 'pattern', 'single']);

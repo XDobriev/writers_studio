@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { savePendingManuscript } from './pendingManuscript';
 
@@ -29,7 +29,7 @@ const NOTICES = {
 };
 
 /** `onOpen` — файл прочитан; `onSaveClick` — рукопись забирают в студию. Для целей Метрики и сброса вида. */
-export function useManuscriptFile<T extends { needsPro?: boolean }>(
+export function useManuscriptFile<T extends { needsPro?: boolean; release?: () => void }>(
   source: ManuscriptSource<T>, onOpen: (book: T) => void, onSaveClick: () => void,
 ) {
   const navigate = useNavigate();
@@ -41,6 +41,8 @@ export function useManuscriptFile<T extends { needsPro?: boolean }>(
   const [dragOver, setDragOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const run = useRef(0);
+  // Ушли со страницы, пока файл читался: результат уже никому не нужен.
+  useEffect(() => () => { run.current += 1; }, []);
 
   const openFile = async (file: File) => {
     const id = ++run.current;
@@ -49,7 +51,10 @@ export function useManuscriptFile<T extends { needsPro?: boolean }>(
     setNotice(null);
     try {
       const book = await source.read(file);
-      if (id !== run.current) return;
+      if (id !== run.current) {
+        book.release?.();
+        return;
+      }
       setOpened({ file, book });
       onOpen(book);
     } catch (e) {
