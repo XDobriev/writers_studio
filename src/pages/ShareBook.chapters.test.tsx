@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ShareBook from './ShareBook';
 
 const layout = vi.hoisted(() => ({ isMobile: true }));
-const shared = vi.hoisted(() => ({ bookId: 'b1' }));
+const shared = vi.hoisted(() => ({ bookId: 'b1', second: '' as string | null }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => layout }));
 vi.mock('../lib/supabase', () => ({
   supabase: {
@@ -18,7 +18,7 @@ vi.mock('../lib/supabase', () => ({
         book: { id: shared.bookId, title: 'Книга' },
         chapters: [
           { id: 'c1', title: 'Первая', position: 0, content: '<p>Начало</p>', words: 1 },
-          { id: 'c2', title: '', position: 1, content: '<p>Продолжение</p>', words: 1 },
+          { id: 'c2', title: '', position: 1, content: shared.second, words: 1 },
         ],
       },
       error: null,
@@ -43,7 +43,7 @@ async function render(isMobile: boolean) {
 }
 
 const scrollTo = vi.fn();
-beforeEach(() => { localStorage.clear(); shared.bookId = 'b1'; scrollTo.mockClear(); vi.stubGlobal('scrollTo', scrollTo); });
+beforeEach(() => { localStorage.clear(); shared.bookId = 'b1'; shared.second = '<p>Продолжение</p>'; scrollTo.mockClear(); vi.stubGlobal('scrollTo', scrollTo); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); act(() => root.unmount()); document.body.innerHTML = ''; });
 
 describe('главы на странице общей ссылки', () => {
@@ -55,6 +55,15 @@ describe('главы на странице общей ссылки', () => {
 
     act(() => { select.value = 'c2'; select.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(container.querySelector('.tiptap')!.textContent).toBe('Продолжение');
+  });
+
+  it.each(['', '<p></p>', null])('в главе нет текста (%j): страница говорит об этом, а не выглядит недогруженной', async (content) => {
+    shared.second = content;
+    const container = await render(true);
+    expect(container.textContent).not.toContain('пока нет текста');
+    act(() => [...container.querySelectorAll('button')].find(b => b.textContent!.includes('Следующая'))!.click());
+    expect(container.querySelector('main')!.textContent).toContain('В этой главе пока нет текста.');
+    expect(container.querySelector('.tiptap')).toBeNull();
   });
 
   it('на компьютере остаются колонкой кнопок', async () => {

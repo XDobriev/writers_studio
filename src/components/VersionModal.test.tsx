@@ -156,6 +156,36 @@ describe('VersionModal restore', () => {
   });
 
   // B-48: закрыть окно, пока идёт запись, значит открыть редактор — набранное там перетёрлось бы ответом.
+  const show = async () => {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={qc}>
+          <VersionModal open version={version('v1', 0)} chapterId="c1" bookId="b1" userId="u1" currentContent="<p>Текст</p>" onClose={() => {}} onRestored={() => {}} />
+        </QueryClientProvider>,
+      );
+    });
+    return (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text);
+  };
+
+  it('версия не загрузилась: «Повторить» загружает её, не закрывая окно', async () => {
+    getVersionContentMock
+      .mockRejectedValueOnce({ code: '57014', message: 'canceling statement due to statement timeout' })
+      .mockResolvedValueOnce('<p>Прежний текст</p>');
+    const button = await show();
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain('Сервер не успел ответить');
+    expect(button('Восстановить')!.disabled).toBe(true);
+    await act(async () => button('Повторить')!.click());
+    expect(document.body.textContent).toContain('Прежний текст');
+    expect(button('Повторить')).toBeUndefined();
+    expect(button('Восстановить')!.disabled).toBe(false);
+  });
+
+  it.each(['', '<p></p>'])('пустая версия (%j) так и подписана', async (content) => {
+    getVersionContentMock.mockResolvedValueOnce(content);
+    await show();
+    expect(document.body.textContent).toContain('В этой версии нет текста.');
+  });
+
   it('пока версия записывается, окно не закрывается ни Esc, ни крестиком, ни «Отменой»', async () => {
     const onClose = vi.fn();
     let finish!: (row: unknown) => void;

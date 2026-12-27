@@ -2,7 +2,7 @@
 import { Editor } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 import { editorSchemaExtensions } from './editorSchema';
-import { sanitizeChapterHtml } from './sanitizeChapter';
+import { isBlankChapterHtml, sanitizeChapterHtml } from './sanitizeChapter';
 
 const parse = (html: string) => {
   const box = document.createElement('div');
@@ -74,5 +74,14 @@ describe('sanitizeChapterHtml', () => {
     const page = parse('<p onclick="x()">а</p><a href="javascript:x()">б</a><img src="x" onerror="x()">');
 
     expect(page.innerHTML).not.toMatch(/onclick|onerror|javascript:/);
+  });
+});
+
+describe('isBlankChapterHtml', () => {
+  it.each(['', '<p></p>', '<p><br></p><p>  </p>', '<p>\u00a0</p>'])('%j — читать нечего', (html) => {
+    expect(isBlankChapterHtml(sanitizeChapterHtml(html))).toBe(true);
+  });
+  it.each(['<p>А</p>', '<p>…</p>', '<img src="https://example.com/a.png">', '<hr>'])('%j — есть что показать', (html) => {
+    expect(isBlankChapterHtml(sanitizeChapterHtml(html))).toBe(false);
   });
 });

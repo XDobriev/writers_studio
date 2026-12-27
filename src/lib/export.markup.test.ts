@@ -95,6 +95,13 @@ describe.each([
     expect(doc.querySelector('input, label')).toBeNull();
   });
 
+  it('широкая картинка и длинное слово не обрезаются краем страницы', () => {
+    const css = page().querySelector('style')!.textContent!;
+    expect(css).toMatch(/(^|\s)img ?\{[^}]*max-width: ?100%/);
+    expect(css).toMatch(/(^|\s)body ?\{[^}]*overflow-wrap: ?break-word/);
+    expect(css).toMatch(/(^|\s)pre ?\{ ?white-space: ?pre-wrap/);
+  });
+
   it('сохраняет заголовок главы, примечания и приложения', () => {
     const doc = page();
 

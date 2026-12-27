@@ -44,7 +44,11 @@ function getPrintCss(pageSize: PdfPageSize): string {
       color: ${isA5 ? '#2a2118' : '#1a1a1a'};
       background: ${isA5 ? '#faf8f4' : '#fff'};
       margin: 0; padding: 0;
+      overflow-wrap: break-word;
     }
+    pre { white-space: pre-wrap; }
+    /* Шире или выше страницы картинка обрезалась бы при печати. */
+    img { display: block; max-width: 100%; height: auto; max-height: ${isA5 ? '150mm' : '230mm'}; object-fit: contain; margin: 1em auto; break-inside: avoid; }
     p {
       ${isA5 ? 'text-indent: 1.5em; margin: 0;' : 'margin: 0 0 1em; text-indent: 0;'}
     }

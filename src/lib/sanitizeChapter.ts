@@ -25,6 +25,11 @@ export function sanitizeChapterHtml(html: string, options: { checkboxes?: boolea
   return box.innerHTML;
 }
 
+/** Читателю показать нечего: ни слова, ни картинки, ни разделителя (HTML — после `sanitizeChapterHtml`). */
+export function isBlankChapterHtml(html: string): boolean {
+  return !/<(img|hr)\b/.test(html) && !html.replace(/<[^>]*>|&nbsp;/g, '').trim();
+}
+
 /** То же, но узлами: EPUB дальше правит их и сериализует в XHTML. */
 export function sanitizeChapterFragment(html: string, { checkboxes = true } = {}): DocumentFragment {
   const fragment = DOMPurify.sanitize(html, {

@@ -95,12 +95,13 @@ function getEpubCss(paragraphStyle: ParagraphStyle): string {
     : paragraphStyle === 'both'
     ? 'p{margin:0 0 0.9em;text-indent:1.4em}\np.no-indent{text-indent:0}'
     : 'p{margin:0 0 1.1em;text-indent:0}\np.no-indent{text-indent:0}';
-  return `body{font:1em/1.75 Georgia,'Times New Roman',serif;margin:1.5em 2em}
+  return `body{font:1em/1.75 Georgia,'Times New Roman',serif;margin:1.5em 2em;overflow-wrap:break-word}
 h1,h2,h3{font-weight:600;margin:1.5em 0 0.5em;line-height:1.3}
 h1.title{font-size:2em;text-align:center;margin-top:4em}
 .meta{text-align:center;color:#666;margin-bottom:4em}
 ${pRule}
 img{display:block;max-width:100%;height:auto;margin:1em auto}
+pre{white-space:pre-wrap}
 blockquote{margin:1em 2em;font-style:italic;border-left:3px solid #bbb;padding-left:1em}
 .appendix-entry{margin:0 0 1.2em}
 .appendix-entry h3{margin:0 0 0.2em;font-size:1.05em}
