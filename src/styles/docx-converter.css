@@ -71,7 +71,7 @@
 /* Таблица под окном: слова, а не числа. */
 .asheet-page .conv-readers td { font-family: var(--font-ui); }
 
-@media (max-width: 1020px) {
+@media (max-width: 1023px) {
   .conv .conv__body { grid-template-columns: 220px minmax(0, 1fr); height: auto; }
   .conv :is(.sb, .conv__desk) { height: 560px; }
   .conv .conv__side { grid-column: 1 / -1; height: auto; border-left: 0; border-top: 1px solid var(--border); }
@@ -80,7 +80,7 @@
 }
 
 /* Телефон: сначала страница книги, потом обложка и главы. Своей прокрутки у частей нет: она перехватывала бы палец. */
-@media (max-width: 700px) {
+@media (max-width: 767px) {
   .conv .conv__grow { flex-basis: 100%; max-width: none; }
   .conv .asheet__actions { margin: 0; }
   .conv .conv__body { display: flex; flex-direction: column; }

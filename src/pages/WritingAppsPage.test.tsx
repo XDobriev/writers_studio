@@ -61,7 +61,7 @@ describe('/programmy-dlya-pisateley', () => {
   it('адрес известен карте сайта, пререндеру, nginx, первому кадру и llms.txt; на страницу ведут ссылки', () => {
     for (const file of [
       'scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt',
-      'src/pages/Landing.tsx', 'src/pages/AuthorSheetPage.tsx', 'src/pages/CharacterSheetPage.tsx', 'src/pages/ImportDocxPage.tsx',
+      'src/pages/Landing.tsx', 'src/components/PublicPage.tsx',
     ]) {
       expect(readFileSync(resolve(process.cwd(), file), 'utf8'), file).toContain('/programmy-dlya-pisateley');
     }

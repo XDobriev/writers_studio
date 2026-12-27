@@ -28,14 +28,14 @@ export function RelationsScene() {
           </article>
         </div>
         <aside className="asheet__cast" aria-label="Герои главы">
-          <p className="asheet__muted">Герои главы</p>
+          <p className="sb-section-title">Герои главы</p>
           {EXAMPLE_CAST[chapter - 1].map((hero) => (
             <div key={hero.name} className="asheet__hero">
               <span className="asheet__avatar" aria-hidden="true">{hero.initials}</span>
               <span><b>{hero.name}</b><small>{hero.about}</small></span>
             </div>
           ))}
-          <p className="asheet__muted asheet__muted--rule">Кто Лето для Иней</p>
+          <p className="sb-section-title asheet__rule">Кто Лето для Иней</p>
           <ol className="asheet__history" aria-live="polite">
             {history.map((h, i) => (
               <li key={h.chapter} aria-current={i === history.length - 1 || undefined}>

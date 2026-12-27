@@ -2,16 +2,12 @@
 /* hidden сделал бы окно областью прокрутки, и строка выбранного имени перестала бы прилипать. */
 .asheet.ngen { overflow: clip; }
 .ngen .ngen__bar { align-items: center; }
-.ngen__group { display: flex; flex-wrap: wrap; gap: 4px; }
-.ngen .ngen__group button { min-height: 44px; padding: 0 14px; border-radius: var(--r-2); font: 500 var(--fs-md) var(--font-ui); color: var(--ink-2); }
-.ngen .ngen__group button:hover { background: var(--surface); }
-.ngen .ngen__group button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); }
 .ngen__check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font: 500 var(--fs-md) var(--font-ui); color: var(--ink-2); cursor: pointer; }
 .ngen__check input { width: 18px; height: 18px; accent-color: var(--accent-deep); }
 .ngen__more { margin-left: auto; }
 
 .ngen__heroes { display: grid; grid-template-columns: auto minmax(0, 360px) minmax(0, 1fr); align-items: center; gap: 8px 16px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
-.ngen__heroes label { font: 500 var(--fs-md) var(--font-ui); color: var(--ink-2); }
+.ngen__heroes .label { margin: 0; }
 .ngen__heroes .input { height: 44px; }
 .ngen__heroes ::placeholder { color: var(--ink-3); opacity: 1; }
 
@@ -28,13 +24,13 @@
 .ngen__chosen b { font: 600 var(--fs-display-sm)/1.2 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; }
 .ngen__chosen p { margin: 0; font: 400 var(--fs-md)/1.5 var(--font-ui); color: var(--ink-2); }
 
-@media (max-width: 1020px) {
+@media (max-width: 1023px) {
   .ngen .ngen__list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ngen__heroes { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
-@media (max-width: 700px) {
+@media (max-width: 767px) {
   .ngen__more { width: 100%; }
-  .ngen .ngen__group button { padding: 0 9px; }
+  .ngen .asheet__seg button { padding: 0 8px; }
   .ngen__chosen { padding: 12px 14px; }
   .ngen__chosen b { font-size: var(--fs-title); }
   .ngen .ngen__list { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; }

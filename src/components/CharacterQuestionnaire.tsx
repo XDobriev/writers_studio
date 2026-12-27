@@ -12,6 +12,7 @@ import { clearPendingHero, loadPendingHero, savePendingHero, type HeroDraft } fr
 import { newClientUuid } from '../lib/uuid';
 import { ConfirmDialog } from './ConfirmDialog';
 import { findHero, HeroCard, HeroScene } from './HeroScene';
+import { Icon } from './Icon';
 import '../styles/author-sheet.css';
 import '../styles/hero-sheet.css';
 
@@ -39,14 +40,14 @@ function AnswerField({ question, value, onChange, onFocus }: {
   const id = `hq-${question.id}`;
   return (
     <div className="hq__f">
-      <label htmlFor={id}>{question.label}</label>
-      <p className="asheet__muted" id={`${id}-hint`}>{question.question}</p>
+      <label className="label" htmlFor={id}>{question.label}</label>
+      <p className="hq__ask" id={`${id}-hint`}>{question.question}</p>
       <textarea
         ref={field} id={id} className="input" rows={2} aria-describedby={`${id}-hint`} placeholder={question.example}
         value={value} onFocus={onFocus} onChange={(e) => onChange(cleanAnswer(e.target.value))}
       />
       <details>
-        <summary>Ещё вопросы</summary>
+        <summary>Ещё вопросы<Icon name="chevd" size={14} /></summary>
         <ul>{question.more.map((q) => <li key={q}>{q}</li>)}</ul>
       </details>
     </div>
@@ -195,7 +196,7 @@ export function CharacterQuestionnaire() {
         <div className="asheet__bar hq__bar">
           <span className="asheet__avatar hq__avatar" aria-hidden="true">{heroInitials(started ? sheet.name : EXAMPLE_NAME)}</span>
           <div className="hq__name">
-            <label htmlFor="hq-name">Имя героя</label>
+            <label className="label" htmlFor="hq-name">Имя героя</label>
             <input
               ref={nameField} id="hq-name" className="input" autoComplete="off" maxLength={100} placeholder={EXAMPLE_NAME}
               value={sheet.name} aria-invalid={nameMissing || undefined} aria-describedby={nameMissing ? 'hq-name-error' : undefined}
@@ -203,14 +204,14 @@ export function CharacterQuestionnaire() {
             />
           </div>
           <div className="hq__age">
-            <label htmlFor="hq-age">Возраст</label>
+            <label className="label" htmlFor="hq-age">Возраст</label>
             <input
               id="hq-age" className="input" inputMode="numeric" autoComplete="off" placeholder={EXAMPLE_AGE}
               value={sheet.age} onChange={(e) => edit({ age: cleanAge(e.target.value) })}
             />
           </div>
           <div className="hq__role">
-            <label htmlFor="hq-role">Роль</label>
+            <label className="label" htmlFor="hq-role">Роль</label>
             <select id="hq-role" className="input" value={sheet.role} onChange={(e) => edit({ role: e.target.value as CharacterRole })}>
               {Object.entries(ROLE_LABELS).map(([role, label]) => <option key={role} value={role}>{label}</option>)}
             </select>
@@ -238,8 +239,10 @@ export function CharacterQuestionnaire() {
         <div className="hq__body">
           <div className="hq__form">
             <div className="hq__mode" role="group" aria-label="Длина анкеты">
-              <button type="button" aria-pressed={!full} onClick={() => change({ ...draft, full: false })}>Краткая</button>
-              <button type="button" aria-pressed={full} onClick={() => change({ ...draft, full: true })}>Полная</button>
+              <div className="asheet__seg">
+                <button type="button" aria-pressed={!full} onClick={() => change({ ...draft, full: false })}>Краткая</button>
+                <button type="button" aria-pressed={full} onClick={() => change({ ...draft, full: true })}>Полная</button>
+              </div>
               <span className="asheet__muted">Серым показан пример</span>
             </div>
             {questions.map((q) => (

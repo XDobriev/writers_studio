@@ -166,11 +166,11 @@ export function DocxConverter() {
           {book ? (
             <>
               <div className="asheet__field conv__grow ym-hide-content ym-disable-keys">
-                <label htmlFor="conv-title">Название книги</label>
+                <label className="label" htmlFor="conv-title">Название книги</label>
                 <input id="conv-title" className="input" maxLength={120} autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} />
               </div>
               <div className="asheet__field conv__grow ym-hide-content ym-disable-keys">
-                <label htmlFor="conv-author">Автор</label>
+                <label className="label" htmlFor="conv-author">Автор</label>
                 <input id="conv-author" className="input" maxLength={120} autoComplete="off" placeholder="Имя или псевдоним" value={author} onChange={(e) => setAuthor(e.target.value)} />
               </div>
               <div className="asheet__actions">
