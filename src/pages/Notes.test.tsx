@@ -232,6 +232,15 @@ describe('Notes — действия с главами в сайдбаре и с
     });
   }
 
+  it('заметка другого года показывает год', async () => {
+    const year = new Date().getFullYear() - 1;
+    const old = [{ ...dummyNotes[0], created_at: new Date(year, 5, 3, 12).toISOString() }];
+    fetchNotesMock.mockResolvedValue(old);
+    queryClient.setQueryData(QUERY_KEYS.notes(BOOK_ID), old);
+    await mountNotes();
+    expect(container!.textContent).toMatch(new RegExp(`3 июн\\S* ${year}`));
+  });
+
   it('удаляет главу, по которой активен фильтр, и сбрасывает activeChapterId в null', async () => {
     await mountNotes();
 

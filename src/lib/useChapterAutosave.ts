@@ -845,7 +845,24 @@ export function useChapterAutosave({
   // При удалении главы: отменить отложенное и летящее сохранение и локальный черновик,
   // чтобы после DELETE в БД не улетел запоздалый PATCH и не всплыли ложные баннеры.
   // clearOutbox=false сохраняет очередь до обработки офлайн-удаления.
+  // Возвращает «вернуть неотправленное»: сервер отказал в удалении — набранное снова уходит в очередь.
   const cancelChapter = useCallback((id: string, opts?: { clearOutbox?: boolean }) => {
+    const flight = chapterQueue.liveInFlight();
+    const unsent: ChapterPatch = { ...(flight?.id === id ? flight.patch : null), ...chapterQueue.pending.get(id) };
+    const { bookId: canceledIn } = ctxRef.current;
+    const base = baseRef.current.get(id);
+    const known = knownContentRef.current.get(id);
+    const progress = chapterProgressRef.current.get(id);
+    const restore = () => {
+      removedRef.current.delete(id);
+      if (Object.keys(unsent).length === 0 || ctxRef.current.bookId !== canceledIn) return;
+      if (base !== undefined) baseRef.current.set(id, base);
+      if (known !== undefined) knownContentRef.current.set(id, known);
+      if (progress) chapterProgressRef.current.set(id, progress);
+      // Набранное, пока шёл запрос, новее возвращаемого.
+      schedule(id, { ...unsent, ...chapterQueue.pending.get(id) });
+      persistDraft(id);
+    };
     // Офлайн-удаление досылает неотправленное: набранное в пределах троттлинга тоже должно быть в очереди.
     if (opts?.clearOutbox === false) persistDraft(id);
     removedRef.current.add(id);
@@ -870,7 +887,8 @@ export function useChapterAutosave({
       void removeOutboxItem(offlineChapters.key(id));
     }
     chapterQueue.settle(!chapterQueue.inFlight || chapterQueue.inFlight.cancelled);
-  }, [chapterQueue, persistDraft]);
+    return restore;
+  }, [chapterQueue, persistDraft, schedule]);
 
   // Глава записана мимо очереди (восстановление версии, вставка черновика):
   // новая точка отсчёта для блокировки и для дельты слов.

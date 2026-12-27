@@ -11,6 +11,7 @@ import { MapStampsLayer } from './MapStampsLayer';
 import { MapLocationList } from './MapLocationList';
 import type { ChapterRef } from '../lib/locationMentions';
 import { StampPopup } from './StampPopup';
+import { Icon } from './Icon';
 import { type MapStamp, type StampPatch } from '../lib/mapStamps';
 
 const CW = 1600;
@@ -294,7 +295,7 @@ export function WorldMap({
   // ── Esc ──────────────────────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return; // Escape занял вопрос об удалении поверх карты
       setPendingPlaceId(null);
       setConnectFrom(null);
       setSelectedId(null);
@@ -934,12 +935,11 @@ export function WorldMap({
                 ))}
               </select>
               <button
-                className="map-popup-del"
-                style={{ font: '16px var(--font-ui)' }}
+                className="map-popup-del map-popup-del--icon"
                 aria-label="Удалить связь"
                 title="Удалить связь"
-                onClick={() => { setSelectedConnId(null); onDeleteConnection(conn.id); }}
-              >×</button>
+                onClick={() => onDeleteConnection(conn.id)}
+              ><Icon name="trash" size={14} /></button>
             </div>
           );
         })()}

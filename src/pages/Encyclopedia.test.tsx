@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -349,6 +350,11 @@ describe('читатель', () => {
 });
 
 describe('телефон', () => {
+  it('длинное название занимает в списке две строки, а не девять', () => {
+    const css = readFileSync('src/styles/encyclopedia.css', 'utf8');
+    expect(css.match(/\.en-row__name \{[^}]*\}/)![0]).toMatch(/display: -webkit-box;.*-webkit-line-clamp: 2;.*overflow: hidden;/s);
+  });
+
   it('сначала список, статья на весь экран, назад — к списку', async () => {
     screen = { isMobile: true, isTablet: true };
     await open();

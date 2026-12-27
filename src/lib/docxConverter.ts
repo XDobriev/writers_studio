@@ -79,8 +79,12 @@ export async function readDocxBook(file: File): Promise<DocxBook> {
       chars: countChars(c.html),
     };
   });
+  const release = () => { for (const url of blobUrls.values()) URL.revokeObjectURL(url); };
   const chapters = split(defaultMode);
-  if (!chapters.length) throw new Error('В файле не найден текст.');
+  if (!chapters.length) {
+    release();
+    throw new Error('В файле не найден текст.');
+  }
 
   // Один id на рукопись: повторно скачанный файл обновит книгу в читалке, а не добавит вторую.
   const id = newClientUuid();
@@ -122,7 +126,7 @@ export async function readDocxBook(file: File): Promise<DocxBook> {
         lostImages: [...used].filter((src) => !chapterImages.has(src)).length,
       };
     },
-    release: () => { for (const url of blobUrls.values()) URL.revokeObjectURL(url); },
+    release,
   };
 }
 

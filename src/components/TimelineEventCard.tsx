@@ -9,6 +9,7 @@ import {
 import type { ChapterMeta } from '../lib/chapters';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
 import type { SeenText } from '../lib/longText';
+import { Icon } from './Icon';
 
 export function TimelineEventCard({
   event,
@@ -109,37 +110,30 @@ export function TimelineEventCard({
           padding: '14px 18px',
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            marginBottom: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          {(['plot', 'character', 'world', 'other'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => onTypeChange(t)}
-              aria-pressed={event.type === t}
-              className={'chip' + (event.type === t ? ' chip--accent' : '')}
-              style={{ cursor: 'pointer', border: 'none' }}
-            >
-              {TYPE_LABELS[t]}
-            </button>
-          ))}
-          <div style={{ flex: 1 }} />
+        <div className="tl-card__head">
+          <div className="tl-types" role="group" aria-label="Тип события">
+            {(['plot', 'character', 'world', 'other'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => onTypeChange(t)}
+                aria-pressed={event.type === t}
+                className={'chip' + (event.type === t ? ' chip--accent' : '')}
+                style={{ cursor: 'pointer', border: 'none' }}
+              >
+                {TYPE_LABELS[t]}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={onDelete}
             title="Удалить событие"
             aria-label="Удалить событие"
             className="btn-danger-hover tl-touch-target"
-            style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', font: '400 var(--fs-lg) var(--font-ui)', lineHeight: 1, borderRadius: 'var(--r-1)' }}
+            style={{ width: 28, height: 28, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 'var(--r-1)' }}
           >
-            ×
+            <Icon name="trash" size={14} />
           </button>
         </div>
 

@@ -1,5 +1,5 @@
 // Поисковая страница «Импорт рукописи из Word (DOCX)» (G-22).
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LogoMark } from '../components/LogoMark';
 import { trackGoal } from '../lib/analytics';
@@ -37,6 +37,11 @@ export default function ImportDocxPage() {
   const picker = useRef<HTMLElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
 
+  // На телефоне сообщение встаёт ниже края экрана или под баннер куки: без прокрутки кнопка будто не сработала.
+  const revealMessage = useCallback((message: HTMLElement | null) => {
+    if (message && window.matchMedia?.('(max-width: 700px)').matches) picker.current?.scrollIntoView({ block: 'start' });
+  }, []);
+
   // Нижняя кнопка: к выбору файла, а когда он уже выбран — к сохранению.
   const toPicker = () => {
     picker.current?.scrollIntoView({ block: 'start' });
@@ -45,7 +50,7 @@ export default function ImportDocxPage() {
   };
 
   return (
-    <div className="as" style={{ minHeight: '100dvh', background: 'var(--bg)', padding: '56px 24px 80px' }}>
+    <div className="as doc-page" style={{ minHeight: '100dvh', background: 'var(--bg)', padding: '56px 24px 80px' }}>
       <article style={{ maxWidth: 720, margin: '0 auto', overflowWrap: 'break-word' }}>
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 48, flexWrap: 'wrap' }}>
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>
@@ -101,9 +106,9 @@ export default function ImportDocxPage() {
               : <>DOCX, TXT, Markdown, FB2 и EPUB до 20 МБ<span className="idocx__drag">, можно перетащить сюда</span>. Файл читает ваш браузер, на сервер он не уходит.</>}
           </p>
 
-          {error && <p className="idocx__error" role="alert">{error}</p>}
+          {error && <p ref={revealMessage} className="idocx__error" role="alert">{error}</p>}
           {notice && (
-            <div className="idocx__notice" role="alert">
+            <div ref={revealMessage} className="idocx__notice" role="alert">
               <p>{notice}</p>
               <button type="button" className="btn" onClick={manuscript.proceed}>Продолжить</button>
             </div>

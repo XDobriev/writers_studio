@@ -6,7 +6,7 @@
 
 - `src/pages/Timeline.tsx` — UI: тулбар, список/лента, мобильный sidebar drawer.
 - `src/lib/timeline.ts` — CRUD событий через `createRepository`.
-- `src/components/TimelineEventCard.tsx` — карточка события: редактирование типа, названия, описания, эпохи, главы.
+- `src/components/TimelineEventCard.tsx` — карточка события: редактирование типа, названия, описания, эпохи, главы. Удаление — корзина в углу карточки: крестик рядом с крестиком панели читался как «закрыть».
 - `src/components/TimelineEventSummary.tsx` — компактная карточка для списка на телефоне (только чтение).
 - `src/components/TimelineFilters.tsx` — фильтры по слоям; `variant="sidebar"|"mobile"`.
 - `src/components/TimelineLane.tsx` — горизонтальная лента: LANE_* константы, SortableNode, DragCard, DnD-контекст.

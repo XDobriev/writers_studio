@@ -80,7 +80,7 @@ function quoteAt(text: string, from: number, to: number): Pick<ArticleQuote, 'be
   if (before.length + match.length + after.length > QUOTE_MAX) {
     if (before.length > BEFORE_MAX) before = `…${before.slice(-(BEFORE_MAX - 1)).replace(/^\S*\s+/, '')}`;
     const room = Math.max(QUOTE_MAX - before.length - match.length, 1);
-    if (after.length > room) after = `${after.slice(0, room - 1).replace(/\s+\S*$/, '')}…`;
+    if (after.length > room) after = `${after.slice(0, room - 1).replace(/\s+\S*$/, '').replace(/[.,;:]+$/, '')}…`;
   }
   return { before, match, after };
 }

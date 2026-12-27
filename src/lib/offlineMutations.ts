@@ -16,7 +16,7 @@
 // конфигурация `EntityAdapter`, а не копии логики. Адаптеры — в offlineAdapters.ts.
 // Отправку очереди выполняет offlineSync.
 
-import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
+import { hashKey, type InfiniteData, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { mergeConfirmed, mergeConfirmedInList } from './cacheMerge';
 import { isNavigatorOffline, isNetworkFailure, isRequestAborted } from './useOnlineStatus';
 import type { OfflineEntity, OfflineEntityName } from './offlineEntities';
@@ -40,8 +40,22 @@ export interface ListCache<Row extends { id: string }> {
   confirm(qc: QueryClient, key: QueryKey, server: Row, sent: Partial<Row>): void;
   add(qc: QueryClient, key: QueryKey, row: Row, placement: 'append' | 'prepend'): void;
   remove(qc: QueryClient, key: QueryKey, id: string): void;
+  /**
+   * `data` (содержимое кэша) со строкой `id` на её месте из `before` (список до удаления).
+   * Остальное не трогаем: пока запрос шёл, автор мог создать, переименовать или удалить другое.
+   */
+  withRow(data: unknown, id: string, before: unknown): unknown;
   /** Заменить весь список (порядок после drag-and-drop). */
   replace(qc: QueryClient, key: QueryKey, rows: Row[]): void;
+}
+
+/** `rows` со строкой `id` из `before` сразу за ближайшей предыдущей соседкой, которая ещё на месте. */
+function putBack<Row extends { id: string }>(rows: Row[], before: Row[], id: string): Row[] {
+  const from = before.findIndex((r) => r.id === id);
+  if (from < 0 || rows.some((r) => r.id === id)) return rows;
+  let at = 0;
+  for (let i = from - 1; i >= 0 && at === 0; i--) at = rows.findIndex((r) => r.id === before[i].id) + 1;
+  return [...rows.slice(0, at), before[from], ...rows.slice(at)];
 }
 
 /** Обычный список `Row[]`. */
@@ -60,6 +74,7 @@ export function plainList<Row extends { id: string }>(): ListCache<Row> {
     remove: (qc, key, id) => {
       qc.setQueryData<Row[]>(key, (prev) => (prev ? prev.filter((r) => r.id !== id) : prev));
     },
+    withRow: (data, id, before) => (data && before ? putBack(data as Row[], before as Row[], id) : data),
     replace: (qc, key, rows) => {
       qc.setQueryData<Row[]>(key, rows);
     },
@@ -90,6 +105,14 @@ export function infinitePages<Row extends { id: string }>(): ListCache<Row> {
     },
     remove: (qc, key, id) => {
       qc.setQueryData<Data>(key, (prev) => mapPages(prev, (page) => page.filter((r) => r.id !== id)));
+    },
+    withRow: (data, id, before) => {
+      const prev = data as Data | undefined;
+      const pages = (before as Data | undefined)?.pages ?? [];
+      const home = pages.findIndex((page) => page.some((r) => r.id === id));
+      if (!prev || home < 0 || prev.pages.some((page) => page.some((r) => r.id === id))) return prev;
+      const target = Math.min(home, prev.pages.length - 1);
+      return { ...prev, pages: prev.pages.map((page, i) => (i === target ? putBack(page, pages[home], id) : page)) };
     },
     replace: () => {
       // Порядок персонажей вручную не меняется: страницы остаются серверными.
@@ -249,6 +272,9 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
     }
   };
 
+  /** Удаления, на которые сервер ещё не ответил: их строк в кэше уже нет, а место в списке ещё может понадобиться. */
+  const removing = new Set<{ qc: QueryClient; list: string; id: string; before: unknown }>();
+
   const mutations: EntityMutations<Row, Patch, Payload> = {
     async create(env, { userId, payload, paginated, addToCache, beforeQueue }) {
       const { queryClient: qc, bookId } = env;
@@ -312,7 +338,13 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
     async remove(env, id, options) {
       const { queryClient: qc, bookId } = env;
       const key = adapter.key(bookId);
-      const snapshot = qc.getQueryData(key);
+      const list = hashKey(key);
+      let before: unknown = qc.getQueryData(key);
+      for (const r of removing) {
+        if (r.qc === qc && r.list === list && r.id !== id) before = cache.withRow(before, r.id, r.before);
+      }
+      const removal = { qc, list, id, before };
+      removing.add(removal);
       const wiped = watchOfflineWipe();
       const releaseDelete = queue?.key ? markDeleteInFlight(queue.key(id)) : undefined;
       try {
@@ -334,13 +366,14 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
             return { offline: true };
           }
           queue?.forgetKeptDelete?.(id);
-          if (!options?.paginated) qc.setQueryData(key, snapshot);
+          if (!options?.paginated) qc.setQueryData(key, (now: unknown) => cache.withRow(now, id, before));
           throw e;
         }
         if (!wiped()) queue?.forgetKeptDelete?.(id);
         if (options?.paginated) void qc.invalidateQueries({ queryKey: key });
         return { offline: false };
       } finally {
+        removing.delete(removal);
         releaseDelete?.();
       }
     },

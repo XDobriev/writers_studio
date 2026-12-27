@@ -45,7 +45,7 @@ function contextBefore(text: string): string {
 
 function contextAfter(text: string): string {
   if (text.length <= CONTEXT) return text;
-  return `${text.slice(0, CONTEXT).replace(/\s\S*$/, '')}…`;
+  return `${text.slice(0, CONTEXT).replace(/\s\S*$/, '').replace(/[.,;:]+$/, '')}…`;
 }
 
 /** Все совпадения по порядку текста — тем же обходом, каким их подсвечивает плагин. */

@@ -8,6 +8,7 @@ import {
   type CharacterPatch,
   type CharacterRole,
 } from '../lib/characters';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { NameSuggestionList } from './NameSuggestionList';
 import { useOfflineNow } from '../lib/useMutationEnv';
@@ -41,6 +42,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   const [editingQuote, setEditingQuote] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarDeleting, setAvatarDeleting] = useState(false);
+  const [askAvatarDelete, setAskAvatarDelete] = useState(false);
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const avatarBusy = avatarUploading || avatarDeleting;
   const nameRef = useRef<HTMLTextAreaElement>(null);
@@ -155,18 +157,21 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
     }
   };
 
-  const onAvatarDelete = async () => {
-    if (!character.avatar_url) return;
+  const onAvatarDelete = () => {
     if (offlineNow()) {
       onError('Загрузка и удаление портрета доступны при подключении к сети.');
       return;
     }
+    setAskAvatarDelete(true);
+  };
+
+  /** Сбой бросает: его показывает окно подтверждения. */
+  const onAvatarDeleteConfirmed = async () => {
     setAvatarDeleting(true);
     try {
-      await deleteCharacterAvatar(character.id, character.avatar_url);
+      await deleteCharacterAvatar(character.id, character.avatar_url!);
       onChange({ avatar_url: null });
-    } catch (err) {
-      onError((err as Error).message);
+      setAskAvatarDelete(false);
     } finally {
       setAvatarDeleting(false);
     }
@@ -236,7 +241,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             </div>
           )
         )}
-        {/* Оверлей и кнопка удаления видны по hover/focus через CSS, на таче — всегда. */}
+        {/* Оверлей и кнопка удаления видны по hover/focus через CSS, на таче — всегда (оверлей полосой внизу). */}
         {!readOnly && <div className="char-portrait__overlay">
             {avatarBusy
               ? <span style={{ font: '400 var(--fs-meta) var(--font-ui)' }}>{avatarDeleting ? 'Удаление…' : 'Загрузка…'}</span>
@@ -247,7 +252,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
           <button
             type="button"
             className="char-portrait__delete"
-            onClick={(e) => { e.stopPropagation(); void onAvatarDelete(); }}
+            onClick={(e) => { e.stopPropagation(); onAvatarDelete(); }}
             onKeyDown={(e) => e.stopPropagation()}
             title="Удалить портрет"
             aria-label="Удалить портрет"
@@ -282,12 +287,13 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
           }}
         />
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'center' : 'flex-start', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+        <div className="char-roles" style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'center' : 'flex-start', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
           {readOnly ? <span className="chip chip--accent">{ROLE_LABELS[character.role]}</span> : (['protagonist', 'secondary', 'minor'] as const).map((r) => (
             <button
               key={r}
               onClick={() => onRoleChange(r)}
-              className={'chip' + (character.role === r ? ' chip--accent' : '')}
+              className={'chip tap-area' + (character.role === r ? ' chip--accent' : '')}
+              aria-pressed={character.role === r}
             >
               {ROLE_LABELS[r]}
             </button>
@@ -324,6 +330,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
               type="button"
               onClick={() => setSearch({ id: character.id, count: searchSignal + 1 })}
               disabled={name.length < 2}
+              className="alias-find"
               style={{ marginLeft: 'auto', font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--accent)', background: 'transparent', border: 'none', cursor: name.length < 2 ? 'default' : 'pointer', opacity: name.length < 2 ? 0.4 : 1, padding: 0, flexShrink: 0 }}
             >
               найти в тексте
@@ -396,6 +403,13 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
           </div>
         )}
       </div>
+      {/* Вне портрета: нажатия внутри него открывают выбор файла. */}
+      <ConfirmDialog
+        open={askAvatarDelete}
+        message="Удалить портрет? Картинка сотрётся, вернуть её можно будет, только загрузив файл заново."
+        onConfirm={onAvatarDeleteConfirmed}
+        onCancel={() => setAskAvatarDelete(false)}
+      />
     </div>
   );
 }

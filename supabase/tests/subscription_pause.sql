@@ -221,6 +221,48 @@ begin
   update public.profiles set plan = 'free' where user_id = pg_temp.id('b_admin');
   perform pg_temp.check_('админ сменил план', (pg_temp.prof('b_admin')).paused_until is null);
 
+  -- ── Проба на паузе и при повторах списания: «ничего не спишется» не пишем ─
+  foreach r in array array['t_pause', 't_retry', 't_nocard'] loop
+    perform pg_temp.author(r);
+    if r = 't_pause' then perform pg_temp.pause(r, 3); end if;
+    if r = 't_pause' then perform pg_temp.age(r, expired, now() + interval '50 days');
+    else update public.profiles set plan_expires_at = expired,
+      recurring_inv_id = case when r = 't_retry' then 'mandate-t' end where user_id = pg_temp.id(r); end if;
+    update public.profiles set trial_used = true, trial_source = 'manual', trial_started_at = now() - interval '1 hour',
+      trial_ends_at = now() + interval '7 days' where user_id = pg_temp.id(r);
+  end loop;
+  perform pg_temp.check_('письмо о пробе только без карты', (select array_agg(p.name) from public.claim_service_letters() c
+    join pg_temp.people p on p.id = c.user_id where c.letter = 'trial_started') = array['t_nocard']);
+
+  -- ── Переход на год во время паузы ────────────────────────────────────────
+  perform pg_temp.author('y');
+  perform pg_temp.pause('y', 1);
+  perform pg_temp.check_('год на паузе недоступен', public.schedule_annual_pro_renewal(pg_temp.id('y'),
+    (pg_temp.prof('y')).plan_expires_at, 3490, null, 'v', 't', null, null) ->> 'status' = 'not_eligible');
+
+  -- ── Админка: подаренные дни не приближают списание ───────────────────────
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.id('y'),
+    'app_metadata', json_build_object('role', 'admin'))::text, true);
+  perform pg_temp.author('g_short');
+  perform pg_temp.pause('g_short', 3);
+  perform pg_temp.age('g_short', expired, now() + interval '50 days');
+  perform public.extend_plan(pg_temp.id('g_short'), 7);
+  perform pg_temp.check_('подарок сохранил паузу', (pg_temp.prof('g_short')).paused_until > now() + interval '49 days'
+    and (pg_temp.prof('g_short')).plan_expires_at > now() + interval '6 days' and public.is_paid(pg_temp.id('g_short')));
+  update public.profiles set plan_expires_at = expired, paused_for_expiry = expired where user_id = pg_temp.id('g_short');
+  perform pg_temp.check_('после подарка до даты не списываем', not pg_temp.is_due('g_short'));
+  perform pg_temp.author('g_long');
+  perform pg_temp.pause('g_long', 1);
+  perform public.extend_plan(pg_temp.id('g_long'), 90);
+  perform pg_temp.check_('подарок длиннее паузы её снимает', (pg_temp.prof('g_long')).paused_until is null
+    and (pg_temp.prof('g_long')).plan_expires_at > now() + interval '90 days');
+
+  -- ── Админка: пауза — не отмена ───────────────────────────────────────────
+  insert into public.cancellation_reasons (user_id, reason, plan)
+  values (pg_temp.id('y'), 'other', 'pro_pause'), (pg_temp.id('y'), 'other', 'pro');
+  perform pg_temp.check_('в причинах только отмена', (select sum((x ->> 'count')::int)
+    from json_array_elements(public.get_admin_cancellations() -> 'by_reason') x where x ->> 'reason' = 'other') = 1);
+
   -- ── Админка: пауза после конца периода — не платящий ─────────────────────
   perform set_config('request.jwt.claims', '{"app_metadata":{"role":"admin"}}', true);
   declare

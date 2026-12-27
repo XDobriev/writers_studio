@@ -6,6 +6,7 @@ vi.mock('./supabase', () => ({ supabase: { rpc, from: vi.fn() } }));
 
 import { QueryClient } from '@tanstack/react-query';
 import {
+  deleteChapterQuestion,
   hasRestorableAnchor,
   listDeletedChapters,
   purgeDeletedChapter,
@@ -265,5 +266,29 @@ describe('purgeDeletedChapter', () => {
       code: 'forbidden',
       message: 'Удалить навсегда может только владелец книги.',
     });
+  });
+});
+
+describe('deleteChapterQuestion', () => {
+  const tail = ' Её можно вернуть из корзины в течение 30 дней.';
+
+  it('называет главу', () => {
+    expect(deleteChapterQuestion('Пристань')).toBe(`Удалить главу «Пристань»?${tail}`);
+    expect(deleteChapterQuestion('«Маяк»')).toBe(`Удалить главу «Маяк»?${tail}`);
+    expect(deleteChapterQuestion('"Маяк" и "Порт"')).toBe(`Удалить главу «"Маяк" и "Порт"»?${tail}`);
+  });
+
+  it('главу без названия называет так же, как список глав', () => {
+    expect(deleteChapterQuestion('  ')).toBe(`Удалить главу «Без названия»?${tail}`);
+  });
+
+  it('длинное название обрезает по слову, сплошное — по длине', () => {
+    expect(deleteChapterQuestion('Глава, в которой Анна впервые спускается в трюм и находит письмо деда')).toBe(
+      `Удалить главу «Глава, в которой Анна впервые спускается в трюм и находит…»?${tail}`,
+    );
+    expect(deleteChapterQuestion('я'.repeat(100))).toBe(`Удалить главу «${'я'.repeat(60)}…»?${tail}`);
+    // Без «тёмный,…» и без половинки эмодзи на обрыве.
+    expect(deleteChapterQuestion('Глава, в которой Анна впервые спускается прямо в тёмный, сырой-пресырой трюм')).toContain('в тёмный…»');
+    expect(deleteChapterQuestion('😀'.repeat(100))).toContain(`«${'😀'.repeat(60)}…»`);
   });
 });

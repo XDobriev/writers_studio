@@ -6,11 +6,14 @@ import { type ChapterVersionMeta } from '../lib/versions';
 import { useChapterVersions } from '../lib/queries';
 import { VersionModal } from './VersionModal';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Icon } from './Icon';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from './ErrorBanner';
 import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 import type { RestoreHold } from '../lib/useChapterAutosave';
 import { toUserMessage } from '../lib/errors';
+import { formatDay } from '../lib/dates';
+import { plural } from '../lib/i18n';
 
 interface VersionsPanelProps {
   chapterId: string;
@@ -58,7 +61,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   const savingRef = useRef(false);
   const [labelInput, setLabelInput] = useState('');
   const [showLabelForm, setShowLabelForm] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<ChapterVersionMeta | null>(null);
 
   const named = versions.filter((v) => v.label !== null);
   const auto = versions.filter((v) => v.label === null);
@@ -88,16 +91,16 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
     }
   }
 
-  function handleDelete(id: string, e: React.MouseEvent) {
+  function handleDelete(version: ChapterVersionMeta, e: React.MouseEvent) {
     e.stopPropagation();
-    setDeletingId(id);
+    setDeleting(version);
   }
 
   async function handleDeleteConfirm() {
-    if (!deletingId) return;
+    if (!deleting) return;
     // Сбой показывает само окно подтверждения: в начале длинного списка его было не видно.
-    await remove(deletingId);
-    setDeletingId(null);
+    await remove(deleting.id);
+    setDeleting(null);
   }
 
   // isPending, а не isLoading: пока кэш читается с устройства, «копий нет» писать рано.
@@ -281,10 +284,10 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
       />
 
       <ConfirmDialog
-        open={deletingId !== null}
-        message="Снимок будет удалён без возможности восстановления."
+        open={deleting !== null}
+        message={deleting ? `${deleteQuestion(deleting, crowdedMinutes.has(minuteKey(deleting.created_at)))} Восстановить её будет нельзя.` : ''}
         onConfirm={handleDeleteConfirm}
-        onCancel={() => setDeletingId(null)}
+        onCancel={() => setDeleting(null)}
       />
     </>
   );
@@ -310,7 +313,7 @@ function VersionCard({ version, isPro, withSeconds, onOpen, onDelete }: {
   /** В этой минуте есть ещё снимок: время показываем с секундой. */
   withSeconds: boolean;
   onOpen: (v: ChapterVersionMeta) => void;
-  onDelete?: (id: string, e: React.MouseEvent) => void;
+  onDelete?: (version: ChapterVersionMeta, e: React.MouseEvent) => void;
 }) {
   const isNamed = version.label !== null;
   const title = version.label ?? formatTime(version.created_at, withSeconds);
@@ -350,7 +353,7 @@ function VersionCard({ version, isPro, withSeconds, onOpen, onDelete }: {
           )}
         </div>
         <div style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)' }}>
-          {version.word_count ?? 0} сл.{isNamed ? ` · ${formatDateShort(version.created_at)}` : ''}
+          {version.word_count ?? 0} сл.{isNamed ? ` · ${formatDay(version.created_at)}` : ''}
         </div>
       </button>
       {isPro && onDelete && (
@@ -359,9 +362,9 @@ function VersionCard({ version, isPro, withSeconds, onOpen, onDelete }: {
             className="vc-del tap-area"
             title="Удалить"
             aria-label="Удалить версию"
-            onClick={(e) => void onDelete(version.id, e)}
+            onClick={(e) => onDelete(version, e)}
           >
-            ×
+            <Icon name="trash" size={12} />
           </button>
         </div>
       )}
@@ -379,7 +382,7 @@ function groupByDay(versions: ChapterVersionMeta[]): Record<string, ChapterVersi
     let key: string;
     if (d.toDateString() === now.toDateString()) key = 'Сегодня';
     else if (d.toDateString() === yesterday.toDateString()) key = 'Вчера';
-    else key = d.toLocaleDateString('ru', { day: 'numeric', month: 'long' });
+    else key = formatDay(v.created_at, 'long', now);
     if (!result[key]) result[key] = [];
     result[key].push(v);
   }
@@ -390,6 +393,13 @@ function formatTime(iso: string, withSeconds = false): string {
   return new Date(iso).toLocaleTimeString('ru', withSeconds
     ? { hour: '2-digit', minute: '2-digit', second: '2-digit' }
     : { hour: '2-digit', minute: '2-digit' });
+}
+
+/** Копий в списке много: по вопросу видно, ту ли удаляют. */
+function deleteQuestion(v: ChapterVersionMeta, withSeconds: boolean): string {
+  if (v.label !== null) return `Удалить версию «${v.label}»?`;
+  const words = v.word_count ?? 0;
+  return `Удалить копию главы: ${formatDay(v.created_at, 'long')}, ${formatTime(v.created_at, withSeconds)}, ${words.toLocaleString('ru-RU')} ${plural(words, 'слово', 'слова', 'слов')}?`;
 }
 
 // Минута снимка в том виде, в каком её видит автор (день и время до минуты).
@@ -407,10 +417,6 @@ function minutesWithSeveral(versions: ChapterVersionMeta[]): Set<string> {
     seen.add(key);
   }
   return several;
-}
-
-function formatDateShort(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru', { day: 'numeric', month: 'short' });
 }
 
 function triggerChip(t: string, isPro: boolean): string {

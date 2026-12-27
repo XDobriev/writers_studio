@@ -351,9 +351,10 @@ export async function uploadAvatar(
 
 export async function deleteAvatar(userId: string, avatarUrl: string): Promise<void> {
   await ensureAuthReady();
+  // Сначала запись, потом файл: при сбое записи в профиле осталась бы ссылка на стёртую картинку.
+  await updateProfile(userId, { avatar_url: null });
   const storagePath = storagePathFromPublicUrl(avatarUrl, 'avatars');
   if (storagePath && storagePath.startsWith(`${userId}/`)) {
-    await supabase.storage.from('avatars').remove([storagePath]);
+    await supabase.storage.from('avatars').remove([storagePath]).catch(() => {});
   }
-  await updateProfile(userId, { avatar_url: null });
 }

@@ -18,7 +18,7 @@ vi.mock('../lib/queries', async (original) => ({
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, offlineSession: false }) }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
 vi.mock('../lib/useOutlineMutations', () => ({ useOutlineMutations: () => ({}) }));
-vi.mock('../lib/deletedChapters', () => ({ DELETE_CHAPTER_CONFIRM: '', useDeletedChapters: () => ({ data: [] }) }));
+vi.mock('../lib/deletedChapters', () => ({ deleteChapterQuestion: () => '', useDeletedChapters: () => ({ data: [] }) }));
 vi.mock('../components/TrashDialog', () => ({ TrashDialog: () => null }));
 vi.mock('../components/MobileSidebarDrawer', () => ({ MobileSidebarDrawer: () => null }));
 vi.mock('../components/Chrome', () => ({ WithMode: ({ children }: { children: ReactNode }) => children, Sidebar: () => null }));

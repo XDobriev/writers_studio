@@ -161,7 +161,7 @@ function flatten(doc: Document, parent: Node, out: HTMLElement[], inList = false
           const inner: HTMLElement[] = [];
           flatten(doc, c, inner, true);
           for (const b of inner) li.appendChild(b.tagName.toLowerCase().match(/^h[1-6]$/) ? toP(doc, b) : b);
-          if (li.textContent?.trim()) list.appendChild(li);
+          if (li.textContent?.trim() || li.querySelector('img')) list.appendChild(li);
         } else if (tagOf(c) === 'ul' || tagOf(c) === 'ol') {
           // Вложенный список прямо в <ul> (так пишет часть конвертеров) — в предыдущий пункт.
           const nested: HTMLElement[] = [];

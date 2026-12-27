@@ -22,8 +22,7 @@ import { isQuietOffline, saveStatusLabel } from '../lib/saveStatus';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { ExternalTextSource } from '../lib/chapterSignal';
 import type { DraftScene, DraftSceneActions } from '../lib/draftScenes';
-import { ConfirmDialog } from './ConfirmDialog';
-import { ConvertDraftModal, InsertDraftModal } from './DraftModals';
+import { ConvertDraftModal, DeleteDraftDialog, InsertDraftModal } from './DraftModals';
 import { Skeleton } from './Skeleton';
 import { useWritingStats } from '../lib/useWritingStats';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
@@ -278,10 +277,8 @@ export function DraftSceneBridgeBar({
         }}
       />
 
-      <ConfirmDialog
-        open={confirmDelete}
-        message="Свободная сцена и её текст будут удалены без возможности восстановления."
-        confirmLabel="Удалить черновик"
+      <DeleteDraftDialog
+        scene={confirmDelete ? scene : null}
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => {
           setConfirmDelete(false);

@@ -28,6 +28,8 @@ const server = vi.hoisted(() => ({
   slowUpdate: null as Promise<void> | null,
   /** DELETE выполнен, а ответ до клиента не дошёл. */
   lostDeleteResponses: 0,
+  /** Сервер отказал в удалении: строка остаётся. */
+  failDeletes: 0,
   /** Что триггер положил бы в корзину: строки глав в момент удаления. */
   trash: [] as Record<string, unknown>[],
   /** Разовое событие «посреди запроса к таблице»: что происходит, пока он идёт. */
@@ -68,6 +70,10 @@ function query(table: 'draft_scenes' | 'chapters' | 'books', op: 'update' | 'sel
       return Promise.resolve({ data: { ...row }, error: null });
     }
     const found = [...store.values()].filter((r) => filters.every(([c, v]) => r[c] === v));
+    if (op === 'delete' && server.failDeletes > 0) {
+      server.failDeletes -= 1;
+      return Promise.resolve({ data: null, error: { code: '42501', message: 'denied' } });
+    }
     if (op === 'delete') {
       for (const r of found) {
         if (table === 'chapters') server.trash.push({ ...r });
@@ -213,6 +219,7 @@ beforeEach(async () => {
   server.during = null;
   server.trash.length = 0;
   server.lostDeleteResponses = 0;
+  server.failDeletes = 0;
   server.slowUpdate = null;
   setError.mockClear();
   rows().set('s1', {
@@ -775,6 +782,56 @@ describe('свободная сцена: сеть вернулась прямо 
     await tick(2000);
 
     expect(await listOutboxItems('b1')).toMatchObject([{ kind: 'draft_delete' }]);
+  });
+});
+
+// Удаление выбрасывает неотправленное. Сервер отказал («Главу меняют прямо сейчас») — набранное
+// за последние секунды возвращается в очередь.
+describe('сервер отказал в удалении главы', () => {
+  const chapter = () => server.tables.chapters.get('c1')!;
+
+  async function typeAndFailDelete(typed: string | null) {
+    const row = {
+      id: 'c1', book_id: 'b1', user_id: 'u1', title: 'Глава 1', position: 0, content: LAPTOP,
+      words: 2, status: 'draft', synopsis: '', created_at: bump(), updated_at: bump(),
+    };
+    server.tables.chapters.set('c1', row);
+    qc.setQueryData(QUERY_KEYS.chapters('b1'), [{ ...row }]);
+    qc.setQueryData(QUERY_KEYS.chapterContent('c1'), { id: 'c1', content: LAPTOP, updatedAt: row.updated_at });
+    mount();
+    act(() => autosave.trackShownChapter('c1', { content: LAPTOP, updatedAt: row.updated_at }));
+    if (typed) act(() => autosave.schedule('c1', { content: typed, words: 4 }));
+    server.failDeletes = 1;
+    await act(async () => { expect(await mutations.deleteChapter('c1')).toBe(false); });
+  }
+
+  it('последнее набранное не теряется', async () => {
+    await typeAndFailDelete(MINE);
+    expect(autosave.hasUnsaved()).toBe(true);
+    await tick(2000);
+
+    expect(chapter().content).toBe(MINE);
+    expect(autosave.hasUnsaved()).toBe(false);
+  });
+
+  it('после отказа главу можно удалить ещё раз, текст не воскресает', async () => {
+    await typeAndFailDelete(MINE);
+    await act(async () => { expect(await mutations.deleteChapter('c1')).toBe(true); });
+    await tick(2000);
+
+    // Удаление ждёт фоновой отправки, правка поверх него не уходит.
+    expect(await listOutboxItems('b1')).toMatchObject([{ kind: 'chapter_delete' }]);
+    expect(chapter().content).toBe(LAPTOP);
+    expect(autosave.hasUnsaved()).toBe(false);
+  });
+
+  it('несохранённого не было — ничего не отправляется', async () => {
+    await typeAndFailDelete(null);
+    const before = chapter().updated_at;
+    await tick(2000);
+
+    expect(autosave.hasUnsaved()).toBe(false);
+    expect(chapter().updated_at).toBe(before);
   });
 });
 
