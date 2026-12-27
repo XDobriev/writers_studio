@@ -4,7 +4,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, createElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useDebouncedSave } from './useDebouncedSave';
-import { clearOfflineStore, hasUnsavedInMemory } from './offlineStore';
+import { clearOfflineStore, getOutboxItem, hasUnsavedInMemory } from './offlineStore';
 
 describe('useDebouncedSave и выход из аккаунта', () => {
   async function mount(onFlush: (id: string, patch: { description: string }) => Promise<void>) {
@@ -224,6 +224,31 @@ describe('useDebouncedSave и уход до конца записи (L-35)', () 
     expect(kept()).not.toBeNull();
     await act(async () => { done(); });
     expect(kept()).toBeNull();
+  });
+
+  it('ушли в другой раздел, а сервер отказал: правка уходит в очередь отправки', async () => {
+    const { root, api } = await mount(async () => { throw new Error('500'); });
+    act(() => api().scheduleSave('refused', { appearance: 'рыжая' }, { appearance: '' }));
+    await act(async () => { root.unmount(); });
+
+    await vi.waitFor(async () => expect(await getOutboxItem('character:refused')).toMatchObject({
+      kind: 'character_update', bookId: 'b1', entityId: 'refused', patch: { appearance: 'рыжая' }, seen: { appearance: '' },
+    }));
+  });
+
+  it('запоздалый отказ не перекрывает поле, которое после возвращения поправили заново', async () => {
+    let refuse!: (e: Error) => void;
+    const { root, api } = await mount(() => new Promise<void>((_ok, fail) => { refuse = fail; }));
+    act(() => api().scheduleSave('back', { appearance: 'рыжая', name: 'Мира' }));
+    await act(async () => { root.unmount(); });
+
+    const again = await mount(async () => {});
+    act(() => again.api().scheduleSave('back', { name: 'Мирра' }));
+    await act(async () => { refuse(new Error('500')); });
+
+    await vi.waitFor(async () => expect((await getOutboxItem('character:back') as { patch?: Patch } | null)?.patch)
+      .toEqual({ appearance: 'рыжая' }));
+    await act(async () => { again.root.unmount(); });
   });
 
   it('повторный запуск эффектов (StrictMode) не снимает обработчик ухода', async () => {

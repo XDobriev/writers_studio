@@ -65,6 +65,18 @@ describe('useGlobalOfflineSync: повтор после сбоя сети', () =
     expect(await listOutboxItems('b1')).toHaveLength(0);
   });
 
+  it('сервер не успел ответить — правка тоже уходит по таймеру', async () => {
+    await queueNoteEdit();
+    updateNote.mockRejectedValueOnce(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' })).mockResolvedValue({});
+    mountSync();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(await listOutboxItems('b1')).toHaveLength(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MIN_MS + 500); });
+    expect(updateNote).toHaveBeenCalledTimes(2);
+    expect(await listOutboxItems('b1')).toHaveLength(0);
+  });
+
   it('настоящая ошибка сервера по таймеру не повторяется', async () => {
     await queueNoteEdit();
     updateNote.mockRejectedValue(rlsError());
