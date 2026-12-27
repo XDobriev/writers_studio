@@ -38,6 +38,7 @@ const getDraftScene = vi.fn<(id: string) => Promise<DraftScene | null>>();
 vi.mock('./draftScenes', async (orig) => ({
   ...(await orig<typeof import('./draftScenes')>()),
   updateDraftSceneIfUnchanged: (id: string, patch: { content?: string }, expected: string) => updateDraftSceneIfUnchanged(id, patch, expected),
+  updateDraftScene: () => Promise.resolve({ ...scene, updated_at: 'v2' }),
   getDraftScene: (id: string) => getDraftScene(id),
   preserveForeignScene: (source: DraftScene, userId: string) => preserveForeignScene(source, userId),
   rescueDeletedScene: (source: { content: string }) => rescueDeletedScene(source),
@@ -189,6 +190,49 @@ describe('две вкладки без сети, печатали в обеих'
   const leave = () => act(async () => {
     window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     await vi.advanceTimersByTimeAsync(2_000);
+  });
+
+  // Отсчёт из общей очереди годится, только если он относится к тексту, который отсюда уйдёт.
+  describe('вкладка не берёт из очереди чужой отсчёт', () => {
+    const goOnline = async () => {
+      network(true);
+      act(() => { window.dispatchEvent(new Event('online')); });
+      await settle();
+    };
+
+    it.each(['глава', 'свободная сцена'])('%s: в очереди только название, а здесь показан старый текст', async (what) => {
+      const chapter = what === 'глава';
+      const [a, b] = [openTab(), openTab()];
+      await settle();
+      network(true);
+      await (chapter ? type : typeScene)(a, FROM_A);
+      network(false);
+      act(() => { if (chapter) a.api.schedule('c1', { title: 'Новое' }); else a.api.scheduleDraft('d1', { title: 'Новое' }); });
+      await settle();
+      await goOnline();
+      updateChapterMeta.mockClear();
+      updateDraftSceneIfUnchanged.mockClear();
+      await (chapter ? type : typeScene)(b, FROM_B);
+      const [, , expected] = (chapter ? updateChapterMeta : updateDraftSceneIfUnchanged).mock.calls[0];
+      expect(expected).toBe(T1);
+    });
+
+    it('чужой текст из очереди уходит со своим отсчётом, а не с отсчётом этой вкладки', async () => {
+      const [a, b] = [openTab(), openTab()];
+      await settle();
+      network(true);
+      await typeScene(b, FROM_B);
+      network(false);
+      await typeScene(a, FROM_A);
+      act(() => { b.api.scheduleDraft('d1', { title: 'Новое' }); });
+      await settle();
+      a.close();
+      updateDraftSceneIfUnchanged.mockClear();
+      await goOnline();
+      const sent = updateDraftSceneIfUnchanged.mock.calls.filter(([, patch]) => patch.content === FROM_A);
+      expect(sent.length).toBeGreaterThan(0);
+      for (const [, , expected] of sent) expect(expected).toBe(T1);
+    });
   });
 
   it('обычная работа одной вкладки копий не заводит', async () => {

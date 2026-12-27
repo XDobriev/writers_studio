@@ -15,6 +15,7 @@ import {
 import { offlineChapters } from './offlineEntities';
 import { isNavigatorOffline } from './useOnlineStatus';
 import { createVersion } from './versions';
+import { containsWhole } from './textContainment';
 import { announceChapterSaved } from './chapterSignal';
 import { countWords } from './textCount';
 
@@ -200,14 +201,14 @@ export async function createChapter(
     const { id, ...fields } = patch;
     const { data: server, error: readError } = await supabase
       .from('chapters')
-      .select('content, created_at, updated_at')
+      .select('content, updated_at')
       .eq('id', id)
       .maybeSingle();
     if (readError) throw readError;
     if (!server) throw error;
-    // updated_at ≠ created_at: после вставки главу меняли, и это может быть чужой текст.
-    if (server.updated_at !== server.created_at && server.content
-      && fields.content !== undefined && server.content !== fields.content) {
+    // Строку могла вставить соседняя вкладка: очередь у них общая, и связь вернулась сразу в обеих.
+    // Свой это текст или её, не узнать, поэтому без копии пишем, только если в нашем он есть целиком.
+    if (server.content && fields.content !== undefined && !containsWhole(fields.content, server.content)) {
       const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
       const versionLabel = `Из другого окна · ${time}`;
       await createVersion(id, userId, server.content, countWords(server.content), 'manual', versionLabel);
