@@ -3,9 +3,9 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IsRestoringProvider, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { QUERY_KEYS, useCheckedOnOpen, useDraftScenes, useNotes, useRegistrationOpen, useTimelineEvents } from './queries';
+import { QUERY_KEYS, useCheckedOnOpen, useDraftScenes, useDraftSheetReady, useNotes, useRegistrationOpen, useTimelineEvents } from './queries';
 import { listDraftScenes, type DraftScene } from './draftScenes';
-import { clearOfflineStore, upsertOutboxItem } from './offlineStore';
+import { clearOfflineStore, removeOutboxItem, upsertOutboxItem } from './offlineStore';
 import { fetchNotes, type Note } from './notes';
 import { getRegistrationOpen } from './profiles';
 import { listTimelineEvents, type TimelineEvent } from './timeline';
@@ -141,6 +141,55 @@ it('the scene sheet is not seeded from the cache restored after the page appeare
       await vi.runOnlyPendingTimersAsync();
     });
     expect(seeds.length).toBeGreaterThan(0);
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});
+
+it('a scene whose text waits in the outbox opens without the server, others still wait', async () => {
+  await clearOfflineStore();
+  vi.mocked(listDraftScenes).mockReturnValue(new Promise(() => {}));
+  await upsertOutboxItem({
+    id: 'draft:s1', kind: 'draft_create', entityId: 's1', bookId: 'book', queuedAt: 1,
+    payload: { id: 's1', title: 'Новая', content: '<p>Queued</p>', words: 1, position: 0 },
+  });
+  // В очереди только название: текст на сервере может быть новее кэша.
+  await upsertOutboxItem({
+    id: 'draft:s2', kind: 'draft_update', entityId: 's2', bookId: 'book',
+    patch: { title: 'Другое имя' }, baseUpdatedAt: 'v1', queuedAt: 2,
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(QUERY_KEYS.draftScenes('book'), [
+    { id: 's2', content: '<p>Cached</p>' }, { id: 's3', content: '<p>Cached</p>' },
+  ]);
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const seeds: string[] = [];
+  function Probe({ id }: { id: string }) {
+    const drafts = useDraftScenes('book');
+    const ready = useDraftSheetReady(drafts, 'book', id);
+    if (ready) seeds.push(drafts.data?.find((d) => d.id === id)?.content ?? 'нет сцены');
+    return <span>{ready ? 'лист' : 'заглушка'}</span>;
+  }
+  const show = async (id: string) => {
+    act(() => { root.render(<QueryClientProvider client={client}><Probe id={id} /></QueryClientProvider>); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  };
+  try {
+    await show('s1');
+    expect(container.textContent).toBe('лист');
+    expect(seeds[0]).toBe('<p>Queued</p>');
+    // Текст дошёл до сервера раньше, чем ответил список: открытый лист не гаснет.
+    await act(async () => {
+      await removeOutboxItem('draft:s1');
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(container.textContent).toBe('лист');
+    await show('s2');
+    expect(container.textContent).toBe('заглушка');
+    await show('s3');
+    expect(container.textContent).toBe('заглушка');
   } finally {
     act(() => root.unmount());
     client.clear();
