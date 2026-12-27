@@ -438,7 +438,7 @@ export function OnboardingForkModal({
                     font: '500 var(--fs-label) var(--font-mono)',
                     letterSpacing: '0.08em',
                     textTransform: 'uppercase',
-                    color: 'var(--accent)',
+                    color: 'color-mix(in oklch, var(--accent) 62%, var(--ink))',
                     background: 'color-mix(in oklch, var(--accent) 10%, transparent)',
                     padding: '3px 8px',
                     borderRadius: 'var(--r-full)',

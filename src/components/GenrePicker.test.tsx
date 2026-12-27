@@ -36,6 +36,15 @@ describe('GenrePicker', () => {
     expect(texts).toContain('Другое');
   });
 
+  it('сообщает программам чтения с экрана, какие жанры выбраны', () => {
+    const { container } = mount(['Детектив', 'Своё']);
+    const group = container.querySelector('[role="group"]')!;
+    expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe('Жанры');
+    const pressed = [...group.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent);
+    expect(pressed).toEqual(['Детектив', 'Другое']);
+    expect(group.querySelectorAll('button[aria-pressed="false"]').length).toBe(15);
+  });
+
   it('позволяет выбирать и снимать выбор жанра', () => {
     const onChange = vi.fn();
     const { container } = mount(['Фэнтези'], onChange);

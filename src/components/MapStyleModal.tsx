@@ -50,7 +50,7 @@ export function MapStyleModal({
                 }} />
                 <div>
                   <div style={{ font: '500 var(--fs-sm) var(--font-ui)', color: active ? 'var(--ink)' : 'var(--ink-2)' }}>{t.label}</div>
-                  <div style={{ font: '400 var(--fs-label) var(--font-ui)', color: 'var(--ink-4)', marginTop: 1 }}>{t.desc}</div>
+                  <div style={{ font: '400 var(--fs-label) var(--font-ui)', color: 'var(--ink-3)', marginTop: 1 }}>{t.desc}</div>
                 </div>
               </button>
             );

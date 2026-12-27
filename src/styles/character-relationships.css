@@ -56,7 +56,7 @@
   margin-left: auto;
   align-self: flex-end;
 }
-.rel-view-switch [aria-pressed="true"] { color: var(--accent); background: var(--surface-2); }
+.rel-view-switch [aria-pressed="true"] { color: var(--ink); background: var(--surface-2); }
 
 /* ── Custom Dropdown "Момент истории" ── */
 .rel-dropdown {

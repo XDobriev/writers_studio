@@ -195,14 +195,14 @@
   --info: oklch(0.435 0.10 230);
 
   /* Подписи типов заметок лежат на подложке того же цвета: светлые оттенки тёмной темы здесь не читались. */
-  --note-idea: oklch(0.45 0.10 75);
-  --note-idea-soft: oklch(0.45 0.10 75 / 0.14);
-  --note-question: oklch(0.45 0.13 240);
-  --note-question-soft: oklch(0.45 0.13 240 / 0.14);
-  --note-todo: oklch(0.44 0.12 145);
-  --note-todo-soft: oklch(0.44 0.12 145 / 0.14);
-  --note-important: oklch(0.47 0.18 25);
-  --note-important-soft: oklch(0.47 0.18 25 / 0.14);
+  --note-idea: oklch(0.44 0.10 75);
+  --note-idea-soft: oklch(0.44 0.10 75 / 0.14);
+  --note-question: oklch(0.425 0.13 240);
+  --note-question-soft: oklch(0.425 0.13 240 / 0.14);
+  --note-todo: oklch(0.42 0.12 145);
+  --note-todo-soft: oklch(0.42 0.12 145 / 0.14);
+  --note-important: oklch(0.445 0.18 25);
+  --note-important-soft: oklch(0.445 0.18 25 / 0.14);
 
   color-scheme: light;
 }
@@ -382,6 +382,10 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   padding: 4px 8px;
   cursor: pointer;
 }
+.sb-share-link {
+  display: grid; gap: 6px; margin-top: 8px;
+  font: 400 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2);
+}
 .sb-tabs {
   display: flex; gap: 2px;
   padding: 12px 14px 8px;
@@ -412,6 +416,11 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   font-size: var(--fs-meta); color: var(--ink-3);
   letter-spacing: 0.12em; text-transform: uppercase;
   font-weight: 500;
+}
+.sb-status-btn {
+  display: flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; margin: -4px; border-radius: var(--r-1);
+  background: none; border: none; cursor: pointer;
 }
 
 .sb-list { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 1px; }
@@ -549,6 +558,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 .tl-filter__dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
 .tl-card__head { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
 .tl-types { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.tl-event-meta { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
 .tl-event-desc { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 /* Компактная карточка хронологии на телефоне (TimelineEventSummary): только чтение, тап открывает панель. */
 /* Закрытие панели и удаление события на телефоне и сенсорном экране: область нажатия не меньше 44 px. */
@@ -561,6 +571,8 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   .tl-card__head .tl-touch-target { margin: -4px -10px -4px 0; } /* корзина в углу карточки, на высоте первого ряда типов */
   .tl-types { gap: 8px 6px; }
   .tl-types .chip { height: 36px; padding: 0 10px; }
+  .tl-event-meta { gap: 8px; }
+  .tl-event-meta .inline-field { min-height: 44px; }
 }
 .tl-summary-wrap { position: relative; }
 .tl-summary-dot {
@@ -861,6 +873,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   font: 600 30px var(--font-serif); letter-spacing: -0.012em; color: var(--paper-ink);
 }
 /* Лист остаётся светлым и в тёмной теме: кнопка на нём берёт цвета бумаги, а не интерфейса. */
+.sheet-title::placeholder { color: var(--paper-ink-2); opacity: 0.8; } /* лист светлый в обеих темах */
 .sheet .sheet-next { color: var(--paper-ink-2); }
 .sheet .sheet-next:hover { color: var(--paper-ink); background: color-mix(in oklch, var(--paper-ink) 7%, var(--paper)); }
 .sheet h1, .sheet .ch-title {
@@ -1133,7 +1146,13 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 .status > * { flex-shrink: 0; }
 .status-dot { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--ok); }
 /* Телефон: строка умещается без прокрутки вбок; серия есть в обзоре книги */
-@media (max-width: 479px) { .status { gap: 8px; } }
+.status__goal { display: inline-flex; align-items: center; align-self: stretch; padding: 0 2px; border-bottom: 1px dashed var(--border); cursor: pointer; }
+.status__dot { color: var(--ink-4); }
+/* Кнопки важнее чисел: когда строка уже своего содержимого, первыми уходят время чтения и знаки. */
+@media (max-width: 1023px) { .status__reading { display: none; } }
+@media (max-width: 899px) { .status__chars { display: none; } }
+@media (min-width: 480px) and (max-width: 767px) { .status__streak { display: none; } }
+@media (max-width: 639px) { .status { gap: 10px; } .status__words { display: none; } }
 @media (max-width: 429px) { .status__streak { display: none; } }
 .status-icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -1143,7 +1162,13 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   border-radius: var(--r-1); margin-left: 4px;
   transition: background var(--dur-hover);
 }
-.status-icon-btn:hover { background: color-mix(in oklch, var(--ink) 8%, transparent); }
+.status-icon-btn:hover { background: color-mix(in oklch, var(--ink) 4%, transparent); }
+@media (max-width: 479px) {
+  .status { gap: 8px; height: calc(45px + env(safe-area-inset-bottom, 0px)); } /* 44px под палец и рамка */
+  .status__goal { border-bottom: 0; text-decoration: underline dashed var(--ink-4); text-underline-offset: 4px; }
+  .status__goal-input { height: 32px; }
+  .status-icon-btn { width: 44px; height: 44px; margin: 0 -14px 0 -6px; }
+}
 /* right panel */
 .rp {
   background: var(--bg-deep);
@@ -1391,6 +1416,45 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 .save-hero .dialog__actions { flex-wrap: wrap; }
 .save-hero__limit { margin: 0; font: 400 var(--fs-md)/1.6 var(--font-ui); color: var(--ink-2); }
 
+/* Превью карточки прогресса: рамка сжимается на низком экране, карточка — вместе с ней, а не обрезается. */
+.progress-preview {
+  container-type: size;
+  flex: 0 1 416px; min-height: 280px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 12px; overflow: hidden;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-soft); border-radius: 12px;
+}
+.progress-preview canvas {
+  display: block; height: auto; max-width: 100%;
+  max-height: 254px; /* браузер без cqh: по самой низкой рамке */
+  max-height: 100cqh;
+  border-radius: 8px;
+  box-shadow: 0 8px 32px oklch(0 0 0 / 0.35);
+}
+
+.progress-share__head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
+.progress-share__close { padding: 4px 8px; font: 18px/1 var(--font-ui); color: var(--ink-3); }
+.progress-share__options { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.progress-share__switch {
+  display: flex; align-items: center; gap: 4px; padding: 3px;
+  background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: 8px;
+}
+.progress-share__switch .btn { padding: 4px 10px; font-size: 12px; border-radius: 6px; color: var(--ink-3); }
+.progress-share__switch .btn[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px oklch(0 0 0 / 0.1); }
+.progress-share__text { margin: 12px 0 16px; }
+.progress-share__copy { padding: 2px 6px; font-size: 11px; color: var(--ink-3); }
+@media (max-width: 767px) {
+  .progress-share { gap: 12px; }
+  .progress-share .btn { min-height: 44px; }
+  .progress-share__head { margin-bottom: 0; }
+  .progress-share__close { min-width: 44px; justify-content: center; margin: -8px -8px 0 0; }
+  .progress-share__options { gap: 8px; margin-bottom: 0; }
+  .progress-share__switch { flex: 1 1 240px; }
+  .progress-share__switch .btn { flex: 1; justify-content: center; padding: 4px; white-space: nowrap; }
+  .progress-share__text { margin: 0; }
+}
+
 /* Окно поиска по книге: высота постоянна, чтобы окно не прыгало при наборе; сверху — под клавиатурой телефона видно поле. */
 .book-search { align-self: flex-start; height: min(600px, 100%); }
 .book-search__head { padding: 12px; }
@@ -1540,6 +1604,8 @@ html::-webkit-scrollbar-track, .as ::-webkit-scrollbar-track { background: trans
 }
 
 /* form inputs (used by Auth + book create) */
+/* Подсказка в пустом поле: серый цвет браузера давал контраст 3.0–4.0. :where — чтобы класс поля мог задать свой. */
+:where(input, textarea)::placeholder { color: var(--ink-3); opacity: 1; }
 .input {
   height: 44px; padding: 0 12px;
   border: 1px solid var(--border-input);
@@ -1695,7 +1761,7 @@ select.input {
 .tiptap p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   color: var(--paper-ink-2);
-  opacity: 0.55;
+  opacity: 0.8;
   float: left;
   height: 0;
   pointer-events: none;
@@ -1830,13 +1896,27 @@ select.input {
   .hide-sm { display: none !important; }
 }
 
+/* ── Жанры книги (GenrePicker) ── */
+.genre-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
 /* ── Note kind-selector chip button ── */
+.note-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .note-kind-chip {
   border-radius: var(--r-4); cursor: pointer;
   background: none;
   transition: background var(--dur-hover);
 }
 .note-kind-chip:hover { background: var(--surface-2); }
+/* Свой тип заметки: название и цвет. Кружок меньше кнопки, поэтому нажимается и место вокруг него. */
+.note-custom-type { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.note-custom-type .input { flex: 1 1 180px; min-width: 0; }
+.note-colors { display: flex; }
+.note-color {
+  display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0;
+  padding: 0; border: none; background: none; border-radius: var(--r-full); cursor: pointer;
+}
+.note-color span { width: 14px; height: 14px; border-radius: var(--r-full); }
+.note-color[aria-pressed="true"] span { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
 
 /* ── Note cards ── */
 .note-card {
@@ -1848,6 +1928,12 @@ select.input {
 .note-card__drag { top: 10px; right: 10px; width: 20px; height: 20px; touch-action: none; }
 .note-card__chapter { margin-right: 20px; }
 .cork-card__drag { top: 8px; right: 8px; width: 20px; height: 20px; }
+/* Нажимается всё поле карточки между названием и статусом, а не одна строка текста. */
+.cork-card__synopsis { min-height: 64px; padding: 8px 0; cursor: text; }
+.cork-card__unsaved {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px;
+  font: 400 var(--fs-sm) var(--font-ui); color: var(--danger);
+}
 .outline-menu-btn { width: 22px; height: 22px; }
 .outline-pov { flex-shrink: 0; margin-right: 34px; }
 .cork-card__menu { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -4px; }
@@ -1865,7 +1951,7 @@ select.input {
    а не начинало перетаскивание. Ссылка на главу кончается там, где начинается ручка. */
 @media (hover: none) {
   .note-card__drag { top: 2px; right: 2px; width: 44px; height: 44px; }
-  .note-card__chapter { margin-right: 32px; }
+  .note-card__chapter { padding: 14px 0; margin: -14px 32px -14px 0; }
   .cork-card__drag { top: 0; right: 0; width: 44px; height: 44px; }
 }
 
@@ -2134,6 +2220,8 @@ select.input {
 }
 .chapter-row:hover { border-color: var(--border); background: var(--surface-2); }
 
+.char-quote { min-height: 1.65em; padding: 0 0 6px; }
+
 /* ── alias chip remove button ── */
 .alias-remove-btn {
   display: flex; align-items: center;
@@ -2143,9 +2231,10 @@ select.input {
   transition: color var(--dur-hover);
 }
 .alias-remove-btn:hover { color: var(--danger); }
-/* Touch: увеличиваем тач-таргет через padding (кнопка инлайн в чипе, сдвигать соседей нельзя) */
+/* Касание: вид чипа прежний, область крестика 44 px (ряды стоят через 44 px, соседей она не задевает). */
 @media (hover: none) {
-  .alias-remove-btn { padding: 8px; }
+  .alias-remove-btn { position: relative; padding: 8px; }
+  .alias-remove-btn::after { content: ''; position: absolute; inset: -7px -12px -7px -8px; }
 }
 
 /* ── предложения в «другие имена» ── */
@@ -2215,7 +2304,10 @@ select.input {
 /* Пустой абзац — смена сцены: без высоты он схлопнулся бы с отступами соседей. */
 .rp-chapter-text p:empty { min-height: 1.65em; }
 .rp-chapter-text h1, .rp-chapter-text h2, .rp-chapter-text h3 { font-size: 1.1em; margin: 1em 0 0.5em; }
-.rp-chapter-text img { max-width: 100%; height: auto; }
+.rp-chapter-text img, .version-dialog img { display: block; max-width: 100%; height: auto; }
+.rp-chapter-text pre, .version-dialog pre, .book-preview-prose pre { white-space: pre-wrap; }
+/* Не на всё окно: иначе на телефоне рвутся подписи кнопок. */
+.version-dialog__title, .version-dialog .dialog__body { overflow-wrap: anywhere; }
 .rp-chapter-text blockquote { margin: 0 0 0.7em; padding-left: 12px; border-left: 2px solid var(--border); }
 
 /* Уведомления автосохранения занимают место в разметке редактора. */
@@ -2401,6 +2493,31 @@ select.input {
 }
 .status-font-item:hover { background: var(--surface-2); }
 
+/* ── Окно настроек: вкладки и выбор шрифта ── */
+.settings-tabs { display: flex; flex-shrink: 0; padding: 12px 24px 0; border-bottom: 1px solid var(--border-soft); }
+.settings-tabs [role="tab"] {
+  display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+  padding: 0 2px 10px; margin-right: 12px; cursor: pointer;
+  font: 400 13px var(--font-ui); letter-spacing: -0.01em; color: var(--ink-4);
+  background: none; border: none; border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+.settings-tabs [aria-selected="true"] { font-weight: 500; color: var(--ink); border-bottom-color: var(--accent); }
+.settings-fonts { display: flex; flex-wrap: wrap; gap: 5px; }
+.settings-fonts button {
+  height: 30px; padding: 0 12px; border-radius: 7px; cursor: pointer; white-space: nowrap;
+  font-size: var(--fs-ui); color: var(--ink-3); background: transparent; border: 1px solid var(--border-soft);
+  transition: border-color 0.13s, background 0.12s, color 0.12s;
+}
+.settings-fonts [aria-pressed="true"] { color: var(--ink); background: var(--accent-soft); border-color: var(--accent); }
+@media (max-width: 767px) {
+  .settings-tabs { padding-top: 0; }
+  .settings-tabs [role="tab"] { min-height: 44px; padding-bottom: 0; }
+  .settings-fonts { gap: 8px; }
+  .settings-fonts button { height: 44px; }
+  .settings-signout-btn { min-height: 44px; }
+}
+
 /* ── Settings sign-out button ── */
 .settings-signout-btn {
   width: 100%; font-size: var(--fs-ui); padding: 9px 0; margin-top: 4px;
@@ -2474,6 +2591,33 @@ select.input {
   transition: background var(--dur-hover), border-color var(--dur-hover), color var(--dur-hover);
 }
 .tb-icon-btn:hover { background: var(--surface-2); border-color: var(--border-strong); color: var(--ink); }
+
+/* ── Палитра цвета текста и выделения ── */
+.tb-palette {
+  --swatch: 22px;
+  display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  background: var(--bg-deep); border: 1px solid var(--border); border-radius: var(--r-2);
+  box-shadow: var(--shadow-pop);
+}
+.tb-palette__reset {
+  height: var(--swatch); padding: 0 8px; border: 1px solid var(--border-soft); border-radius: 5px;
+  font-size: var(--fs-meta); color: var(--ink-3);
+}
+.tb-palette__colors { display: grid; grid-template-columns: repeat(6, var(--swatch)); gap: 4px; }
+.tb-palette__colors button {
+  width: var(--swatch); height: var(--swatch); padding: 0; cursor: pointer;
+  border: 1px solid oklch(0 0 0 / 0.15); border-radius: 5px;
+}
+@media (max-width: 767px) { .tb-palette { --swatch: 44px; } }
+
+/* ── Кнопки окна «Ссылка» ── */
+.tb-link { --tap: 28px; display: flex; gap: 4px; }
+.tb-link__apply {
+  flex: 1; height: var(--tap); border: none; border-radius: var(--r-6); cursor: pointer;
+  background: var(--accent-deep); color: var(--on-accent); font-size: var(--fs-sm); font-weight: 500;
+}
+.tb-link .tb-icon-btn { width: var(--tap); height: var(--tap); border: 1px solid var(--border-soft); border-radius: var(--r-6); color: var(--ink-2); }
+@media (max-width: 767px) { .tb-link { --tap: 44px; } }
 
 /* ── POV pill trigger button (empty "+POV" and multi-POV stacked) ── */
 .pov-pill {
@@ -2773,9 +2917,12 @@ select.input {
   flex: 1;
   overflow-y: auto;
   padding: 24px 28px;
+  overflow-wrap: break-word;
   scrollbar-width: thin;
   scrollbar-color: var(--border-soft) transparent;
 }
+.book-preview-page-title > * { max-width: 100%; }
+.book-preview-prose img { display: block; max-width: 100%; height: auto; margin: 1em auto; }
 
 .book-preview-running-foot {
   display: flex;
@@ -2987,6 +3134,19 @@ select.input {
   color: var(--paper-ink-2);
 }
 
+/* Пояснение вместо текста главы: шрифт интерфейса, чтобы не приняли за рукопись. */
+.book-preview-note {
+  font-family: var(--font-ui);
+  text-align: center;
+  padding: 24px 0;
+}
+.book-preview-prose .book-preview-note p {
+  font: 400 var(--fs-ui)/1.5 var(--font-ui);
+  color: var(--paper-ink-2);
+  text-indent: 0;
+  margin: 0 0 12px;
+}
+
 .book-preview-chapter-title {
   font: 600 20px var(--font-serif);
   text-align: center;
@@ -3175,6 +3335,9 @@ select.input {
   transition: color var(--dur-hover), background var(--dur-hover);
 }
 .map-popup-btn:hover { color: var(--ink-2); background: var(--surface-2); }
+.map-card .map-popup-btn { min-height: 24px; margin: -3px 0; }
+.map-popup-btn--danger:hover { color: var(--danger); }
+.map-card__close { width: 24px; height: 24px; margin: -3px -5px -3px auto; padding: 0; font-size: 18px; }
 .map-loc-btn {
   flex: 1; height: 36px;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-2);
@@ -3184,6 +3347,30 @@ select.input {
 .map-loc-btn:hover { background: var(--surface); color: var(--ink-2); }
 .map-loc-btn--danger { background: transparent; color: var(--ink-4); }
 .map-loc-btn--danger:hover { background: color-mix(in oklch, var(--danger) 8%, var(--surface-2)); color: var(--danger); }
+/* Карточка места на компьютере: отступ над ней сжимается первым, поэтому с длинным описанием она
+   поднимается, а если не помещается целиком, прокручивается. Кнопки внизу всегда достижимы. */
+.map-card-slot { position: absolute; top: 8px; bottom: 8px; z-index: 20; display: flex; flex-direction: column; pointer-events: none; }
+.map-card { box-sizing: border-box; flex: none; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+/* Карточка связи: строка из названия, стиля и корзины. */
+.map-conn { box-sizing: border-box; }
+.map-conn .inline-field { flex: 1; min-width: 0; height: 30px; }
+.map-conn .map-popup-select { width: 96px; height: 30px; flex-shrink: 0; }
+@media (max-width: 767px), (pointer: coarse) {
+  .map-conn :is(.inline-field, .map-popup-select) { height: 44px; }
+}
+/* Карточка места на телефоне: поля и кнопки под палец. Ползунок добирает высоту в отступы, панель не растёт. */
+.map-sheet { max-height: 100%; overflow-y: auto; }
+.map-sheet :is(.inline-field, .map-popup-select, .map-loc-btn) { min-height: 44px; }
+.map-sheet .inline-field--line { padding-top: 18px; }
+.map-sheet input[type="range"] { display: block; height: 44px; margin: -10px 0; }
+/* То же для карточки у точки на планшете: ширина экрана как у компьютера, а нажимают пальцем. */
+@media (pointer: coarse) {
+  .map-card :is(.inline-field, .map-popup-select, .map-popup-btn) { min-height: 44px; }
+  .map-card .inline-field--line { padding-top: 18px; }
+  .map-card input[type="range"] { display: block; height: 44px; margin: -10px 0; }
+  .map-card .map-popup-btn { padding: 0 8px; margin: -4px 0; }
+  .map-card__close { width: 44px; height: 44px; margin: -8px -10px -8px auto; }
+}
 
 /* ── Dropdown/context-menu item button ── */
 .ctx-item {
@@ -3196,6 +3383,16 @@ select.input {
 .ctx-item:hover { background: var(--surface-2); }
 .ctx-item--danger { color: var(--danger); }
 .ctx-item--danger:hover { background: color-mix(in oklch, var(--danger) 8%, var(--surface-2)); }
+
+/* Пункты меню на телефоне: соседние «Без номера» и «Удалить главу» стояли через 27 px, палец попадал не туда. */
+@media (max-width: 767px) {
+  .ctx-item, .sb-dropdown-item { min-height: 44px; }
+  /* Меню книги: разделы и главы шли через 34 px. Отрицательные поля держат значки на прежних местах. */
+  .sb-item, .sb-share-btn { min-height: 44px; }
+  .sb-section-add { width: 44px; height: 44px; margin: -8px -8px -8px 0; }
+  .sb-status-btn { width: 44px; height: 44px; margin: -14px; }
+  .sb-book-title { position: relative; padding-bottom: 20px; margin-bottom: -20px; } /* касание и по строке автора */
+}
 
 /* ── Listbox option (language picker, any portal dropdown) ── */
 .listbox-option {
@@ -4062,7 +4259,14 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   background-position: right 9px center;
   cursor: pointer;
 }
-.map-popup-select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.map-popup-select:focus-visible, .inline-field:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+/* Поля карточек карты и хронологии: рамка здесь, а не в style, иначе фокус её не перекрасит. */
+.inline-field { box-sizing: border-box; border: 1px solid var(--border-input); outline: none; }
+.inline-field--line { border-width: 0 0 1px; padding: 3px 0 5px; }
+.inline-field--line:focus-visible { border-radius: 0; box-shadow: 0 1px 0 var(--accent); }
+/* Поле, которое в покое выглядит текстом: в фокусе черта снизу, строка не сдвигается. */
+.inline-field--bare { border: 0; }
+.inline-field--bare:focus-visible { border-radius: 0; box-shadow: 0 2px 0 var(--accent); }
 
 /* ── Портрет персонажа (CharacterHeroBlock) ── */
 /* Имя героя крупное и само служит заголовком: вместо яркой рамки фокуса — черта под строкой */
@@ -4331,9 +4535,18 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   }
   /* Роли персонажа переносятся на вторую строку: 36 px и зазор 8 дают 44 между рядами, области касания не накладываются. */
   .char-roles button.chip { height: 36px; }
+  .genre-tags { gap: 8px; }
+  .genre-tags button { min-height: 36px; }
+  .note-kinds { gap: 8px; }
+  .note-kind-chip { min-height: 36px; }
+  .note-colors { margin-left: -6px; }
+  .note-color { width: 44px; height: 44px; }
+  .note-color span { width: 24px; height: 24px; }
   /* Сразу под строкой имена с крестиками, поэтому касание добираем вверх, в пустое поле карточки. */
   .alias-find { position: relative; }
   .alias-find::after { content: ''; position: absolute; inset: -24px 0 -6px; }
+  .alias-input { min-height: 44px; margin-block: -5px; } /* высоту добираем из зазоров, строка с именами не растёт */
+  .char-quote { min-height: 45px; padding: 6px 0; }
   .char-tab { min-height: 44px; }
 }
 /* Только для программ чтения с экрана. */
@@ -4621,6 +4834,19 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .map-loclist__chapter:hover { color: var(--ink); border-color: var(--border); }
 .map-loclist__chapter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .map-loclist__more { color: var(--ink-3); font: 400 var(--fs-sm) var(--font-ui); }
+/* На планшете список тот же, но нажимают пальцем. Подсказка про клавиши только скрыта с экрана:
+   её по-прежнему читает aria-describedby, если к планшету подключена клавиатура. */
+@media (pointer: coarse) {
+  .map-loclist__add { width: 44px; height: 44px; margin: -6px -8px -4px 0; }
+  .map-loclist__item, .map-loclist__row { min-height: 44px; }
+  .map-loclist__row { padding-block: 0; gap: 4px; }
+  .map-loclist__row .map-loclist__name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+  .map-loclist__act { min-width: 36px; min-height: 44px; padding: 0; }
+  .map-loclist__act + .map-loclist__act { margin-left: -4px; }
+  .map-loclist__chapters { gap: 8px; padding-bottom: 8px; }
+  .map-loclist__chapter { min-height: 36px; }
+  .map-loclist__hint { display: none; }
+}
 
 /* Места в тексте: подсветка названий и карточка по наведению */
 .loc-mention-first {

@@ -113,12 +113,20 @@ export function Sidebar({
   const { enabled: shareEnabled } = useFeatureFlag('share_book_enabled');
   const { error: shareError, setError: setShareError, clearError: clearShareError } = useErrorState();
 
-  // Браузер может не дать буфер обмена: тогда «Скопировано» не пишем, кнопка «Ссылка» остаётся.
-  function copyShareLink(token: string) {
-    navigator.clipboard.writeText(`${window.location.origin}/share/${token}`).then(() => {
+  // Браузер может не дать буфер обмена (Safari — всегда, если запись идёт после ответа сервера):
+  // тогда показываем саму ссылку, иначе автор думает, что она уже скопирована.
+  const [uncopiedToken, setUncopiedToken] = useState<string | null>(null);
+  const shareLink = (token: string) => `${window.location.origin}/share/${token}`;
+
+  async function copyShareLink(token: string) {
+    try {
+      await navigator.clipboard.writeText(shareLink(token));
+      setUncopiedToken(null);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    }, () => {});
+    } catch {
+      setUncopiedToken(token);
+    }
   }
 
   async function handleShare() {
@@ -129,7 +137,7 @@ export function Sidebar({
     try {
       await bookMutations.update(book.id, { share_token: token });
       setShareToken(token);
-      copyShareLink(token);
+      void copyShareLink(token);
     } catch (e) {
       setShareError(toUserMessage(e, 'Не удалось создать ссылку. Попробуйте ещё раз.'));
     } finally {
@@ -138,7 +146,7 @@ export function Sidebar({
   }
 
   async function handleCopy() {
-    if (shareToken) copyShareLink(shareToken);
+    if (shareToken) await copyShareLink(shareToken);
   }
 
   async function handleDisable() {
@@ -236,6 +244,19 @@ export function Sidebar({
             )}
           </div>
         )}
+        {shareToken && uncopiedToken === shareToken && !revoking && (
+          <div role="status" className="sb-share-link">
+            Браузер не дал скопировать ссылку. Скопируйте её отсюда:
+            <input
+              className="input"
+              aria-label="Ссылка на книгу для читателей"
+              readOnly
+              value={shareLink(shareToken)}
+              onFocus={(e) => e.currentTarget.select()}
+              onClick={(e) => e.currentTarget.select()}
+            />
+          </div>
+        )}
         {shareError && (
           <ErrorBanner message={shareError} onDismiss={clearShareError} size="sm" style={{ marginTop: 8 }} />
         )}
@@ -319,7 +340,7 @@ export function Sidebar({
                         aria-label={`Статус главы «${c.title || 'Без названия'}»: ${SB_STATUS_LABEL[c.status]}`}
                         aria-haspopup="menu"
                         aria-expanded={statusMenuFor === c.id}
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, margin: -4, background: 'none', border: 'none', cursor: 'pointer', borderRadius: 'var(--r-1)' }}
+                        className="sb-status-btn"
                       >
                         <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: SB_STATUS_COLOR[c.status], display: 'block' }} />
                       </button>

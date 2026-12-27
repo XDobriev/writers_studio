@@ -340,7 +340,7 @@ Form inputs are functional, undecorated, and immediately legible.
 - **Error:** Border shifts to `semantic-danger`. No fill change.
 - **Input with a button in one row:** wrap both in `.field-row`. The button takes the input's 44px height instead of its own 30px; never put a 30px `.btn` next to a 44px `.input` with ad-hoc flex styles.
 - **Labels:** IBM Plex Mono, 10.5px, uppercase, `ink-muted` colour, 6px below the label before the input. Non-negotiable — every input has a label.
-- **Placeholder:** `ink-ghost` colour. Descriptive, not instructional ("Chapter title" not "Enter chapter title here").
+- **Placeholder:** `ink-muted` colour (≥4.5:1 on every field), set once for all `input` and `textarea`; on the manuscript page — `paper-ink-2` at 80%. Descriptive, not instructional ("Chapter title" not "Enter chapter title here").
 
 ### Navigation: Sidebar
 

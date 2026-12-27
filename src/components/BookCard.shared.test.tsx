@@ -46,6 +46,15 @@ describe('BookCard: название', () => {
   });
 });
 
+describe('BookCard: автор', () => {
+  it('длинное имя остаётся в одной строке и не поднимает название под кнопку меню', () => {
+    const author = 'Елена Константинопольская-Рождественская, Александр Благовещенский и Мария Преображенская';
+    mount(undefined, { ...BOOK, author });
+    const line = [...host.querySelectorAll<HTMLElement>('div')].find((el) => el.children.length === 0 && el.textContent === author)!;
+    expect([line.style.whiteSpace, line.style.overflow, line.style.textOverflow]).toEqual(['nowrap', 'hidden', 'ellipsis']);
+  });
+});
+
 describe('BookCard: дата правки', () => {
   it('правка другого года называет год', () => {
     const year = new Date().getFullYear() - 1;

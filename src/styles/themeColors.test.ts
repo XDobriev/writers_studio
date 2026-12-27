@@ -53,9 +53,35 @@ describe.each(Object.entries(themes))('подписи типов заметок,
     // Карточка заметки (6 % + плашка 14 %) и карточка в правой панели редактора (15 %).
     expect(contrast(ink, mix(ink, mix(ink, surface, 0.06), 0.14))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(ink, mix(ink, surface, 0.15))).toBeGreaterThanOrEqual(4.5);
+    // Окно заметки: лист темнее карточки.
+    expect(contrast(ink, mix(ink, mix(ink, token(block, 'bg'), 0.05), 0.14))).toBeGreaterThanOrEqual(4.5);
   });
+});
+
+it.each(Object.entries(themes))('открытая кнопка в строке редактора («Aa») читается под курсором, %s тема', (_theme, block) => {
+  const share = Number(/\.status-icon-btn:hover \{ background: color-mix\(in oklch, var\(--ink\) (\d+)%/.exec(css)![1]) / 100;
+  expect(contrast(token(block, 'accent'), mix(token(block, 'ink'), token(block, 'bg-deep'), share))).toBeGreaterThanOrEqual(4.5);
 });
 
 it('цвета героев берутся из переменных темы, а не зашиты числами', () => {
   expect(CHARACTER_COLORS).toEqual([0, 1, 2, 3, 4].map((i) => `var(--character-color-${i})`));
+});
+
+// Белый на --accent в тёмной теме давал 3.14, а --ink-4 на --surface-2 — 3.88.
+describe('выбранный жанр и подписи на светлеющих плашках', () => {
+  it('белый текст читается на --accent-deep, и жанр залит именно им', () => {
+    expect(contrast([0.98, 0, 0], token(themes.тёмная, 'accent-deep'))).toBeGreaterThanOrEqual(4.5);
+    const picker = readFileSync(resolve(__dirname, '../components/GenrePicker.tsx'), 'utf8');
+    expect(picker).toContain("background: active ? 'var(--accent-deep)'");
+  });
+
+  it.each(Object.entries(themes))('--ink-3 читается на --surface-2, %s тема', (_theme, block) => {
+    expect(contrast(token(block, 'ink-3'), token(block, 'surface-2'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(['WorldMap', 'MapStyleModal'])('%s: на --surface-2 нет подписей цвета --ink-4', (name) => {
+    const code = readFileSync(resolve(__dirname, `../components/${name}.tsx`), 'utf8');
+    expect(code).not.toMatch(/color: 'var\(--ink-4\)', background: 'var\(--surface-2\)'/);
+    expect(code).not.toMatch(/--ink-4\)', marginTop: 1/);
+  });
 });

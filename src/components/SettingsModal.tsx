@@ -39,10 +39,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
         role="tablist"
         onKeyDown={onTablistKeyDown}
         aria-label="Разделы настроек"
-        style={{
-          display: 'flex', padding: '12px 24px 0',
-          borderBottom: '1px solid var(--border-soft)', flexShrink: 0,
-        }}
+        className="settings-tabs"
       >
         {TABS.map(t => (
           <button
@@ -52,16 +49,6 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             aria-selected={activeTab === t.key}
             aria-controls={`sm-panel-${t.key}`}
             onClick={() => setActiveTab(t.key)}
-            style={{
-              font: activeTab === t.key ? '500 13px var(--font-ui)' : '400 13px var(--font-ui)',
-              color: activeTab === t.key ? 'var(--ink)' : 'var(--ink-4)',
-              background: 'none', border: 'none',
-              borderBottom: activeTab === t.key ? '2px solid var(--accent)' : '2px solid transparent',
-              padding: '0 2px 10px', marginRight: 12, cursor: 'pointer',
-              transition: 'color 0.15s, border-color 0.15s',
-              letterSpacing: '-0.01em', flexShrink: 0,
-              display: 'flex', alignItems: 'center', gap: 5,
-            }}
           >
             {t.label}
             {t.key === 'subscription' && isFreePlan && (

@@ -80,25 +80,13 @@ export function SettingsInterfaceTab() {
           <div style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)', marginBottom: 2 }}>Шрифт редактора</div>
           <div style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>Используется при наборе текста</div>
         </div>
-        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+        <div className="settings-fonts">
           {EDITOR_FONTS.map(f => (
             <button
               key={f.id}
               onClick={() => handleFont(f.id)}
               aria-pressed={activeFont === f.id}
-              style={{
-                fontFamily: f.family,
-                fontSize: 'var(--fs-ui)',
-                padding: '0 12px',
-                height: 30,
-                borderRadius: 7,
-                border: activeFont === f.id ? '1px solid var(--accent)' : '1px solid var(--border-soft)',
-                background: activeFont === f.id ? 'var(--accent-soft)' : 'transparent',
-                color: activeFont === f.id ? 'var(--ink)' : 'var(--ink-3)',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'border-color 0.13s, background 0.12s, color 0.12s',
-              }}
+              style={{ fontFamily: f.family }}
             >
               {f.label}
             </button>
