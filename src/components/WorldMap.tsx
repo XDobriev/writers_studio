@@ -609,11 +609,12 @@ export function WorldMap({
   const unmapped = locations.filter(l => l.x == null || l.y == null);
   const selected = selectedId ? locations.find(l => l.id === selectedId) ?? null : null;
 
-  // Подпись дороги легла бы на название места. Прячем её, только пока подписи на экране постоянного размера:
+  // Подпись дороги легла бы на название места. У автора не прячем: он решил бы, что название потерялось.
+  // Читателю прячем, только пока подписи на экране постоянного размера:
   // тогда приближение разводит их, а на крупной карте расстояние между ними уже не меняется.
   const roadLabelHidden = (label: string, x: number, y: number) => {
     const size = labelSize(scale);
-    return size > LABEL_PX && mapped.some(l => {
+    return readOnly && size > LABEL_PX && mapped.some(l => {
       const pinSize = l.size ?? 1;
       const nameSize = labelSize(scale * pinSize);
       return labelsCollide(
