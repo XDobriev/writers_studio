@@ -5,7 +5,7 @@ import { CONNECTION_STYLES, type LocationConnection, type ConnectionPatch } from
 import { useDebouncedSave } from '../lib/useDebouncedSave';
 import type { SeenText } from '../lib/longText';
 import { getMapTemplate, type MapTemplateId } from '../lib/mapTemplates';
-import { connectionGeometry, pinLabel, PIN_LABEL_MAX } from '../lib/mapGeometry';
+import { CANVAS_H as CH, CANVAS_W as CW, connectionGeometry, fitPlaces, labelsCollide, pinLabel, PIN_LABEL_MAX } from '../lib/mapGeometry';
 import type { MapMode } from '../pages/Map';
 import { MapStampsLayer } from './MapStampsLayer';
 import { MapLocationList } from './MapLocationList';
@@ -14,11 +14,12 @@ import { StampPopup } from './StampPopup';
 import { Icon } from './Icon';
 import { type MapStamp, type StampPatch } from '../lib/mapStamps';
 
-const CW = 1600;
-const CH = 900;
 const SCALE_MIN = 0.15;
 const SCALE_MAX = 5;
 const DRAG_THRESHOLD = 5;
+const HINT_BOTTOM = 16;
+// Подсказка на телефоне шириной от 320 px — не больше двух строк.
+const HINT_PHONE_HEIGHT = 42;
 
 interface WorldMapProps {
   locations: Location[];
@@ -142,7 +143,8 @@ function TemplateBg({ id }: { id: MapTemplateId }) {
 // Подписи масштабируются вместе с картой, но на экране не бывают мельче MIN_LABEL_PX:
 // на планшете карта вписана в полосу около 300 px, и названия были высотой 2–3 px (B-27).
 const MIN_LABEL_PX = 10;
-const labelSize = (scale: number) => Math.max(12, MIN_LABEL_PX / Math.max(scale, SCALE_MIN));
+const LABEL_PX = 12;
+const labelSize = (scale: number) => Math.max(LABEL_PX, MIN_LABEL_PX / Math.max(scale, SCALE_MIN));
 // Названия дорог длиннее названий мест и на совсем мелкой карте ложатся поверх них.
 const ROAD_LABEL_MIN_SCALE = 0.35;
 
@@ -157,6 +159,8 @@ export function WorldMap({
   children,
 }: WorldMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const locationsRef = useRef(locations);
+  locationsRef.current = locations;
   const { isMobile } = useResponsive();
 
   // ── Pan / zoom state ─────────────────────────────────────────────────────
@@ -203,19 +207,40 @@ export function WorldMap({
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    const read = readOnly && isMobile;
+    const show = (s: number, p: { x: number; y: number }) => {
+      setScale(s); scaleRef.current = s;
+      setPan(p);   panValRef.current = p;
+      return p;
+    };
+    // Читателю на телефоне (демо) нужны места, а не поля карты: вписываем их над подсказкой.
+    // Холст меняет размер и после открытия (загрузился шрифт — кнопки над картой перенеслись, телефон повернули):
+    // вписываем заново, пока читатель сам не сдвинул карту.
+    if (read) {
+      let fitted: { x: number; y: number } | null = null;
+      const fit = () => {
+        const { width, height } = el.getBoundingClientRect();
+        if (!width || !height || (fitted && panValRef.current !== fitted)) return;
+        const places = locationsRef.current.flatMap(l => (l.x == null || l.y == null ? [] : [{ x: l.x, y: l.y, name: l.name }]));
+        const v = fitPlaces(places, width, height - HINT_BOTTOM - HINT_PHONE_HEIGHT);
+        if (v) fitted = show(v.scale, { x: v.x, y: v.y });
+      };
+      fit();
+      const ro = new ResizeObserver(fit);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
     const { width, height } = el.getBoundingClientRect();
     if (!width || !height) return; // холст ещё без размера: вписывать не во что
     // На телефоне (< 768 px) в портретной ориентации вписывание по ширине оставляет карту полоской в треть экрана —
     // там масштаб по высоте и видна середина (docs/features/maps.md). На планшете и десктопе вписываем карту целиком.
     const portrait = isMobile && height > width;
     const s = portrait ? height / CH : Math.min(width / CW, height / CH) * 0.85;
-    const p = {
+    show(s, {
       x: (width - CW * s) / 2,
       y: portrait ? 0 : (height - CH * s) / 2,
-    };
-    setScale(s); scaleRef.current = s;
-    setPan(p);   panValRef.current = p;
-  }, [isMobile]);
+    });
+  }, [isMobile, readOnly]);
 
   // ── Wheel zoom ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -584,6 +609,20 @@ export function WorldMap({
   const unmapped = locations.filter(l => l.x == null || l.y == null);
   const selected = selectedId ? locations.find(l => l.id === selectedId) ?? null : null;
 
+  // Подпись дороги легла бы на название места. Прячем её, только пока подписи на экране постоянного размера:
+  // тогда приближение разводит их, а на крупной карте расстояние между ними уже не меняется.
+  const roadLabelHidden = (label: string, x: number, y: number) => {
+    const size = labelSize(scale);
+    return size > LABEL_PX && mapped.some(l => {
+      const pinSize = l.size ?? 1;
+      const nameSize = labelSize(scale * pinSize);
+      return labelsCollide(
+        { text: label, x, y, size },
+        { text: pinLabel(l.name), x: l.x! * CW, y: l.y! * CH + (17 + nameSize) * pinSize, size: nameSize * pinSize },
+      );
+    });
+  };
+
   // Popup position (desktop)
   const containerW = containerRef.current?.clientWidth ?? 800;
   const containerH = containerRef.current?.clientHeight ?? 600;
@@ -665,6 +704,7 @@ export function WorldMap({
             const isSel = selectedConnId === conn.id;
             const geo = connectionGeometry(conn, x1, y1, x2, y2);
             const pathD = geo.d;
+            const labelY = geo.midY - labelSize(scale) * 0.66;
             return (
               <g key={conn.id} data-conn-id={conn.id} style={{ cursor: readOnly ? 'default' : 'pointer' }}>
                 <path d={pathD} fill="none"
@@ -678,9 +718,9 @@ export function WorldMap({
                   stroke="transparent" strokeWidth={16} pointerEvents="stroke"
                 />
                 {/* Подпись дороги: раньше была только в PNG-экспорте (B-27). */}
-                {conn.label && scale >= ROAD_LABEL_MIN_SCALE && (
+                {conn.label && scale >= ROAD_LABEL_MIN_SCALE && !roadLabelHidden(conn.label, geo.midX, labelY) && (
                   <text
-                    x={geo.midX} y={geo.midY - labelSize(scale) * 0.66}
+                    x={geo.midX} y={labelY}
                     textAnchor="middle" fontSize={labelSize(scale)} fontStyle="italic"
                     fill={isLightMap ? '#3a2810' : '#e4dac8'}
                     stroke={isLightMap ? 'rgba(232, 220, 198, 0.9)' : 'rgba(34, 27, 21, 0.85)'}
@@ -734,7 +774,11 @@ export function WorldMap({
                   <text textAnchor="middle" dominantBaseline="central" fontSize={13} fill={glyphFill} style={{ userSelect: 'none' }}>
                     {TYPE_GLYPHS[loc.type]}
                   </text>
-                </> : (
+                </> : <>
+                  {/* Область касания 44 px вокруг точки и названия: сама точка на телефоне бывает меньше 10 px. */}
+                  {readOnly && isMobile && (
+                    <circle r={22 / (scale * effectivePinSize)} cy={8 / (scale * effectivePinSize)} fill="transparent" />
+                  )}
                   <text
                     y={17 + labelSize(scale * effectivePinSize)}
                     textAnchor="middle"
@@ -750,7 +794,7 @@ export function WorldMap({
                   >
                     {pinLabel(loc.name)}
                   </text>
-                )}
+                </>}
               </g>
             );
           }))}
@@ -945,7 +989,8 @@ export function WorldMap({
         })()}
 
         {/* ── Hint bar ── */}
-        <div style={{ position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', maxWidth: 'calc(100% - 24px)', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8, padding: '6px 14px', font: '400 11px var(--font-ui)', color: 'var(--ink-3)', boxShadow: '0 2px 10px oklch(0 0 0 / 0.1)', pointerEvents: 'none', zIndex: 10, whiteSpace: 'normal', textAlign: 'center' }}>
+        {/* max-content: иначе ширина считается от left: 50% и текст жмётся в половину холста. */}
+        <div style={{ position: 'absolute', bottom: HINT_BOTTOM, left: '50%', transform: 'translateX(-50%)', width: 'max-content', maxWidth: 'calc(100% - 24px)', background: 'var(--surface)', border: '1px solid var(--border-soft)', borderRadius: 8, padding: '6px 14px', font: '400 11px var(--font-ui)', color: 'var(--ink-3)', boxShadow: '0 2px 10px oklch(0 0 0 / 0.1)', pointerEvents: 'none', zIndex: 10, whiteSpace: 'normal', textAlign: 'center' }}>
           {hintText}
         </div>
 

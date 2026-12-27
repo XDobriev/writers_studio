@@ -7,6 +7,7 @@ import { WorldMap } from './WorldMap';
 import type { Location } from '../lib/locations';
 
 let mockMobile = false;
+let resized = () => {};
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: mockMobile }) }));
 
@@ -16,7 +17,7 @@ const loc = (id: string, x: number): Location =>
 let root: Root;
 let host: HTMLDivElement;
 beforeAll(() => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
 });
 afterEach(() => {
   mockMobile = false;
@@ -25,28 +26,32 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderWithBox(width: number, height: number, isMobile: boolean) {
+function setBox(width: number, height: number) {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON: () => ({}),
+  } as DOMRect);
+}
+
+function view() {
+  const svg = host.querySelector<SVGSVGElement>('svg[viewBox="0 0 1600 900"]')!;
+  return { x: parseFloat(svg.style.left), y: parseFloat(svg.style.top), scale: parseFloat(svg.style.width) / 1600 };
+}
+
+function renderWithBox(width: number, height: number, isMobile: boolean, readOnly = false) {
   mockMobile = isMobile;
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON: () => ({}),
-  } as DOMRect);
+  setBox(width, height);
   const noop = () => {};
   act(() => {
     root.render(createElement(WorldMap, {
-      locations: [loc('west', 0.08), loc('east', 0.92)], connections: [], bgUrl: null, mode: 'place',
+      locations: [loc('west', 0.08), loc('east', 0.92)], connections: [], bgUrl: null, mode: 'place', readOnly,
       onUpdate: noop, onCreate: noop, onDelete: noop, onCreateConnection: async () => undefined,
       onDeleteConnection: noop, onUpdateConnection: noop, stamps: [], onCreateStamp: noop, onUpdateStamp: noop, onDeleteStamp: noop,
     }));
   });
-  const svg = host.querySelector<SVGSVGElement>('svg[viewBox="0 0 1600 900"]')!;
-  return {
-    x: parseFloat(svg.style.left),
-    y: parseFloat(svg.style.top),
-    scale: parseFloat(svg.style.width) / 1600,
-  };
+  return view();
 }
 
 describe('WorldMap: начальный масштаб (B-27)', () => {
@@ -62,5 +67,36 @@ describe('WorldMap: начальный масштаб (B-27)', () => {
     const { y, scale } = renderWithBox(390, 780, true);
     expect(scale).toBeCloseTo(780 / 900, 4);
     expect(y).toBe(0);
+  });
+
+  it('в режиме чтения на телефоне все места видны и не закрыты подсказкой', () => {
+    const { x, y, scale } = renderWithBox(320, 333, true, true);
+    expect(x + 0.08 * 1600 * scale).toBeGreaterThan(0);
+    expect(x + 0.92 * 1600 * scale).toBeLessThan(320);
+    expect(y + 0.5 * 900 * scale + 17 * scale + 12).toBeLessThan(333 - 16 - 42); // подсказка в две строки
+  });
+
+  // Шрифт загрузился — кнопки над картой перенеслись, холст стал ниже; то же при повороте телефона.
+  it('в режиме чтения перевписывает карту под новый размер холста, пока её не двигали', () => {
+    renderWithBox(320, 500, true, true);
+    setBox(320, 200);
+    act(() => resized());
+    expect(view().y + 0.5 * 900 * view().scale + 17 * view().scale + 12).toBeLessThan(200 - 16 - 42);
+  });
+
+  it('сдвинутую читателем карту смена размера не трогает', () => {
+    renderWithBox(320, 500, true, true);
+    const canvas = host.querySelector('svg[viewBox="0 0 1600 900"]')!.parentElement!;
+    act(() => { canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: 10, clientY: 10, bubbles: true, cancelable: true })); });
+    const moved = view();
+    setBox(320, 200);
+    act(() => resized());
+    expect(view()).toEqual(moved);
+  });
+
+  it('в режиме чтения на телефоне место нажимается в круге 44 px при любом масштабе', () => {
+    const { scale } = renderWithBox(320, 333, true, true);
+    const area = host.querySelector('[data-loc-id="west"] circle[fill="transparent"]')!;
+    expect(Number(area.getAttribute('r')) * 2 * scale).toBeCloseTo(44);
   });
 });
