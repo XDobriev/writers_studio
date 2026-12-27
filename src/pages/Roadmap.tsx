@@ -34,7 +34,7 @@ export default function Roadmap() {
   });
   useJsonLd('breadcrumb', breadcrumbJsonLd('Дорожная карта', '/roadmap'));
   return (
-    <div className="as" style={{ minHeight: '100dvh', background: 'var(--bg)', padding: '56px 24px' }}>
+    <div className="as doc-page" style={{ minHeight: '100dvh', background: 'var(--bg)', padding: '56px 24px' }}>
       <main style={{ maxWidth: 680, margin: '0 auto', overflowWrap: 'break-word' }}>
         <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0 38px', textDecoration: 'none' }}>
           <LogoMark size={20} />

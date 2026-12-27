@@ -297,6 +297,9 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
   }, [activeId, draftRelationshipId]);
   const selected = relationships.find((r) => r.id === selectedId);
   const errorBox = error && <div className="rel-error" role="alert">{error}</div>;
+  // Корзин в списке много: в вопросе видно, ту ли нажали.
+  const deletingRel = relationships.find((r) => r.id === deleting);
+  const deletingNames = [deletingRel?.char_a_id, deletingRel?.char_b_id].map((id) => charMap.get(id ?? '')?.name || 'Без имени').join(' — ');
 
   return <div className="rel-block rel-workspace">
     <div className="rel-block__head">
@@ -397,7 +400,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
           </div>
           <div className="rel-row__actions">
             <button className="btn btn--ghost btn--sm" disabled={!!draft.history || adding} onClick={() => setSelectedId(rel.id)}>История</button>
-            {!readOnly && <button className="rel-del-btn" disabled={!!draft.history || adding} onClick={() => setDeleting(rel.id)} aria-label={`Удалить связь с ${partner.name || 'персонажем'}`}>×</button>}
+            {!readOnly && <button className="rel-del-btn" disabled={!!draft.history || adding} onClick={() => setDeleting(rel.id)} aria-label={`Удалить связь с ${partner.name || 'персонажем'}`} title="Удалить связь"><Icon name="trash" size={14} /></button>}
           </div>
         </div>;
       })}</div>}
@@ -405,7 +408,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
       draft={draft.history} onDraftChange={(history) => setDraft((prev) => ({ ...prev, history }))}
       characters={characters} chapters={chapters} events={events} chapterId={chapterId} onClose={() => setSelectedId(null)}
       onBaselineSave={onLabelChange} onSave={onSaveEvent} onDelete={onDeleteEvent} onNavigateChapter={onNavigateChapter} />}
-    <ConfirmDialog open={!!deleting} message="Удалить связь и всю историю её изменений? Это действие нельзя отменить." onCancel={() => setDeleting(null)} onConfirm={async () => {
+    <ConfirmDialog open={!!deleting} message={`Удалить связь «${deletingNames}»? Вместе с ней сотрётся вся история её изменений. Это действие нельзя отменить.`} onCancel={() => setDeleting(null)} onConfirm={async () => {
       if (!deleting) return;
       // Сбой показывает само окно подтверждения.
       if (await onDelete(deleting)) setSelectedId(null);

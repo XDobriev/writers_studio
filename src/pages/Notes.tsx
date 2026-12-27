@@ -5,6 +5,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { normalizeName } from '../lib/nameForms';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
 import { useErrorState } from '../lib/useErrorState';
+import { formatDay } from '../lib/dates';
 import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { BookLoadError } from '../components/BookLoadError';
@@ -32,7 +33,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { WithMode, Sidebar } from '../components/Chrome';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { type ChapterActions } from '../lib/chapters';
-import { type Note, type NoteKind } from '../lib/notes';
+import { noteDeleteQuestion, type Note, type NoteKind } from '../lib/notes';
 import { useBook, useChapters, useNotes } from '../lib/queries';
 import { useAuth } from '../lib/auth';
 import { useNoteMutations } from '../lib/useNoteMutations';
@@ -173,7 +174,7 @@ function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, l
       </p>
 
       <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', flexShrink: 0 }}>
-        {new Date(note.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
+        {formatDay(note.created_at)}
       </span>
     </div>
   );
@@ -829,11 +830,7 @@ export default function Notes() {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        message={
-          confirmDelete && confirmDelete.text.length > 200
-            ? `Удалить заметку?\n\n«${confirmDelete.text.slice(0, 120)}…»\n\nЭто действие нельзя отменить.`
-            : 'Удалить заметку?\nЭто действие нельзя отменить.'
-        }
+        message={noteDeleteQuestion(confirmDelete?.text ?? '')}
         onConfirm={() => {
           onDelete(confirmDelete!.id);
           setConfirmDelete(null);

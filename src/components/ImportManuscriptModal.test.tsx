@@ -252,4 +252,60 @@ describe('ImportManuscriptModal', () => {
     });
     expect(splitChapterAtOffset).toHaveBeenCalled();
   });
+
+  describe('закрытие окна', () => {
+    const preview = (over: Partial<MockImp>) => {
+      mockImpState = {
+        ...mockImpState,
+        state: {
+          kind: 'preview',
+          parsed: { format: 'docx', title: 'Книга', author: '', units: [], images: new Map(), notices: [] },
+          options: [{ mode: 'headings', count: 1, available: true }],
+          mode: 'headings',
+          joins: [],
+        },
+        title: 'Книга',
+        chapters: [{ title: 'Глава 1', html: '<p>Текст</p>', words: 1 }],
+        isCustomized: false,
+        ...over,
+      };
+    };
+    const pressEscape = () => act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    const button = (el: HTMLElement, within: string, text: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>(`${within} button`)].find((b) => b.textContent === text)!;
+
+    it.each<[string, Partial<MockImp>]>([
+      ['главы разрезаны вручную', { isCustomized: true }],
+      ['изменено название', { title: 'Другое название' }],
+    ])('%s: Esc спрашивает, прежде чем выбросить работу', async (_, over) => {
+      preview(over);
+      const onClose = vi.fn();
+      const el = mount({ onClose });
+
+      pressEscape();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(mockImpState.reset).not.toHaveBeenCalled();
+      expect(el.querySelector('[role="alertdialog"]')?.textContent).toContain('Закрыть импорт?');
+
+      await act(async () => button(el, '[role="alertdialog"]', 'Закрыть').click());
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(mockImpState.reset).toHaveBeenCalledTimes(1);
+    });
+
+    it('без правок Esc закрывает сразу, а «Отмена» не спрашивает и с правками', () => {
+      preview({});
+      const onClose = vi.fn();
+      mount({ onClose });
+      pressEscape();
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      act(() => root?.unmount());
+      preview({ isCustomized: true });
+      const el = mount({ onClose });
+      act(() => button(el, '[role="dialog"]', 'Отмена').click());
+      expect(onClose).toHaveBeenCalledTimes(2);
+    });
+  });
 });

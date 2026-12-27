@@ -307,15 +307,18 @@ export default function Export() {
     : `Скачать ${FORMAT_MAIN.find((f) => f.value === format)?.label ?? format.toUpperCase()}`;
 
   return (
-    <div className="as" style={{ minHeight: '100vh', background: 'var(--bg-void)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px' }}>
+    <div className="as export-page">
       <div className="export-dialog" style={{ maxWidth: 'min(1100px, calc(100vw - 32px))' }}>
 
         {/* Header */}
         <div className="export-header">
           <div className="export-header__title">
-            <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 4 }}>Экспорт книги</div>
-            <h2 style={{ font: '600 var(--fs-xl) var(--font-serif)', letterSpacing: '-0.01em', color: 'var(--ink)', overflowWrap: 'anywhere' }}>
-              {book.title} · {totalWords.toLocaleString('ru-RU')} {plural(totalWords, 'слово', 'слова', 'слов')}
+            <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 4 }}>
+              Экспорт книги · {totalWords.toLocaleString('ru-RU')} {plural(totalWords, 'слово', 'слова', 'слов')}
+            </div>
+            {/* Две строки: длинное название занимало на телефоне половину окна. Целиком оно ниже, в «Метаданных». */}
+            <h2 style={{ font: '600 var(--fs-xl) var(--font-serif)', letterSpacing: '-0.01em', color: 'var(--ink)', overflowWrap: 'anywhere', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+              {book.title}
             </h2>
           </div>
 

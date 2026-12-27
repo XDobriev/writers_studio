@@ -5,15 +5,13 @@ import { Icon } from './Icon';
 import { dropdownVariants } from '../lib/motion';
 import { useMenuDismiss } from '../lib/useMenuDismiss';
 import { pluralDays } from '../lib/i18n';
+import { formatDay } from '../lib/dates';
+import { goalPercent } from '../lib/continueWriting';
 import type { Book } from '../lib/supabase';
 import { isSampleBook } from '../lib/onboardingTemplates';
 import { ROLE_LABELS, type InviteRole } from '../lib/collaborators';
 
 const isImageUrl = (v: string) => v.startsWith('http') || v.startsWith('blob:');
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
-}
 
 function dayDiff(iso: string): number {
   return Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 86_400_000));
@@ -107,7 +105,7 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRo
             <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'oklch(0.95 0.008 80 / 0.7)', marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {(b.genres?.length ? b.genres.join(', ') : null) ?? b.genre ?? 'Без жанра'}
             </div>
-            <div style={{ font: '600 var(--fs-headline) var(--font-serif)', color: 'oklch(0.97 0.01 80)', letterSpacing: '-0.01em', lineHeight: 1.15, maxHeight: 'calc(1.15em * 3)', overflow: 'hidden', WebkitMaskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)', maskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)' }}>{b.title}</div>
+            <div style={{ font: '600 var(--fs-headline) var(--font-serif)', color: 'oklch(0.97 0.01 80)', letterSpacing: '-0.01em', lineHeight: 1.15, paddingBottom: 2, overflow: 'hidden', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }}>{b.title}</div>
             {authorLabel && (
               <div style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'oklch(0.97 0.01 80 / 0.6)', marginTop: 6, letterSpacing: '0.06em' }}>{authorLabel}</div>
             )}
@@ -118,7 +116,7 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRo
             {b.goal > 0 ? (
               <>
                 <span>{b.words.toLocaleString('ru')} / {b.goal.toLocaleString('ru')}</span>
-                <span>{Math.round((b.words / b.goal) * 100)}%</span>
+                <span>{goalPercent(b.words, b.goal)}%</span>
               </>
             ) : (
               <span>{b.words.toLocaleString('ru')} сл.</span>
@@ -131,7 +129,7 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRo
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
             <span>{dayDiff(b.created_at)} {pluralDays(dayDiff(b.created_at))} в работе</span>
-            <span>изм. {formatDate(b.updated_at)}</span>
+            <span>изм. {formatDay(b.updated_at)}</span>
           </div>
         </div>
       </Link>

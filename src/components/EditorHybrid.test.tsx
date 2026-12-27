@@ -270,7 +270,7 @@ describe('DraftSceneBridgeBar — компактная элегантная па
 
     const dialog = document.querySelector('[role="alertdialog"]');
     expect(dialog).not.toBeNull();
-    expect(dialog?.textContent).toContain('Свободная сцена и её текст будут удалены');
+    expect(dialog?.textContent).toContain('Удалить свободную сцену «Сцена 1» (42 слова)?');
 
     const confirmBtn = Array.from(dialog!.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Удалить черновик'),

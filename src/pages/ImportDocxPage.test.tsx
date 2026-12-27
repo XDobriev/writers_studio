@@ -98,6 +98,37 @@ describe('выбор файла на /import-docx (G-30)', () => {
     expect(chapters()).toHaveLength(2);
   });
 
+  describe('сообщение под кнопкой', () => {
+    const scroll = () => vi.mocked(Element.prototype.scrollIntoView);
+    const screen = (phone: boolean) => vi.stubGlobal('matchMedia', () => ({ matches: phone }));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('на телефоне поднимается на экран: и отказ, и повторный отказ, и предупреждение о Pro', async () => {
+      screen(true);
+      measure.mockRejectedValueOnce(new Error('Файл пустой.'));
+      await choose('Пустой.txt');
+      expect(scroll()).toHaveBeenCalledTimes(1);
+      expect(scroll().mock.contexts[0]).toBe(picker());
+
+      measure.mockRejectedValueOnce(new Error('Файл пустой.'));
+      await choose('Пустой.txt');
+      expect(scroll()).toHaveBeenCalledTimes(2);
+
+      measure.mockResolvedValueOnce(manuscript('Мой роман', { needsPro: true }));
+      await choose('Роман.fb2');
+      expect(scroll()).toHaveBeenCalledTimes(2);
+      await click('Сохранить как книгу');
+      expect(scroll()).toHaveBeenCalledTimes(3);
+    });
+
+    it('на компьютере страница не сдвигается', async () => {
+      screen(false);
+      measure.mockRejectedValueOnce(new Error('Файл пустой.'));
+      await choose('Пустой.txt');
+      expect(scroll()).not.toHaveBeenCalled();
+    });
+  });
+
   it('из двух файлов подряд показывается последний', async () => {
     let slow!: (m: MeasuredManuscript) => void;
     measure.mockReturnValueOnce(new Promise((r) => { slow = r; }));

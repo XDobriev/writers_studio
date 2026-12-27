@@ -273,6 +273,56 @@ describe('OnboardingForkModal', () => {
     expect(mockOnClose).toHaveBeenCalledTimes(1);
   });
 
+  describe('закрытие заполненного паспорта', () => {
+    const fillTitle = () => {
+      act(() => { (document.querySelectorAll('.fork-card')[1] as HTMLElement).click(); });
+      const input = document.querySelector('#fork-book-title') as HTMLInputElement;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Мой роман');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const button = (within: string, text: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>(`${within} button`)]
+        .find((b) => (b.getAttribute('aria-label') ?? b.textContent) === text)!;
+    const pressEscape = () => act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+
+    it.each<[string, () => void]>([
+      ['Esc', pressEscape],
+      ['крестик', () => act(() => button('[role="dialog"]', 'Закрыть').click())],
+    ])('%s спрашивает, прежде чем выбросить введённое', async (_, close) => {
+      mount();
+      fillTitle();
+
+      close();
+      expect(mockOnClose).not.toHaveBeenCalled();
+      expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Закрыть, не создав книгу?');
+
+      await act(async () => button('[role="alertdialog"]', 'Не создавать').click());
+      expect(mockOnClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('«Отмена» в паспорте закрывает сразу', () => {
+      mount();
+      fillTitle();
+      act(() => button('[role="dialog"]', 'Отмена').click());
+      expect(mockOnClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('продолжение серии, в котором ничего не меняли, закрывается без вопроса', () => {
+      mount({
+        books: [MOCK_BOOK],
+        initialSeriesTransfer: {
+          enabled: true, sourceBookId: MOCK_BOOK.id, characters: true, locationsMap: true, notes: true, timeline: false, encyclopedia: true,
+        },
+      });
+      pressEscape();
+      expect(mockOnClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('не сбрасывает введённые пользователем данные при изменении initialCover, пока модалка открыта', () => {
     mount({ initialCover: '#7c1d1d' });
     const cards = document.querySelectorAll('.fork-card');

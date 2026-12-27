@@ -149,7 +149,7 @@ describe('Sidebar — секция «Черновики / Свободные с�
       makeChapter('c1', 0, 'Глава 1'),
       makeChapter('c2', 1, 'Глава 2'),
     ];
-    const drafts = [makeDraft('d1', 0, 'Ночная погоня', 64)];
+    const drafts = [makeDraft('d0', 0, 'Соседняя сцена', 5), makeDraft('d1', 1, 'Ночная погоня', 64)];
 
     renderSidebar({
       chapters,
@@ -260,7 +260,7 @@ describe('Sidebar — секция «Черновики / Свободные с�
     // Меню закрылось, открылся ConfirmDialog (role="alertdialog")
     const alertDialog = container?.querySelector('div[role="alertdialog"]');
     expect(alertDialog).toBeTruthy();
-    expect(alertDialog?.textContent).toContain('Свободная сцена и её текст будут удалены');
+    expect(alertDialog?.textContent).toContain('Удалить свободную сцену «Ночная погоня» (64 слова)?');
     expect(onDeleteDraft).not.toHaveBeenCalled();
 
     const confirmDeleteBtn = Array.from(alertDialog!.querySelectorAll<HTMLButtonElement>('button.btn--danger-ghost')).find(
@@ -538,7 +538,7 @@ describe('Sidebar — меню статуса, типа и удаления гл
     act(() => {
       deleteTrigger.click();
     });
-    expect(container!.textContent).toContain('Удалить главу? Её можно вернуть из корзины в течение 30 дней.');
+    expect(container!.textContent).toContain('Удалить главу «Глава 1»? Её можно вернуть из корзины в течение 30 дней.');
     expect(onDeleteChapter).not.toHaveBeenCalled();
 
     const cancelBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('div[role="menu"] button')).find(

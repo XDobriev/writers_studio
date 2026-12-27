@@ -135,9 +135,11 @@ function ownAvatarPath(characterId: string, avatarUrl: string): string | null {
 // Для активного редактора storage.remove намеренно отклоняется RLS — удалять файлы
 // из Storage может только владелец книги.
 export async function deleteCharacterAvatar(characterId: string, avatarUrl: string): Promise<void> {
-  const path = ownAvatarPath(characterId, avatarUrl);
-  if (path) void supabase.storage.from('character-avatars').remove([path]);
+  // Сначала запись, потом файл: при сбое записи у героя осталась бы ссылка на стёртую картинку.
   await updateCharacter(characterId, { avatar_url: null });
+  const path = ownAvatarPath(characterId, avatarUrl);
+  // Ждём: новый портрет ляжет по тому же пути, запоздалое удаление стёрло бы его.
+  if (path) await supabase.storage.from('character-avatars').remove([path]).catch(() => {});
 }
 
 /** Отбор героев для поиска: по имени или другому имени; «Петр» находит «Пётр». */

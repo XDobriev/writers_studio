@@ -18,7 +18,7 @@ export default function CharacterLinksPage() {
   useJsonLd('breadcrumb', breadcrumbJsonLd('Связи персонажей', '/svyazi-personazhey'));
 
   return (
-    <div className="as" style={{ minHeight: '100dvh', background: 'var(--bg)', padding: '56px 24px 80px' }}>
+    <div className="as doc-page" style={{ minHeight: '100dvh', background: 'var(--bg)', padding: '56px 24px 80px' }}>
       <article style={{ maxWidth: 720, margin: '0 auto', overflowWrap: 'break-word' }}>
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 48, flexWrap: 'wrap' }}>
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', margin: '-10px 0', textDecoration: 'none' }}>

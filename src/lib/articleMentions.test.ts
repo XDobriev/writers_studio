@@ -81,6 +81,10 @@ describe('articleQuotes: где встречается', () => {
     expect(q.before).toMatch(/^…слово /);
     expect(q.after).toMatch(/ конец…$/);
   });
+  it('обрезанная после запятой фраза не кончается на «,…»', () => {
+    const [q] = articleQuotes([ch('1', 'А', 0, `Синяя папка ${'конец, '.repeat(60)}`)], folder);
+    expect(q.after).toMatch(/конец…$/);
+  });
   it('пустое название ничего не находит', () => {
     expect(articleQuotes([ch('1', 'А', 0, 'Текст.')], a(' '))).toEqual([]);
   });

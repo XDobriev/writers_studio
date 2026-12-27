@@ -64,6 +64,7 @@
 }
 .hq__own ::placeholder { color: var(--paper-ink-2); }
 
+.hq .hq__error-low { border-top: 1px solid var(--border); border-bottom: 0; }
 .hq .asheet__status { align-items: center; }
 .hq .asheet__status button { min-height: 36px; font: 500 var(--fs-sm) var(--font-ui); color: var(--accent); }
 .hq__copy { margin-left: auto; }

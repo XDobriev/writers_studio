@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from './Icon';
 import { ChapterCharacterPicker } from './ChapterCharacterPicker';
 import { ConfirmDialog } from './ConfirmDialog';
-import type { Note, NoteKind } from '../lib/notes';
+import { noteDeleteQuestion, type Note, type NoteKind } from '../lib/notes';
 import { useNoteMutations } from '../lib/useNoteMutations';
 import { invalidateChapterCharacterLinks, useNotes, useChapterMembers, useCharacters, useChapters, useLocations, useRelationships } from '../lib/queries';
 import { useRelationshipHistory } from '../lib/useRelationshipHistory';
@@ -25,6 +25,7 @@ import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from './ErrorBanner';
 import { toUserMessage } from '../lib/errors';
+import { formatDay } from '../lib/dates';
 import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 import type { RestoreHold } from '../lib/useChapterAutosave';
 
@@ -137,6 +138,7 @@ export function RightPanel({
   const povSection = useRef<HTMLElement>(null);
   const sceneSection = useRef<HTMLElement>(null);
   const characterLink = useMutation({
+    networkMode: 'offlineFirst', // иначе без сети выбор молча ждёт её, а кнопки не отвечают
     mutationFn: ({ chapter, character, action, previousPovId }: {
       book: string; chapter: string; character: string; action: CharacterLinkAction; previousPovId?: string;
     }) => {
@@ -752,22 +754,20 @@ export function RightPanel({
               <>
                 <div className="mn-head">
                   <span className="mn-label">{n.kind === 'custom' ? (n.custom_label || labels.custom) : labels[n.kind]}</span>
-                  <span className="mn-time">{new Date(n.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</span>
+                  <span className="mn-time">{formatDay(n.created_at)}</span>
                   <div className="mn-actions">
                     <button
                       className="tb-btn"
                       onClick={() => startEdit(n)}
                       title="Редактировать заметку"
                       aria-label="Редактировать заметку"
-                      style={{ padding: '2px 4px', minWidth: 22 }}
-                    ><Icon name="pencil" size={10} /></button>
+                    ><Icon name="pencil" size={12} /></button>
                     <button
                       className="tb-btn"
                       onClick={() => requestDelete(n)}
                       title="Удалить заметку"
                       aria-label="Удалить заметку"
-                      style={{ fontSize: 'var(--fs-ui)', lineHeight: 1, padding: '2px 5px', minWidth: 22 }}
-                    >×</button>
+                    ><Icon name="trash" size={12} /></button>
                   </div>
                 </div>
                 <div className="mn-text">{n.text}</div>
@@ -786,11 +786,7 @@ export function RightPanel({
 
       <ConfirmDialog
         open={!!confirmDelete}
-        message={
-          confirmDelete && confirmDelete.text.length > 200
-            ? `Удалить заметку?\n\n«${confirmDelete.text.slice(0, 120)}…»\n\nЭто действие нельзя отменить.`
-            : 'Удалить заметку?\nЭто действие нельзя отменить.'
-        }
+        message={noteDeleteQuestion(confirmDelete?.text ?? '')}
         onConfirm={() => {
           handleDelete(confirmDelete!.id);
           setConfirmDelete(null);
