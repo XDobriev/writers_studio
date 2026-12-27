@@ -3524,7 +3524,7 @@ select.input {
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-system);
-  background: color-mix(in oklch, var(--surface) 94%, transparent);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-3);
   padding: 8px 8px 8px 16px;

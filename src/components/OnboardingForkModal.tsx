@@ -198,7 +198,7 @@ export function OnboardingForkModal({
   const handleCloneSample = async () => {
     if (!userId || loading) return;
     setLoading(true);
-    setLoadingAction('Клонируем роман «Город, которого нет»…');
+    setLoadingAction('Клонируем роман «Северный архив»…');
     setError(null);
 
     try {
@@ -555,7 +555,7 @@ export function OnboardingForkModal({
                   flex: 1,
                 }}
               >
-                Клонируйте проект «Город, которого нет» с 10 главами, персонажами и картой. Лимит бесплатных книг не расходуется.
+                Клонируйте проект «Северный архив» с 10 главами, персонажами и картой. Лимит бесплатных книг не расходуется.
               </p>
 
               <div

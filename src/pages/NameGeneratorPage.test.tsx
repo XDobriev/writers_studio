@@ -23,7 +23,7 @@ it('/generator-imen: один H1, запрос в title, ссылки на ан�
 it('адрес известен всем спискам страниц, на него ведут лендинг и соседние страницы', () => {
   for (const file of [
     'src/App.tsx', 'scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt',
-    'src/pages/Landing.tsx', 'src/pages/CharacterSheetPage.tsx', 'src/pages/AuthorSheetPage.tsx', 'src/pages/WritingAppsPage.tsx',
+    'src/pages/Landing.tsx', 'src/components/PublicPage.tsx',
   ]) expect(read(file), file).toContain('/generator-imen');
   expect(read('deploy/nginx.conf').match(/generator-imen/g)).toHaveLength(2);
 });

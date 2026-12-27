@@ -1,7 +1,7 @@
 // Поисковая страница «Калькулятор авторских листов». Описание: docs/features/author-sheet.md.
 import { Link } from 'react-router-dom';
 import { AuthorSheetCalculator } from '../components/AuthorSheetCalculator';
-import { LogoMark } from '../components/LogoMark';
+import { PublicFaq, PublicPage } from '../components/PublicPage';
 import { a4Pages, SHEET_CHARS } from '../lib/authorSheets';
 import { breadcrumbJsonLd, useJsonLd } from '../lib/useJsonLd';
 import { usePageMeta } from '../lib/usePageMeta';
@@ -38,68 +38,47 @@ export default function AuthorSheetPage() {
   useJsonLd('breadcrumb', breadcrumbJsonLd('Калькулятор авторских листов', '/avtorskiy-list'));
 
   return (
-    <div className="as asheet-page">
-      <header className="asheet-page__top">
-        <Link to="/" className="asheet-page__brand"><LogoMark size={20} /><span>авторская студия</span></Link>
-        <Link to="/login" className="btn">Войти</Link>
-      </header>
+    <PublicPage
+      path="/avtorskiy-list"
+      title="Калькулятор авторских листов"
+      lead="Введите число знаков или откройте рукопись: посчитаем всю книгу и каждую главу."
+    >
+      <AuthorSheetCalculator />
 
-      <main>
-        <h1>Калькулятор авторских листов</h1>
-        <p className="asheet-page__lead">
-          Введите число знаков или откройте рукопись: посчитаем всю книгу и каждую главу.
-        </p>
-        <AuthorSheetCalculator />
-
-        <div className="asheet-page__cols">
-          <section>
-            <h2>Это окно и есть студия</h2>
-            <p>
-              Так книга выглядит в Авторской студии: главы, текст и герои на одном экране. Студия помнит,
-              кто есть кто и что изменилось между третьей главой и пятой. Пишете вы сами.
-            </p>
-            <p>
-              <Link to="/import-docx">Рукопись из Word</Link> переносится по главам. Первая книга бесплатна,
-              писать можно и без интернета.
-            </p>
-            <Link to="/demo" className="btn">Посмотреть студию без регистрации</Link>
-          </section>
-          <section>
-            <h2>Сколько знаков в авторском листе</h2>
-            <table>
-              <thead><tr><th scope="col">Авторских листов</th><th scope="col">Знаков с пробелами</th><th scope="col">Страниц А4</th></tr></thead>
-              <tbody>
-                {[1, 5, 10, 15].map((sheets) => (
-                  <tr key={sheets}>
-                    <td>{sheets}</td>
-                    <td>{(sheets * SHEET_CHARS).toLocaleString('ru')}</td>
-                    <td>{a4Pages(sheets * SHEET_CHARS)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="asheet__foot">
-              Страница А4: 1 800 знаков. В изданной книге страниц будет другое число: оно зависит от формата и шрифта.
-            </p>
-          </section>
-        </div>
-
-        <section className="asheet-page__faq">
-          <h2>Вопросы</h2>
-          {FAQ.map(({ q, a }, i) => (
-            <details key={q} open={i === 0}><summary>{q}</summary><p>{a}</p></details>
-          ))}
+      <div className="asheet-page__cols">
+        <section>
+          <h2>Это окно и есть студия</h2>
+          <p>
+            Так книга выглядит в Авторской студии: главы, текст и герои на одном экране. Студия помнит,
+            кто есть кто и что изменилось между третьей главой и пятой. Пишете вы сами.
+          </p>
+          <p>
+            <Link to="/import-docx">Рукопись из Word</Link> переносится по главам. Первая книга бесплатна,
+            писать можно и без интернета.
+          </p>
+          <Link to="/demo" className="btn">Посмотреть студию без регистрации</Link>
         </section>
+        <section>
+          <h2>Сколько знаков в авторском листе</h2>
+          <table>
+            <thead><tr><th scope="col">Авторских листов</th><th scope="col">Знаков с пробелами</th><th scope="col">Страниц А4</th></tr></thead>
+            <tbody>
+              {[1, 5, 10, 15].map((sheets) => (
+                <tr key={sheets}>
+                  <td>{sheets}</td>
+                  <td>{(sheets * SHEET_CHARS).toLocaleString('ru')}</td>
+                  <td>{a4Pages(sheets * SHEET_CHARS)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="asheet__foot">
+            Страница А4: 1 800 знаков. В изданной книге страниц будет другое число: оно зависит от формата и шрифта.
+          </p>
+        </section>
+      </div>
 
-        <p className="asheet-page__links">
-          <Link to="/import-docx">Как перенести рукопись из Word</Link>
-          <Link to="/docx-v-fb2">Word в FB2 и EPUB</Link>
-          <Link to="/svyazi-personazhey">Как вести связи героев по главам</Link>
-          <Link to="/anketa-personazha">Анкета персонажа</Link>
-          <Link to="/generator-imen">Генератор имён</Link>
-          <Link to="/programmy-dlya-pisateley">Программы для писателей</Link>
-        </p>
-      </main>
-    </div>
+      <PublicFaq items={FAQ} />
+    </PublicPage>
   );
 }

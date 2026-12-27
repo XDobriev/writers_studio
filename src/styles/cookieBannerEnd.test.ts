@@ -12,7 +12,10 @@ const LONG_PAGES = [
   'Landing', 'Changelog', 'Roadmap', 'Offer', 'Terms', 'LegalPage', 'ImportDocxPage', 'CharacterLinksPage',
   'AuthorSheetPage', 'CharacterSheetPage', 'DocxToFb2Page', 'NameGeneratorPage', 'WritingAppsPage',
   'ShareBook', // «Следующая →» в конце главы
+  'PublicPage', // общий каркас: страницы внутри него запас получают от него
 ];
+
+const OWN_END = /<div className="as (doc-page|asheet-page)"/;
 
 describe('конец публичной страницы не остаётся под баннером о куки', () => {
   it('запас равен месту, которое занимает баннер, и без него исчезает', () => {
@@ -28,6 +31,6 @@ describe('конец публичной страницы не остаётся �
 
   it.each(LONG_PAGES)('%s', (name) => {
     const file = pages.find((f) => f.endsWith(`/${name}.tsx`))!;
-    expect(readFileSync(file, 'utf8')).toMatch(/<div className="as (doc-page|asheet-page)"/);
+    expect(readFileSync(file, 'utf8')).toMatch(name === 'PublicPage' ? OWN_END : new RegExp(`${OWN_END.source}|<PublicPage\\b`));
   });
 });

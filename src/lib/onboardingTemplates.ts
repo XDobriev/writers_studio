@@ -111,7 +111,8 @@ export async function createBookFromLiteraryForm(
   return book;
 }
 
-export const SAMPLE_BOOK_TITLE = 'Город, которого нет';
+/** То же название в /demo и примерах на сайте. Копии, созданные до 27.12.2026, называются «Город, которого нет». */
+export const SAMPLE_BOOK_TITLE = NOVEL.title;
 export const SAMPLE_BOOK_AUTHOR = 'Анна Корвин';
 export const SAMPLE_BOOK_TAG = 'Демо-книга';
 
@@ -125,7 +126,7 @@ const SAMPLE_LOCATION_POINTS: readonly (readonly [number, number])[] = [
 ];
 
 /**
- * Демо-роман («Город, которого нет»), не расходующий бесплатный лимит книг.
+ * Демо-роман («Северный архив»), не расходующий бесплатный лимит книг.
  * Только признак из БД: по нему же считает триггер лимита, иначе интерфейс
  * пообещает слот, в котором сервер откажет.
  */
@@ -134,7 +135,7 @@ export function isSampleBook(book: Book | null | undefined): boolean {
 }
 
 /**
- * Клонирует роман «Город, которого нет» в аккаунт автора без расхода
+ * Клонирует роман «Северный архив» в аккаунт автора без расхода
  * бесплатного лимита (books.is_sample).
  * При сбое любого шага созданная книга гарантированно откатывается.
  */

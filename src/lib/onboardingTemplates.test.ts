@@ -170,7 +170,7 @@ describe('cloneSampleBook', () => {
     localStorage.clear();
   });
 
-  it('клонирует Город которого нет с главами, персонажами и событиями', async () => {
+  it('клонирует «Северный архив» с главами, персонажами и событиями', async () => {
     const mockBook = {
       id: 'mock-book-id',
       title: SAMPLE_BOOK_TITLE,
@@ -179,7 +179,7 @@ describe('cloneSampleBook', () => {
     vi.mocked(createBook).mockResolvedValueOnce(mockBook as any);
 
     const book = await cloneSampleBook('user-1');
-    expect(book.title).toBe(SAMPLE_BOOK_TITLE);
+    expect(book.title).toBe('Северный архив');
     expect(createBook).toHaveBeenCalledWith(
       expect.objectContaining({
         title: SAMPLE_BOOK_TITLE,
