@@ -45,6 +45,22 @@ describe('nginx: 404 для несуществующих адресов', () => 
   });
 });
 
+describe('nginx: короткие ссылки из профилей', () => {
+  const links = [...conf.matchAll(/location ~\* (\S+) \{\s*return 302 ([^;]+);\s*\}/g)]
+    .map(([, pattern, target]) => ({ path: new RegExp(pattern, 'i'), target }));
+  const redirect = (path: string) => links.find(link => link.path.test(path))?.target;
+
+  it.each([
+    ['at', 'authortoday'], ['ig', 'instagram'], ['vk', 'vk'], ['tg', 'telegram'],
+  ])('/%s ведёт на главную с метками профиля %s', (code, source) => {
+    const target = `https://avtorstudio.com/?utm_source=${source}&utm_medium=social&utm_campaign=profile`;
+    expect(redirect(`/${code}`)).toBe(target);
+    expect(redirect(`/${code.toUpperCase()}/`)).toBe(target);
+    expect(redirect(`/${code}/other`)).toBeUndefined();
+    expect(redirect(`/${code}x`)).toBeUndefined();
+  });
+});
+
 // Яндекс находит служебные страницы сам, по счётчику Метрики: 25.12.2026 так в базу попала /profile,
 // потому что её забыли в map $as_robots_tag. Поэтому страница либо в sitemap, либо закрыта noindex.
 describe('nginx: в поиск попадают только страницы из sitemap', () => {
