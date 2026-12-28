@@ -12,7 +12,7 @@ export interface HeroShot {
 
 export const HERO_CAPTURE: { desktop: HeroShot; phone: HeroShot } = {
   "desktop": {
-    "src": "/hero/editor-desktop.webp?v=79427fe9",
+    "src": "/hero/editor-desktop.webp?v=c0a7e3ef",
     "width": 1040,
     "height": 825,
     "name": {
@@ -27,7 +27,7 @@ export const HERO_CAPTURE: { desktop: HeroShot; phone: HeroShot } = {
     }
   },
   "phone": {
-    "src": "/hero/editor-phone.webp?v=eb187495",
+    "src": "/hero/editor-phone.webp?v=5dac53fd",
     "width": 390,
     "height": 490,
     "name": {

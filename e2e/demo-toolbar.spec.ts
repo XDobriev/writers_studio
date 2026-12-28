@@ -46,9 +46,9 @@ test('demo explains a closed section and keeps the draft until the visitor choos
   // Персонажи и карта в демо открыты (G-21); диалог объясняет остальные разделы.
   const closed = page.getByRole('navigation', { name: 'Разделы книги' }).getByRole('link', { name: 'Хронология' });
   await closed.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Раздел доступен в студии' });
+  const dialog = page.getByRole('dialog', { name: 'Хронология' });
   await expect(page).toHaveURL(/\/demo$/);
-  await expect(dialog).toHaveAccessibleDescription(/Войдите или создайте аккаунт/);
+  await expect(dialog).toHaveAccessibleDescription(/События истории по порядку.*после бесплатной регистрации/);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(closed).toBeFocused();
@@ -59,8 +59,20 @@ test('demo explains a closed section and keeps the draft until the visitor choos
   await expect(editor).toContainText('Локальный черновик');
 
   await closed.click();
-  await dialog.getByRole('link', { name: 'Зарегистрироваться' }).click();
+  await dialog.getByRole('link', { name: 'Начать свою книгу бесплатно' }).click();
   await expect(page).toHaveURL(/\/login\?tab=signup$/);
+});
+
+test('demo explains notes instead of leaving for signup with the draft lost', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/demo');
+  const editor = page.locator('.tiptap');
+  await editor.press('End');
+  await page.keyboard.insertText('Локальный черновик');
+  await page.locator('.btn--primary', { hasText: 'Добавить заметку' }).click();
+  await page.getByRole('dialog', { name: 'Заметки' }).getByRole('button', { name: 'Продолжить в демо' }).click();
+  await expect(page).toHaveURL(/\/demo$/);
+  await expect(editor).toContainText('Локальный черновик');
 });
 
 test('demo explains a closed section above the mobile navigation drawer', async ({ page }) => {
@@ -70,7 +82,7 @@ test('demo explains a closed section above the mobile navigation drawer', async 
   const navigation = page.getByRole('dialog', { name: 'Навигация' });
   await navigation.getByRole('link', { name: 'Хронология' }).click();
 
-  const dialog = page.getByRole('dialog', { name: 'Раздел доступен в студии' });
+  const dialog = page.getByRole('dialog', { name: 'Хронология' });
   await expect(page).toHaveURL(/\/demo$/);
   await dialog.getByRole('button', { name: 'Продолжить в демо' }).click({ trial: true });
   await page.keyboard.press('Escape');
@@ -78,6 +90,24 @@ test('demo explains a closed section above the mobile navigation drawer', async 
   await expect(navigation).toBeVisible();
   await expect(navigation.getByRole('link', { name: 'Хронология' })).toBeFocused();
 });
+
+for (const width of [320, 360, 390, 480, 659, 660, 768, 1040, 1920]) {
+  test(`demo banner keeps the signup button whole and next to its text (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/demo');
+    const text = page.getByText('Пишите прямо в тексте, изменения не сохранятся.');
+    const cta = page.getByRole('link', { name: 'Начать свою книгу бесплатно' });
+    await expect(cta).toBeInViewport({ ratio: 1 });
+    const [t, b] = [(await text.boundingBox())!, (await cta.boundingBox())!];
+    // На широком экране у правого края кнопку не замечали.
+    if (width >= 660) expect(b.x - (t.x + t.width)).toBeLessThanOrEqual(24);
+    // На телефоне кнопка в одной строке с названием, текст под ними.
+    if (width < 660) expect(b.y).toBeLessThan(12);
+    // Текст читается целиком, а не обрывается многоточием.
+    expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
 
 const viewports = [
   [320, 568], [360, 640], [375, 667], [390, 844], [412, 915],

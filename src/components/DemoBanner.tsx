@@ -1,24 +1,21 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { LogoMark } from './LogoMark';
 
-// Верхняя полоса демо-режима: напоминает, что это песочница, и ведёт на регистрацию.
-// Рендерится страницей /demo как in-flow элемент над редактором.
-export function DemoBanner() {
-  const navigate = useNavigate();
+// Верхняя полоса демо: говорит, что здесь можно, и ведёт на регистрацию.
+// Кнопка стоит сразу за текстом: у правого края широкого экрана её не замечали.
+export function DemoBanner({ readOnly = false }: { readOnly?: boolean }) {
   return (
     <div className="demo-banner">
       <LogoMark size={18} />
-      <span className="demo-banner__title">Демо-режим</span>
+      <span className="demo-banner__title">Демо-книга</span>
       <span className="demo-banner__desc">
-        Изменения не сохранятся.
+        {readOnly
+          ? 'Режим чтения: править можно в своей книге.'
+          : 'Пишите прямо в тексте, изменения не сохранятся.'}
       </span>
-      <button
-        type="button"
-        className="btn btn--primary btn--sm demo-banner__cta"
-        onClick={() => navigate('/login?tab=signup')}
-      >
-        Начать писать бесплатно →
-      </button>
+      <Link to="/login?tab=signup" className="btn btn--primary demo-banner__cta">
+        Начать свою книгу бесплатно
+      </Link>
     </div>
   );
 }

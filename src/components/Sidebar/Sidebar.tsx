@@ -10,7 +10,7 @@ import { computeChapterRanks } from '../../lib/chapterNumbering';
 import type { Book } from '../../lib/supabase';
 import { useBookMutations } from '../../lib/useBookMutations';
 import { Skeleton } from '../Skeleton';
-import { SidebarNav } from './SidebarNav';
+import { SidebarNav, type DemoSection } from './SidebarNav';
 import { SidebarFoot } from './SidebarFoot';
 import { OwnBookInvite } from '../OwnBookInvite';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -50,6 +50,8 @@ interface SidebarProps {
   children?: ReactNode;
   /** Демо-режим: скрывает share (книга не сохраняется). */
   demo?: boolean;
+  /** Какой раздел открыт в демо. */
+  demoSection?: DemoSection;
 }
 
 export function Sidebar({
@@ -63,6 +65,7 @@ export function Sidebar({
   subtitle,
   children,
   demo = false,
+  demoSection = 'editor',
 }: SidebarProps) {
   const { onSelectChapter, onOpenedByKeyboard, onCreateChapter, onStatusChange, onTypeChange, onDeleteChapter, onChapterHover } = chapterActions ?? {};
   const { onSelectDraft, onCreateDraft, onDeleteDraft, onConvertDraftToChapter, onInsertDraftIntoChapter } = draftActions ?? {};
@@ -289,7 +292,7 @@ export function Sidebar({
       {/* Разделы и главы прокручиваются одним списком: на невысоком окне закреплённые разделы
           оставляли главам 2–3 строки. Закреплены только шапка и футер. */}
       <div className="sb-body" ref={bodyRef}>
-      <SidebarNav bookId={bid} />
+      <SidebarNav bookId={bid} demoSection={demo ? demoSection : undefined} />
 
       <nav aria-label="Главы книги">
       {isReal ? (

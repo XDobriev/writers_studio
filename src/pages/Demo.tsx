@@ -4,9 +4,12 @@ import { EditorHybrid } from '../components/EditorHybrid';
 import { DemoBanner } from '../components/DemoBanner';
 import { DemoCharactersView, DemoMapView, type DemoCharTab } from '../components/DemoWorldViews';
 import { Dialog } from '../components/Dialog';
+import { Sidebar } from '../components/Sidebar/Sidebar';
+import type { DemoSection } from '../components/Sidebar/SidebarNav';
 import { NOVEL, SAMPLE_PROSE } from '../data/sample';
 import { SAMPLE_CHAPTERS } from '../data/sampleChapters';
 import { usePageMeta } from '../lib/usePageMeta';
+import { useResponsive } from '../lib/useResponsive';
 import { countWords, type ChapterMeta, type ChapterActions, type ChapterStatus } from '../lib/chapters';
 import { getNextChapterTitle, recalculateBookChapterTitles } from '../lib/chapterNumbering';
 import {
@@ -77,10 +80,30 @@ const DEMO_RELATIONSHIPS = demoRelationships(DEMO_BOOK_ID, DEMO_USER_ID, DEMO_CH
 const DEMO_LOCATIONS = demoLocations(DEMO_BOOK_ID, DEMO_USER_ID);
 const DEMO_CONNECTIONS = demoConnections(DEMO_BOOK_ID, DEMO_USER_ID, DEMO_LOCATIONS);
 
-type DemoView = 'editor' | 'characters' | 'map';
+type DemoView = DemoSection;
 
 // Защищённые ссылки демо открывают объяснение, пока посетитель сам не выберет вход.
 const GUARDED_PREFIXES = ['/books', '/dictionary', '/admin'];
+
+// Что показать вместо закрытого раздела: ключ — часть адреса после книги.
+const CLOSED_SECTIONS: Record<string, { title: string; text: string }> = {
+  '': { title: 'Дэшборд', text: 'Обзор книги: сколько написано, цель и глава, с которой продолжить.' },
+  outline: { title: 'Структура', text: 'Все главы с синопсисами и статусами. Порядок меняется перетаскиванием.' },
+  timeline: { title: 'Хронология', text: 'События истории по порядку, списком или лентой. Событие можно привязать к главе.' },
+  encyclopedia: { title: 'Энциклопедия', text: 'Статьи о том, что важно помнить. Слово из статьи подсвечивается в тексте главы.' },
+  notes: { title: 'Заметки', text: 'Идеи, вопросы и задачи по всей книге или по отдельной главе, с поиском.' },
+};
+const OTHER_SECTION = { title: 'Раздел доступен в студии', text: 'В демо открыты рукопись, персонажи и карта мира. Остальное — в своей книге, после бесплатной регистрации.' };
+
+function closedSection(href: string) {
+  const path = href.split(/[?#]/)[0].replace(/\/$/, '');
+  const book = `/books/${DEMO_BOOK_ID}`;
+  if (path !== book && !path.startsWith(`${book}/`)) return OTHER_SECTION;
+  const known = CLOSED_SECTIONS[path.slice(book.length + 1)];
+  return known
+    ? { ...known, text: `${known.text} В демо раздел закрыт, он откроется в вашей книге после бесплатной регистрации.` }
+    : OTHER_SECTION;
+}
 
 function parseDemoTarget(href: string): {
   view: DemoView;
@@ -123,7 +146,10 @@ export default function Demo() {
   const activeCharTab: DemoCharTab = searchParams.get('tab') === 'relationships' ? 'relationships' : 'info';
   const activeLocId = searchParams.get('loc');
 
+  const { isMobile } = useResponsive();
   const [showSectionAccess, setShowSectionAccess] = useState(false);
+  // Отдельно от showSectionAccess: текст не должен меняться, пока окно закрывается.
+  const [section, setSection] = useState(OTHER_SECTION);
   const blockedElement = useRef<HTMLElement | null>(null);
   const [chapters, setChapters] = useState<ChapterMeta[]>(INITIAL_CHAPTERS);
   const [contentMap, setContentMap] = useState<Record<string, string>>(INITIAL_CONTENT);
@@ -204,6 +230,7 @@ export default function Demo() {
       e.preventDefault();
       e.stopPropagation();
       blockedElement.current = anchor;
+      setSection(closedSection(href));
       setShowSectionAccess(true);
     }
   };
@@ -228,6 +255,7 @@ export default function Demo() {
       }
     }
     blockedElement.current = document.activeElement as HTMLElement | null;
+    setSection(closedSection(path ?? ''));
     setShowSectionAccess(true);
   }, [setDemoView]);
 
@@ -273,14 +301,36 @@ export default function Demo() {
     setDemoView('editor');
   }, [setDemoView]);
 
+  // В «Персонажах» и на карте то же меню, что и у редактора. На телефоне разделы переключает полоса сверху.
+  const worldSidebar = activeView !== 'editor' && !isMobile && (
+    <div style={{ width: 260, flexShrink: 0, minHeight: 0 }}>
+      <Sidebar
+        demo
+        demoSection={activeView}
+        book={DEMO_BOOK}
+        chapters={chapters}
+        chapterActions={{
+          ...chapterActions,
+          onSelectChapter: openChapterFromWorld,
+          onCreateChapter: () => {
+            chapterActions.onCreateChapter?.();
+            setDemoView('editor');
+          },
+        }}
+      />
+    </div>
+  );
+
   return (
     <div
       className="as demo-shell"
       onClickCapture={handleCaptureClick}
     >
-      <DemoBanner />
-      <div style={{ flex: 1, minHeight: 0 }}>
+      <DemoBanner readOnly={activeView !== 'editor'} />
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <DemoCastContext.Provider value={cast}>
+          {worldSidebar}
+          <div style={{ flex: 1, minWidth: 0 }}>
           {activeView === 'characters' ? (
             <DemoCharactersView
               characters={DEMO_CHARACTERS}
@@ -316,6 +366,7 @@ export default function Demo() {
               onTitleChange={handleTitleChange}
             />
           )}
+          </div>
         </DemoCastContext.Provider>
       </div>
       <Dialog
@@ -325,14 +376,14 @@ export default function Demo() {
         describedBy="demo-section-access-description"
       >
         <div>
-          <h2 id="demo-section-access-title" className="dialog__title">Раздел доступен в студии</h2>
+          <h2 id="demo-section-access-title" className="dialog__title">{section.title}</h2>
           <p id="demo-section-access-description" className="dialog__desc">
-            В демо открыты редактор, карточка героя с отношениями и карта мира. Войдите или создайте аккаунт, чтобы открыть остальные разделы и сохранить свою книгу.
+            {section.text}
           </p>
         </div>
         <div className="dialog__actions" style={{ flexWrap: 'wrap' }}>
           <button type="button" className="btn" onClick={closeSectionAccess}>Продолжить в демо</button>
-          <Link className="btn btn--primary" to="/login?tab=signup">Зарегистрироваться</Link>
+          <Link className="btn btn--primary" to="/login?tab=signup">Начать свою книгу бесплатно</Link>
         </div>
       </Dialog>
     </div>

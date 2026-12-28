@@ -201,7 +201,6 @@ describe('карточка героя в демо', () => {
 
     expect(host.textContent).toContain('Иней Ворон');
     expect(host.textContent).toContain('Картограф ордена Тереи');
-    expect(host.textContent).toContain('Режим чтения');
     expect(host.querySelector('a[href="/login?tab=signup"]')).not.toBeNull();
 
     const relTab = host.querySelector<HTMLButtonElement>('#demo-char-tab-relationships')!;

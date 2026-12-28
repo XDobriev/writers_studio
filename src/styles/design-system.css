@@ -444,6 +444,11 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 .sb-item-title { font-size: var(--fs-ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sb-item-meta { font: 400 var(--fs-label) var(--font-mono); color: var(--ink-3); }
 
+/* Демо: закрытые разделы отдельной группой, замок в третьей колонке строки */
+.sb-demo-closed { display: flex; flex-direction: column; gap: 1px; }
+.sb-demo-closed .sb-section-title { padding: 12px 8px 6px; }
+.sb-item-lock { display: flex; color: var(--ink-4); }
+
 .sb-body {
   flex: 1; min-height: 0;
   overflow-y: auto;
@@ -3770,22 +3775,25 @@ select.input {
 .demo-banner__desc {
   font: 400 var(--fs-sm) var(--font-ui);
   color: var(--ink-3);
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.demo-banner__cta { flex-shrink: 0; margin-left: auto; }
+.demo-banner__cta { flex-shrink: 0; margin-left: 8px; }
 /* На мобилке .btn тянется до 44px (touch target) — полоса выше, чтобы кнопка не упиралась в края */
 /* Цели касания включая 768px: iPad вертикально — десктопная раскладка, но палец. */
 @media (max-width: 768px), (pointer: coarse) {
   .demo-banner { height: 58px; }
 }
-@media (max-width: 479px) {
+/* До 660px подпись и кнопка не помещаются в одну строку: текст уходит вниз, а не обрывается */
+@media (max-width: 659px) {
   .demo-banner { height: auto; flex-wrap: wrap; gap: 4px 8px; padding-block: 6px; }
   .demo-banner__desc { order: 1; flex-basis: 100%; white-space: normal; }
+  .demo-banner__cta { margin-left: auto; }
 }
+/* Без логотипа кнопка остаётся в одной строке с названием и на 320px */
+@media (max-width: 359px) { .demo-banner > svg, .demo-banner > img { display: none; } }
 
 /* Обёртка приватного контента для Вебвизора (App.tsx → AnalyticsPrivate): без своего бокса */
 .analytics-private { display: contents; }

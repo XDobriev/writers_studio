@@ -33,7 +33,7 @@ test('demo links a name in the text to a character card without touching the dat
   await expect(page).toHaveURL(/\/demo\?view=characters&char=/);
   const mentions = page.getByRole('article').filter({ hasText: 'Упоминания в главах' });
   await expect(mentions.getByRole('button').first()).toBeVisible();
-  await page.getByRole('button', { name: '← К тексту' }).click();
+  await page.getByRole('navigation', { name: 'Разделы книги' }).getByRole('link', { name: 'Манускрипт' }).click();
   await expect(page).toHaveURL(/\/demo$/);
 
   // Та же карточка из досье правой панели.
@@ -52,11 +52,31 @@ test('demo keeps the draft while the visitor looks at characters and the map', a
   await page.keyboard.insertText('Локальный черновик');
 
   // Сразу, не дожидаясь никаких пауз: редактор размонтируется вместе с переходом.
-  await page.getByRole('navigation', { name: 'Разделы книги' }).getByRole('link', { name: 'Персонажи' }).click();
-  await page.getByRole('navigation', { name: 'Разделы демо' }).getByRole('button', { name: 'Карта мира' }).click();
-  await page.getByRole('button', { name: '← К тексту' }).click();
+  const sections = page.getByRole('navigation', { name: 'Разделы книги' });
+  const current = sections.locator('[aria-current="page"]');
+  await expect(current).toHaveText('Манускрипт');
+  await sections.getByRole('link', { name: 'Персонажи' }).click();
+  await expect(current).toHaveText('Персонажи');
+  await sections.getByRole('link', { name: 'Карта мира' }).click();
+  await expect(current).toHaveText('Карта мира');
+  await sections.getByRole('link', { name: 'Манускрипт' }).click();
 
   await expect(editor).toContainText('Локальный черновик');
+});
+
+test('demo opens a chapter and a new chapter from the menu beside the map', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/demo?view=map');
+  const chapters = page.getByRole('navigation', { name: 'Главы книги' });
+  await chapters.getByText('Письмо из Корны').click();
+  await expect(page).toHaveURL(/\/demo$/);
+  await expect(page.locator('.tiptap')).toBeVisible();
+  await expect(chapters.locator('.sb-item--on')).toContainText('Письмо из Корны');
+
+  await page.goto('/demo?view=map');
+  await chapters.getByText('Новая глава').click();
+  await expect(page).toHaveURL(/\/demo$/);
+  await expect(page.locator('.tiptap')).toBeVisible();
 });
 
 for (const view of ['characters', 'map']) {
@@ -64,7 +84,7 @@ for (const view of ['characters', 'map']) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/demo?view=${view}`);
 
-    await expect(page.getByRole('link', { name: 'создать свою книгу →' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('link', { name: 'Начать свою книгу бесплатно' }).first()).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('button', { name: '← К тексту' })).toBeInViewport({ ratio: 1 });
     if (view === 'map') {
       await expect(page.getByText('Перетащите карту')).toBeVisible();
