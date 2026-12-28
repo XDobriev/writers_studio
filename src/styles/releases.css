@@ -1,0 +1,155 @@
+/* «История изменений» и «Дорожная карта». Правила вида: docs/design.md, раздел «Public pages». */
+
+.news-tabs { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-2); }
+.news-tabs a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: var(--r-6); font: 500 var(--fs-md) var(--font-ui); color: var(--ink-2); text-align: center; text-decoration: none; transition: background var(--dur-hover), color var(--dur-hover); }
+.news-tabs a:hover { background: var(--surface); color: var(--ink); }
+.news-tabs a[aria-current] { background: var(--surface-3); color: var(--ink); }
+
+/* ── История изменений ── */
+.news-months { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 16px 0; }
+.news-months a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; font: 400 var(--fs-md) var(--font-ui); color: var(--ink-2); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--border-strong); text-underline-offset: 4px; }
+.news-months a:hover { color: var(--ink); }
+
+.news__month { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 24px 48px; padding: 44px 0 56px; border-top: 1px solid var(--border); scroll-margin-top: 0; }
+.asheet-page .news__month > h2 { margin: 0; font-size: var(--fs-display-sm); }
+.news__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 52px; }
+.news__features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 52px 32px; }
+/* Пример и подпись соседей стоят на одних линиях, даже если примеры разной высоты. */
+.news__feature { display: grid; grid-row: span 2; grid-template-rows: auto auto; grid-template-rows: subgrid; row-gap: 16px; }
+.news__feature--wide { grid-column: 1 / -1; }
+.news__feature > div:last-child { display: grid; gap: 6px; align-content: start; }
+.news__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.asheet-page .news__head h3 { margin: 0; font: 600 var(--fs-headline)/1.25 var(--font-serif); letter-spacing: -0.012em; color: var(--ink); text-wrap: balance; }
+.asheet-page .news__feature--wide .news__head h3 { font-size: clamp(24px, 2.8vw, 30px); }
+.news__feature > div:last-child > p, .news__list p { margin: 0; max-width: 64ch; font: 400 var(--fs-lg)/1.6 var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
+.news__date { flex: none; font: 500 var(--fs-ui)/1.5 var(--font-mono); color: var(--ink-3); white-space: nowrap; }
+.news__more { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; font: 500 var(--fs-md) var(--font-ui); color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.news__more:hover { color: var(--accent-2); }
+
+.asheet-page .news__rest { margin: 0 0 10px; font: 600 var(--fs-title)/1.3 var(--font-ui); color: var(--ink); }
+.news__list { margin: 0; padding: 0; list-style: none; }
+.news__list li { display: flex; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border-soft); }
+.news__feature .news__list { margin-top: 10px; }
+.asheet-page .news__body details { max-width: none; border-top: 1px solid var(--border-soft); }
+.asheet-page .news__body summary { justify-content: flex-start; gap: 8px; min-height: 44px; padding: 8px 0; box-sizing: border-box; font-size: var(--fs-md); color: var(--ink-2); }
+.news__body summary:hover { color: var(--ink); }
+@media (min-width: 1024px) {
+  .news__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+}
+.news__list .news__date { width: 58px; padding-top: 3px; }
+.news__list li > p { flex: 1; min-width: 0; }
+/* Ссылка стоит в строке текста, но попасть в неё пальцем надо легко. */
+.news__list li > p > a { padding: 14px 0; font-weight: 500; }
+
+.news__end { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 36px; border-top: 1px solid var(--border); }
+
+/* ── Примеры ── */
+.news-ex { display: grid; min-width: 0; border: 1px solid var(--border); border-radius: var(--r-10); overflow: hidden; background: var(--bg-deep); }
+.news-ex p { margin: 0; }
+.news-ex--desk { padding: 36px 24px 0; background: var(--bg-void); }
+.news-ex__paper { box-sizing: border-box; width: 100%; max-width: 640px; margin: 0 auto; padding: 36px 52px 32px; border-radius: var(--r-1) var(--r-1) 0 0; background: var(--paper); color: var(--paper-ink); }
+.news-ex__paper > p { font: 400 18px/1.75 var(--font-serif); }
+.news-ex__paper > .news-ex__title { margin-bottom: 14px; font: 600 26px/1.2 var(--font-serif); letter-spacing: -0.012em; }
+.news-ex__paper > .news-ex__indent { text-indent: 1.4em; }
+.news-ex__word { text-decoration: underline dotted var(--accent-deep) 1px; text-underline-offset: 4px; background: oklch(0.46 0.16 30 / 0.1); }
+.news-ex__paper--article { position: relative; }
+/* Карточка открыта под словом и закрывает строки ниже, как в редакторе. */
+.news-ex__card { position: absolute; top: 118px; right: 52px; }
+
+.news-ex--replace { align-content: start; padding: 16px 18px; }
+.asheet-page .news-ex__swap { padding-bottom: 10px; font: 500 var(--fs-lg)/1.4 var(--font-ui); color: var(--ink); }
+.news-ex--replace ul { margin: 0; padding: 0; list-style: none; }
+.news-ex--replace li { border-top: 1px solid var(--border); }
+.news-ex--replace label { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 12px 0; cursor: pointer; font: 400 var(--fs-md)/1.55 var(--font-ui); color: var(--ink-2); }
+.news-ex--replace input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent-deep); }
+.news-ex--replace b { display: block; font-weight: 500; color: var(--ink); }
+.asheet-page .news-ex__status { display: flex; align-items: center; gap: 8px; font: 400 var(--fs-ui)/1.5 var(--font-mono); color: var(--ink-2); }
+.news-ex--replace .news-ex__status { padding-top: 12px; border-top: 1px solid var(--border); }
+
+.news-ex--map { min-height: 440px; }
+
+.news-ex--tools { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.news-ex__file { padding: 18px 20px; }
+.news-ex__file > p { margin-bottom: 8px; font: 500 var(--fs-md) var(--font-ui); color: var(--ink); }
+.news-ex__file ol { margin: 0; padding: 0; list-style: none; }
+.news-ex__file li { padding: 10px 0; border-top: 1px solid var(--border); font: 400 var(--fs-md)/1.4 var(--font-ui); color: var(--ink-2); }
+.news-ex__books { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 20px; background: var(--bg); border-left: 1px solid var(--border-soft); }
+.news-ex__books span { display: grid; place-items: end start; box-sizing: border-box; width: 84px; height: 112px; padding: 10px; border-radius: var(--r-1); background: var(--paper); color: var(--paper-ink); font: 600 var(--fs-title) var(--font-serif); }
+
+.news-ex--offline { grid-template-rows: 1fr auto; padding: 20px 0 0; }
+.news-ex--offline .news-ex__paper { width: auto; margin: 0 20px; padding: 22px 24px 24px; }
+.news-ex--offline .news-ex__paper > p { font-size: 16px; }
+.asheet-page .news-ex--offline .news-ex__status { padding: 10px 18px; border-top: 1px solid var(--border); background: var(--bg-deep); }
+.news-ex--offline .status-dot { width: 7px; height: 7px; background: var(--warn); }
+
+/* ── Дорожная карта: цвета карты мира одинаковы в обеих темах ── */
+.road { margin-top: 20px; border: 1px solid var(--border); border-radius: var(--r-10); overflow: hidden; }
+.road__field { position: relative; height: 520px; background: radial-gradient(#9a7a522e 0.9px, transparent 1px) 0 0 / 32px 32px, radial-gradient(circle, #3d2e1e, #1e150d); }
+.road__field > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.road__field > svg path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.road__narrow { display: none; }
+.road__river { stroke: #4a7a9a; stroke-width: 7; opacity: 0.4; }
+.road__river--small { stroke-width: 5; opacity: 0.32; }
+.road__hills { stroke: #b08a5c; stroke-width: 1.6; opacity: 0.55; }
+.road__trees { stroke: #8d9a62; stroke-width: 1.5; opacity: 0.6; }
+.road__way { stroke: #d9a86c; stroke-width: 3; }
+.road__way--shade { stroke: #1a120b; stroke-width: 7; opacity: 0.6; }
+/* Цвет пунктира задан в рисунке: на широкой карте он растворяется в темноте. */
+.road__ahead { stroke-width: 3; stroke-dasharray: 3 11; }
+
+.road__field button { position: absolute; left: var(--x); top: var(--y); display: grid; justify-items: center; width: 138px; padding: 4px 0; transform: translate(-50%, -22px); border-radius: var(--r-2); color: #efe5d4; text-align: center; }
+.road__field button:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.road__pin { display: grid; place-items: center; box-sizing: border-box; width: 36px; height: 36px; border: 2px solid #e0d5c06b; border-radius: var(--r-full); background: #221b15; }
+.road__field button[aria-pressed='true'] .road__pin { background: var(--accent-deep); border-color: var(--accent); color: #fff; }
+@media (hover: hover) { .road__field button:hover .road__pin { border-color: #efe5d4; } }
+.road__month { margin-top: 4px; font: 600 16px/1.25 var(--font-serif); text-shadow: 0 0 4px #140f0b, 0 0 4px #140f0b; }
+.road__point { font: 400 var(--fs-ui)/1.35 var(--font-ui); color: #d3c6b1; text-shadow: 0 0 4px #140f0b, 0 0 4px #140f0b; }
+.road__unknown { position: absolute; top: 56%; right: 3%; width: 170px; margin: 0; font: 400 18px/1.4 var(--font-serif); color: #d3c6b1; text-wrap: balance; }
+
+.road__info { display: grid; grid-template-columns: minmax(0, 1fr) 372px; border-top: 1px solid var(--border); background: var(--bg-deep); }
+.road__done { padding: 26px 28px; scroll-margin: 16px 0 calc(16px + var(--cookie-banner-space, 0px)); }
+.asheet-page .road__info h2 { margin: 0 0 12px; font-size: var(--fs-headline); }
+.road__done h2 span { font: 500 var(--fs-md) var(--font-mono); color: var(--ink-3); }
+.road__done ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 10px 32px; margin: 0; padding: 0; list-style: none; }
+.road__done li { font: 400 var(--fs-lg)/1.5 var(--font-ui); color: var(--ink-2); }
+.road__next { padding: 26px 28px; background: var(--surface); }
+.road__next p { margin: 0; font: 400 var(--fs-lg)/1.6 var(--font-ui); color: var(--ink-2); }
+.road__next .btn { margin: 16px 0 10px; }
+.road__next .road__mail { font-size: var(--fs-md); color: var(--ink-3); }
+.road__all { margin: 12px 0 0; font: 500 var(--fs-md) var(--font-ui); }
+.road__all a { display: inline-flex; align-items: center; min-height: 44px; }
+
+@media (max-width: 1023px) {
+  .news__month { grid-template-columns: minmax(0, 1fr); padding: 32px 0 40px; }
+  .news__body, .news__features { row-gap: 40px; }
+  .news__features { grid-template-columns: minmax(0, 1fr); }
+  .road__info { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 767px) {
+  .news-months { gap: 0 20px; margin: 12px 0; }
+  .asheet-page .news__month > h2 { font-size: 26px; }
+  .news-ex--desk:not(.news-ex--offline) { padding: 16px 16px 0; }
+  .news-ex__paper { padding: 24px 20px 22px; }
+  .news-ex__paper > p { font-size: 16px; }
+  .news-ex__paper > .news-ex__title { font-size: 21px; }
+  /* На узком листе карточка идёт следом за абзацем, а реплики под ней не нужны. */
+  .news-ex__card { position: static; width: auto; margin-top: 14px; }
+  .news-ex__paper--article > .news-ex__indent { display: none; }
+  .news__end { padding-top: 28px; }
+}
+
+@media (max-width: 639px) {
+  .news-tabs { display: flex; }
+  .news-tabs a { flex: 1; padding: 0 8px; }
+  .news-ex--tools { grid-template-columns: minmax(0, 1fr); }
+  .news-ex__books { border-left: 0; border-top: 1px solid var(--border-soft); }
+  .news__end .btn { width: 100%; justify-content: center; }
+  .road__field { height: 810px; }
+  .road__wide { display: none; }
+  .road__narrow { display: block; }
+  .road__field button { left: var(--nx); top: var(--ny); width: 136px; }
+  .road__unknown { top: 62px; right: auto; left: 24px; width: 150px; font-size: 17px; }
+  .road__done, .road__next { padding: 22px 16px; }
+  .road__next .btn { width: 100%; justify-content: center; }
+}

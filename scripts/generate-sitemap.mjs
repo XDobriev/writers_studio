@@ -41,9 +41,9 @@ export const routes = [
   { loc: '/terms', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Terms.tsx'] },
   { loc: '/privacy', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Privacy.tsx', 'src/components/LegalPage.tsx'] },
   { loc: '/consent', changefreq: 'monthly', priority: '0.3', sources: ['src/pages/Consent.tsx', 'src/components/LegalPage.tsx'] },
-  { loc: '/changelog', changefreq: 'weekly', priority: '0.4', sources: ['src/pages/Changelog.tsx'] },
+  { loc: '/changelog', changefreq: 'weekly', priority: '0.4', sources: ['src/pages/Changelog.tsx', 'src/data/releases.ts'] },
   { loc: '/help', changefreq: 'monthly', priority: '0.5', sources: ['src/pages/Help.tsx'] },
-  { loc: '/roadmap', changefreq: 'monthly', priority: '0.4', sources: ['src/pages/Roadmap.tsx'] },
+  { loc: '/roadmap', changefreq: 'monthly', priority: '0.4', sources: ['src/pages/Roadmap.tsx', 'src/data/releases.ts'] },
 ];
 
 function git(args, cwd) {
