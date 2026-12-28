@@ -44,6 +44,8 @@ describe('выпуски студии', () => {
     expect(stops[0]).toMatchObject({ name: 'Май', point: 'Первая версия' });
     expect(stops.length).toBeLessThanOrEqual(ROAD_SLOTS);
     for (const stop of stops) expect(stop.items.length, stop.name).toBeGreaterThan(0);
+    // Первым стоит то, чем подписана точка.
+    expect(stops.find((s) => s.id === '2026-12')!.items[0]).toContain('Энциклопедия');
   });
 
   it('новый месяц вытесняет старый, но не начало пути', () => {

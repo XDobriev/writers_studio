@@ -413,6 +413,8 @@ Search pages with a tool (`/avtorskiy-list`, `/docx-v-fb2`, `/import-docx`, `/an
 - **One of several** (kind of names, short or full form): `.asheet__seg`, a segmented control. **Any of several** (the filter in the comparison): bordered buttons with a check icon. The chapter buttons of the relations example look the same here and on the landing.
 - **Links:** in text, Sienna Ink and underlined; links to neighbouring pages at the bottom are `ink-2`, so that the accent stays rare.
 - **Disclosure:** the `chevd` icon, never the browser's triangle.
+- **News pages** (`/changelog`, `/roadmap`) use the same frame but are not in `PAGES`; `NewsTabs` links the two. All content comes from `src/data/releases.ts`. A big feature shows a piece of the studio from `ReleaseExamples` (The Live Example Rule applies), everything else is a short dated line, and lines after the sixth in a month are folded. The month's name stands on the left from 1024px and above the content below that.
+- **The road map** (`RoadMap`) is drawn in the colours of the world map, the same in both themes. It has six fixed places: the first version and the five latest months that have a `point`. The road past the last month fades into the dark. No plans and no dates for the future.
 
 ## 6. Do's and Don'ts
 

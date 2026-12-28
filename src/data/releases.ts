@@ -21,7 +21,6 @@ export const RELEASES: readonly Release[] = [
   {
     date: '2026-12-27', title: 'Конвертер Word в FB2 и EPUB', example: 'tools', link: { to: '/docx-v-fb2' },
     text: 'Проверьте главы, добавьте обложку и скачайте книгу для читалки.',
-    road: 'Конвертер Word в FB2 и EPUB без регистрации',
   },
   { date: '2026-12-27', title: 'Помощь', text: 'Короткие ответы о переносе рукописи, героях, версиях, работе без интернета и экспорте. Открывается из меню аккаунта.', link: { to: '/help' } },
   { date: '2026-12-26', title: 'Пауза вместо отмены', text: 'Ежемесячную подписку Pro можно остановить на 1–3 месяца. До конца оплаченного срока Pro работает, во время паузы деньги не списываются, а перед возобновлением придёт письмо.' },
@@ -38,7 +37,7 @@ export const RELEASES: readonly Release[] = [
   { date: '2026-12-25', title: 'Семь дней Pro включаются сами', text: 'Когда вы написали 500 слов или загрузили рукопись. Карта не нужна.' },
   { date: '2026-12-25', title: 'Дорожная карта', text: 'На отдельной странице видно, что уже сделано.', link: { to: '/roadmap' } },
   { date: '2026-12-24', title: 'Анкета персонажа', example: 'tools', link: { to: '/anketa-personazha' }, text: 'Вопросы о герое, готовый текст в DOCX и сохранение героя в книгу.' },
-  { date: '2026-12-24', title: 'Калькулятор авторских листов', example: 'tools', link: { to: '/avtorskiy-list' }, text: 'Считает объём по числу знаков или по файлу рукописи.', road: 'Калькулятор авторских листов, анкета персонажа и генератор имён без регистрации' },
+  { date: '2026-12-24', title: 'Калькулятор авторских листов', example: 'tools', link: { to: '/avtorskiy-list' }, text: 'Считает объём по числу знаков или по файлу рукописи.', road: 'Конвертер Word, калькулятор авторских листов, анкета персонажа и генератор имён без регистрации' },
   { date: '2026-12-24', title: 'Студия как приложение', text: 'Карточка внизу полки открывает установку, а на iPhone и iPad подсказывает, где нажать.' },
   { date: '2026-12-22', title: 'Другая глава рядом с текстом', text: 'Вкладка в правой панели редактора показывает любую главу книги только для чтения.', road: 'Другая глава рядом с текстом' },
   { date: '2026-12-22', title: 'Режим «Фокус» стал чище', text: 'В нём нет значков разделов и подсветки имён. Режим «Сплит» теперь называется «Заметки».' },
@@ -154,8 +153,10 @@ export interface RoadStop { id: string; name: string; year: number; point: strin
 /** Точки дорожной карты от начала пути к последнему месяцу. */
 export function roadStops(list: readonly Release[] = RELEASES): RoadStop[] {
   const stops = releaseMonths(list).reverse().flatMap(({ id, name, year, releases }) => {
-    const point = releases.find((r) => r.point)?.point;
-    return point ? [{ id, name, year, point, items: releases.flatMap((r) => r.road ?? []) }] : [];
+    const main = releases.find((r) => r.point);
+    if (!main) return [];
+    const items = [main, ...releases.filter((r) => r !== main)].flatMap((r) => r.road ?? []);
+    return [{ id, name, year, point: main.point!, items }];
   });
   return stops.length > ROAD_SLOTS ? [stops[0], ...stops.slice(1 - ROAD_SLOTS)] : stops;
 }

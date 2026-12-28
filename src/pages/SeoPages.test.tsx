@@ -10,6 +10,7 @@ import ImportDocxPage from './ImportDocxPage';
 import CharacterLinksPage from './CharacterLinksPage';
 import Changelog from './Changelog';
 import Roadmap from './Roadmap';
+import { RELEASES, ROAD_SLOTS } from '../data/releases';
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -105,19 +106,47 @@ describe('Поисковые страницы и метаданные (G-22)', (
     for (const item of ['Энциклопедия книги', 'Полный архив', 'Замена по всей книге', 'Поиск по всей книге', 'Места с карты', 'Калькулятор авторских листов', 'Анкета персонажа', 'Семь дней Pro', 'Конвертер Word']) {
       expect(host!.textContent, item).toContain(item);
     }
-    // Без маркеров соседние пункты сливаются в один абзац.
-    expect(host!.querySelector('ul')!.style.listStyle).toContain('disc');
+    for (const { title, text = '' } of RELEASES) {
+      expect(host!.textContent, title).toContain(title);
+      expect(host!.textContent, title).toContain(text);
+    }
+    expect(host!.querySelectorAll('main time')).toHaveLength(RELEASES.length);
     expect(host!.querySelector('a[href="/demo"]')).not.toBeNull();
   });
 
-  it('/roadmap разделяет сделанное и планы, не обещает сроков и известна всем спискам страниц', () => {
+  it('/changelog: ссылки на месяцы ведут к своим разделам, пустых подзаголовков нет', () => {
+    mount(createElement(Changelog));
+    const months = [...host!.querySelectorAll<HTMLAnchorElement>('.news-months a')];
+    expect(months.length).toBeGreaterThan(6);
+    for (const a of months) expect(host!.querySelector(`[id="${a.getAttribute('href')!.slice(1)}"] h2`)?.textContent).toBe(a.textContent);
+    for (const rest of host!.querySelectorAll('.news__rest')) expect(rest.nextElementSibling!.children.length).toBeGreaterThan(0);
+  });
+
+  it('/changelog: в примере замены снятая отметка оставляет прежнее слово', () => {
+    mount(createElement(Changelog));
+    const example = host!.querySelector('.news-ex--replace')!;
+    expect(example.querySelectorAll('ins')).toHaveLength(3);
+    act(() => example.querySelector<HTMLInputElement>('input')!.click());
+    expect(example.querySelectorAll('ins')).toHaveLength(2);
+    expect(example.textContent).toContain('Отмечено 2 из 3');
+  });
+
+  it('/roadmap показывает пройденный путь по месяцам, не обещает сроков и известна всем спискам страниц', () => {
     mount(createElement(Roadmap));
-    expect([...host!.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Что дальше', 'Сделано']);
-    const [plans, done] = [...host!.querySelectorAll('section')].map((s) => s.textContent!);
-    expect(done).toContain('Энциклопедия книги');
-    expect(plans).not.toMatch(/энциклопеди|20\d\d|январ|феврал|март/i);
+    const points = [...host!.querySelectorAll<HTMLButtonElement>('.road__field button')];
+    expect(points.length).toBeLessThanOrEqual(ROAD_SLOTS);
+    expect(points[0].textContent).toContain('Первая версия');
+    const shown = () => [...host!.querySelectorAll('.road__done section')].filter((s) => !(s as HTMLElement).hidden).map((s) => s.textContent!);
+    expect(points.filter((p) => p.getAttribute('aria-pressed') === 'true')).toEqual([points.at(-1)]);
+    expect(shown()).toHaveLength(1);
+    act(() => points[0].click());
+    expect(shown()).toHaveLength(1);
+    expect(shown()[0]).toContain('ссылка для чтения');
+    // Скрытые месяцы тоже лежат на странице: их видит поиск.
+    expect(host!.querySelector('.road__done')!.textContent).toContain('Энциклопедия книги');
+    expect(host!.querySelector('.road__next')!.textContent).not.toMatch(/энциклопеди|20\d\d|январ|феврал|март/i);
     expect(host!.querySelector('a[href="/changelog"]')).not.toBeNull();
-    for (const file of ['scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt', 'src/pages/Landing.tsx', 'src/pages/Changelog.tsx']) {
+    for (const file of ['scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt', 'src/pages/Landing.tsx', 'src/components/NewsTabs.tsx']) {
       expect(readFileSync(resolve(process.cwd(), file), 'utf8'), file).toContain('/roadmap');
     }
   });

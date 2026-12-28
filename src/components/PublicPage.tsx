@@ -16,9 +16,12 @@ const PAGES = [
   ['/programmy-dlya-pisateley', 'Программы для писателей'],
 ] as const;
 
+/** Новости студии: в списке инструментов их нет, поэтому и ссылок на инструменты внизу у них нет. */
+type NewsPath = '/changelog' | '/roadmap';
+
 interface Props {
   /** Адрес страницы: на саму себя она не ссылается. */
-  path: (typeof PAGES)[number][0];
+  path: (typeof PAGES)[number][0] | NewsPath;
   title: string;
   lead: ReactNode;
   /** Страница рассказывает о студии: в шапке демо и регистрация вместо входа. Главная кнопка стоит ниже, поэтому без заливки. */
@@ -43,9 +46,11 @@ export function PublicPage({ path, title, lead, signup, children }: Props) {
         <h1>{title}</h1>
         <p className="asheet-page__lead">{lead}</p>
         {children}
-        <nav className="asheet-page__links" aria-label="Другие страницы для авторов">
-          {PAGES.filter(([to]) => to !== path).map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
-        </nav>
+        {PAGES.some(([to]) => to === path) && (
+          <nav className="asheet-page__links" aria-label="Другие страницы для авторов">
+            {PAGES.filter(([to]) => to !== path).map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
+          </nav>
+        )}
       </main>
     </div>
   );
