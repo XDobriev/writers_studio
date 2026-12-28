@@ -10,7 +10,12 @@ if (!url || !anonKey) {
   );
 }
 
+// Без сети Firefox отвечает на повторный запрос из своего HTTP-кэша, даже устаревшим ответом.
+// Приложение принимало его за свежий: только что созданная глава пропадала из меню.
+const fetchFromServer: typeof fetch = (input, init) => fetch(input, { ...init, cache: 'no-store' });
+
 export const supabase = createClient<Database>(url ?? '', anonKey ?? '', {
+  global: { fetch: fetchFromServer },
   auth: {
     persistSession: true,
     autoRefreshToken: true,

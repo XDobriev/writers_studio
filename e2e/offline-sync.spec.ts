@@ -40,7 +40,7 @@ test('офлайн: удаление главы из сайдбара доход
   await expect(row).toBeVisible({ timeout: 15_000 });
 
   await context.setOffline(true);
-  // В CI строка изредка исчезает сразу после обрыва сети, причина не найдена: в журнал идёт то, что на экране.
+  // Строка исчезала, когда Firefox без сети отдавал старый список из HTTP-кэша (src/lib/supabase.ts). Если повторится, в журнале будет экран.
   await row.locator('button[aria-label^="Статус главы"]').click({ timeout: 15_000 }).catch(async (e: Error) => {
     const screen = await page.locator('body').innerText({ timeout: 2_000 }).catch((x: Error) => x.message);
     throw new Error(`${e.message}\nАдрес: ${page.url()}\nНа экране: ${screen.replace(/\s+/g, ' ').slice(0, 900)}`);
