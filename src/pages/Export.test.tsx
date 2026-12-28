@@ -284,6 +284,12 @@ describe('Export page (G-9: интерактивный предпросмотр 
 });
 
 describe('Export page: подписи', () => {
+  it('в книге с одной главой нет надписи «Все 1 глава»', () => {
+    const text = mount().textContent;
+    expect(text).toContain('Все главы (готовых: 1 из 1)');
+    expect(text).not.toContain('Все 1');
+  });
+
   it('короткая книга в PDF — не меньше одной страницы', () => {
     dummyChapters[0].words = 37;
     const el = mount();
