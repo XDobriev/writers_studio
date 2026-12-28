@@ -98,7 +98,7 @@ export function DocxConverter() {
     setChapters(next);
     show('chapter', 0);
   }
-  /** На телефоне список глав стоит под страницей книги: без прокрутки нажатие ничего бы не показало. */
+  /** На телефоне список глав стоит под страницей книги, а оглавление бывает длиной в несколько экранов: без прокрутки начала главы не видно. */
   function openChapter(index: number) {
     show('chapter', index);
     if (window.matchMedia?.('(max-width: 767px)').matches) desk.current?.scrollIntoView({ block: 'start' });
@@ -291,7 +291,7 @@ export function DocxConverter() {
                     <h2 className="book-preview-section-heading">Оглавление</h2>
                     <div className="book-preview-toc-list">
                       {chapters.map((c, i) => (
-                        <button key={i} type="button" className="book-preview-toc-row" onClick={() => show('chapter', i)}>
+                        <button key={i} type="button" className="book-preview-toc-row" onClick={() => openChapter(i)}>
                           <span className="book-preview-toc-num">{i + 1}.</span>
                           <span className="book-preview-toc-name">{c.title}</span>
                           <span className="book-preview-toc-dots" />

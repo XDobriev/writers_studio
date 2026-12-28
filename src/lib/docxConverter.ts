@@ -2,7 +2,7 @@
 // Рукопись читают и собирают те же модули, что импорт и экспорт студии, прямо в браузере. Грузить лениво.
 import { slugify, sniffImageMime, toChapterImage, toEbookCover, type BuildOpts, type ChapterImage, type CoverData } from './export';
 import { buildEpubBlob } from './exportEpub';
-import { buildFb2Doc } from './exportFb2';
+import { buildFb2Doc, FB2_MIME } from './exportFb2';
 import { imageExtension, referencedImageIds, rewriteImportImages } from './importImages';
 import { detectImportFormat, isLegacyWordFileName, readManuscript } from './importManuscript';
 import { analyzeSplits, splitManuscript, type SplitMode } from './importSplit';
@@ -117,7 +117,7 @@ export async function readDocxBook(file: File): Promise<DocxBook> {
         includeNotes: false, notes: [], paragraphStyle: 'indent', chapterImages, cover: data.cover,
       };
       const blob = format === 'fb2'
-        ? new Blob([buildFb2Doc(book, content, opts)], { type: 'application/xml;charset=utf-8' })
+        ? new Blob([buildFb2Doc(book, content, opts)], { type: FB2_MIME })
         : await buildEpubBlob(book, content, opts);
       const used = new Set(content.flatMap((c) => [...c.content.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/g)].map((m) => m[1])));
       return {

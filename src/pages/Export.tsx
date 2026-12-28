@@ -54,6 +54,7 @@ import {
   triggerDownload,
   downloadText,
   buildFb2Doc,
+  FB2_MIME,
   buildHtmlDoc,
   buildMarkdownDoc,
   buildMarkdownZip,
@@ -245,7 +246,7 @@ export default function Export() {
         const { buildEpubBlob } = await import('../lib/exportEpub');
         triggerDownload(await buildEpubBlob(bookWithAuthor, chaptersWithContent, opts), filename);
       } else if (format === 'fb2') {
-        downloadText(buildFb2Doc(bookWithAuthor, chaptersWithContent, opts), 'application/xml', filename);
+        downloadText(buildFb2Doc(bookWithAuthor, chaptersWithContent, opts), FB2_MIME, filename);
       } else if (format === 'html') {
         downloadText(buildHtmlDoc(bookWithAuthor, chaptersWithContent, opts), 'text/html', filename);
       } else if (format === 'md') {

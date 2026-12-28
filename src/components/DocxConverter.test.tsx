@@ -78,10 +78,24 @@ describe('конвертер DOCX', () => {
       await choose();
       await click('Вторая');
       expect(scroll).toHaveBeenCalledTimes(1);
+      // Строка оглавления бывает на тысячу пикселей ниже начала страницы.
+      await click('Оглавление');
+      await act(async () => { host.querySelectorAll<HTMLButtonElement>('.book-preview-toc-row')[2].click(); });
+      expect(sheet()).toContain('Текст: Третья');
+      expect(scroll).toHaveBeenCalledTimes(2);
     } finally {
       window.matchMedia = was.matchMedia;
       Element.prototype.scrollIntoView = was.scroll;
     }
+  });
+
+  it('деление на главы и «Другой файл» 44 px и на сенсорном экране шире телефона', () => {
+    const css = readFileSync('src/styles/docx-converter.css', 'utf8').replace(/\r\n/g, '\n');
+    const touch = css.match(/@media \(pointer: coarse\) \{\n[\s\S]*?\n\}/)![0];
+    expect(touch).toContain('.conv .conv__mode .input { height: 44px; }');
+    expect(touch).toContain('.conv .conv__other { min-height: 44px; }');
+    // Строка состояния иначе обрезала бы кнопку своими 36 px.
+    expect(touch).toMatch(/\.conv \.status \{ height: auto;/);
   });
 
   // На телефоне свёрнутый лист обрезан, а «Раскрыть главу» есть только у главы.

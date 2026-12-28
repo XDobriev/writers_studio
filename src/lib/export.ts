@@ -632,4 +632,4 @@ export function estimateSize(format: Format, chapters: { words: number; content?
 }
 
 // buildFb2Doc re-exported (no heavy deps); buildDocxBlob/buildEpubBlob are dynamic-imported in Export.tsx
-export { buildFb2Doc } from './exportFb2';
+export { buildFb2Doc, FB2_MIME } from './exportFb2';
