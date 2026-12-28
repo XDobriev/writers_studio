@@ -15,6 +15,7 @@ import { useOfflineNow } from '../lib/useMutationEnv';
 import { OldNameNotice } from './OldNameNotice';
 import { hasAlias } from '../lib/characterNames';
 import { cleanAge } from '../lib/characterSheet';
+import { useTypedValue } from '../lib/useTypedValue';
 
 const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -32,6 +33,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
   readOnly?: boolean;
 }) {
   const offlineNow = useOfflineNow();
+  const age = useTypedValue(character.id, String(character.age ?? ''), (digits) => onChange({ age: digits ? Number(digits) : null }));
   const [name, setName] = useState(character.name);
   const [quote, setQuote] = useState(character.quote);
   const [aliases, setAliases] = useState<string[]>(character.aliases ?? []);
@@ -305,11 +307,9 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
                 className="input"
                 inputMode="numeric"
                 autoComplete="off"
-                value={character.age ?? ''}
-                onChange={(e) => {
-                  const digits = cleanAge(e.target.value);
-                  onChange({ age: digits ? Number(digits) : null });
-                }}
+                value={age.value}
+                onChange={(e) => age.onChange(cleanAge(e.target.value))}
+                onBlur={age.onBlur}
                 style={{ width: 88 }}
               />
             </label>

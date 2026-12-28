@@ -56,7 +56,7 @@ async function chapterList(queryClient: QueryClient, bookId: string, offline: bo
   if (!offline) {
     try {
       // Пишем в общий кэш: переход к найденному открывает главу из этого списка.
-      const chapters = await queryClient.fetchQuery({ queryKey, queryFn: () => fetchChapterList(bookId), staleTime: 0 });
+      const chapters = await queryClient.fetchQuery({ queryKey, queryFn: () => fetchChapterList(bookId, queryClient), staleTime: 0 });
       return { chapters, listStale: false };
     } catch { /* ниже — то, что есть на устройстве */ }
   }

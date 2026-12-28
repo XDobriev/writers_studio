@@ -21,6 +21,7 @@ import { useBook, useChapters, useAllCharacters, useDraftScenes, useWritingSnaps
 import { useOfflineBookPreload } from '../lib/offlinePreload';
 import { useErrorState } from '../lib/useErrorState';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { useResponsive } from '../lib/useResponsive';
 import { computeActivityData } from '../lib/activity';
 import { formatDay, toLocalISODate } from '../lib/dates';
@@ -61,11 +62,13 @@ export default function Dashboard() {
   const { data: chapters, error: chaptersError } = useChapters(id);
   const { data: draftScenes } = useDraftScenes(id);
   const { data: characters, error: charsError, hasNextPage: moreCharacters } = useAllCharacters(id);
-  const { data: snapshots, error: snapsError, fetchStatus: snapsFetch } = useWritingSnapshots(id);
+  const { data: snapshots, error: snapsError, fetchStatus: snapsFetch, refetch: refetchSnapshots } = useWritingSnapshots(id);
+  const isOnline = useOnlineStatus();
   useOfflineBookPreload(id, chapters);
-  // Сбой фонового обновления не повод прятать дашборд: ошибка — только когда показать нечего
-  const error = ((book ? null : bookError) ?? (chapters ? null : chaptersError)
-    ?? (characters ? null : charsError) ?? (snapshots ? null : snapsError)) ?? null;
+  // Сбой фонового обновления не повод прятать дашборд: ошибка — только когда показать нечего.
+  // Герои и статистика письма здесь второстепенны: без них главы остаются на экране.
+  const error = ((book ? null : bookError) ?? (chapters ? null : chaptersError)) ?? null;
+  const charactersFailed = !characters && Boolean(charsError);
 
   const [editOpen, setEditOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
@@ -135,14 +138,14 @@ export default function Dashboard() {
   };
 
   const stats = useMemo(() => {
-    if (!book || !chapters || !characters) return null;
+    if (!book || !chapters) return null;
     const done = chapters.filter((c) => c.status === 'done').length;
     const progress = chapters.filter((c) => c.status === 'progress').length;
     const draft = chapters.filter((c) => c.status === 'draft').length;
     const daysActive = daysBetween(new Date(book.created_at), new Date());
     const goalPct = goalPercent(book.words, book.goal);
     return { done, progress, draft, daysActive, goalPct };
-  }, [book, chapters, characters]);
+  }, [book, chapters]);
 
   const todayKey = useLocalDateKey();
   const activityData = useMemo(
@@ -181,9 +184,9 @@ export default function Dashboard() {
 
   const draftWords = draftScenes?.reduce((total, scene) => total + scene.words, 0) ?? 0;
   const statCards = useMemo(() => {
-    if (!book || !chapters || !characters || !stats) return [];
-    const protagonistCount = characters.filter((c) => c.role === 'protagonist').length;
-    const secondaryCount = characters.filter((c) => c.role === 'secondary').length;
+    if (!book || !chapters || !stats) return [];
+    const protagonistCount = characters?.filter((c) => c.role === 'protagonist').length ?? 0;
+    const secondaryCount = characters?.filter((c) => c.role === 'secondary').length ?? 0;
     const pace = averagePace(book.words, book.imported_words, stats.daysActive);
     return [
       {
@@ -201,7 +204,12 @@ export default function Dashboard() {
         sub: chapters.length === 0 ? 'пока ничего не написано' : `${stats.done} готово · ${stats.progress} в работе`,
         delta: stats.draft > 0 ? `${stats.draft} ${plural(stats.draft, 'черновик', 'черновика', 'черновиков')}` : '—',
       },
-      moreCharacters ? {
+      !characters ? {
+        l: 'Персонажей',
+        v: '—',
+        sub: 'не удалось загрузить',
+        delta: '—',
+      } : moreCharacters ? {
         l: 'Персонажей',
         v: `${characters.length}+`,
         sub: 'загружены не все',
@@ -238,7 +246,7 @@ export default function Dashboard() {
 
   if (error) return <BookLoadError error={error} backTo="/books" backLabel="К полке" />;
 
-  if (!book || !chapters || !characters) {
+  if (!book || !chapters || (!characters && !charactersFailed)) {
     return (
       <div className="as as-app as-app--no-right" style={{ gridTemplateColumns: isMobile ? '1fr' : undefined }}>
         {!isMobile && (
@@ -262,7 +270,7 @@ export default function Dashboard() {
     );
   }
 
-  const isEmpty = book.words === 0 && draftWords === 0 && chapters.length === 0 && characters.length === 0;
+  const isEmpty = book.words === 0 && draftWords === 0 && chapters.length === 0 && characters?.length === 0;
   const editorLabel = book.words === 0 ? 'Начать писать' : 'Открыть редактор';
 
   const navTo = (path: string) => `/books/${id}${path}`;
@@ -370,7 +378,11 @@ export default function Dashboard() {
             )}
 
             <div style={{ marginBottom: 20 }}>
-              <ActivityHeatmap activityData={activityData} offline={snapsFetch === 'paused'} />
+              <ActivityHeatmap
+                activityData={activityData}
+                offline={snapsFetch === 'paused' || (!isOnline && Boolean(snapsError))}
+                onRetry={snapsError && snapsFetch === 'idle' ? () => void refetchSnapshots() : undefined}
+              />
             </div>
 
             <OfflineBookCard bookId={id} bookTitle={book.title} chapters={chapters} />

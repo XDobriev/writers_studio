@@ -44,13 +44,14 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
+  // Репозиторий публичный: в CI без HTML-отчёта, трассировки и видео, причину падения пишем в журнал.
+  reporter: process.env.CI ? 'github' : 'list',
 
   use: {
     baseURL: 'http://127.0.0.1:5273',
-    trace: 'on-first-retry',
+    trace: process.env.CI ? 'off' : 'on-first-retry',
     screenshot: 'only-on-failure',
-    video: 'on-first-retry',
+    video: process.env.CI ? 'off' : 'on-first-retry',
   },
 
   projects: [

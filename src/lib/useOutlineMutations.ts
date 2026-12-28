@@ -95,7 +95,7 @@ export function useOutlineMutations({
         ? queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId))
         : await queryClient.fetchQuery({
             queryKey: QUERY_KEYS.chapters(bookId),
-            queryFn: () => fetchChapterList(bookId),
+            queryFn: () => fetchChapterList(bookId, queryClient),
           }));
       const title = getNextChapterTitle(list ?? []);
       const position = list?.length ?? 0;

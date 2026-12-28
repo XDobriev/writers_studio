@@ -277,4 +277,52 @@ describe('fetchChapterList — главы из очереди создания',
     });
     expect(await fetchChapterList('b1')).toEqual([]);
   });
+
+  // Ответ сервера снят до правки, а пришёл после: он затирал название прямо во время набора.
+  describe('правки этой вкладки, сделанные до ответа сервера', () => {
+    const old = { ...server, updated_at: 'v1', status: 'draft' } as ChapterMeta;
+    const setup = (rows: ChapterMeta[]) => {
+      const client = new QueryClient();
+      client.setQueryData(QUERY_KEYS.chapters('b1'), rows);
+      let answer!: (rows: ChapterMeta[]) => void;
+      vi.mocked(listChaptersMeta).mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+      return { client, answer: (list: ChapterMeta[]) => answer(list), list: fetchChapterList('b1', client) };
+    };
+    const asked = () => vi.waitFor(() => expect(listChaptersMeta).toHaveBeenCalled());
+    beforeEach(() => { vi.mocked(listChaptersMeta).mockReset(); });
+
+    it('набранное за время запроса остаётся, остальное берётся с сервера', async () => {
+      const { client, answer, list } = setup([old]);
+      await asked();
+      client.setQueryData(QUERY_KEYS.chapters('b1'), [{ ...old, title: 'Ночь у моря' }]);
+      answer([{ ...old, status: 'done', updated_at: 'v2' }]);
+      expect(await list).toEqual([{ ...old, title: 'Ночь у моря', status: 'done' }]);
+    });
+
+    it('набранное до запроса и ещё не отправленное остаётся', async () => {
+      await upsertOutboxItem({
+        id: offlineChapters.key('c1'), kind: 'chapter_update', entityId: 'c1', bookId: 'b1',
+        patch: { title: 'Ночь у моря' }, baseUpdatedAt: 'v1', queuedAt: 1,
+      });
+      const { answer, list } = setup([{ ...old, title: 'Ночь у моря' }]);
+      await asked();
+      answer([old]);
+      expect((await list)[0].title).toBe('Ночь у моря');
+    });
+
+    it('удалённая за время запроса глава не возвращается', async () => {
+      const { client, answer, list } = setup([old, { ...old, id: 'c2' }]);
+      await asked();
+      client.setQueryData(QUERY_KEYS.chapters('b1'), [old]);
+      answer([old, { ...old, id: 'c2' }]);
+      expect((await list).map((c) => c.id)).toEqual(['c1']);
+    });
+
+    it('без правок список целиком с сервера: чужое переименование видно', async () => {
+      const { answer, list } = setup([old]);
+      await asked();
+      answer([{ ...old, title: 'С другого устройства', updated_at: 'v2' }]);
+      expect((await list)[0]).toMatchObject({ title: 'С другого устройства', updated_at: 'v2' });
+    });
+  });
 });

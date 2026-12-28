@@ -4,6 +4,8 @@ import {
   useQuery,
   useInfiniteQuery,
   useIsRestoring,
+  useQueryClient,
+  type InfiniteData,
   type Query,
   type QueryClient,
 } from '@tanstack/react-query';
@@ -38,6 +40,7 @@ import { listDraftScenes, type DraftScene } from './draftScenes';
 import { listOutboxWithKeptDeletes, useOutboxBookItems } from './offlineStore';
 import { offlineArticles, offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
 import { DemoCastContext } from './demoCast';
+import { keepLocalEdits, readKeepingEdits } from './cacheMerge';
 
 const CHARACTERS_PAGE_SIZE = 50;
 
@@ -212,19 +215,25 @@ export function useBookOwnerIsPaid(bookId: string | undefined) {
 // Глава, ждущая создания или удаления, есть в очереди: перечитанный список не должен терять
 // созданную и возвращать удалённую до завершения фоновой синхронизации (B-61).
 // Очередь читается раньше сервера, чтобы глава, отправленная между чтениями, не пропала из обоих.
-export async function fetchChapterList(bookId: string): Promise<ChapterMeta[]> {
+// `client` — кэш этой вкладки: ответ не затирает название и статус, которые здесь только что правили.
+export async function fetchChapterList(bookId: string, client?: QueryClient): Promise<ChapterMeta[]> {
+  const cached = () => client?.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId));
+  const before = cached();
   const outbox = await listOutboxWithKeptDeletes(bookId, 'chapter_delete');
   const structural = outbox.filter((item) => item.kind === 'chapter_create' || item.kind === 'chapter_delete');
-  const rows = await listChaptersMeta(bookId);
+  const unsent = new Map(outbox.flatMap((item) => (item.kind === 'chapter_update' ? [[item.entityId, item.patch] as const] : [])));
+  const server = await listChaptersMeta(bookId);
+  const rows = keepLocalEdits(before, cached(), server, (id) => unsent.get(id));
   if (structural.length === 0) return rows;
   return offlineChapters.overlay(bookId, rows as Chapter[], structural)
     .map(({ content: _text, ...meta }) => meta);
 }
 
 export function useChapters(bookId: string | undefined) {
+  const client = useQueryClient();
   const query = useQuery<ChapterMeta[]>(makeQuery(
     bookId ? QUERY_KEYS.chapters(bookId) : ['chapters', null],
-    () => fetchChapterList(bookId!),
+    () => fetchChapterList(bookId!, client),
     60_000,
   ));
   const outbox = useOutboxBookItems(bookId);
@@ -256,10 +265,14 @@ const DEMO_QUERY_DONE = { isPending: false, isSuccess: true, status: 'success', 
 export function useCharacters(bookId: string | undefined) {
   // Демо: героев даёт контекст — ни запроса, ни outbox.
   const demo = useContext(DemoCastContext);
+  const client = useQueryClient();
   const result = useInfiniteQuery({
     queryKey: bookId ? QUERY_KEYS.characters(bookId) : ['characters', null],
     queryFn: ({ pageParam }: { pageParam: number }) =>
-      listCharactersPage(bookId!, pageParam, pageParam + CHARACTERS_PAGE_SIZE - 1),
+      readKeepingEdits(
+        () => client.getQueryData<InfiniteData<Character[]>>(QUERY_KEYS.characters(bookId!))?.pages.flat(),
+        () => listCharactersPage(bookId!, pageParam, pageParam + CHARACTERS_PAGE_SIZE - 1),
+      ),
     initialPageParam: 0,
     getNextPageParam: (lastPage: Character[], allPages: Character[][]) =>
       lastPage.length < CHARACTERS_PAGE_SIZE
@@ -306,9 +319,10 @@ async function fetchNotesWithOfflineOverlay(bookId: string): Promise<Note[]> {
 export function useNotes(bookId: string | undefined) {
   // Быстрый reload может восстановить кэш до последней записи persister.
   // Накладываем pending-заметки из outbox и при fetch, и поверх кэша.
+  const client = useQueryClient();
   const query = useQuery<Note[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.notes(bookId) : ['notes', null],
-    () => fetchNotesWithOfflineOverlay(bookId!),
+    () => readKeepingEdits(() => client.getQueryData<Note[]>(QUERY_KEYS.notes(bookId!)), () => fetchNotesWithOfflineOverlay(bookId!)),
     2 * 60_000,
   ), refetchOnMount: 'always' });
   const outbox = useOutboxBookItems(bookId);
@@ -370,9 +384,10 @@ export async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Pro
 export function useTimelineEvents(bookId: string | undefined) {
   // Быстрый reload может восстановить кэш до последней записи persister.
   // Накладываем pending-события из outbox и при fetch, и поверх кэша в офлайне.
+  const client = useQueryClient();
   const query = useQuery<TimelineEvent[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.timelineEvents(bookId) : ['timeline-events', null],
-    () => fetchTimelineEventsWithOfflineOverlay(bookId!),
+    () => readKeepingEdits(() => client.getQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId!)), () => fetchTimelineEventsWithOfflineOverlay(bookId!)),
     2 * 60_000,
   ), refetchOnMount: 'always' });
   const outbox = useOutboxBookItems(bookId);
@@ -390,9 +405,10 @@ async function fetchArticlesWithOfflineOverlay(bookId: string): Promise<Article[
 
 /** Статьи энциклопедии; неотправленные правки наложены так же, как у хронологии. */
 export function useArticles(bookId: string | undefined) {
+  const client = useQueryClient();
   const query = useQuery<Article[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.articles(bookId) : ['encyclopedia-articles', null],
-    () => fetchArticlesWithOfflineOverlay(bookId!),
+    () => readKeepingEdits(() => client.getQueryData<Article[]>(QUERY_KEYS.articles(bookId!)), () => fetchArticlesWithOfflineOverlay(bookId!)),
     2 * 60_000,
   ), refetchOnMount: 'always' });
   const outbox = useOutboxBookItems(bookId);
@@ -556,9 +572,10 @@ export function useCheckedOnOpen(
 /** Свободные сцены / черновики книги (F-13). */
 export function useDraftScenes(bookId: string | undefined) {
   // Список с текстами лежит в сохранённом кэше и отстаёт от набора: при открытии перечитываем.
+  const client = useQueryClient();
   const query = useQuery<DraftScene[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.draftScenes(bookId) : ['draft-scenes', null],
-    () => fetchDraftScenesWithOfflineOverlay(bookId!),
+    () => readKeepingEdits(() => client.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(bookId!)), () => fetchDraftScenesWithOfflineOverlay(bookId!)),
     60_000,
   ), refetchOnMount: 'always' });
   const outbox = useOutboxBookItems(bookId);

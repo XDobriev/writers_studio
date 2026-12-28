@@ -9,11 +9,13 @@ interface ActivityHeatmapProps {
   activityData: ActivityData | null;
   /** Статистика не придёт, пока нет сети. */
   offline?: boolean;
+  /** Статистика не загрузилась: показать причину и повтор вместо вечной «Загрузка…». */
+  onRetry?: () => void;
 }
 
 // Карточка «История активности» дашборда: heatmap по дням, столбцы по неделям,
 // легенда интенсивности и график накопленного объёма. Данные — из computeActivityData.
-export function ActivityHeatmap({ activityData, offline }: ActivityHeatmapProps) {
+export function ActivityHeatmap({ activityData, offline, onRetry }: ActivityHeatmapProps) {
   const { isMobile } = useResponsive();
   const hasActivity = activityData?.cells.some(c => c.delta > 0) ?? false;
   return (
@@ -40,7 +42,12 @@ export function ActivityHeatmap({ activityData, offline }: ActivityHeatmapProps)
 
       {!activityData || !hasActivity ? (
         <div style={{ color: 'var(--ink-3)', fontSize: 13, padding: '8px 0' }}>
-          {activityData ? 'Данных пока нет — начните писать, и здесь появится график активности.' : offline ? NOT_LOADED_OFFLINE : 'Загрузка…'}
+          {activityData ? 'Данных пока нет — начните писать, и здесь появится график активности.' : offline ? NOT_LOADED_OFFLINE : onRetry ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px' }}>
+              <span>Историю активности не удалось загрузить.</span>
+              <button type="button" className="btn btn--sm" onClick={onRetry}>Повторить</button>
+            </div>
+          ) : 'Загрузка…'}
         </div>
       ) : (() => {
         const visibleWeeks = isMobile ? MOBILE_WEEKS : HEATMAP_WEEKS;
