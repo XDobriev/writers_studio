@@ -485,6 +485,7 @@ export function Sidebar({
               <div className="sb-section" style={{ marginTop: 4 }}>
                 <button
                   type="button"
+                  className="sb-drafts-toggle"
                   onClick={() => setDraftsExpanded((v) => !v)}
                   aria-expanded={draftsExpanded}
                   style={{
@@ -561,17 +562,9 @@ export function Sidebar({
                             aria-label={`Действия с черновиком: ${d.title || 'Без названия'}`}
                             aria-haspopup="menu"
                             aria-expanded={draftMenuFor === d.id}
+                            className="sb-status-btn"
                             style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              width: 24,
-                              height: 24,
-                              margin: -4,
                               background: draftMenuFor === d.id ? 'var(--surface-2)' : 'none',
-                              border: 'none',
-                              cursor: 'pointer',
-                              borderRadius: 'var(--r-1)',
                               color: draftMenuFor === d.id ? 'var(--ink)' : 'var(--ink-3)',
                             }}
                           >

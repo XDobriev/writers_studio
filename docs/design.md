@@ -357,8 +357,10 @@ The toolbar is 44px tall, `oak-dark` background — the same as the main content
 
 - **Toolbar buttons:** 28px height, 5px horizontal padding, 4px radius. Transparent at rest; `oak-surface` on hover; `oak-surface-2` when active/on. `ink-secondary` text at rest; `ink` on hover.
 - **Separator:** 1px vertical rule, `oak-border-soft`, 18px tall, 2px margin each side.
-- **Min touch target (mobile):** 44×44px, enforced via `@media (max-width: 768px)`. A standalone text link or small button that must keep its size gets `.tap-area`: the tap area grows, the layout does not. Do not use it when another control sits closer than 44px centre to centre — the areas would overlap. A drag handle on a card that is itself a link takes the whole 44×44 corner on touch: a near miss must not open the card.
+- **Min touch target (phone and tablet):** 44×44px, enforced via `@media (max-width: 768px), (pointer: coarse)`. A standalone text link or small button that must keep its size gets `.tap-area`: the tap area grows, the layout does not. Do not use it when another control sits closer than 44px centre to centre — the areas would overlap. A drag handle on a card that is itself a link takes the whole 44×44 corner on touch: a near miss must not open the card.
 - **Narrow editor toolbar:** the four alignment buttons collapse into one «Выравнивание» menu when the full row no longer fits (container query on `.editor-toolbar`, `design-system.css`). A new button in this row raises the thresholds there by its width.
+- **Editor toolbar on a tablet:** with 44px buttons one row left only undo, redo and the paragraph style in view. When the primary pointer is a finger and the toolbar is narrower than 1100px, it takes two rows: search and modes on top, formatting below at full width (it scrolls sideways if still short). A phone held sideways (height below 600px) keeps one row.
+- **Section header on a tablet:** 57px instead of 45px, so a 44px button has space above and below.
 
 Keep the section title and primary action visible in the 44px toolbar row. In Notes and Corkboard, move the filter group below the title and action when the content panel narrows. Use the same selected background (`--surface-2`) and mobile touch target for section filters.
 
@@ -565,7 +567,7 @@ Dark warm charcoal, not pure black. All ink values carry a warm brown tint (hue 
 
 One scale, shared by CSS and `src/lib/useResponsive.ts`: **480 / 640 / 768 / 1024 / 1440** (`--bp-*` tokens are reference values; `@media` needs literals). "Below N" is always written `max-width: N-1px` (`479`, `639`, `767`, `1023`), so CSS and JS switch at the same pixel.
 
-**The Touch Target Exception.** Rules that enlarge controls to 44×44px use `max-width: 768px`, inclusive: a tablet in portrait (exactly 768px) keeps the desktop layout but is operated by finger. Layout changes use `767px`. The e2e test `section-toolbar.spec.ts` checks both sides of this edge.
+**The Touch Target Exception.** Rules that enlarge controls to 44×44px use `(max-width: 768px), (pointer: coarse)`: a tablet keeps the desktop layout at any width but is operated by finger. A laptop with a mouse keeps compact controls even if its screen is touch, because its primary pointer is fine. What only a tablet needs lives in one block at the end of `design-system.css` (`(pointer: coarse) and (min-width: 768px)`). Layout changes use `767px`. The e2e test `section-toolbar.spec.ts` checks both sides of this edge.
 
 **The iOS Field Rule.** iOS Safari zooms the page when a field with text below 16px gets focus, and does not zoom back. One rule in `design-system.css` (`@supports (-webkit-touch-callout: none)`, true only on iOS) sets every text field to 16px there; desktop and Android keep their sizes. A `textarea` whose text is meant to be larger gets the class `field-large`, otherwise the rule shrinks it to 16px.
 

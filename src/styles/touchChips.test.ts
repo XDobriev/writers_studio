@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 // (docs/design.md, Min touch target): иначе палец попадает в соседний ряд.
 // На Windows Git отдаёт файл с CRLF, а выражения ниже ищут \n.
 const css = readFileSync('src/styles/design-system.css', 'utf8').replace(/\r\n/g, '\n');
-const phone = [...css.matchAll(/@media \(max-width: 768px\) \{([\s\S]*?)\n\}/g)].map(([, body]) => body).join('\n');
+const phone = [...css.matchAll(/@media \(max-width: 768px\)(?:, \(pointer: coarse\))? \{([\s\S]*?)\n\}/g)].map(([, body]) => body).join('\n');
 
 describe('ряды кнопок-меток на телефоне', () => {
   it.each([
@@ -22,7 +22,7 @@ describe('ряды кнопок-меток на телефоне', () => {
   });
 
   it('пункты меню на телефоне 44 px', () => {
-    expect(css).toMatch(/@media \(max-width: 767px\) \{\n  \.ctx-item, \.sb-dropdown-item \{ min-height: 44px; \}/);
+    expect(css).toMatch(/@media \(max-width: 767px\), \(pointer: coarse\) \{\n  \.ctx-item, \.sb-dropdown-item \{ min-height: 44px; \}/);
   });
 
   it('окно «Поделиться прогрессом»: кнопки на телефоне 44 px, инлайновая высота их не сжимает', () => {
@@ -44,13 +44,13 @@ describe('ряды кнопок-меток на телефоне', () => {
   });
 
   it('окно «Ссылка» в редакторе на телефоне: кнопки 44 px', () => {
-    expect(css).toContain('@media (max-width: 767px) { .tb-link { --tap: 44px; } }');
+    expect(css).toContain('@media (max-width: 767px), (pointer: coarse) { .tb-link { --tap: 44px; } }');
     expect(css).toMatch(/\.tb-link__apply \{\s*flex: 1; height: var\(--tap\);/);
     expect(css).toMatch(/\.tb-link \.tb-icon-btn \{ width: var\(--tap\); height: var\(--tap\);/);
   });
 
   it('меню книги на телефоне: разделы, главы, статус и «Поделиться» 44 px', () => {
-    const menu = css.match(/@media \(max-width: 767px\) \{\n  \.ctx-item[\s\S]*?\n\}/)![0];
+    const menu = css.match(/@media \(max-width: 767px\), \(pointer: coarse\) \{\n  \.ctx-item[\s\S]*?\n\}/)![0];
     expect(menu).toContain('.sb-item, .sb-share-btn { min-height: 44px; }');
     expect(menu).toContain('.sb-section-add { width: 44px; height: 44px;');
     expect(menu).toContain('.sb-status-btn { width: 44px; height: 44px;');
@@ -67,7 +67,7 @@ describe('ряды кнопок-меток на телефоне', () => {
   });
 
   it('окно настроек на телефоне: вкладки, шрифты и выход 44 px', () => {
-    const settings = css.match(/@media \(max-width: 767px\) \{\n  \.settings-tabs [\s\S]*?\n\}/)![0];
+    const settings = css.match(/@media \(max-width: 767px\), \(pointer: coarse\) \{\n  \.settings-tabs [\s\S]*?\n\}/)![0];
     expect(settings).toContain('.settings-tabs [role="tab"] { min-height: 44px;');
     expect(settings).toContain('.settings-fonts button { height: 44px; }');
     expect(settings).toContain('.settings-signout-btn { min-height: 44px; }');
@@ -75,7 +75,7 @@ describe('ряды кнопок-меток на телефоне', () => {
   });
 
   it('палитра цвета текста на телефоне: цвет 44 px, шесть в ряд помещаются на экране 320 px', () => {
-    expect(css).toContain('@media (max-width: 767px) { .tb-palette { --swatch: 44px; } }');
+    expect(css).toContain('@media (max-width: 767px), (pointer: coarse) { .tb-palette { --swatch: 44px; } }');
     expect(css).toMatch(/\.tb-palette__colors button \{\s*width: var\(--swatch\); height: var\(--swatch\)/);
     const [, count, gap] = css.match(/\.tb-palette__colors \{[^}]*repeat\((\d), var\(--swatch\)\); gap: (\d)px/)!.map(Number);
     expect(count * 44 + (count - 1) * gap + 2 * 8 + 2).toBeLessThanOrEqual(320 - 2 * 8);
@@ -103,6 +103,23 @@ describe('ряды кнопок-меток на телефоне', () => {
     const touch = css.match(/@media \(pointer: coarse\) \{\n  \.map-card[\s\S]*?\n\}/)![0];
     expect(touch).toContain('.map-card :is(.inline-field, .map-popup-select, .map-popup-btn) { min-height: 44px; }');
     expect(touch).toMatch(/\.map-card__close \{ width: 44px; height: 44px;/);
+  });
+
+  it('планшет: общие кнопки, поля, меню книги и вкладки растут от пальца, а не только от ширины экрана', () => {
+    const touch = [...css.matchAll(/@media \(max-width: 76[78]px\), \(pointer: coarse\) \{([\s\S]*?)\n\}/g)].map(([, body]) => body).join('\n');
+    for (const rule of [
+      '.tb-btn { min-height: 44px; min-width: 44px; }',
+      '.btn    { min-height: 44px; }',
+      '.input:not(.input--sm) { min-height: 44px; }',
+      '.sb-item, .sb-share-btn { min-height: 44px; }',
+      '.export-view-tab, .export-fmt-btn, .book-preview-tab, .book-preview-nav-btn, .toggle-row { min-height: 44px; }',
+      '.char-tab { min-height: 44px; }',
+    ]) expect(touch).toContain(rule);
+  });
+
+  it('планшет: ряд форматирования не растягивает панель редактора, иначе режимы уезжают за край', () => {
+    const rows = css.match(/@container editor-toolbar \(max-width: 1099px\) \{[\s\S]*?\n  \}/)![0];
+    expect(rows).toMatch(/\.editor-toolbar__formatting \{[^}]*grid-row: 2; width: 0; min-width: 100%;/);
   });
 
   it('карта: список мест на планшете под палец, без подсказки про клавиши', () => {

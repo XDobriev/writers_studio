@@ -71,7 +71,7 @@ it('«найти в тексте» у персонажа на телефоне �
 });
 
 it('вкладки карточки персонажа на телефоне не ниже 44 px', () => {
-  expect(css).toMatch(/@media \(max-width: 768px\) \{\s*\.tap-area[\s\S]*?\.char-tab \{ min-height: 44px; \}\s*\n\}/);
+  expect(css).toMatch(/@media \(max-width: 768px\), \(pointer: coarse\) \{\s*\.tap-area[\s\S]*?\.char-tab \{ min-height: 44px; \}\s*\n\}/);
 });
 
 it('крестик удаления версии: 24×24 мышью и 44 px на телефоне', () => {

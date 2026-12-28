@@ -58,6 +58,9 @@
 .fh-toast { position: fixed; left: 50%; bottom: calc(100px + var(--cookie-banner-space, 0px)); z-index: 6; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 14px 18px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-3); font-size: var(--fs-md); line-height: 1.5; }
 .fh-toast[data-shown='false'] { visibility: hidden; }
 
+@media (pointer: coarse) {
+  .fh-link:not(.fh-link--accent), .fh-fix select, .fh-chapter select { min-height: 44px; }
+}
 @media (max-width: 700px) {
   .fh-page { padding: 28px 16px calc(200px + var(--cookie-banner-space, 0px)); }
   .fh-title { font-size: var(--fs-display-sm); }
