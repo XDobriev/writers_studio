@@ -64,19 +64,35 @@ test('demo keeps the draft while the visitor looks at characters and the map', a
   await expect(editor).toContainText('Локальный черновик');
 });
 
-test('demo opens a chapter and a new chapter from the menu beside the map', async ({ page }) => {
+test('demo opens a chapter from the menu beside the map, where chapters are read-only', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/demo?view=map');
   const chapters = page.getByRole('navigation', { name: 'Главы книги' });
+  await expect(chapters.getByText('Тишина в Корне')).toBeVisible();
+  await expect(chapters.getByRole('button', { name: /Новая глава|Статус главы/ })).toHaveCount(0);
   await chapters.getByText('Письмо из Корны').click();
   await expect(page).toHaveURL(/\/demo$/);
   await expect(page.locator('.tiptap')).toBeVisible();
   await expect(chapters.locator('.sb-item--on')).toContainText('Письмо из Корны');
+});
 
-  await page.goto('/demo?view=map');
-  await chapters.getByText('Новая глава').click();
-  await expect(page).toHaveURL(/\/demo$/);
+test('demo keeps keyboard focus in the menu and moves it into an opened chapter', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/demo');
   await expect(page.locator('.tiptap')).toBeVisible();
+  const sections = page.getByRole('navigation', { name: 'Разделы книги' });
+  for (const name of ['Персонажи', 'Карта мира', 'Манускрипт', 'Карта мира']) {
+    await sections.getByRole('link', { name }).press('Enter');
+    await expect(sections.locator('[aria-current="page"]')).toHaveText(name);
+    await expect(sections.getByRole('link', { name })).toBeFocused();
+  }
+  // Два нажатия подряд, пока первый переход ещё идёт.
+  await sections.getByRole('link', { name: 'Манускрипт' }).press('Enter');
+  await sections.getByRole('link', { name: 'Карта мира' }).press('Enter');
+  await expect(sections.locator('[aria-current="page"]')).toHaveText('Карта мира');
+  await expect(sections.getByRole('link', { name: 'Карта мира' })).toBeFocused();
+  await page.getByRole('navigation', { name: 'Главы книги' }).getByRole('button', { name: 'Письмо из Корны' }).press('Enter');
+  await expect(page.locator('.tiptap')).toBeFocused();
 });
 
 for (const view of ['characters', 'map']) {
@@ -93,7 +109,7 @@ for (const view of ['characters', 'map']) {
   });
 }
 
-for (const [width, height] of [[320, 454], [320, 568], [667, 375]]) {
+for (const [width, height] of [[320, 454], [320, 568], [667, 375], [820, 1180], [1023, 768]]) {
   test(`demo map keeps every place clear of the hint and road names (${width}×${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/demo?view=map');

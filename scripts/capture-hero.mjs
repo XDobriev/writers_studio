@@ -45,7 +45,10 @@ async function openDemo(options) {
       if (!item.hasAttribute('aria-current')) item.querySelector('.sb-item-title').style.color = 'var(--ink-2)';
       nav.append(item);
     }
-    nav.querySelector('.sb-demo-closed').remove();
+    const closed = nav.querySelector('.sb-demo-closed');
+    const missed = closed.querySelector('a');
+    if (missed) throw new Error(`Раздела «${missed.textContent}» нет в списке: он пропал бы со снимка`);
+    closed.remove();
   }, ['Дэшборд', 'Манускрипт', 'Персонажи', 'Хронология', 'Энциклопедия', 'Заметки', 'Структура', 'Карта мира']);
   return { context, page, name };
 }

@@ -16,8 +16,9 @@ import {
 import { isNetworkFailure, useOnlineStatus } from './useOnlineStatus';
 
 /** Подтверждение удаления главы: в структуре, на доске и в боковой панели. */
-export function deleteChapterQuestion(title: string): string {
-  return `Удалить главу ${displayQuote(quoteStart(title, 60) || 'Без названия')}? Её можно вернуть из корзины в течение 30 дней.`;
+export function deleteChapterQuestion(title: string, demo = false): string {
+  const question = `Удалить главу ${displayQuote(quoteStart(title, 60) || 'Без названия')}?`;
+  return demo ? `${question} В демо корзины нет.` : `${question} Её можно вернуть из корзины в течение 30 дней.`;
 }
 
 export interface DeletedChapter {

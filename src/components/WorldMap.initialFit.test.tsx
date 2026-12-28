@@ -7,8 +7,9 @@ import { WorldMap } from './WorldMap';
 import type { Location } from '../lib/locations';
 
 let mockMobile = false;
+let mockTablet = false;
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
-vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: mockMobile }) }));
+vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: mockMobile, isTablet: mockMobile || mockTablet }) }));
 
 const loc = (id: string, x: number): Location =>
   ({ id, name: id, type: 'city', x, y: 0.5, role: '', description: '', size: 1 }) as unknown as Location;
@@ -26,6 +27,7 @@ beforeAll(() => {
 });
 afterEach(() => {
   mockMobile = false;
+  mockTablet = false;
   observers.length = 0;
   act(() => root.unmount());
   host.remove();
@@ -104,6 +106,14 @@ describe('WorldMap: начальный масштаб (B-27)', () => {
     expect(x + 0.08 * 1600 * scale).toBeGreaterThan(0);
     expect(x + 0.92 * 1600 * scale).toBeLessThan(320);
     expect(y + 0.5 * 900 * scale + 17 * scale + 12).toBeLessThan(333 - 16 - 42); // подсказка в две строки
+  });
+
+  it('в режиме чтения на планшете рядом с меню вписывает места, а не всю карту с полями', () => {
+    mockTablet = true;
+    const { x, scale } = renderWithBox(374, 1136, false, true);
+    expect(scale).toBeGreaterThan((374 / 1600) * 0.85);
+    expect(x + 0.08 * 1600 * scale).toBeGreaterThan(0);
+    expect(x + 0.92 * 1600 * scale).toBeLessThan(374);
   });
 
   // Шрифт загрузился — кнопки над картой перенеслись, холст стал ниже; то же при повороте телефона.

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EditorHybrid } from '../components/EditorHybrid';
 import { DemoBanner } from '../components/DemoBanner';
@@ -90,7 +90,7 @@ const CLOSED_SECTIONS: Record<string, { title: string; text: string }> = {
   '': { title: 'Дэшборд', text: 'Обзор книги: сколько написано, цель и глава, с которой продолжить.' },
   outline: { title: 'Структура', text: 'Все главы с синопсисами и статусами. Порядок меняется перетаскиванием.' },
   timeline: { title: 'Хронология', text: 'События истории по порядку, списком или лентой. Событие можно привязать к главе.' },
-  encyclopedia: { title: 'Энциклопедия', text: 'Статьи о том, что важно помнить. Слово из статьи подсвечивается в тексте главы.' },
+  encyclopedia: { title: 'Энциклопедия', text: 'Статьи о том, что важно помнить. Название статьи подсвечивается в тексте главы, описание открывается по наведению.' },
   notes: { title: 'Заметки', text: 'Идеи, вопросы и задачи по всей книге или по отдельной главе, с поиском.' },
 };
 const OTHER_SECTION = { title: 'Раздел доступен в студии', text: 'В демо открыты рукопись, персонажи и карта мира. Остальное — в своей книге, после бесплатной регистрации.' };
@@ -154,6 +154,7 @@ export default function Demo() {
   const [chapters, setChapters] = useState<ChapterMeta[]>(INITIAL_CHAPTERS);
   const [contentMap, setContentMap] = useState<Record<string, string>>(INITIAL_CONTENT);
   const [activeId, setActiveId] = useState<string>(demoChapterId(1));
+  const [openedByKeyboard, setOpenedByKeyboard] = useState<string | null>(null);
 
   const setDemoView = useCallback((
     view: DemoView,
@@ -167,8 +168,17 @@ export default function Demo() {
     } else if (view === 'map' && opts?.locId) {
       next.set('loc', opts.locId);
     }
+    setOpenedByKeyboard(null);
     setSearchParams(next, { replace: false });
   }, [setSearchParams]);
+
+  // У редактора и у разделов рядом с ним разные экземпляры меню: фокус с клавиатуры переносим сами.
+  // Признак не сбрасывается после переноса: при двух быстрых нажатиях раздел сменится дважды.
+  const keepMenuFocus = useRef(false);
+  useEffect(() => {
+    if (!keepMenuFocus.current) return;
+    document.querySelector<HTMLElement>('.demo-shell nav [aria-current="page"]')?.focus();
+  }, [activeView]);
 
   const activeChapter = chapters.find((c) => c.id === activeId) ?? null;
   const activeContent = contentMap[activeId] ?? '';
@@ -223,6 +233,8 @@ export default function Demo() {
     if (target) {
       e.preventDefault();
       e.stopPropagation();
+      // Enter даёт click без счётчика (detail 0), мышь и касание — с ним.
+      keepMenuFocus.current = e.detail === 0;
       setDemoView(target.view, target);
       return;
     }
@@ -250,6 +262,7 @@ export default function Demo() {
     if (path) {
       const target = parseDemoTarget(path);
       if (target) {
+        keepMenuFocus.current = false;
         setDemoView(target.view, target);
         return;
       }
@@ -298,10 +311,12 @@ export default function Demo() {
 
   const openChapterFromWorld = useCallback((chapterId: string) => {
     setActiveId(chapterId);
+    keepMenuFocus.current = false;
     setDemoView('editor');
   }, [setDemoView]);
 
-  // В «Персонажах» и на карте то же меню, что и у редактора. На телефоне разделы переключает полоса сверху.
+  // В «Персонажах» и на карте то же меню, что и у редактора, но главы там только открываются: это режим чтения.
+  // На телефоне разделы переключает полоса сверху.
   const worldSidebar = activeView !== 'editor' && !isMobile && (
     <div style={{ width: 260, flexShrink: 0, minHeight: 0 }}>
       <Sidebar
@@ -309,14 +324,7 @@ export default function Demo() {
         demoSection={activeView}
         book={DEMO_BOOK}
         chapters={chapters}
-        chapterActions={{
-          ...chapterActions,
-          onSelectChapter: openChapterFromWorld,
-          onCreateChapter: () => {
-            chapterActions.onCreateChapter?.();
-            setDemoView('editor');
-          },
-        }}
+        chapterActions={{ onSelectChapter: openChapterFromWorld, onOpenedByKeyboard: setOpenedByKeyboard }}
       />
     </div>
   );
@@ -357,6 +365,7 @@ export default function Demo() {
           ) : (
             <EditorHybrid
               demo
+              openedByKeyboard={openedByKeyboard}
               book={DEMO_BOOK}
               chapters={chapters}
               activeChapter={activeChapter}

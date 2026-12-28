@@ -55,7 +55,7 @@ export function SidebarNav({ bookId, demoSection }: SidebarNavProps) {
       );
     }
     return (
-      <Link key={label} to={href} className={cls} style={style} aria-current={on ? (onCorkboard ? 'location' : 'page') : undefined}>
+      <Link key={label} to={href} className={cls} style={style} aria-current={on ? (onCorkboard ? 'location' : 'page') : undefined} aria-haspopup={locked ? 'dialog' : undefined}>
         {inner}
       </Link>
     );

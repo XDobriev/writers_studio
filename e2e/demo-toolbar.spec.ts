@@ -69,8 +69,18 @@ test('demo explains notes instead of leaving for signup with the draft lost', as
   const editor = page.locator('.tiptap');
   await editor.press('End');
   await page.keyboard.insertText('Локальный черновик');
+  const dialog = page.getByRole('dialog', { name: 'Заметки' });
   await page.locator('.btn--primary', { hasText: 'Добавить заметку' }).click();
-  await page.getByRole('dialog', { name: 'Заметки' }).getByRole('button', { name: 'Продолжить в демо' }).click();
+  await dialog.getByRole('button', { name: 'Продолжить в демо' }).click();
+  // Alt+N открывал форму, и «Сохранить» отправляло заметку в базу.
+  for (let i = 0; i < 2; i++) {
+    await expect(dialog).toBeHidden();
+    await editor.press('Alt+n');
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press('Escape');
+  }
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.rp textarea, aside textarea')).toHaveCount(0);
   await expect(page).toHaveURL(/\/demo$/);
   await expect(editor).toContainText('Локальный черновик');
 });

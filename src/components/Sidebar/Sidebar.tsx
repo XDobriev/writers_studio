@@ -422,7 +422,7 @@ export function Sidebar({
                                 deleteConfirmFor === c.id ? (
                                   <div style={{ padding: '6px 8px' }}>
                                     <div style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 8, lineHeight: 1.4, maxWidth: 360, overflowWrap: 'anywhere' }}>
-                                      {deleteChapterQuestion(c.title)}
+                                      {deleteChapterQuestion(c.title, demo)}
                                     </div>
                                     <div className="inline-confirm">
                                       <button
