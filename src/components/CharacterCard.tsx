@@ -115,6 +115,7 @@ export function CharacterCard({ character, onOpen, style, onMouseEnter, onMouseL
 
       <button
         type="button"
+        className="tap-area"
         onClick={onOpen}
         style={{
           background: 'none',

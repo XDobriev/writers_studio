@@ -143,7 +143,7 @@ export function TimelineEventCard({
           onChange={onTitleChange}
           placeholder="Событие"
           aria-label="Название события"
-          className="inline-field inline-field--bare"
+          className="tl-event-title inline-field inline-field--bare"
           style={{
             width: '100%',
             font: '500 var(--fs-title) var(--font-serif)',

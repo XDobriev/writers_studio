@@ -823,6 +823,7 @@ export function EditorHybrid({
               Фокус — чистый лист без боковых панелей. Для структуры и заметок переключитесь в другой режим, выход — Esc.
             </span>
             <button
+              className="tap-area"
               onClick={dismissPageHint}
               style={{
                 background: 'transparent',

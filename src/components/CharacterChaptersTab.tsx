@@ -60,7 +60,7 @@ export function CharacterChaptersTab({ characterId, characterIndex, onNavigate }
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {povRows.map((cc) => (
-              <button key={cc.id} type="button" onClick={() => onNavigate(cc.chapter_id)} style={povStyle}>
+              <button key={cc.id} type="button" className="chapter-row" onClick={() => onNavigate(cc.chapter_id)} style={povStyle}>
                 <span style={titleStyle}>{cc.chapters?.title || 'Без названия'}</span>
                 {cc.auto_detected && (
                   <span style={{ font: '400 var(--fs-meta) var(--font-ui)', color: 'var(--ink-3)', flexShrink: 0 }}>(авто)</span>

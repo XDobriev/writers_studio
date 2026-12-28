@@ -456,7 +456,7 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   font: 400 var(--fs-sm)/1.4 var(--font-ui); color: var(--ink-3);
 }
-@media (max-width: 767px) { .sb-own-book .btn { min-height: 44px; } }
+@media (max-width: 767px), (pointer: coarse) { .sb-own-book .btn { min-height: 44px; } }
 .sb-foot {
   padding: 12px 14px;
   border: none;
@@ -722,8 +722,8 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
     padding-inline: 4px;
   }
 }
-/* Цели касания включая 768px: iPad вертикально — десктопная раскладка, но палец. */
-@media (max-width: 768px) {
+/* Цели касания: телефон и любой экран, где основной указатель — палец (планшет шире 768px с десктопной раскладкой). */
+@media (max-width: 768px), (pointer: coarse) {
   .collection-toolbar__action, .workspace-toolbar .btn { min-width: 44px; min-height: 44px; }
   .tb-btn { min-height: 44px; min-width: 44px; }
   .btn    { min-height: 44px; }
@@ -1492,7 +1492,7 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
 .book-search__del { text-decoration: line-through; color: var(--ink-3); }
 .book-search__ins { margin-left: 4px; padding: 0 2px; background: var(--accent-soft); color: var(--ink); text-decoration: none; border-radius: 2px; }
 .book-search__body > .btn { margin: 8px; }
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .book-search__hit { min-height: 44px; }
   .book-search__check-wrap { min-width: 44px; min-height: 44px; padding: 0; }
   .book-search__select-all { min-width: 44px; min-height: 44px; padding: 0 8px; margin-right: -8px; display: inline-flex; align-items: center; justify-content: flex-end; }
@@ -2332,7 +2332,7 @@ select.input {
   background: color-mix(in oklch, currentColor 14%, transparent); border: none; color: inherit; font-size: var(--fs-sm);
 }
 .save-banner__btn:hover { background: color-mix(in oklch, currentColor 24%, transparent); }
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .save-banner__btn { min-height: 44px; min-width: 44px; }
 }
 .error-banner--sm { gap: 8px; padding: 6px 10px; border-radius: var(--r-6); font-size: var(--fs-sm); }
@@ -2481,7 +2481,7 @@ select.input {
 .letters-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .letters-settings__title { margin: 0; font: 400 var(--fs-sm) var(--font-ui); color: var(--ink-3); }
 .letters-settings .letters-form { width: 100%; margin-top: 0; }
-@media (max-width: 767px) { .letters-form__agree { padding: 11px 0; } }
+@media (max-width: 767px), (pointer: coarse) { .letters-form__agree { padding: 11px 0; } }
 
 /* ── Input hint text (below form fields) ── */
 .input-hint {
@@ -2516,7 +2516,7 @@ select.input {
   transition: border-color 0.13s, background 0.12s, color 0.12s;
 }
 .settings-fonts [aria-pressed="true"] { color: var(--ink); background: var(--accent-soft); border-color: var(--accent); }
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .settings-tabs { padding-top: 0; }
   .settings-tabs [role="tab"] { min-height: 44px; padding-bottom: 0; }
   .settings-fonts { gap: 8px; }
@@ -2614,7 +2614,7 @@ select.input {
   width: var(--swatch); height: var(--swatch); padding: 0; cursor: pointer;
   border: 1px solid oklch(0 0 0 / 0.15); border-radius: 5px;
 }
-@media (max-width: 767px) { .tb-palette { --swatch: 44px; } }
+@media (max-width: 767px), (pointer: coarse) { .tb-palette { --swatch: 44px; } }
 
 /* ── Кнопки окна «Ссылка» ── */
 .tb-link { --tap: 28px; display: flex; gap: 4px; }
@@ -2623,7 +2623,7 @@ select.input {
   background: var(--accent-deep); color: var(--on-accent); font-size: var(--fs-sm); font-weight: 500;
 }
 .tb-link .tb-icon-btn { width: var(--tap); height: var(--tap); border: 1px solid var(--border-soft); border-radius: var(--r-6); color: var(--ink-2); }
-@media (max-width: 767px) { .tb-link { --tap: 44px; } }
+@media (max-width: 767px), (pointer: coarse) { .tb-link { --tap: 44px; } }
 
 /* ── POV pill trigger button (empty "+POV" and multi-POV stacked) ── */
 .pov-pill {
@@ -3130,7 +3130,7 @@ select.input {
 
 /* «Экспорт» пальцем: 44 px по высоте, как во всём приложении (design.md, §10) */
 .export-lang-btn::after { content: ''; position: absolute; inset: 0; } /* нажимается вся карточка «Язык» */
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .export-view-tab, .export-fmt-btn, .book-preview-tab, .book-preview-nav-btn, .toggle-row { min-height: 44px; }
   .export-fmt-btn, .book-preview-tab, .book-preview-nav-btn { min-width: 44px; }
 }
@@ -3391,7 +3391,7 @@ select.input {
 .ctx-item--danger:hover { background: color-mix(in oklch, var(--danger) 8%, var(--surface-2)); }
 
 /* Пункты меню на телефоне: соседние «Без номера» и «Удалить главу» стояли через 27 px, палец попадал не туда. */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .ctx-item, .sb-dropdown-item { min-height: 44px; }
   /* Меню книги: разделы и главы шли через 34 px. Отрицательные поля держат значки на прежних местах. */
   .sb-item, .sb-share-btn { min-height: 44px; }
@@ -3779,7 +3779,7 @@ select.input {
 .demo-banner__cta { flex-shrink: 0; margin-left: auto; }
 /* На мобилке .btn тянется до 44px (touch target) — полоса выше, чтобы кнопка не упиралась в края */
 /* Цели касания включая 768px: iPad вертикально — десктопная раскладка, но палец. */
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .demo-banner { height: 58px; }
 }
 @media (max-width: 479px) {
@@ -3919,7 +3919,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   color: var(--ink-2);
 }
 /* Цели касания включая 768px: iPad вертикально — десктопная раскладка, но палец. */
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .checklist-dismiss { min-height: 44px; min-width: 44px; }
 }
 
@@ -4610,7 +4610,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .tiptap img { display: block; max-width: 100%; height: auto; margin: 1em auto; }
 .tiptap img.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Мелкая текстовая ссылка: на телефоне область касания 44 px, вид и вёрстка не меняются. */
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .tap-area { position: relative; }
   .tap-area::after {
     content: ''; position: absolute; top: 50%; left: 50%;
@@ -5010,3 +5010,46 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 }
 .loc-card__open { margin-top: 10px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--accent); font: 500 var(--fs-label) var(--font-mono); letter-spacing: 0.06em; }
 .loc-card__open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── Планшет: раскладка десктопная, но нажимают пальцем ──
+   Здесь только то, чему мало общих правил выше: чего на телефоне нет или что там решено раскладкой. */
+@media (pointer: coarse) and (min-width: 768px) {
+  /* Шапка раздела: кнопке 44 px нужны поля, иначе она упирается в верх экрана и нижнюю линию. */
+  main > .tb, main > div > .tb, .workspace-toolbar { min-height: 57px; }
+  .collection-toolbar { padding-block: 6px; }
+  .sb-head > a:first-child { min-height: 44px; }
+  .sb-tab { height: 44px; }
+  .bubble-btn { width: 44px; height: 44px; }
+  .tb-search, .notes-toolbar .collection-toolbar__search { height: 44px; }
+  .tb-search__input { height: 100%; }
+  .na-chips { gap: 8px; }
+  .na-chips .chip, .na-own { height: 36px; }
+  .tl-event-title { min-height: 44px; }
+  .status { height: calc(45px + env(safe-area-inset-bottom, 0px)); }
+  .status-icon-btn { width: 44px; height: 44px; margin: 0 -10px 0 -4px; }
+  .profile-back { min-height: 44px; }
+  .profile-avatar-link { min-height: 44px; }
+}
+/* Правая панель редактора и карточки в тексте: на телефоне и планшете они одинаковые. */
+@media (pointer: coarse) {
+  .rp-tab { height: 44px; }
+  .rp-tab--on::after { bottom: 0; }
+  .rp-member-btn, .rp-rel { min-height: 44px; }
+  .rp-character-remove { width: 44px; height: 44px; }
+  .rp-chapter-select { height: 44px; }
+  .status-font-item, .chapter-row { min-height: 44px; }
+  .loc-card__open { min-height: 44px; margin: 0 0 -12px; }
+  .sb-drafts-toggle { min-height: 44px; margin: -8px 0; }
+}
+/* С кнопками 44 px панель редактора не помещалась в строку, и «Жирный» уезжал за край. Режимы встают
+   отдельным рядом, форматирование получает всю ширину. На лежащем телефоне высоты на второй ряд нет. */
+@media (pointer: coarse) and (min-width: 768px) and (min-height: 600px) {
+  @container editor-toolbar (max-width: 1099px) {
+    .editor-toolbar__modes { grid-column: 1 / -1; grid-row: 1; }
+    /* width: 0 — ряд прокручивается внутри, а не растягивает сетку: иначе режимы уезжают за край экрана. */
+    .editor-toolbar__formatting { grid-column: 1 / -1; grid-row: 2; width: 0; min-width: 100%; }
+    .editor-toolbar__formatting > .tb { justify-content: safe center; }
+    .editor-toolbar .tb-align { display: none; }
+    .editor-toolbar .tb-btn.tb-align-menu { display: inline-flex; }
+  }
+}
