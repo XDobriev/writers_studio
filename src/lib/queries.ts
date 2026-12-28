@@ -8,6 +8,8 @@ import {
   type InfiniteData,
   type Query,
   type QueryClient,
+  type QueryKey,
+  type QueryPersister,
 } from '@tanstack/react-query';
 import { getBook, listBooks, listWritingSnapshots, getBookContentCounts, listSeries, type BookContentCounts, type Series } from './books';
 import { getProfile, getRegistrationOpen, type Profile } from './profiles';
@@ -262,17 +264,39 @@ export function useChapterContent(chapterId: string | undefined, bookId?: string
 /** В демо запрос выключен, а данные уже есть: статус должен говорить то же самое. */
 const DEMO_QUERY_DONE = { isPending: false, isSuccess: true, status: 'success', error: null } as const;
 
+/**
+ * Обёртка всего постраничного запроса (опция `persister`), а не одной страницы. Прежние страницы React Query
+ * берёт из снимка, сделанного до запроса, и склеивает уже после `queryFn`: оттуда правку, сделанную
+ * за время запроса, не спасти (B-69).
+ */
+const keepEditsAcrossPages: QueryPersister<Character[], QueryKey, number> = async (load, context, query) => {
+  type Pages = InfiniteData<Character[], number>;
+  const cached = () => query.state.data as Pages | undefined;
+  const before = cached()?.pages.flat();
+  const addsPage = Boolean(query.state.fetchMeta?.fetchMore);
+  // Типы описывают загрузку одной страницы, а для постраничного запроса сюда приходит сборка всего списка.
+  const loaded = await (load as unknown as (ctx: typeof context) => Promise<Pages>)(context);
+  const now = cached();
+  if (!now) return loaded as unknown as Character[];
+  const known = now.pages.length;
+  const pages = addsPage
+    // Прежние страницы сервер не перечитывал: в кэше они не старее снимка.
+    ? [...now.pages, ...loaded.pages.slice(known)]
+    : loaded.pages.map((page) => keepLocalEdits(before, now.pages.flat(), page));
+  return { ...loaded, pages } as unknown as Character[];
+};
+
 export function useCharacters(bookId: string | undefined) {
   // Демо: героев даёт контекст — ни запроса, ни outbox.
   const demo = useContext(DemoCastContext);
-  const client = useQueryClient();
+  const queryKey: QueryKey = bookId ? QUERY_KEYS.characters(bookId) : ['characters', null];
   const result = useInfiniteQuery({
-    queryKey: bookId ? QUERY_KEYS.characters(bookId) : ['characters', null],
+    queryKey,
     queryFn: ({ pageParam }: { pageParam: number }) =>
-      readKeepingEdits(
-        () => client.getQueryData<InfiniteData<Character[]>>(QUERY_KEYS.characters(bookId!))?.pages.flat(),
-        () => listCharactersPage(bookId!, pageParam, pageParam + CHARACTERS_PAGE_SIZE - 1),
-      ),
+      listCharactersPage(bookId!, pageParam, pageParam + CHARACTERS_PAGE_SIZE - 1),
+    persister: keepEditsAcrossPages,
+    // С `persister` React Query сам переходит на 'offlineFirst': без сети список падал бы с ошибкой, а не ждал её.
+    networkMode: 'online',
     initialPageParam: 0,
     getNextPageParam: (lastPage: Character[], allPages: Character[][]) =>
       lastPage.length < CHARACTERS_PAGE_SIZE
