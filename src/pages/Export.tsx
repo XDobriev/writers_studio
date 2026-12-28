@@ -493,7 +493,7 @@ export default function Export() {
             <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 12 }}>Включить</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 12 }}>
               <ToggleRow
-                label={`Все ${chapters.length} ${plural(chapters.length, 'глава', 'главы', 'глав')} (готовых: ${doneCnt} из ${chapters.length})`}
+                label={`Все главы (готовых: ${doneCnt} из ${chapters.length})`}
                 hint={doneOnly ? `— только готовые (${doneCnt})` : undefined}
                 isOn={!doneOnly}
                 onChange={(v) => setDoneOnly(!v)}
