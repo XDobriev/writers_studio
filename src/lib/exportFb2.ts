@@ -173,6 +173,9 @@ function authorToFb2(author: string | null | undefined): string {
  * genre+, author+, book-title, annotation?, keywords?, date?, coverpage?, lang, src-lang?, translator*, sequence*.
  * document-info: author+, program-used?, date, …, id, version.
  */
+/** Не XML: по типу XML Android дописывает расширение и сохраняет «книга.fb2.xml». */
+export const FB2_MIME = 'application/octet-stream';
+
 export function buildFb2Doc(book: EbookSource, chapters: EbookChapter[], opts: BuildOpts): string {
   const mapSection = opts.mapImage
     ? `\n<section>\n<title><p>Карта мира</p></title>\n<image l:href="#map-img"/>\n<empty-line/>\n</section>`

@@ -328,6 +328,18 @@ describe('Export page: что теряется в текстовых форма�
   beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 }))); });
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  it('FB2 уходит без типа XML: иначе Android сохранит «книга.fb2.xml»', async () => {
+    vi.mocked(downloadText).mockClear();
+    vi.mocked(listChapters).mockResolvedValue([{ ...dummyChapters[0], content: '<p>Текст</p>' }] as unknown as Chapter[]);
+    mockProfile = { ...mockProfile!, plan: 'pro' };
+    const el = mount();
+    act(() => { [...el.querySelectorAll<HTMLButtonElement>('.export-fmt-card')].find((b) => b.textContent?.includes('FB2'))!.click(); });
+    await download(el);
+    await vi.waitFor(() => expect(downloadText).toHaveBeenCalled());
+    expect(vi.mocked(downloadText).mock.calls[0].slice(1)).toEqual(['application/octet-stream', expect.stringMatching(/\.fb2$/)]);
+    vi.mocked(downloadText).mockClear();
+  });
+
   it('Markdown без картинок — один файл .md', async () => {
     vi.mocked(listChapters).mockResolvedValue([{ ...dummyChapters[0], content: '<p>Текст</p>' }] as unknown as Chapter[]);
     const el = mount();

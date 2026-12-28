@@ -109,5 +109,8 @@
 @media (pointer: coarse) {
   .conv .conv__desk .tb { height: auto; padding-block: 4px; }
   .conv :is(.sb-item, .book-preview-toc-row, .conv__desk .tb-btn) { min-height: 44px; }
+  .conv .conv__mode .input { height: 44px; }
+  .conv .status { height: auto; min-height: 48px; }
+  .conv .conv__other { min-height: 44px; }
 }
 @media (pointer: coarse) and (min-width: 768px) { .conv .conv__step .tb-btn { min-width: 44px; } }

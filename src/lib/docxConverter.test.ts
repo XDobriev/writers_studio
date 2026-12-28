@@ -84,6 +84,8 @@ describe('сборка файлов', () => {
     const file = await book.build('fb2', { title: 'Архив', author: 'А. Корвин', chapters: book.chapters, cover });
     const doc = await xml(file.blob);
     expect(file.name).toBe('архив.fb2');
+    // С типом XML Android сохраняет «архив.fb2.xml».
+    expect(file.blob.type).toBe('application/octet-stream');
     expect(file.lostImages).toBe(0);
     expect(doc.querySelector('book-title')?.textContent).toBe('Архив');
     expect(doc.querySelector('title-info > author')?.textContent).toContain('Корвин');

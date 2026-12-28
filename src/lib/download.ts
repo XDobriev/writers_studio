@@ -7,5 +7,6 @@ export function triggerDownload(blob: Blob, filename: string) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Safari на iPhone читает файл после ответа на «Загрузить?»: рано отозванный адрес срывает скачивание.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
