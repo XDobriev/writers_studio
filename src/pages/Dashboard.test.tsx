@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -72,10 +72,6 @@ vi.mock('../components/CollaboratorsModal', () => ({
 
 vi.mock('../components/Sidebar/SidebarFoot', () => ({
   SidebarFoot: () => createElement('div', { 'data-testid': 'sidebar-foot' }),
-}));
-
-vi.mock('../components/ActivityHeatmap', () => ({
-  ActivityHeatmap: () => createElement('div', { 'data-testid': 'activity-heatmap' }),
 }));
 
 let uploadCover: ((f: File) => Promise<string | null>) | undefined;
@@ -275,6 +271,45 @@ describe('Dashboard — действия с главами в сайдбаре',
     expect(queryClient.getQueryState(queryKey)?.error).toBeTruthy();
     expect(container!.textContent).not.toContain('Ошибка загрузки');
     expect(charactersTile()).toBeTruthy();
+  });
+
+  it('статистика письма не пришла: главы на месте, причина и повтор — в карточке графика', async () => {
+    queryClient.removeQueries({ queryKey: QUERY_KEYS.writingSnapshots(BOOK_ID) });
+    listWritingSnapshotsMock.mockRejectedValue(new Error('сбой'));
+    mountDashboard();
+    await settle();
+    expect(container!.textContent).not.toContain('Ошибка загрузки');
+    expect(container!.querySelectorAll('aside.sb button[aria-label^="Статус главы"]').length).toBe(2);
+    expect(container!.textContent).toContain('Историю активности не удалось загрузить.');
+
+    listWritingSnapshotsMock.mockResolvedValue([]);
+    const retry = [...container!.querySelectorAll('button')].find((b) => b.textContent === 'Повторить')!;
+    act(() => retry.click());
+    await settle();
+    expect(container!.textContent).not.toContain('Историю активности не удалось загрузить.');
+    expect(container!.textContent).toContain('Данных пока нет');
+  });
+
+  it('статистика письма не пришла без сети: обещает появиться после подключения', async () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    onTestFinished(() => onLine.mockRestore());
+    queryClient.setDefaultOptions({ queries: { retry: false, networkMode: 'always' } });
+    queryClient.removeQueries({ queryKey: QUERY_KEYS.writingSnapshots(BOOK_ID) });
+    listWritingSnapshotsMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    mountDashboard();
+    await settle();
+    expect(container!.querySelector('aside.sb')).toBeTruthy();
+    expect(container!.textContent).toContain('Нет сети — появится после подключения.');
+  });
+
+  it('герои не пришли: главы на месте, а карточка не выдаёт сбой за пустую картотеку', async () => {
+    queryClient.removeQueries({ queryKey: QUERY_KEYS.characters(BOOK_ID) });
+    listCharactersPageMock.mockRejectedValue(new Error('сбой'));
+    mountDashboard();
+    await settle();
+    expect(container!.textContent).not.toContain('Ошибка загрузки');
+    expect(container!.querySelectorAll('aside.sb button[aria-label^="Статус главы"]').length).toBe(2);
+    expect(charactersTile()).toBe('Персонажей—не удалось загрузить—');
   });
 
   it('глав нет ни в кэше, ни на сервере: показывает ошибку', async () => {
