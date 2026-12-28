@@ -167,7 +167,7 @@ export function WorldMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const locationsRef = useRef(locations);
   locationsRef.current = locations;
-  const { isMobile, isTouch } = useResponsive();
+  const { isMobile, isTablet, isTouch } = useResponsive();
 
   // ── Pan / zoom state ─────────────────────────────────────────────────────
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -213,9 +213,10 @@ export function WorldMap({
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    // Читателю на телефоне (демо) нужны места, а не поля карты: вписываем их над подсказкой.
+    // Читателю на телефоне и планшете (демо) нужны места, а не поля карты: вписываем их над подсказкой.
+    // isTablet — всё уже 1024 px, телефон тоже.
     const fitView = (width: number, height: number) => {
-      if (readOnly && isMobile) {
+      if (readOnly && isTablet) {
         const places = locationsRef.current.flatMap(l => (l.x == null || l.y == null ? [] : [{ x: l.x, y: l.y, name: l.name }]));
         return fitPlaces(places, width, height - HINT_BOTTOM - HINT_PHONE_HEIGHT);
       }
@@ -244,7 +245,7 @@ export function WorldMap({
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [isMobile, readOnly]);
+  }, [isMobile, isTablet, readOnly]);
 
   // ── Wheel zoom ───────────────────────────────────────────────────────────
   useEffect(() => {

@@ -262,7 +262,8 @@ export function RightPanel({
     returnFocusRef.current = !inDrawer && active instanceof HTMLElement && active.closest('[contenteditable="true"]') ? active : null;
   };
   const openForm = () => {
-    if (demo) { navigate('/login?tab=signup'); return; }
+    // Окно, а не уход на регистрацию: там пропал бы текст, набранный в демо.
+    if (demo) { openSection(`/books/${bookId}/notes`); return; }
     rememberCursor();
     openedHere.current = true;
     patchForm({ open: true });
@@ -276,6 +277,12 @@ export function RightPanel({
   }, [draftKey]);
   useEffect(() => {
     if (!showNoteForm) return;
+    // Alt+N в демо: форма отправила бы заметку в базу. Флаг сбрасываем, чтобы клавиши сработали снова.
+    if (demo) {
+      openSection(`/books/${bookId}/notes`);
+      onNoteFormClose?.();
+      return;
+    }
     setActiveTab('notes');
     rememberCursor();
     openedHere.current = true;

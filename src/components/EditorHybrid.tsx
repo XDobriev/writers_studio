@@ -464,6 +464,8 @@ interface EditorHybridProps {
   versionToast?: boolean;
   /** Демо-режим на /demo: скрывает share (данные не сохраняются). */
   demo?: boolean;
+  /** Глава, которую открыли с клавиатуры ещё до появления редактора: курсор встанет в её текст (B-52). */
+  openedByKeyboard?: string | null;
 }
 
 export function EditorHybrid({
@@ -495,6 +497,7 @@ export function EditorHybrid({
   onRebase,
   versionToast = false,
   demo = false,
+  openedByKeyboard = null,
 }: EditorHybridProps) {
   const [mode, setMode] = useState<Mode>(defaultMode);
   const [focusMode, setFocusMode] = useState(false);
@@ -556,7 +559,7 @@ export function EditorHybrid({
 
   // B-52: глава, открытая с клавиатуры, переводит курсор в свой текст, как только он загружен.
   // Запрос живёт недолго и отменяется любым нажатием или касанием: фоновая загрузка фокус не перехватывает.
-  const [textFocusFor, setTextFocusFor] = useState<string | null>(null);
+  const [textFocusFor, setTextFocusFor] = useState<string | null>(openedByKeyboard);
   useEffect(() => {
     if (!textFocusFor) return;
     const cancel = () => setTextFocusFor(null);

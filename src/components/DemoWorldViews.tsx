@@ -16,6 +16,7 @@ import type { ChapterRef } from '../lib/locationMentions';
 import { displayQuote } from '../lib/displayQuote';
 import { plural } from '../lib/i18n';
 import { onTablistKeyDown } from '../lib/tablistKeys';
+import { useResponsive } from '../lib/useResponsive';
 import { CharacterRelationshipGraph } from './CharacterRelationshipGraph';
 import { Icon } from './Icon';
 import { WorldMap } from './WorldMap';
@@ -30,7 +31,10 @@ interface DemoTopBarProps {
   onOpenMap: () => void;
 }
 
+/** На телефоне бокового меню в этих разделах нет, на экране шире разделы переключает оно. */
 function DemoSectionBar({ active, onBackToEditor, onOpenCharacters, onOpenMap }: DemoTopBarProps) {
+  const { isMobile } = useResponsive();
+  if (!isMobile) return null;
   return (
     // Не .tb: у панели инструментов жёсткая высота 44px, на телефоне вторая строка пряталась под разделом.
     <header
@@ -66,12 +70,6 @@ function DemoSectionBar({ active, onBackToEditor, onOpenCharacters, onOpenMap }:
           <Icon name="map" size={14} /> Карта мира
         </button>
       </nav>
-      <span style={{ marginLeft: 'auto', font: '400 12px var(--font-ui)', color: 'var(--ink-4)' }}>
-        Режим чтения ·{' '}
-        <Link to="/login?tab=signup" style={{ color: 'var(--accent)', textDecoration: 'none', fontWeight: 500 }}>
-          создать свою книгу →
-        </Link>
-      </span>
     </header>
   );
 }
@@ -400,7 +398,7 @@ export function DemoCharactersView({
               В студии можно добавлять своих героев, редактировать досье и вести историю отношений по главам.
             </span>
             <Link className="btn btn--primary btn--sm" to="/login?tab=signup">
-              Создать свою книгу
+              Начать свою книгу бесплатно
             </Link>
           </footer>
         </div>

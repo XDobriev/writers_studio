@@ -33,6 +33,23 @@ async function openDemo(options) {
   const name = page.locator('.tiptap .char-mention-first').first();
   await name.waitFor({ timeout: 120_000 });
   await page.evaluate(() => document.fonts.ready);
+  // Лендинг показывает студию, а не демо: без замков и в обычном порядке разделов (SidebarNav).
+  await page.evaluate((order) => {
+    const nav = document.querySelector('nav[aria-label="Разделы книги"]');
+    if (!nav) return; // на телефоне меню закрыто
+    const items = [...nav.querySelectorAll('a')];
+    nav.querySelectorAll('.sb-item-lock').forEach((el) => el.remove());
+    for (const label of order) {
+      const item = items.find((el) => el.textContent === label);
+      if (!item) throw new Error(`В меню демо нет раздела «${label}»`);
+      if (!item.hasAttribute('aria-current')) item.querySelector('.sb-item-title').style.color = 'var(--ink-2)';
+      nav.append(item);
+    }
+    const closed = nav.querySelector('.sb-demo-closed');
+    const missed = closed.querySelector('a');
+    if (missed) throw new Error(`Раздела «${missed.textContent}» нет в списке: он пропал бы со снимка`);
+    closed.remove();
+  }, ['Дэшборд', 'Манускрипт', 'Персонажи', 'Хронология', 'Энциклопедия', 'Заметки', 'Структура', 'Карта мира']);
   return { context, page, name };
 }
 

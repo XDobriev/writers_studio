@@ -19,7 +19,7 @@ export interface DemoCast {
   relationships: CharacterRelationship[];
   locations: Location[];
   membersOf: (chapterId: string) => ChapterMemberRow[];
-  /** Переходит в открытый раздел демо (персонажи/карта) или открывает окно «Раздел доступен в студии». */
+  /** Переходит в открытый раздел демо (персонажи/карта) или открывает окно о закрытом разделе. */
   openSection: (path?: string) => void;
 }
 
