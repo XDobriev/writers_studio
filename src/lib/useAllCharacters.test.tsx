@@ -13,16 +13,15 @@ vi.mock('./characters', async (original) => ({
   listCharactersPage,
 }));
 
-import { useAllCharacters } from './queries';
+import { QUERY_KEYS, useAllCharacters } from './queries';
 
 const cast = Array.from({ length: 120 }, (_, i) => ({ id: `c${i}`, book_id: 'b1', name: `Герой ${i}`, position: i }));
 let root: Root;
 let latest: ReturnType<typeof useAllCharacters>;
 
 function Probe() { latest = useAllCharacters('b1'); return null; }
-async function mount() {
+async function mount(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   root = createRoot(document.createElement('div'));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => { root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>); });
 }
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
@@ -46,4 +45,20 @@ it('сбой второй страницы оставляет первую и н
   await settle();
   expect(latest.data).toHaveLength(50);
   expect(listCharactersPage).toHaveBeenCalledTimes(2);
+});
+
+// Карточку открыли из кэша, список перечитывается: ответ стирал начало описания, набранного за это время.
+it('опоздавший список не затирает набранное в карточке', async () => {
+  const client = new QueryClient();
+  const hero = { ...cast[0], appearance: 'старое', role: 'minor' };
+  const put = (row: object) => client.setQueryData(QUERY_KEYS.characters('b1'), { pages: [[row]], pageParams: [0] }, { updatedAt: 1 });
+  put(hero);
+  let answer!: (rows: object[]) => void;
+  listCharactersPage.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  await mount(client);
+  await vi.waitFor(() => expect(listCharactersPage).toHaveBeenCalled());
+  act(() => { put({ ...hero, appearance: 'Высокий, седой' }); });
+  await act(async () => { answer([{ ...hero, role: 'secondary' }]); });
+  await settle();
+  expect(latest.data).toEqual([{ ...hero, appearance: 'Высокий, седой', role: 'secondary' }]);
 });

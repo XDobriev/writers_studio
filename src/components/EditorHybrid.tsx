@@ -35,6 +35,7 @@ import { AddArticleContext, ArticleMentionsContext, type TextAnchor } from '../l
 import { useMentionHover } from '../lib/useMentionHover';
 import { useCharacterHover } from '../lib/useCharacterHover';
 import { useAutoResize } from '../lib/useAutoResize';
+import { useTypedValue } from '../lib/useTypedValue';
 import { returnFocus, trapTab } from '../lib/useModalFocus';
 const ArticleHoverCard = lazy(() => import('./ArticleHoverCard').then(m => ({ default: m.ArticleHoverCard })));
 const NewArticlePopover = lazy(() => import('./NewArticlePopover').then(m => ({ default: m.NewArticlePopover })));
@@ -94,7 +95,8 @@ interface ManuscriptSheetProps {
   onMentionClick?: (characterId: string) => void;
   headerSlot?: React.ReactNode;
   /** Пояснение под названием. */
-  titleNote?: React.ReactNode;
+  /** Под названием; правка названия отсюда идёт через то же поле. */
+  titleNote?: (setTitle: (title: string) => void) => React.ReactNode;
   footerSlot?: React.ReactNode;
 }
 
@@ -124,7 +126,8 @@ function ManuscriptSheet({
   titleNote,
   footerSlot,
 }: ManuscriptSheetProps) {
-  const titleRef = useAutoResize(title);
+  const typedTitle = useTypedValue(id, title, onTitleChange);
+  const titleRef = useAutoResize(typedTitle.value);
 
   const handleSheetClick = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement | null;
@@ -160,14 +163,15 @@ function ManuscriptSheet({
         ref={titleRef}
         className="sheet-title"
         rows={1}
-        value={title}
-        onChange={(e) => onTitleChange(e.target.value.replace(/[\r\n]+/g, ' '))}
+        value={typedTitle.value}
+        onChange={(e) => typedTitle.onChange(e.target.value.replace(/[\r\n]+/g, ' '))}
+        onBlur={typedTitle.onBlur}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) e.preventDefault(); }}
         placeholder={titlePlaceholder}
         aria-label={titleAriaLabel}
         maxLength={200}
       />
-      {titleNote}
+      {titleNote?.(typedTitle.onChange)}
       <RichEditor
         value={content}
         onChange={onContentChange}
@@ -340,7 +344,7 @@ function ChapterSheet({
       highlightCharacters={highlightCharacters}
       onMentionClick={onMentionClick}
       footerSlot={footerSlot}
-      titleNote={<ChapterNumberHint key={chapter.id} chapterId={chapter.id} title={chapter.title} chapters={chapters} onRestore={onTitleChange} />}
+      titleNote={(setTitle) => <ChapterNumberHint key={chapter.id} chapterId={chapter.id} title={chapter.title} chapters={chapters} onRestore={setTitle} />}
     />
   );
 }
