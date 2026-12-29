@@ -14,6 +14,7 @@ import { useChaptersChecked } from '../lib/useAwaitedChapter';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { SearchJumpContext } from '../lib/searchJump';
 import { useIncomingSearchJump } from '../lib/useIncomingSearchJump';
+import { useIncomingNewChapter } from '../lib/newChapterFocus';
 import { clearImportNotice, readImportNotice } from '../lib/importNotice';
 import { failedToLoad, toUserMessage } from '../lib/errors';
 
@@ -23,6 +24,7 @@ export default function Editor() {
 
   const bookMutations = useBookMutations();
   const searchJump = useIncomingSearchJump();
+  const newChapterId = useIncomingNewChapter();
 
   const { data: book, error: bookError } = useBook(bookId);
   const chaptersQuery = useChapters(bookId);
@@ -149,6 +151,7 @@ export default function Editor() {
           </>
         )}
         versionToast={versionToast}
+        openedByKeyboard={newChapterId}
       />
       </SearchJumpContext.Provider>
     </div>

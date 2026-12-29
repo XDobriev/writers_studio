@@ -192,7 +192,8 @@ describe('useOutlineMutations chapter types & numbering', () => {
       title: 'Глава 1',
       position: 1,
     }));
-    expect(navigateMock).toHaveBeenCalledWith('/books/book-1/editor?chapter=c-1');
+    // Метка новой главы: редактор ставит курсор в её текст.
+    expect(navigateMock).toHaveBeenCalledWith('/books/book-1/editor?chapter=c-1', { state: { newChapter: 'c-1' } });
   });
 
   it('onTypeChange при смене первой главы на Пролог сдвигает нумерацию следующей главы на Главу 1', async () => {

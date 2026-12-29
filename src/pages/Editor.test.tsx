@@ -107,6 +107,7 @@ vi.mock('../components/EditorHybrid', () => ({
     chapterActions,
     onContentChange,
     notices,
+    openedByKeyboard,
   }: {
     book?: Book | null;
     chapters?: ChapterMeta[];
@@ -114,10 +115,11 @@ vi.mock('../components/EditorHybrid', () => ({
     chapterActions?: ChapterActions;
     onContentChange?: (html: string) => void;
     notices?: ReactNode;
+    openedByKeyboard?: string | null;
   }) =>
     createElement(
       'div',
-      { 'data-testid': 'editor-hybrid-stub' },
+      { 'data-testid': 'editor-hybrid-stub', 'data-cursor-for': openedByKeyboard ?? '' },
       notices,
       createElement(Sidebar, {
         book,
@@ -180,9 +182,11 @@ function makeChapter(id: string, position: number, title: string): ChapterMeta {
 }
 
 let latestSearch = '';
+let latestState: unknown;
 function LocationProbe() {
   const loc = useLocation();
   latestSearch = loc.search;
+  latestState = loc.state;
   return null;
 }
 
@@ -223,7 +227,7 @@ describe('Editor — удаление главы, отмена autosave и оч�
     vi.useRealTimers();
   });
 
-  function mountEditor(chapters: ChapterMeta[], initialUrl: string) {
+  function mountEditor(chapters: ChapterMeta[], initialUrl: string | { pathname: string; search: string; state: unknown }) {
     listChaptersMetaMock.mockResolvedValue(chapters);
     queryClient.setQueryData(QUERY_KEYS.book(BOOK_ID), dummyBook);
     queryClient.setQueryData(QUERY_KEYS.chapters(BOOK_ID), chapters);
@@ -251,6 +255,31 @@ describe('Editor — удаление главы, отмена autosave и оч�
       );
     });
   }
+
+  describe('новая глава с доски или из структуры', () => {
+    const newChapter = { pathname: `/books/${BOOK_ID}/editor`, search: '?chapter=c2', state: { newChapter: 'c2' } };
+    const cursorFor = () => container!.querySelector('[data-testid="editor-hybrid-stub"]')!.getAttribute('data-cursor-for');
+    const open = async (touch = false) => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query === '(pointer: coarse)' }));
+      mountEditor([makeChapter('c1', 0, 'Глава 1'), makeChapter('c2', 1, 'Глава 2')], newChapter);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('редактор получает её для курсора, а метка уходит из истории: обновление и «Назад» не повторят', async () => {
+      await open();
+      expect(cursorFor()).toBe('c2');
+      expect(latestSearch).toBe('?chapter=c2');
+      expect(latestState).toBeNull();
+    });
+
+    it('на сенсорном экране курсор не ставится: клавиатура закрыла бы пол-экрана', async () => {
+      await open(true);
+      expect(cursorFor()).toBe('');
+      expect(latestState).toBeNull();
+    });
+  });
 
   // T-39: перечитывание ради пропавшей главы не должно превращать сбой сети в экран ошибки.
   it('глава из URL не в списке, а перечитать не вышло — редактор остаётся и открывает первую', async () => {

@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement, type Dispatch, type SetStateAction } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
-import type { ChapterMeta } from './chapters';
+import type { ChapterActions, ChapterMeta } from './chapters';
 
 type Mode = 'studio' | 'left' | 'right' | 'page';
 
@@ -22,7 +22,7 @@ describe('useKeyboardShortcuts', () => {
 
   function mountHook(props: {
     onSave?: () => void;
-    onCreateChapter?: () => void;
+    onCreateChapter?: ChapterActions['onCreateChapter'];
     onSelectChapter?: (id: string) => void;
     chapters?: ChapterMeta[];
     activeChapter?: ChapterMeta | null;
