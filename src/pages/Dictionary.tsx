@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../lib/auth';
@@ -24,6 +24,20 @@ function groupByLetter(words: string[]): [string, string[]][] {
   return Array.from(map.entries());
 }
 
+/** Сколько слово остаётся выделенным после добавления. */
+const NEW_WORD_MS = 2500;
+
+/** Прокручивает список к строке, если её не видно между закреплённой шапкой и низом экрана (или клавиатурой телефона). */
+function revealRow(row: HTMLElement, head: HTMLElement) {
+  const { top, bottom, height } = row.getBoundingClientRect();
+  const from = head.getBoundingClientRect().bottom;
+  const screen = window.visualViewport;
+  const to = screen ? screen.offsetTop + screen.height : window.innerHeight;
+  if (top >= from && bottom <= to) return;
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  window.scrollBy({ top: top + height / 2 - (from + to) / 2, behavior: calm ? 'auto' : 'smooth' });
+}
+
 export default function Dictionary() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -39,6 +53,18 @@ export default function Dictionary() {
   const inputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const { error, setError, clearError } = useErrorState();
+
+  // Список по алфавиту: в длинном новое слово оказывается за экраном, и непонятно, сохранилось ли оно.
+  const [added, setAdded] = useState<{ word: string } | null>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  const addedRowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!added) return;
+    // Автор уже в поиске или на другой кнопке — список под ним не двигаем.
+    if (addedRowRef.current && headRef.current && document.activeElement === inputRef.current) revealRow(addedRowRef.current, headRef.current);
+    const timer = window.setTimeout(() => setAdded(null), NEW_WORD_MS);
+    return () => window.clearTimeout(timer);
+  }, [added]);
 
   const words = useMemo(() => profile?.user_dictionary ?? [], [profile?.user_dictionary]);
 
@@ -79,6 +105,7 @@ export default function Dictionary() {
       // Новое слово должно быть видно сразу: скрытое поиском принимают за несохранённое.
       // Если за время записи набрали другой запрос, его не трогаем.
       if (!normalizeName(word).includes(normalizeName(search.trim()))) setSearch(now => (now === search ? '' : now));
+      setAdded({ word });
     } catch (e) {
       updateWords(user.id, withoutWord(word));
       setNewWord(newWord);
@@ -109,8 +136,9 @@ export default function Dictionary() {
     <div className="as" style={{ minHeight: '100dvh', background: 'var(--bg)' }}>
       <div style={{ maxWidth: 560, margin: '0 auto', paddingBottom: 80 }}>
 
-        {/* Сообщение об ошибке закреплено вместе с шапкой: слово удаляют и в самом низу длинного списка */}
-        <div style={{ position: 'sticky', top: 0, background: 'var(--bg)', zIndex: 10, display: 'flow-root' }}>
+        {/* Сообщение об ошибке закреплено вместе с шапкой: слово удаляют и в самом низу длинного списка.
+            Поле ввода тоже: список прокручивается к новому слову, а слова добавляют по нескольку подряд. */}
+        <div ref={headRef} style={{ position: 'sticky', top: 0, background: 'var(--bg)', zIndex: 10, display: 'flow-root' }}>
         <header style={{
           display: 'flex', alignItems: 'center', gap: 10,
           padding: '20px 24px 16px',
@@ -148,11 +176,8 @@ export default function Dictionary() {
             </span>
           )}
         </header>
-        {error && <ErrorBanner message={error} onDismiss={clearError} size="sm" style={{ margin: '12px 24px 8px' }} />}
-        </div>
-
-        <div style={{ padding: '20px 24px 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
-
+        {error && <ErrorBanner message={error} onDismiss={clearError} size="sm" style={{ margin: '12px 24px 0' }} />}
+        <div style={{ padding: '20px 24px 12px' }}>
           {/* Add form */}
           <div style={{ display: 'flex', gap: 8 }}>
             <input
@@ -178,9 +203,13 @@ export default function Dictionary() {
             </button>
           </div>
           {/* Блок есть всегда: программа чтения с экрана объявляет только изменение уже стоящего на странице. */}
-          <div role="status" style={{ marginTop: duplicate ? -4 : -12, font: '400 var(--fs-sm)/1.5 var(--font-ui)', color: 'var(--ink-2)', overflowWrap: 'anywhere' }}>
+          <div role="status" style={{ marginTop: duplicate ? 8 : 0, font: '400 var(--fs-sm)/1.5 var(--font-ui)', color: 'var(--ink-2)', overflowWrap: 'anywhere' }}>
             {duplicate && `Слово «${duplicate}» уже есть в словаре.`}
           </div>
+        </div>
+        </div>
+
+        <div style={{ padding: '0 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
 
           {/* Search */}
           <div style={{ position: 'relative' }}>
@@ -241,7 +270,7 @@ export default function Dictionary() {
                 {letter}
               </div>
               {groupWords.map(word => (
-                <div key={word} className="dict-row">
+                <div key={word} ref={word === added?.word ? addedRowRef : undefined} className={`dict-row${word === added?.word ? ' dict-row--new' : ''}`}>
                   <span style={{ flex: 1, font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-2)', padding: '9px 10px', letterSpacing: '0.01em', overflowWrap: 'anywhere' }}>
                     {word}
                   </span>
