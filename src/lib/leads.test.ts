@@ -18,6 +18,8 @@ describe('канал лида', () => {
     [{ landing: '/', referrer: 'm.vk.com' }, 'VK'],
     [{ landing: '/', referrer: 'org.telegram.messenger' }, 'Telegram'],
     [{ landing: '/', referrer: 'l.instagram.com' }, 'Instagram'],
+    [{ landing: '/', referrer: 'author.today' }, 'Author.Today'],
+    [{ landing: '/', source: 'authortoday', medium: 'social' }, 'Author.Today'],
     [{ landing: '/', referrer: 'yabloko.example' }, 'yabloko.example'],
     [{ landing: '/', source: 'IG', medium: 'social' }, 'Instagram'],
     [{ landing: '/', source: 'yandex', medium: 'CPC' }, 'Яндекс · реклама'],

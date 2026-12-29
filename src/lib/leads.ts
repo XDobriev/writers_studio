@@ -33,6 +33,7 @@ const SITES: [RegExp, string][] = [
   [/^(tg|telegram)$|^t\.me$|(^|\.)telegram\.org$|^org\.telegram\./, 'Telegram'],
   [/^(ig|instagram)$|(^|\.)instagram\.com$/, 'Instagram'],
   [/^(yt|youtube)$|(^|\.)youtube\.com$|^youtu\.be$/, 'YouTube'],
+  [/^authortoday$|(^|\.)author\.today$/, 'Author.Today'],
 ];
 
 const ADS = /^(cpc|ppc|cpm|paid|ads?)$/i;

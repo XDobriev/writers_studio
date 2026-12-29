@@ -35,9 +35,16 @@ RPC `get_admin_leads` (только админ) отдаёт строку на �
 Страна определяется по часовому поясу и приблизительна.
 
 ## Метки для ссылок
-`utm_source` — площадка (`vk`, `telegram`, `instagram`, `youtube`, `dzen`, `yandex`), `utm_medium` — `social`,
+`utm_source` — площадка (`vk`, `telegram`, `instagram`, `youtube`, `dzen`, `yandex`, `authortoday`), `utm_medium` — `social`,
 `email` или `cpc` для рекламы, `utm_campaign` — тема, `utm_content` — конкретный пост или ролик.
 Без метки переходы из приложений часто выглядят как прямой заход.
+
+### Короткие ссылки для профилей
+
+На avtorstudio.com nginx перенаправляет на главную с кодом 302. Путь задаёт `utm_source`:
+`/at` → `authortoday`, `/ig` → `instagram`, `/vk` → `vk`, `/tg` → `telegram`.
+Общие метки — `utm_medium=social` и `utm_campaign=profile`. Регистр и конечный слеш не важны.
+Входящие параметры отбрасываются. Для отдельных постов и роликов используйте прямую ссылку со своими метками.
 
 ## Выкладка
 Сначала миграция `20261222120000_signup_source.sql`, потом фронт. В обратном порядке регистрация работает,
