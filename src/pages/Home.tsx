@@ -89,6 +89,7 @@ export default function Home() {
   const { isMobile } = useResponsive();
   const { error: err, setError: setErr, clearError: clearErr } = useErrorState();
   const { enabled: onboardingEnabled } = useFeatureFlag('onboarding_checklist');
+  // Без профиля неизвестно, новичок ли это: опытному автору «С чего начать» мелькало бы при каждой загрузке.
   const checklistVisible = onboardingEnabled
     && !!profile && !profile.onboarded_at && !profile.checklist_dismissed_at;
   const { data: hasCharacter } = useHasAnyCharacter(user?.id, checklistVisible);
@@ -397,14 +398,14 @@ export default function Home() {
           </div>
         </div>
 
-        {books != null && user && onboardingEnabled && (
+        {books != null && user && checklistVisible && (
           <OnboardingChecklist
             books={books}
             userId={user.id}
-            onboardedAt={profile?.onboarded_at ?? null}
-            checklistDismissedAt={profile?.checklist_dismissed_at ?? null}
+            onboardedAt={profile.onboarded_at}
+            checklistDismissedAt={profile.checklist_dismissed_at}
             hasCharacter={hasCharacter ?? false}
-            firstExportAt={profile?.first_export_at ?? null}
+            firstExportAt={profile.first_export_at}
             onCreateBook={handleNewBookClick}
           />
         )}

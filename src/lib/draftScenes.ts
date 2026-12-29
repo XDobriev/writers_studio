@@ -40,6 +40,8 @@ export type DraftConvertPlacement =
 export type DraftInsertPosition = 'start' | 'end';
 
 export interface DraftSceneActions {
+  /** Есть, пока список сцен не пришёл: «(0)» и «сцен нет» говорить рано. */
+  load?: { failed: boolean; retrying: boolean; retry: () => void };
   onSelectDraft?: (id: string) => void;
   onCreateDraft?: () => void;
   onDeleteDraft?: (id: string) => void;

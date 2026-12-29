@@ -1,12 +1,30 @@
 import { describe, it, expect, vi } from 'vitest';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 
 vi.mock('./monitoring', () => ({ captureMessage: vi.fn() }));
 vi.mock('./auth', () => ({
   translateAuthError: (m: string) => (m === 'Invalid login credentials' ? 'Неверная почта или пароль.' : m),
 }));
 
-import { toUserMessage } from './errors';
+import { failedToLoad, toUserMessage } from './errors';
 import { captureMessage } from './monitoring';
+
+it('failedToLoad: сбой виден и во время повтора, гаснет только с данными', async () => {
+  let answer!: (rows: string[]) => void;
+  const queryFn = vi.fn().mockRejectedValueOnce(new Error('500')).mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const observer = new QueryObserver<string[]>(client, { queryKey: ['x'], queryFn });
+  const stop = observer.subscribe(() => {});
+  expect(failedToLoad(observer.getCurrentResult())).toBe(false);
+  await vi.waitFor(() => expect(failedToLoad(observer.getCurrentResult())).toBe(true));
+  const again = observer.refetch();
+  await vi.waitFor(() => expect(observer.getCurrentResult().isFetching).toBe(true));
+  expect(failedToLoad(observer.getCurrentResult())).toBe(true);
+  answer([]);
+  await again;
+  expect(failedToLoad(observer.getCurrentResult())).toBe(false);
+  stop();
+});
 
 describe('toUserMessage', () => {
   it('сырые ошибки Postgres/PostgREST не попадают в интерфейс', () => {

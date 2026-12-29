@@ -129,6 +129,26 @@ function setNativeInputValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+describe('профиль ещё загружается', () => {
+  it('имя и фото нельзя менять: пришедший профиль стёр бы набранное', async () => {
+    let load: (profile: Profile) => void = () => {};
+    mockGetProfile.mockImplementationOnce(() => new Promise<Profile>((resolve) => { load = resolve; }));
+    act(() => root!.render(
+      <QueryClientProvider client={queryClient}><MemoryRouter><ProfilePage /></MemoryRouter></QueryClientProvider>,
+    ));
+    const name = () => container!.querySelector<HTMLInputElement>('#profile-name')!;
+    const photo = () => [...container!.querySelectorAll<HTMLButtonElement>('.avatar-upload-zone, .profile-avatar-link')];
+    expect(name().disabled).toBe(true);
+    expect(name().placeholder).toBe('Загрузка…');
+    expect(photo().map((b) => b.disabled)).toEqual([true, true]);
+
+    await act(async () => { load(makeProfile()); await new Promise((r) => setTimeout(r, 20)); });
+    expect(name().disabled).toBe(false);
+    expect(name().value).toBe('Иван Бунин');
+    expect(photo().map((b) => b.disabled)).toEqual([false, false]);
+  });
+});
+
 describe('профиль не загрузился', () => {
   it('не называет тариф Free, а после «Повторить» показывает настоящий', async () => {
     mockGetProfile.mockRejectedValueOnce(new Error('internal error'));

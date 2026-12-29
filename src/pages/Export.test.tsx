@@ -34,6 +34,7 @@ const dummyBook: Book = {
   updated_at: '2026-01-01T00:00:00Z',
 } as Book;
 
+const failing = vi.hoisted(() => ({ notes: false, stamps: false, paused: false, retrying: false, refetch: vi.fn() }));
 let mockNotes: { id: string; chapter_id: string | null; text: string; type: string }[] = [];
 const dummyChapters = [
   { id: 'ch-1', book_id: 'book-123', title: 'Глава 1', position: 1, words: 1200, status: 'done', pov_character_id: null, created_at: '2026-01-01' },
@@ -51,10 +52,10 @@ vi.mock('../lib/queries', () => ({
   useBook: () => ({ data: dummyBook }),
   useChapters: () => ({ data: dummyChapters }),
   useAllCharacters: () => ({ data: [] }),
-  useNotes: () => ({ data: mockNotes }),
+  useNotes: () => (failing.notes ? { data: undefined, errorUpdateCount: 1, isPending: failing.retrying, isFetching: failing.retrying, refetch: failing.refetch } : { data: mockNotes }),
   useLocations: () => ({ data: mockLocations }),
   useConnections: () => ({ data: [] }),
-  useStamps: () => ({ data: [] }),
+  useStamps: () => (failing.paused ? { data: undefined, errorUpdateCount: 0, isPending: true, isPaused: true } : failing.stamps ? { data: undefined, errorUpdateCount: 1, isPending: failing.retrying, isFetching: failing.retrying, refetch: failing.refetch } : { data: [] }),
   useBookContentCounts: () => ({ data: { characters: 0, locations: 0, notes: 0 } }),
   useSeries: () => ({ data: [] }),
   useImageChapterIds: () => ({ data: mockImageChapterIds }),
@@ -128,7 +129,41 @@ afterEach(() => {
   document.body.innerHTML = '';
   mockLocations = [];
   mockImageChapterIds = [];
+  failing.notes = false;
+  failing.stamps = false;
+  failing.retrying = false;
+  failing.paused = false;
   vi.clearAllMocks();
+});
+
+describe('Язык документа с клавиатуры', () => {
+  const press = (key: string) => act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+  const open = () => {
+    const btn = mount().querySelector<HTMLButtonElement>('.export-lang-btn')!;
+    act(() => { btn.focus(); btn.click(); });
+    return btn;
+  };
+  const focused = () => document.activeElement?.textContent;
+
+  it('фокус встаёт на текущий язык, стрелка ведёт дальше, выбор возвращает на кнопку', () => {
+    const btn = open();
+    expect(focused()).toBe('Русский');
+    press('ArrowDown');
+    expect(focused()).toBe('English');
+    act(() => (document.activeElement as HTMLElement).click());
+    expect(btn.textContent).toBe('English');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('Escape закрывает список без выбора и возвращает на кнопку', () => {
+    const btn = open();
+    press('ArrowDown');
+    press('Escape');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(btn.textContent).toBe('Русский');
+    expect(document.activeElement).toBe(btn);
+  });
 });
 
 describe('Export page (G-9: интерактивный предпросмотр и пейволл)', () => {
@@ -304,6 +339,46 @@ describe('Export page: подписи', () => {
     const el = mount();
     expect(el.textContent).toContain('1 общая — отдельным разделом');
     mockNotes = [];
+  });
+});
+
+describe('Export page: данные не загрузились', () => {
+  const row = (el: HTMLElement, label: string) => [...el.querySelectorAll('.toggle-row')].find((r) => r.textContent?.startsWith(label))!;
+
+  it('сбой заметок не выдаётся за «нет заметок», повторить можно на месте', () => {
+    failing.notes = true;
+    const el = mount();
+    expect(row(el, 'Примечания автора').textContent).toContain('не загрузились');
+    expect(el.textContent).not.toContain('нет заметок');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Не загрузились: заметки.');
+    act(() => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Повторить')!.click(); });
+    expect(failing.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('во время повтора сообщение остаётся, второй раз нажать нельзя', () => {
+    failing.notes = true;
+    failing.retrying = true;
+    const alert = mount().querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('Не загрузились: заметки.');
+    expect(alert.querySelector('button')!.textContent).toBe('Загружаем…');
+    expect(alert.querySelector('button')!.disabled).toBe(true);
+  });
+
+  it('карту без штампов включить нельзя: в файл она ушла бы неполной', () => {
+    failing.stamps = true;
+    mockLocations = [{ id: 'l1', name: 'Маяк', x: 10, y: 10, role: '' } as Location];
+    const el = mount();
+    const map = row(el, 'Карта мира');
+    expect(map.textContent).toContain('не загрузилась');
+    expect(map.querySelector('input')!.disabled).toBe(true);
+    expect(row(el, 'Локации').textContent).toContain('1 локация');
+  });
+
+  it('без сети про карту говорит «нет сети», а не вечное «загружаем»', () => {
+    failing.paused = true;
+    const map = row(mount(), 'Карта мира');
+    expect(map.textContent).toContain('нет сети');
+    expect(map.textContent).not.toContain('загружаем');
   });
 });
 

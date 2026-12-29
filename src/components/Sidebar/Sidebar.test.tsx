@@ -697,6 +697,35 @@ describe('Sidebar — глава открыта с клавиатуры (B-52)',
   });
 });
 
+describe('Sidebar — свободные сцены не загрузились', () => {
+  const show = (load: DraftSceneActions['load']) => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    act(() => root.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(MemoryRouter, null,
+      createElement(Sidebar, { chapters: [], draftScenes: [], draftActions: { onCreateDraft: vi.fn(), load } })))));
+    return { container, close: () => { act(() => root.unmount()); container.remove(); } };
+  };
+
+  it('говорит о сбое и даёт повторить, а «(0)» и «Новая сцена» не показывает', () => {
+    const retry = vi.fn();
+    const { container, close } = show({ failed: true, retrying: false, retry });
+    expect(container.textContent).toContain('Сцены не загрузились');
+    expect(container.textContent).not.toContain('(0)');
+    expect(container.textContent).not.toContain('Новая сцена');
+    act(() => { [...container.querySelectorAll('button')].find((b) => b.textContent === 'Повторить')!.click(); });
+    expect(retry).toHaveBeenCalledTimes(1);
+    close();
+  });
+
+  it('пока грузятся, счётчика нет, а сцену завести можно', () => {
+    const { container, close } = show({ failed: false, retrying: true, retry: vi.fn() });
+    expect(container.textContent).not.toContain('(0)');
+    expect(container.textContent).not.toContain('не загрузились');
+    expect(container.textContent).toContain('Новая сцена');
+    close();
+  });
+});
+
 describe('Sidebar — книга ещё не загрузилась', () => {
   it('не подписывает панель названием и автором демо-романа', () => {
     const container = document.body.appendChild(document.createElement('div'));
@@ -714,5 +743,83 @@ describe('Sidebar — книга ещё не загрузилась', () => {
     expect(container.querySelector('.sb-book-author')?.textContent).toBe('');
     act(() => root.unmount());
     container.remove();
+  });
+});
+
+describe('Sidebar: фокус после меню главы и свободной сцены', () => {
+  let root: Root;
+  let host: HTMLDivElement;
+  let chapters: ChapterMeta[];
+  let draftScenes: DraftScene[];
+  const onStatusChange = vi.fn();
+  const onTypeChange = vi.fn();
+  const onDeleteChapter = vi.fn((id: string) => { chapters = chapters.filter((c) => c.id !== id); });
+  const onDeleteDraft = vi.fn(async (id: string) => { draftScenes = draftScenes.filter((d) => d.id !== id); show(); });
+
+  function show() {
+    root.render(createElement(QueryClientProvider, { client: new QueryClient() },
+      createElement(MemoryRouter, null, createElement(Sidebar, {
+        demo: true, chapters, draftScenes,
+        chapterActions: { onCreateChapter: vi.fn(), onStatusChange, onTypeChange, onDeleteChapter } as unknown as ChapterActions,
+        draftActions: { onCreateDraft: vi.fn(), onDeleteDraft, onConvertDraftToChapter: vi.fn(), onInsertDraftIntoChapter: vi.fn() } as unknown as DraftSceneActions,
+      }))));
+  }
+
+  beforeEach(() => {
+    chapters = [makeChapter('c1', 0, 'Первая'), makeChapter('c2', 1, 'Вторая')];
+    draftScenes = [makeDraft('d1', 0, 'Причал'), makeDraft('d2', 1, 'Шторм')];
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    act(show);
+  });
+  afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+  /** Кнопка сначала получает фокус, как в браузере: без этого потерянный фокус не заметен. */
+  const press = (el: HTMLElement) => act(async () => {
+    el.focus();
+    el.click();
+    await new Promise((r) => setTimeout(r, 40));
+  });
+  const button = (name: string) => document.querySelector<HTMLElement>(`.sb-status-btn[aria-label*="${name}"]`)!;
+  const inside = (box: string, text: string) =>
+    [...document.querySelectorAll<HTMLElement>(`${box} button`)].find((b) => b.textContent!.startsWith(text))!;
+
+  it.each([['В работе', onStatusChange], ['Пролог', onTypeChange]])('выбрано «%s»: фокус на кнопке меню той же главы', async (text, action) => {
+    await press(button('Первая'));
+    await press(inside('[role="menu"]', text));
+    expect(action).toHaveBeenCalled();
+    expect(document.activeElement).toBe(button('Первая'));
+  });
+
+  it('«Отмена» в вопросе об удалении: фокус на «Удалить главу»', async () => {
+    await press(button('Первая'));
+    await press(inside('[role="menu"]', 'Удалить главу'));
+    await press(inside('[role="menu"]', 'Отмена'));
+    expect(document.activeElement).toBe(inside('[role="menu"]', 'Удалить главу'));
+  });
+
+  it('глава удалена: фокус на соседней, после последней — на «Новая глава»', async () => {
+    for (const [title, next] of [['Первая', () => button('Вторая')], ['Вторая', () => inside('.sb-list', 'Новая глава')]] as const) {
+      await press(button(title));
+      await press(inside('[role="menu"]', 'Удалить главу'));
+      await press(inside('[role="menu"]', 'Удалить'));
+      act(show);
+      expect(document.activeElement).toBe(next());
+    }
+  });
+
+  it.each(['Превратить', 'Вставить', 'Удалить'])('окно сцены «%s» закрыто: фокус на её кнопке меню', async (text) => {
+    await press(button('Причал'));
+    await press(inside('[role="menu"]', text));
+    await press(inside('[role$="dialog"]', 'Отмена'));
+    expect(document.activeElement).toBe(button('Причал'));
+  });
+
+  it('сцена удалена: фокус на соседней', async () => {
+    await press(button('Причал'));
+    await press(inside('[role="menu"]', 'Удалить'));
+    await press(inside('[role$="dialog"]', 'Удалить'));
+    expect(onDeleteDraft).toHaveBeenCalledWith('d1');
+    expect(document.activeElement).toBe(button('Шторм'));
   });
 });

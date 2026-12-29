@@ -19,6 +19,11 @@ export function isBookNotFound(err: unknown): boolean {
   return code === 'NOT_FOUND' || code === 'PGRST116';
 }
 
+/** Данных нет, и загрузка уже срывалась. `isLoadingError` гаснет на время повтора, и сообщение о сбое пропадало бы раньше ответа. */
+export function failedToLoad(query: { data?: unknown; errorUpdateCount: number }): boolean {
+  return query.data === undefined && query.errorUpdateCount > 0;
+}
+
 /** Сервер временно не справился: тот же запрос стоит повторить. */
 export function isServerTimeout(err: unknown): boolean {
   const { message, code } = rawMessage(err);

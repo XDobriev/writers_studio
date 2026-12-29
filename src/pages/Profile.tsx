@@ -123,7 +123,9 @@ export default function ProfilePage() {
 
   const validInitials = initials && initials !== '?' ? initials : null;
   const fallback = validInitials || (displayName?.trim() ? displayName.trim()[0]?.toUpperCase() : null);
-  const avatarBusy = avatarMutation.isPending;
+  // До загрузки профиля менять нечего: набранное имя стёрлось бы пришедшим, а адрес старого фото
+  // ещё неизвестен, и файл остался бы в хранилище навсегда.
+  const avatarBusy = !profileLoaded || avatarMutation.isPending;
   const trialLabel = isTrialActive(profile) && profile?.trial_ends_at
     ? `Пробный Pro до ${new Date(profile.trial_ends_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}`
     : null;
@@ -198,8 +200,8 @@ export default function ProfilePage() {
                 <Icon name="user" size={20} />
               )}
             </div>
-            <div className={'avatar-upload-overlay' + (avatarBusy ? ' avatar-upload-overlay--visible' : '')}>
-              {avatarBusy ? (
+            <div className={'avatar-upload-overlay' + (avatarMutation.isPending ? ' avatar-upload-overlay--visible' : '')}>
+              {avatarMutation.isPending ? (
                 <span style={{ font: '500 var(--fs-meta) var(--font-mono)' }}>…</span>
               ) : (
                 <Icon name="camera" size={16} />
@@ -254,12 +256,12 @@ export default function ProfilePage() {
               id="profile-name"
               className="input"
               value={nameInput}
-              disabled={nameMutation.isPending}
+              disabled={!profileLoaded || nameMutation.isPending}
               onChange={(e) => {
                 setNameInput(e.target.value);
                 setSavedFlash(false);
               }}
-              placeholder="Ваше имя"
+              placeholder={profileLoaded ? 'Ваше имя' : 'Загрузка…'}
               maxLength={80}
             />
             <button

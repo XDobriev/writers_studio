@@ -25,7 +25,7 @@ import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
 import { useKeptDraft } from '../lib/keptDraft';
 import { ErrorBanner } from './ErrorBanner';
-import { toUserMessage } from '../lib/errors';
+import { failedToLoad, toUserMessage } from '../lib/errors';
 import { formatDay } from '../lib/dates';
 import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 import type { RestoreHold } from '../lib/useChapterAutosave';
@@ -118,7 +118,9 @@ export function RightPanel({
     todo: 'var(--note-todo-soft)', important: 'var(--note-important-soft)',
   };
   const { error: noteError, setError: setNoteError, clearError: clearNoteError } = useErrorState();
-  const { data: allNotes = [], isPending: notesPending, fetchStatus: notesFetch } = useNotes(bookId);
+  const notesQuery = useNotes(bookId);
+  const { data: allNotes = [], isPending: notesPending, fetchStatus: notesFetch, error: notesError, refetch: refetchNotes } = notesQuery;
+  const notesFailed = failedToLoad(notesQuery);
   const { onAdd, onUpdate, onDelete: handleDelete, isSaving: saving } = useNoteMutations({ bookId, userId, setError: setNoteError });
   const { data: chapterMembers = [], isPending: membersLoading, error: membersError, fetchStatus: membersFetch } = useChapterMembers(chapterId);
   const { data: charactersData, isFetching: charactersFetching, error: charactersError, fetchStatus: charactersFetch, hasNextPage, fetchNextPage } = useCharacters(bookId);
@@ -693,10 +695,19 @@ export function RightPanel({
                 </div>
               </div>
             )}
-            {notesPending && notesFetch !== 'paused' && !demo && notes.length === 0 && !showForm && (
+            {notesPending && !notesFailed && notesFetch !== 'paused' && !demo && notes.length === 0 && !showForm && (
               <p style={{ padding: '24px 14px', margin: 0, color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }} role="status">Загрузка…</p>
             )}
-            {!(notesPending && notesFetch !== 'paused' && !demo) && notes.length === 0 && !showForm && (
+            {/* Сбой — не «заметок нет»: иначе автор решит, что они пропали. */}
+            {notesFailed && notes.length === 0 && !showForm && (
+              <div role="alert" style={{ padding: '24px 14px', color: 'var(--ink-3)', fontSize: 'var(--fs-sm)', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+                <span>Заметки не загрузились, но они на месте.{notesError && ` ${toUserMessage(notesError, 'Сервер не ответил. Попробуйте ещё раз.')}`}</span>
+                <button type="button" className="btn btn--primary" style={{ fontSize: 'var(--fs-sm)' }} disabled={notesFetch === 'fetching'} onMouseDown={keepTextFocus} onClick={() => void refetchNotes()}>
+                  {notesFetch === 'fetching' ? 'Загружаем…' : 'Повторить'}
+                </button>
+              </div>
+            )}
+            {!notesFailed && !(notesPending && notesFetch !== 'paused' && !demo) && notes.length === 0 && !showForm && (
               <div style={{ padding: '24px 14px', color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                 {notesPending && !demo ? NOT_LOADED_OFFLINE : chapterId ? 'Заметок для этой главы нет' : isDraftScene ? 'Заметок для этого черновика нет' : 'Нет заметок'}
                 <button className="btn btn--primary" style={{ fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 6 }} onMouseDown={keepTextFocus} onClick={openForm}>

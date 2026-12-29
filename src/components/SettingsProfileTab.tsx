@@ -18,7 +18,7 @@ export function SettingsProfileTab() {
   const navigate = useNavigate();
   const { user, signOut, signingOut, updatePassword } = useAuth();
   const queryClient = useQueryClient();
-  const { data: profile } = useProfile(user?.id);
+  const { data: profile, isError: loadFailed, refetch } = useProfile(user?.id);
 
   const isTelegram = user?.user_metadata?.provider === 'telegram';
   const isVk = user?.user_metadata?.provider === 'vk';
@@ -57,7 +57,7 @@ export function SettingsProfileTab() {
   const isNameDirty = name.trim() !== (profile?.display_name ?? '').trim();
 
   const handleSaveName = async () => {
-    if (!user) return;
+    if (!user || !profileLoaded || nameSaving || !isNameDirty) return;
     setNameSaving(true); setNameError(null);
     try {
       await updateDisplayName(user.id, name);
@@ -89,25 +89,43 @@ export function SettingsProfileTab() {
     <div id="sm-panel-profile" role="tabpanel" aria-labelledby="sm-tab-profile" tabIndex={0} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={FG}>
         <label htmlFor="settings-name" style={FL}>Имя</label>
-        <div style={ROW}>
+        <form style={ROW} onSubmit={(e) => { e.preventDefault(); void handleSaveName(); }}>
           <input
             id="settings-name"
             className="input"
-            value={name}
+            // До загрузки профиля имя ещё неизвестно, а набранное стёрлось бы пришедшим.
+            value={profileLoaded ? name : ''}
+            disabled={!profileLoaded}
+            // Дописанное во время записи стёрлось бы сохранённым; readOnly, а не disabled, оставляет фокус.
+            readOnly={nameSaving}
             onChange={(e) => { setName(e.target.value); setNameSaved(false); setNameError(null); }}
-            placeholder="Ваше имя"
+            placeholder={profileLoaded ? 'Ваше имя' : loadFailed ? 'Не загрузилось' : 'Загрузка…'}
             maxLength={100}
             style={{ flex: 1, minWidth: 0, fontSize: 'var(--fs-ui)', height: H }}
           />
           <button
+            type="submit"
             className="btn btn--primary"
             style={{ fontSize: 'var(--fs-ui)', padding: '0 14px', height: H, flexShrink: 0, minWidth: 88 }}
-            onClick={handleSaveName}
-            disabled={nameSaving || !isNameDirty}
+            disabled={!profileLoaded || nameSaving || !isNameDirty}
           >
             {nameSaving ? '…' : nameSaved ? '✓' : 'Сохранить'}
           </button>
-        </div>
+        </form>
+        {!profileLoaded && loadFailed && (
+          <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6, font: '400 var(--fs-sm)/1.4 var(--font-ui)', color: 'var(--ink-2)' }}>
+            <span>Профиль не загрузился. Имя и словарь на месте.</span>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              style={{ flexShrink: 0 }}
+              // Кнопка исчезнет вместе с фокусом: он остаётся в окне.
+              onClick={(e) => { e.currentTarget.closest<HTMLElement>('[role="tabpanel"]')?.focus(); void refetch(); }}
+            >
+              Повторить
+            </button>
+          </div>
+        )}
         {nameError && <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--danger)', marginTop: 6 }}>{nameError}</span>}
       </div>
 
@@ -154,7 +172,9 @@ export function SettingsProfileTab() {
         <label style={FL}>Пользовательский словарь</label>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: H }}>
           <span style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>
-            {(profile?.user_dictionary?.length ?? 0)} {plural(profile?.user_dictionary?.length ?? 0, 'слово', 'слова', 'слов')}
+            {profileLoaded
+              ? `${profile?.user_dictionary?.length ?? 0} ${plural(profile?.user_dictionary?.length ?? 0, 'слово', 'слова', 'слов')}`
+              : loadFailed ? '—' : '…'}
           </span>
           <button
             className="btn btn--ghost"
