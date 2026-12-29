@@ -18,7 +18,7 @@ export default function Roadmap() {
   return (
     <PublicPage
       path="/roadmap"
-      signup
+      demo
       title="Дорожная карта"
       lead="Путь, который студия уже прошла. Сроков не обещаем: многое решают письма авторов."
     >

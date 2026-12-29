@@ -34,7 +34,7 @@ export function TokenAction({ title, label, valid, run, messages, after }: {
         <button className="btn btn--primary" onClick={() => void act()} disabled={state === 'busy'}>{label}</button>
       )}
       {state === 'done' && after}
-      <Link to="/" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)' }}>Авторская студия</Link>
+      <Link to="/" className="tap-area" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'underline' }}>Авторская студия</Link>
     </main>
   );
 }

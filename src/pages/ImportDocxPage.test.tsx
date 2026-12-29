@@ -13,6 +13,8 @@ vi.mock('../lib/analytics', () => ({ trackGoal }));
 
 import ImportDocxPage from './ImportDocxPage';
 
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null }) }));
+
 const manuscript = (title: string, over: Partial<MeasuredManuscript> = {}): MeasuredManuscript => ({
   title, needsPro: false, hasNotes: false, chars: 80_000, words: 12_000,
   chapters: [

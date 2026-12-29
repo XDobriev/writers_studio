@@ -11,6 +11,8 @@ const { goal } = vi.hoisted(() => ({ goal: vi.fn() }));
 vi.mock('../lib/analytics', () => ({ trackGoal: goal }));
 import WritingAppsPage from './WritingAppsPage';
 
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null }) }));
+
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {

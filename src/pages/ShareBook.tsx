@@ -94,8 +94,8 @@ export default function ShareBook() {
     return (
       <div className="as" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 0, background: 'var(--bg-deep)' }}>
         <div style={{ font: '300 6rem/1 var(--font-serif)', color: 'var(--ink-4)' }}>404</div>
-        <div style={{ font: '400 1rem var(--font-serif)', color: 'var(--ink-2)', marginTop: 16 }}>Ссылка недействительна или доступ отключён</div>
-        <Link to="/" style={{ marginTop: 24, font: '400 0.8125rem var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'underline' }}>
+        <div style={{ font: '400 1rem var(--font-serif)', color: 'var(--ink-2)', marginTop: 16, padding: '0 24px', textAlign: 'center' }}>Ссылка недействительна или доступ отключён</div>
+        <Link to="/" className="tap-area" style={{ marginTop: 24, font: '400 0.8125rem var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'underline' }}>
           Авторская студия
         </Link>
       </div>
@@ -106,12 +106,12 @@ export default function ShareBook() {
     return (
       <div className="as" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 0, background: 'var(--bg-deep)' }}>
         <div style={{ font: '300 6rem/1 var(--font-serif)', color: 'var(--ink-4)' }}>!</div>
-        <div style={{ font: '400 1rem var(--font-serif)', color: 'var(--ink-2)', marginTop: 16 }}>Не удалось загрузить книгу</div>
+        <div style={{ font: '400 1rem var(--font-serif)', color: 'var(--ink-2)', marginTop: 16, padding: '0 24px', textAlign: 'center' }}>Не удалось загрузить книгу</div>
         <div style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', marginTop: 8, padding: '0 24px', textAlign: 'center' }}>{reason}</div>
         <button type="button" className="btn btn--primary" style={{ marginTop: 20 }} onClick={() => { setState('loading'); setAttempt(a => a + 1); }}>
           Повторить
         </button>
-        <Link to="/" style={{ marginTop: 24, font: '400 0.8125rem var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'underline' }}>
+        <Link to="/" className="tap-area" style={{ marginTop: 24, font: '400 0.8125rem var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'underline' }}>
           На главную
         </Link>
       </div>

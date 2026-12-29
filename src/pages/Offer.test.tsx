@@ -107,3 +107,10 @@ it('описывает паузу подписки: сроки, списание
   expect(text).toContain('В день окончания паузы с той же карты автоматически списывается стоимость месяца Pro');
   expect(text).toContain('Для годовой подписки пауза недоступна.');
 });
+
+it('ссылки внизу оферты берутся пальцем на 44 px', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(null);
+  await renderOffer();
+  const exit = [...host.querySelectorAll('a')].find((a) => a.textContent === '← На главную')!;
+  expect([...exit.parentElement!.querySelectorAll('a')].map((a) => a.className)).toEqual(['tap-area', 'tap-area', 'tap-area']);
+});

@@ -2,7 +2,7 @@
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -11,6 +11,9 @@ import CharacterLinksPage from './CharacterLinksPage';
 import Changelog from './Changelog';
 import Roadmap from './Roadmap';
 import { RELEASES, ROAD_SLOTS } from '../data/releases';
+
+const auth = vi.hoisted(() => ({ session: null as object | null }));
+vi.mock('../lib/auth', () => ({ useAuth: () => auth }));
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -27,6 +30,7 @@ function mount(node: React.ReactElement) {
 afterEach(() => {
   if (root) { act(() => root!.unmount()); root = null; }
   if (host) { host.remove(); host = null; }
+  auth.session = null;
 });
 
 describe('Поисковые страницы и метаданные (G-22)', () => {
@@ -112,6 +116,17 @@ describe('Поисковые страницы и метаданные (G-22)', (
     }
     expect(host!.querySelectorAll('main time')).toHaveLength(RELEASES.length);
     expect(host!.querySelector('a[href="/demo"]')).not.toBeNull();
+  });
+
+  it('/changelog: внизу гостю предлагают демо и регистрацию, вошедшему — его книги', () => {
+    const end = () => [...host!.querySelectorAll('.news__end a')].map((a) => a.getAttribute('href'));
+    mount(createElement(Changelog));
+    expect(end()).toEqual(['/demo', '/login?tab=signup']);
+    act(() => root!.unmount());
+    host!.remove();
+    auth.session = { user: {} };
+    mount(createElement(Changelog));
+    expect(end()).toEqual(['/books']);
   });
 
   it('/changelog: ссылки на месяцы ведут к своим разделам, пустых подзаголовков нет', () => {

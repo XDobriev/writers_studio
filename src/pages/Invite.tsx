@@ -67,7 +67,7 @@ export default function Invite() {
         </button>
       )}
       <button className="btn btn--ghost" onClick={() => void signOut()} disabled={signingOut || state === 'busy'}>Войти под другим аккаунтом</button>
-      <Link to="/books" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)' }}>Мои книги</Link>
+      <Link to="/books" className="tap-area" style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'underline' }}>Мои книги</Link>
     </main>
   );
 }

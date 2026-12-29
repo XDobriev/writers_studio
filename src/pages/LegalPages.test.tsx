@@ -30,6 +30,17 @@ function render(Page: ComponentType) {
   return container.textContent ?? '';
 }
 
+describe('ссылки внизу документов', () => {
+  // Сюда приходят и с главной, и из студии: «Вернуться к входу» вошедшему и гостю с главной ни о чём не говорит.
+  it.each([['/privacy', Privacy], ['/consent', Consent], ['/terms', Terms]])('%s: выход на главную, под палец 44 px', (_path, Page) => {
+    render(Page);
+    const exit = [...container.querySelectorAll('a')].find((a) => a.textContent?.trim() === '← На главную')!;
+    expect(exit.getAttribute('href')).toBe('/');
+    expect(container.querySelector('a[href="/login"]')).toBeNull();
+    for (const link of exit.parentElement!.querySelectorAll('a')) expect(link.className).toBe('tap-area');
+  });
+});
+
 describe('/consent — отдельный документ согласия', () => {
   it('содержит обязательные реквизиты', () => {
     const text = render(Consent);

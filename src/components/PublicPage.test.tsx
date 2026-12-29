@@ -6,6 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
+const auth = vi.hoisted(() => ({ session: null as object | null }));
+vi.mock('../lib/auth', () => ({ useAuth: () => auth }));
 
 // Публичные страницы собраны из одного каркаса: раньше две из семи выглядели отдельно от остальных.
 const PAGES: Record<string, () => Promise<{ default: ComponentType }>> = {
@@ -21,7 +23,7 @@ const PAGES: Record<string, () => Promise<{ default: ComponentType }>> = {
 let root: Root | null = null;
 let host: HTMLDivElement;
 
-afterEach(() => { act(() => root?.unmount()); root = null; host.remove(); });
+afterEach(() => { act(() => root?.unmount()); root = null; host.remove(); auth.session = null; });
 
 describe('каркас публичных страниц', () => {
   it.each(Object.keys(PAGES))('%s: общая шапка, один заголовок, ссылки на остальные страницы', async (path) => {
@@ -37,4 +39,21 @@ describe('каркас публичных страниц', () => {
     const links = [...host.querySelectorAll('.asheet-page__links a')].map((a) => a.getAttribute('href'));
     expect(links.sort()).toEqual(Object.keys(PAGES).filter((p) => p !== path).sort());
   }, 20_000); // страница грузится целиком: под полной нагрузкой пяти секунд мало
+
+  it.each([false, true])('вошедшего шапка ведёт к полке, гостя — к регистрации (страница о студии, с демо: %s)', async (demo) => {
+    const { PublicPage } = await import('./PublicPage');
+    const buttons = async (session: object | null) => {
+      auth.session = session;
+      await act(async () => root!.render(createElement(MemoryRouter, null,
+        createElement(PublicPage, { path: '/changelog', title: 'Т', lead: 'Л', demo, children: null }))));
+      return [...host.querySelectorAll('header .btn')].map((a) => `${a.textContent} ${a.getAttribute('href')}`);
+    };
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+
+    expect(await buttons(null)).toEqual([
+      ...(demo ? ['Демо /demo'] : []), 'Начать бесплатно /login?tab=signup',
+    ]);
+    expect(await buttons({ user: {} })).toEqual(['К полке /books']);
+  });
 });
