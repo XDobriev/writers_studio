@@ -35,7 +35,7 @@ RPC `get_admin_leads` (только админ) отдаёт строку на �
 Страна определяется по часовому поясу и приблизительна.
 
 ## Метки для ссылок
-`utm_source` — площадка (`vk`, `telegram`, `instagram`, `youtube`, `dzen`, `yandex`), `utm_medium` — `social`,
+`utm_source` — площадка (`vk`, `telegram`, `instagram`, `youtube`, `dzen`, `yandex`, `authortoday`), `utm_medium` — `social`,
 `email` или `cpc` для рекламы, `utm_campaign` — тема, `utm_content` — конкретный пост или ролик.
 Без метки переходы из приложений часто выглядят как прямой заход.
 
