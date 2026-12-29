@@ -18,6 +18,7 @@ import { ConvertDraftModal, DeleteDraftDialog, InsertDraftModal } from '../Draft
 import { useFeatureFlag } from '../../lib/useFeatureFlag';
 import { useEscapeToClose } from '../../lib/useEscapeToClose';
 import { focusMenu, onMenuKeyDown } from '../../lib/menuKeys';
+import { useFocusAfterDelete } from '../../lib/useModalFocus';
 import { useErrorState } from '../../lib/useErrorState';
 import { ErrorBanner } from '../ErrorBanner';
 import { useProfile } from '../../lib/queries';
@@ -68,7 +69,9 @@ export function Sidebar({
   demoSection = 'editor',
 }: SidebarProps) {
   const { onSelectChapter, onOpenedByKeyboard, onCreateChapter, onStatusChange, onTypeChange, onDeleteChapter, onChapterHover } = chapterActions ?? {};
-  const { onSelectDraft, onCreateDraft, onDeleteDraft, onConvertDraftToChapter, onInsertDraftIntoChapter } = draftActions ?? {};
+  const { load: draftsLoad, onSelectDraft, onDeleteDraft, onConvertDraftToChapter, onInsertDraftIntoChapter } = draftActions ?? {};
+  // Без списка новая сцена встала бы на место и под именем уже существующей.
+  const onCreateDraft = draftsLoad?.failed ? undefined : draftActions?.onCreateDraft;
   const isReal = Boolean(chapters);
   const showDraftSection = Boolean(draftScenes || draftActions);
   const bookMutations = useBookMutations();
@@ -80,6 +83,8 @@ export function Sidebar({
   const { data: authorProfile } = useProfile(demo || !isOwner ? undefined : book?.user_id);
   const [statusMenuFor, setStatusMenuFor] = useState<string | null>(null);
   const [deleteConfirmFor, setDeleteConfirmFor] = useState<string | null>(null);
+  /** После «Отмена» фокус возвращается на «Удалить главу»: сама «Отмена» исчезла. */
+  const [cancelledFor, setCancelledFor] = useState<string | null>(null);
   const [draftsExpanded, setDraftsExpanded] = useState(true);
   const [draftMenuFor, setDraftMenuFor] = useState<string | null>(null);
   const [convertDraftId, setConvertDraftId] = useState<string | null>(null);
@@ -93,6 +98,15 @@ export function Sidebar({
   const dropdownStyle = useDropdownPosition(statusMenuRef, statusMenuFor, { estimatedHeight: 360 });
   const draftDropdownStyle = useDropdownPosition(draftMenuRef, draftMenuFor, { estimatedHeight: 130 });
   const draftList = draftScenes ?? [];
+
+  // Пункт меню исчезает вместе с фокусом: до действия фокус возвращается на кнопку меню,
+  // после удаления переходит на соседнюю строку. Окна сцены вернут его туда же при закрытии.
+  const addChapterRef = useRef<HTMLButtonElement>(null);
+  const addDraftRef = useRef<HTMLButtonElement>(null);
+  const focusAfterChapterDelete = useFocusAfterDelete(chapters, addChapterRef);
+  const focusAfterDraftDelete = useFocusAfterDelete(draftToDelete ? undefined : draftScenes, addDraftRef);
+  const closeChapterMenu = () => { statusMenuRef.current?.focus(); setStatusMenuFor(null); };
+  const closeDraftMenu = () => { draftMenuRef.current?.focus(); setDraftMenuFor(null); };
 
   useEffect(() => {
     if (activeDraftId) setDraftsExpanded(true);
@@ -173,6 +187,7 @@ export function Sidebar({
   useEffect(() => {
     if (!statusMenuFor) {
       setDeleteConfirmFor(null);
+      setCancelledFor(null);
     }
   }, [statusMenuFor]);
 
@@ -344,6 +359,7 @@ export function Sidebar({
                         aria-label={`Статус главы «${c.title || 'Без названия'}»: ${SB_STATUS_LABEL[c.status]}`}
                         aria-haspopup="menu"
                         aria-expanded={statusMenuFor === c.id}
+                        data-focus-id={c.id}
                         className="sb-status-btn"
                       >
                         <span style={{ width: 6, height: 6, borderRadius: 'var(--r-full)', background: SB_STATUS_COLOR[c.status], display: 'block' }} />
@@ -371,7 +387,7 @@ export function Sidebar({
                                       type="button"
                                       role="menuitemradio"
                                       aria-checked={c.status === s}
-                                      onClick={() => { onStatusChange(c.id, s); setStatusMenuFor(null); }}
+                                      onClick={() => { closeChapterMenu(); onStatusChange(c.id, s); }}
                                       className="ctx-item"
                                       style={c.status === s ? { background: 'var(--bg-deep)' } : undefined}
                                     >
@@ -404,7 +420,7 @@ export function Sidebar({
                                         type="button"
                                         role="menuitemradio"
                                         aria-checked={isCurrent}
-                                        onClick={() => { onTypeChange(c.id, t.type); setStatusMenuFor(null); }}
+                                        onClick={() => { closeChapterMenu(); onTypeChange(c.id, t.type); }}
                                         className="ctx-item"
                                         style={isCurrent ? { background: 'var(--bg-deep)' } : undefined}
                                       >
@@ -428,14 +444,14 @@ export function Sidebar({
                                       <button
                                         type="button"
                                         role="menuitem"
-                                        onClick={() => { onDeleteChapter(c.id); setStatusMenuFor(null); setDeleteConfirmFor(null); }}
+                                        onClick={() => { closeChapterMenu(); focusAfterChapterDelete(c.id, chapters!); onDeleteChapter(c.id); }}
                                         className="btn-inline-danger"
                                       >Удалить</button>
                                       <button
                                         type="button"
                                         role="menuitem"
                                         autoFocus
-                                        onClick={() => setDeleteConfirmFor(null)}
+                                        onClick={() => { setDeleteConfirmFor(null); setCancelledFor(c.id); }}
                                         className="btn-inline-cancel"
                                         style={{ background: 'var(--bg-deep)' }}
                                       >Отмена</button>
@@ -445,6 +461,7 @@ export function Sidebar({
                                   <button
                                     type="button"
                                     role="menuitem"
+                                    autoFocus={cancelledFor === c.id}
                                     onClick={() => setDeleteConfirmFor(c.id)}
                                     className="ctx-item ctx-item--danger"
                                   >
@@ -472,6 +489,7 @@ export function Sidebar({
             ))}
             {onCreateChapter && (
               <button
+                ref={addChapterRef}
                 type="button"
                 onClick={onCreateChapter}
                 className="sb-item sb-item--add"
@@ -516,7 +534,7 @@ export function Sidebar({
                     <Icon name="chevd" size={12} />
                   </span>
                   <span className="sb-section-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    Черновики / Свободные сцены ({draftList.length})
+                    Черновики / Свободные сцены{draftsLoad ? '' : ` (${draftList.length})`}
                   </span>
                 </button>
                 {onCreateDraft && (
@@ -536,7 +554,15 @@ export function Sidebar({
               </div>
               {draftsExpanded && (
                 <div className="sb-list">
-                  {draftList.length === 0 && !onCreateDraft && (
+                  {draftsLoad?.failed && (
+                    <div role="alert" style={{ padding: '6px 14px 10px', font: '400 var(--fs-sm)/1.5 var(--font-ui)', color: 'var(--ink-3)' }}>
+                      <div>Сцены не загрузились, но они на месте.</div>
+                      <button type="button" className="btn" style={{ marginTop: 8 }} disabled={draftsLoad.retrying} onClick={draftsLoad.retry}>
+                        {draftsLoad.retrying ? 'Загружаем…' : 'Повторить'}
+                      </button>
+                    </div>
+                  )}
+                  {draftList.length === 0 && !draftsLoad && !onCreateDraft && (
                     <div style={{ padding: '6px 14px', font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-4)' }}>
                       Нет свободных сцен.
                     </div>
@@ -565,6 +591,7 @@ export function Sidebar({
                             aria-label={`Действия с черновиком: ${d.title || 'Без названия'}`}
                             aria-haspopup="menu"
                             aria-expanded={draftMenuFor === d.id}
+                            data-focus-id={d.id}
                             className="sb-status-btn"
                             style={{
                               background: draftMenuFor === d.id ? 'var(--surface-2)' : 'none',
@@ -604,8 +631,8 @@ export function Sidebar({
                                       role="menuitem"
                                       className="ctx-item"
                                       onClick={() => {
+                                        closeDraftMenu();
                                         setConvertDraftId(d.id);
-                                        setDraftMenuFor(null);
                                       }}
                                     >
                                       <Icon name="book" size={13} />
@@ -618,8 +645,8 @@ export function Sidebar({
                                       role="menuitem"
                                       className="ctx-item"
                                       onClick={() => {
+                                        closeDraftMenu();
                                         setInsertDraftId(d.id);
-                                        setDraftMenuFor(null);
                                       }}
                                     >
                                       <Icon name="plus" size={13} />
@@ -635,8 +662,8 @@ export function Sidebar({
                                       role="menuitem"
                                       className="ctx-item ctx-item--danger"
                                       onClick={() => {
+                                        closeDraftMenu();
                                         setDraftToDelete(d);
-                                        setDraftMenuFor(null);
                                       }}
                                     >
                                       <Icon name="trash" size={13} />
@@ -652,7 +679,7 @@ export function Sidebar({
                     </div>
                   ))}
                   {onCreateDraft && (
-                    <button type="button" onClick={onCreateDraft} className="sb-item sb-item--add">
+                    <button ref={addDraftRef} type="button" onClick={onCreateDraft} className="sb-item sb-item--add">
                       <span className="sb-item-num"><Icon name="plus" size={13} /></span>
                       <span className="sb-item-title">Новая сцена</span>
                       <span />
@@ -716,6 +743,7 @@ export function Sidebar({
         onCancel={() => setDraftToDelete(null)}
         onConfirm={async () => {
           if (draftToDelete && onDeleteDraft) {
+            focusAfterDraftDelete(draftToDelete.id, draftList);
             await onDeleteDraft(draftToDelete.id);
           }
           setDraftToDelete(null);

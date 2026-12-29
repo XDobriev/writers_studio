@@ -9,6 +9,9 @@ import { ShareProgressModal } from './ShareProgressModal';
 import { EDITOR_FONTS, getStoredEditorFont, applyEditorFont, EDITOR_FONT_EVENT, type EditorFontId } from '../lib/editorFont';
 import type { SaveState } from '../lib/chapters';
 
+/** До 99 999 слов в день: длиннее — опечатка, а слишком большое число база не принимает. */
+const GOAL_DIGITS = 5;
+
 interface StatusBarProps {
   words?: number;
   /** undefined — текст главы ещё не пришёл. */
@@ -31,6 +34,15 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
   const [shareOpen, setShareOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState(false);
   const [goalInput, setGoalInput] = useState('');
+  const goalRef = useRef<HTMLSpanElement>(null);
+  const returnToGoal = useRef(false);
+  // Поле цели исчезает вместе с фокусом: после Enter и Escape вернуть его на саму цель.
+  // После щелчка мимо не трогать — автор уже ушёл в текст.
+  useEffect(() => {
+    if (editingGoal || !returnToGoal.current) return;
+    returnToGoal.current = false;
+    goalRef.current?.focus();
+  }, [editingGoal]);
   const { isNarrow, isMobile } = useResponsive();
 
   const barRef = useRef<HTMLDivElement>(null);
@@ -114,10 +126,12 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
                 autoFocus
                 aria-label="Дневная цель, слов"
                 value={goalInput}
-                onChange={(e) => setGoalInput(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => setGoalInput(e.target.value.replace(/\D/g, '').slice(0, GOAL_DIGITS))}
                 onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                  returnToGoal.current = true;
                   if (e.key === 'Enter') commitGoal();
-                  if (e.key === 'Escape') setEditingGoal(false);
+                  else setEditingGoal(false);
                 }}
                 onBlur={commitGoal}
                 style={{
@@ -130,13 +144,14 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
             </span>
           ) : (
             <span
+              ref={goalRef}
               className="status__goal"
               role="button"
               tabIndex={0}
               aria-label={`Дневная цель: ${goalWords.toLocaleString('ru')} ${plural(goalWords, 'слово', 'слова', 'слов')}. Нажмите, чтобы изменить`}
               title="Нажмите, чтобы изменить цель"
               onClick={() => { setGoalInput(String(goalWords)); setEditingGoal(true); }}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGoalInput(String(goalWords)); setEditingGoal(true); } }}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (e.repeat) return; setGoalInput(String(goalWords)); setEditingGoal(true); } }}
             >
               {isMobile
                 ? `сегодня ${todayWords?.toLocaleString('ru') ?? '—'}/${goalWords.toLocaleString('ru')}`

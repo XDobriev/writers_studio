@@ -26,6 +26,7 @@ const deleteChapterMock = vi.fn();
 const updateChapterMock = vi.fn();
 const renumberChaptersMock = vi.fn();
 const fetchNotesMock = vi.fn();
+const createNoteMock = vi.fn();
 
 vi.mock('../lib/supabase', () => ({
   supabase: {},
@@ -58,6 +59,8 @@ vi.mock('../lib/chapters', async (orig) => ({
 vi.mock('../lib/notes', async (orig) => ({
   ...(await orig<typeof import('../lib/notes')>()),
   fetchNotes: (...args: unknown[]) => fetchNotesMock(...args),
+  createNote: (...args: unknown[]) => createNoteMock(...args),
+  deleteNote: vi.fn(async () => undefined),
 }));
 
 vi.mock('../lib/profiles', () => ({
@@ -239,6 +242,29 @@ describe('Notes — действия с главами в сайдбаре и с
     queryClient.setQueryData(QUERY_KEYS.notes(BOOK_ID), old);
     await mountNotes();
     expect(container!.textContent).toMatch(new RegExp(`3 июн\\S* ${year}`));
+  });
+
+  it('после удаления заметки фокус переходит на соседнюю, а после последней — на «Добавить заметку»', async () => {
+    await mountNotes();
+    const findCard = (text: string) => container!.querySelector<HTMLElement>(`[aria-label="Открыть заметку: ${text}"]`);
+    const deleteNote = async (text: string) => {
+      const card = findCard(text)!;
+      act(() => { card.focus(); card.click(); });
+      const button = (scope: string) => [...document.querySelectorAll<HTMLButtonElement>(`${scope} button`)].find((b) => b.textContent?.trim() === 'Удалить')!;
+      act(() => { button('.note-modal-panel').focus(); button('.note-modal-panel').click(); });
+      act(() => button('[role="alertdialog"]').focus());
+      await act(async () => {
+        button('[role="alertdialog"]').click();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(findCard(text)).toBeNull();
+    };
+    const focused = () => document.activeElement?.getAttribute('aria-label');
+
+    await deleteNote('Заметка к первой главе');
+    expect(focused()).toBe('Открыть заметку: Заметка ко второй главе');
+    await deleteNote('Заметка ко второй главе');
+    expect(focused()).toBe('Добавить заметку');
   });
 
   it('удаляет главу, по которой активен фильтр, и сбрасывает activeChapterId в null', async () => {
@@ -456,6 +482,52 @@ describe('Notes — действия с главами в сайдбаре и с
     act(() => { field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
     expect(question()).not.toBeNull();
     expect(field().value).toBe('Черновик мысли');
+  });
+
+  describe('форма новой заметки закрылась: фокус на «Добавить заметку»', () => {
+    const addButton = () => container!.querySelector<HTMLButtonElement>('[aria-label="Добавить заметку"]')!;
+    const press = (key: string, ctrlKey = false) => act(async () => {
+      field().dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true, cancelable: true }));
+    });
+    const openForm = async () => {
+      await mountNotes();
+      act(() => { addButton().focus(); addButton().click(); });
+      expect(document.activeElement).toBe(field());
+    };
+
+    it.each(['Escape', 'Отмена', 'Escape с текстом'])('%s', async (how) => {
+      await openForm();
+      if (how === 'Отмена') act(() => { button('Отмена').focus(); button('Отмена').click(); });
+      else {
+        if (how === 'Escape с текстом') type('Черновик мысли');
+        await press('Escape');
+        const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].at(-1);
+        await act(async () => { confirm?.focus(); confirm?.click(); });
+      }
+      expect(field()).toBeNull();
+      expect(document.activeElement).toBe(addButton());
+    });
+
+    it('сохранение; а если за время записи ушли в поиск, фокус остаётся там', async () => {
+      const row = { id: 'n-new', text: 'Мысль', kind: 'idea' } as Note;
+      await openForm();
+      createNoteMock.mockResolvedValueOnce(row);
+      type('Мысль');
+      await press('Enter', true);
+      expect(field()).toBeNull();
+      expect(document.activeElement).toBe(addButton());
+
+      act(() => addButton().click());
+      let saved: (note: Note) => void = () => {};
+      createNoteMock.mockImplementationOnce(() => new Promise<Note>((resolve) => { saved = resolve; }));
+      type('Мысль');
+      await press('Enter', true);
+      const search = container!.querySelector<HTMLInputElement>('[aria-label="Поиск по заметкам"]')!;
+      act(() => search.focus());
+      await act(async () => { saved({ ...row, id: 'n-new-2' }); });
+      expect(field()).toBeNull();
+      expect(document.activeElement).toBe(search);
+    });
   });
 
   const settle = async () => { for (let i = 0; i < 10; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); }); };

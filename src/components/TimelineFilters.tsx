@@ -1,9 +1,12 @@
+import type { Ref } from 'react';
 import { TYPE_COLORS, TYPE_FILTERS, type TypeFilter } from '../lib/timeline';
 
-export function TimelineFilters({ variant, filter, onFilter }: {
+export function TimelineFilters({ variant, filter, onFilter, allRef }: {
   variant: 'sidebar' | 'inline';
   filter: TypeFilter;
   onFilter: (f: TypeFilter) => void;
+  /** Кнопка «Все» в строке над списком: на неё переходит фокус после сброса. */
+  allRef?: Ref<HTMLButtonElement>;
 }) {
   if (variant === 'sidebar') {
     return (
@@ -38,6 +41,7 @@ export function TimelineFilters({ variant, filter, onFilter }: {
       {TYPE_FILTERS.map((f) => (
         <button
           key={f.value}
+          ref={f.value === 'all' ? allRef : undefined}
           className={'tb-btn collection-filter' + (filter === f.value ? ' tb-btn--on' : '')}
           onClick={() => onFilter(f.value)}
           aria-pressed={filter === f.value}

@@ -25,10 +25,11 @@ export function LegalPage({ title, revision, children }: { title: string; revisi
 
         <div style={{ marginTop: 48, paddingTop: 24, borderTop: '1px solid var(--border-soft)' }}>
           <Link
-            to="/login"
+            to="/"
+            className="tap-area"
             style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}
           >
-            ← Вернуться к входу
+            ← На главную
           </Link>
         </div>
       </div>

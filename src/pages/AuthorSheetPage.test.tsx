@@ -2,11 +2,13 @@
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import AuthorSheetPage from './AuthorSheetPage';
+
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null }) }));
 
 const read = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
 let root: Root;

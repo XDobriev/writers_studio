@@ -9,6 +9,11 @@ export function focusMenu(menu: HTMLElement | null): void {
   (menu.querySelector<HTMLElement>('[aria-checked="true"]') ?? items(menu)[0])?.focus();
 }
 
+/** То же, но всегда с первого пункта: отмеченный тип главы стоит в середине меню действий. */
+export function focusFirstItem(menu: HTMLElement | null): void {
+  if (menu && !menu.contains(document.activeElement)) items(menu)[0]?.focus();
+}
+
 /** `onKeyDown` меню. `trigger` — кнопка, открывшая его: на неё возвращается фокус. */
 export function onMenuKeyDown(e: KeyboardEvent<HTMLElement>, close: () => void, trigger: HTMLElement | null): void {
   if (e.key === 'Escape' || e.key === 'Tab') {

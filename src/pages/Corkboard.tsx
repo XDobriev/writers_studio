@@ -36,6 +36,7 @@ import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { plural } from '../lib/i18n';
 import { toUserMessage } from '../lib/errors';
 import { deleteChapterQuestion } from '../lib/deletedChapters';
+import { useFocusAfterDelete } from '../lib/useModalFocus';
 
 type Filter = 'all' | ChapterStatus;
 
@@ -80,6 +81,8 @@ function SortableCorkCard({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  /** После «Отмена» фокус возвращается на «Удалить главу»: сама «Отмена» исчезла. */
+  const [cancelled, setCancelled] = useState(false);
   const [editingSynopsis, setEditingSynopsis] = useState(false);
   const [synopsisValue, setSynopsisValue] = useState('');
   const { draft: unsaved, patch: keepUnsaved, reset: forgetUnsaved } = useKeptDraft(`synopsis:${c.id}`, NOTHING_UNSAVED, isSaved);
@@ -248,8 +251,9 @@ function SortableCorkCard({
             ref={menuRef}
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            aria-haspopup="true"
+            aria-haspopup="menu"
             aria-expanded={menuOpen}
+            data-focus-id={c.id}
             className="cork-card__menu"
             style={{ background: menuOpen ? 'var(--bg-deep)' : 'transparent', border: 'none', cursor: 'pointer', borderRadius: 'var(--r-1)', color: 'var(--ink-3)' }}
             title="Изменить статус"
@@ -268,7 +272,7 @@ function SortableCorkCard({
                   type="button"
                   role="menuitemradio"
                   aria-checked={c.status === s}
-                  onClick={() => { onStatusChange(c.id, s); setMenuOpen(false); }}
+                  onClick={() => { menuRef.current?.focus(); onStatusChange(c.id, s); setMenuOpen(false); }}
                   className="ctx-item"
                   style={c.status === s ? { background: 'var(--bg-deep)' } : undefined}
                 >
@@ -287,14 +291,14 @@ function SortableCorkCard({
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => { onDeleteChapter(c.id); setMenuOpen(false); setDeleteConfirm(false); }}
+                      onClick={() => { menuRef.current?.focus(); onDeleteChapter(c.id); setMenuOpen(false); setDeleteConfirm(false); }}
                       className="btn-inline-danger"
                     >Удалить</button>
                     <button
                       type="button"
                       role="menuitem"
                       autoFocus
-                      onClick={() => setDeleteConfirm(false)}
+                      onClick={() => { setDeleteConfirm(false); setCancelled(true); }}
                       className="btn-inline-cancel"
                       style={{ background: 'var(--bg-deep)' }}
                     >Отмена</button>
@@ -304,6 +308,7 @@ function SortableCorkCard({
                 <button
                   type="button"
                   role="menuitem"
+                  autoFocus={cancelled}
                   onClick={() => setDeleteConfirm(true)}
                   className="ctx-item ctx-item--danger"
                 >
@@ -330,6 +335,8 @@ export default function Corkboard() {
   const { isMobile } = useResponsive();
   const [sbOpen, setSbOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
+  // Кнопка сброса исчезает вместе с фокусом: он переходит на «Все».
+  const allRef = useRef<HTMLButtonElement>(null);
 
   const chapterRanks = useMemo(() => computeChapterRanks(chapters ?? []), [chapters]);
 
@@ -356,10 +363,31 @@ export default function Corkboard() {
     : 'доска';
 
   // Мутации глав — общие со «Структурой» (useOutlineMutations), без копии здесь.
-  const { onCreate, onDelete: onDeleteChapter, onPatch, onDragEnd } = useOutlineMutations({
+  const { onCreate, onDelete, onPatch, onDragEnd } = useOutlineMutations({
     bookId, userId: user?.id, chapters, navigate, setError,
   });
-  const onStatusChange = useCallback((id: string, status: ChapterStatus) => onPatch(id, { status }), [onPatch]);
+  const createBtnRef = useRef<HTMLButtonElement>(null);
+  const focusAfterDelete = useFocusAfterDelete(chapters, createBtnRef);
+  // Что видно под фильтром. Ref, а не зависимость: смена фильтра не должна перерисовывать карточки.
+  const shownRef = useRef({ filter, chapters: chapters ?? [] });
+  useEffect(() => {
+    shownRef.current = { filter, chapters: (chapters ?? []).filter((c) => filter === 'all' || c.status === filter) };
+  }, [chapters, filter]);
+  const onDeleteChapter = useCallback((id: string) => {
+    focusAfterDelete(id, shownRef.current.chapters);
+    void onDelete(id);
+  }, [focusAfterDelete, onDelete]);
+  const onStatusChange = useCallback((id: string, status: ChapterStatus) => {
+    const shown = shownRef.current;
+    if (shown.filter !== 'all' && shown.filter !== status) {
+      // Карточка сейчас уйдёт из-под фильтра вместе с фокусом: он переходит на соседнюю.
+      const at = shown.chapters.findIndex((c) => c.id === id);
+      const next = shown.chapters[at + 1] ?? shown.chapters[at - 1];
+      const button = next && document.querySelector<HTMLElement>(`[data-focus-id="${next.id}"]`);
+      (button || createBtnRef.current)?.focus();
+    }
+    return onPatch(id, { status });
+  }, [onPatch]);
   const onSynopsisChange = useCallback(async (id: string, synopsis: string) => {
     if ((chapters?.find((c) => c.id === id)?.synopsis ?? '') === synopsis) return true;
     return onPatch(id, { synopsis });
@@ -436,7 +464,7 @@ export default function Corkboard() {
                 )}
                 <span>Доска глав</span>
               </div>
-              <button className="btn collection-toolbar__action" onClick={() => void onCreate()} aria-label="Новая глава">
+              <button ref={createBtnRef} className="btn collection-toolbar__action" onClick={() => void onCreate()} aria-label="Новая глава">
                 <Icon name="plus" size={14} />
                 {!isMobile && 'Новая глава'}
               </button>
@@ -444,6 +472,7 @@ export default function Corkboard() {
                 {filterItems.map(([key, label]) => (
                   <button
                     key={key}
+                    ref={key === 'all' ? allRef : undefined}
                     type="button"
                     aria-pressed={filter === key}
                     onClick={() => setFilter(key)}
@@ -488,7 +517,7 @@ export default function Corkboard() {
               </div>
               {noMatches && (
                 <SectionEmptyState title="В этом статусе пока нет глав.">
-                  <button className="btn btn--ghost" onClick={() => setFilter('all')}>Сбросить фильтр</button>
+                  <button className="btn btn--ghost" onClick={() => { allRef.current?.focus(); setFilter('all'); }}>Сбросить фильтр</button>
                 </SectionEmptyState>
               )}
             </div>

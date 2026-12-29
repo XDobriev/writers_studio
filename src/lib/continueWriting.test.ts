@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { averagePace, describeLastEdit, forecastDays, goalPercent, lastWeekWriting, pagesLabel, pickContinueChapter } from './continueWriting';
+import { averagePace, describeLastEdit, forecastDays, goalPercent, lastWeekWriting, pagesLabel, parseBookGoal, pickContinueChapter } from './continueWriting';
 
 const at = (y: number, mo: number, d: number, h = 12, mi = 0) => new Date(y, mo - 1, d, h, mi);
+
+describe('parseBookGoal', () => {
+  it('разделители тысяч не превращают 70 000 в 70', () => {
+    for (const text of ['70000', '70 000', '70\u00a0000 слов', '70.000', '70,000']) expect(parseBookGoal(text)).toBe(70000);
+  });
+
+  it('пустое поле — цели нет, а лишние цифры отбрасываются', () => {
+    expect(parseBookGoal(' ')).toBeNull();
+    expect(parseBookGoal('0')).toBe(0);
+    expect(parseBookGoal('99999999999')).toBe(9999999);
+  });
+});
 
 describe('pickContinueChapter', () => {
   it('берёт главу с самой свежей правкой', () => {

@@ -128,6 +128,7 @@ export function TimelineEventCard({
           <button
             type="button"
             onClick={onDelete}
+            data-focus-id={event.id}
             title="Удалить событие"
             aria-label="Удалить событие"
             className="btn-danger-hover tl-touch-target"

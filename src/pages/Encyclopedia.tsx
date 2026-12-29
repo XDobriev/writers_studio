@@ -28,6 +28,7 @@ import { useCreateOnMount } from '../lib/useCreateOnMount';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
 import { useDiscardEmptyDraft } from '../lib/useDiscardEmptyDraft';
 import { useErrorState } from '../lib/useErrorState';
+import { useFocusAfterDelete } from '../lib/useModalFocus';
 import { useResponsive } from '../lib/useResponsive';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
@@ -87,9 +88,15 @@ export default function Encyclopedia() {
   // меняется, и «первая в списке» стала бы другой прямо во время набора.
   const firstId = filtered[0]?.id;
   const creating = search.get('create') === 'true' && !readOnly;
+  /** Удалили открытую статью — открыть соседнюю, а не первую в списке. */
+  const nextIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!single && !active && firstId && !creating) openArticle(firstId, true);
+    if (single || active || !firstId || creating) return;
+    openArticle(nextIdRef.current ?? firstId, true);
+    nextIdRef.current = undefined;
   }, [single, active, firstId, creating, openArticle]);
+  const createBtnRef = useRef<HTMLButtonElement>(null);
+  const focusAfterDelete = useFocusAfterDelete(toDelete ? undefined : articles, createBtnRef);
 
   const mutationsRef = useRef<Pick<ReturnType<typeof useArticleMutations>, 'onUpdate' | 'patchLocal'> | null>(null);
   const { scheduleSave, flush, cancel } = useDebouncedSave<ArticlePatch>(
@@ -201,7 +208,7 @@ export default function Encyclopedia() {
             <div className="tb workspace-toolbar">
               <div className="collection-toolbar__title">
                 {single && showArticle ? (
-                  <button type="button" className="tb-btn" title="К списку статей" aria-label="К списку статей" onClick={() => { moveFocusRef.current = `[data-article-row="${active.id}"]`; openArticle(null); }}>
+                  <button type="button" className="tb-btn" title="К списку статей" aria-label="К списку статей" onClick={() => { moveFocusRef.current = `[data-focus-id="${active.id}"]`; openArticle(null); }}>
                     <Icon name="arrows" size={16} />
                   </button>
                 ) : isMobile && (
@@ -219,7 +226,7 @@ export default function Encyclopedia() {
                   </button>
                 )}
                 {showList && !readOnly && articles.length > 0 && (
-                  <button type="button" className="btn btn--primary" onClick={handleCreate}>
+                  <button ref={createBtnRef} type="button" className="btn btn--primary" onClick={handleCreate}>
                     <Icon name="plus" size={13} /> Новая статья
                   </button>
                 )}
@@ -235,7 +242,7 @@ export default function Encyclopedia() {
                   : 'Заведите статью о том, что есть в вашей книге. Название подсветится в тексте глав, а описание откроется по наведению.'}
               >
                 {!readOnly && (
-                  <button type="button" className="btn btn--primary" onClick={handleCreate}>
+                  <button ref={createBtnRef} type="button" className="btn btn--primary" onClick={handleCreate}>
                     <Icon name="plus" size={13} /> Новая статья
                   </button>
                 )}
@@ -295,9 +302,11 @@ export default function Encyclopedia() {
           open={!!toDelete}
           message={toDelete ? `Удалить «${toDelete.title.trim() || 'Без названия'}»? Это действие нельзя отменить.` : ''}
           onConfirm={async () => {
+            const neighbourId = focusAfterDelete(toDelete!.id, filtered);
+            if (!single) nextIdRef.current = neighbourId;
             await onDeleteConfirmed(toDelete!.id);
             setToDelete(null);
-            openArticle(null, true);
+            if (single) openArticle(null, true);
           }}
           onCancel={() => setToDelete(null)}
         />

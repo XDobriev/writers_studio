@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDay, toLocalISODate, todayLocalISODate } from './dates';
+import { daysInWork, formatDay, toLocalISODate, todayLocalISODate } from './dates';
 
 describe('formatDay', () => {
   const now = new Date(2026, 11, 27, 12);
@@ -12,6 +12,20 @@ describe('formatDay', () => {
   it('дата другого года называет год, без «г.»', () => {
     expect(formatDay(new Date(2025, 10, 22, 12).toISOString(), 'long', now)).toBe('22 ноября 2025');
     expect(formatDay(new Date(2025, 11, 31, 23, 59).toISOString(), 'short', now)).toBe('31 дек. 2025');
+  });
+});
+
+describe('daysInWork', () => {
+  const created = new Date(2026, 11, 20, 11).toISOString();
+
+  it('весь день одно число, как по календарю от даты создания', () => {
+    for (const hour of [0, 10, 12, 23]) expect(daysInWork(created, new Date(2026, 11, 29, hour, 5))).toBe(9);
+  });
+
+  it('в день создания и назавтра — 1, через год и смену времени без сдвига', () => {
+    expect(daysInWork(created, new Date(2026, 11, 20, 23, 59))).toBe(1);
+    expect(daysInWork(created, new Date(2026, 11, 21, 0, 1))).toBe(1);
+    expect(daysInWork(created, new Date(2027, 11, 20, 1))).toBe(365);
   });
 });
 

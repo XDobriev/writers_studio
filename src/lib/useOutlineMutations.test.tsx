@@ -295,6 +295,24 @@ describe('useOutlineMutations chapter types & numbering', () => {
     ]);
   });
 
+  it('двойное нажатие «Новая сцена» создаёт одну сцену, а после сбоя кнопка снова работает', async () => {
+    setup([]);
+    let fail: (e: Error) => void = () => undefined;
+    createDraftSceneMock.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    await act(async () => {
+      const first = mutations?.createDraft();
+      const second = mutations?.createDraft();
+      await expect(second).resolves.toBeNull();
+      await vi.waitFor(() => expect(createDraftSceneMock).toHaveBeenCalled());
+      fail(new DbError('сбой', 'XX000', 'draft_scenes'));
+      await first;
+    });
+    expect(createDraftSceneMock).toHaveBeenCalledTimes(1);
+
+    createDraftSceneMock.mockResolvedValueOnce({ id: 'd-2', book_id: 'book-1', title: 'Сцена 1', position: 0, content: '', words: 0 });
+    await act(async () => { expect(await mutations?.createDraft()).toMatchObject({ id: 'd-2' }); });
+  });
+
   it('createDraft создает черновик сцены и обновляет кэш draftScenes', async () => {
     setup([]);
     createDraftSceneMock.mockResolvedValueOnce({

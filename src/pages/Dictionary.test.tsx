@@ -76,6 +76,46 @@ describe('Словарь', () => {
     expect([...host.querySelectorAll('.dict-row span')].map(e => e.textContent)).toEqual(['ёлкин']);
   });
 
+  it('ничего не найдено: кнопка очищает поиск и возвращает в него курсор', () => {
+    document.body.append(host);
+    mount({ data: { user_dictionary: ['ёлкин', 'магистр'] }, isError: false });
+    const search = host.querySelector<HTMLInputElement>('input[aria-label="Поиск по словарю"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'дракон');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(host.textContent).toContain('Ничего не найдено');
+    act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Очистить поиск')!.click());
+    expect(host.querySelectorAll('.dict-row')).toHaveLength(2);
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
+    host.remove();
+  });
+
+  it.each([
+    ['не подходит под поиск — поиск сброшен', 'дракон', ''],
+    ['подходит — поиск остаётся', 'ёлка', 'елк'],
+    ['не сохранилось — поиск остаётся', 'дракон', 'елк'],
+    ['за время записи набрали другой запрос — он остаётся', 'дракон', 'маг'],
+  ])('добавленное слово %s', async (name, word, left) => {
+    let finish: () => void = () => {};
+    addWord.mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
+      finish = name.startsWith('не сохранилось') ? () => reject(new Error('Failed to fetch')) : resolve;
+    }));
+    mount({ data: { user_dictionary: ['ёлкин', 'магистр'] }, isError: false });
+    const search = host.querySelector<HTMLInputElement>('input[aria-label="Поиск по словарю"]')!;
+    const type = (field: HTMLInputElement, value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    type(search, 'елк');
+    type(input(), word);
+    await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === 'Добавить')!.click());
+    if (left === 'маг') type(search, 'маг');
+    await act(async () => finish());
+    expect(search.value).toBe(left);
+  });
+
   it('слово не добавилось: набранное возвращается в поле, курсор остаётся там', async () => {
     let fail: (e: Error) => void = () => {};
     addWord.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
@@ -153,6 +193,38 @@ describe('Словарь', () => {
     await act(async () => fail(new Error('Failed to fetch')));
     const left = client.getQueryData<{ user_dictionary: string[] }>(key)!.user_dictionary;
     expect([...left].sort()).toEqual(kind === 'удаление' ? ['вельд', 'маяк'] : ['маяк']);
+  });
+
+  it('слово удалено: фокус на соседнем (и с кавычкой), после последнего — на заголовке', async () => {
+    const client = new QueryClient();
+    const key = QUERY_KEYS.profile('u1');
+    client.setQueryData(key, { user_dictionary: ['амулет', 'бар"тер', 'вьюга'] });
+    removeWord.mockResolvedValue(undefined);
+    document.body.append(host);
+    const render = () => act(() => {
+      profile.current = { data: client.getQueryData(key), isError: false };
+      root.render(<QueryClientProvider client={client}><MemoryRouter><Dictionary /></MemoryRouter></QueryClientProvider>);
+    });
+    const button = (word: string) => [...host.querySelectorAll<HTMLElement>('.dict-del')].find(b => b.getAttribute('aria-label') === `Удалить «${word}»`)!;
+    render();
+    for (const [word, next] of [['амулет', () => button('бар"тер')], ['вьюга', () => button('бар"тер')], ['бар"тер', () => null]] as const) {
+      await act(async () => { button(word).focus(); button(word).click(); });
+      render();
+      if (next()) expect(document.activeElement).toBe(next());
+      else expect(document.activeElement!.textContent).toBe('Словарь');
+    }
+    host.remove();
+  });
+
+  it('зажатый Enter удаляет одно слово, а не все подряд', () => {
+    mount({ data: { user_dictionary: ['амулет', 'вьюга'] }, isError: false });
+    const press = (repeat: boolean) => {
+      const e = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+      act(() => { host.querySelector('.dict-del')!.dispatchEvent(e); });
+      return e.defaultPrevented;
+    };
+    expect(press(false)).toBe(false);
+    expect(press(true)).toBe(true);
   });
 
   it('сорвавшееся фоновое обновление не прячет слова', () => {

@@ -188,6 +188,13 @@ describe('OnboardingForkModal', () => {
     const wordsInput = document.querySelector('#fork-target-words') as HTMLInputElement;
     expect(wordsInput).not.toBeNull();
     expect(wordsInput.value).toBe('30000');
+
+    // Точка между тысячами — не дробь: цель не должна стать 70 слов.
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(wordsInput, '70.000');
+      wordsInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(wordsInput.value).toBe('70000');
   });
 
   it('отображает секцию переноса серии только при наличии books', () => {

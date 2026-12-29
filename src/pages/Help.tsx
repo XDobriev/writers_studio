@@ -128,6 +128,10 @@ export default function Help() {
             не работает, расскажите, что вы делали и что увидели. Текст рукописи присылать не нужно.
           </p>
         </section>
+
+        <Link to="/" className="tap-area" style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}>
+          ← На главную
+        </Link>
       </main>
     </div>
   );

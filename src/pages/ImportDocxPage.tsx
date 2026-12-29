@@ -52,7 +52,7 @@ export default function ImportDocxPage() {
   return (
     <PublicPage
       path="/import-docx"
-      signup
+      demo
       title="Перенос рукописи из Word в главы книги"
       lead={<>
         Если роман уже начат в Microsoft Word, LibreOffice или Google Docs, не нужно копировать главы по одной.

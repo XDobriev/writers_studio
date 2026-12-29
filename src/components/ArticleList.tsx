@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { CATEGORY_MAX, resolveCategory, type Article, type CategoryFilter } from '../lib/encyclopedia';
 import { Icon } from './Icon';
 
@@ -25,9 +25,13 @@ export function ArticleList({
 }: ArticleListProps) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const selected = filter.kind === 'named' ? filter.name : null;
+  // Кнопка «Сбросить» исчезает вместе с фокусом: он переходит на «Все», а без категорий — в поиск.
+  const allRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const chip = (label: string, value: CategoryFilter, on: boolean) => (
     <button
       key={`${value.kind}:${label}`}
+      ref={value.kind === 'all' ? allRef : undefined}
       type="button"
       className={'chip' + (on ? ' chip--accent' : '')}
       aria-pressed={on}
@@ -43,6 +47,7 @@ export function ArticleList({
         <label className="en-find">
           <Icon name="search" size={14} />
           <input
+            ref={searchRef}
             type="search"
             value={query}
             onChange={(e) => onQuery(e.target.value)}
@@ -74,7 +79,7 @@ export function ArticleList({
       {articles.length === 0 ? (
         <div className="en-none">
           <p>Ничего не найдено</p>
-          <button type="button" className="btn btn--ghost" onClick={() => { onQuery(''); onFilter(ALL); }}>Сбросить</button>
+          <button type="button" className="btn btn--ghost" onClick={() => { (allRef.current ?? searchRef.current)?.focus(); onQuery(''); onFilter(ALL); }}>Сбросить</button>
         </div>
       ) : (
         <ul className="en-rows" aria-label="Статьи">
@@ -82,7 +87,7 @@ export function ArticleList({
             <li key={a.id}>
               <button
                 type="button"
-                data-article-row={a.id}
+                data-focus-id={a.id}
                 className={'en-row' + (a.id === activeId ? ' en-row--on' : '')}
                 aria-current={a.id === activeId ? 'true' : undefined}
                 onClick={() => onSelect(a.id)}

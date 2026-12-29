@@ -47,3 +47,32 @@ describe('WorldMap: щелчок по линии связи', () => {
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Название связи"]')?.value).toBe('Тракт');
   });
 });
+
+describe('WorldMap: связь между уже соединёнными местами', () => {
+  const connect = async (connections: LocationConnection[]) => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const noop = () => {};
+    const onCreateConnection = vi.fn(async () => undefined);
+    act(() => {
+      root.render(createElement(WorldMap, {
+        locations: [loc('a', 0.2), loc('b', 0.8)], connections, bgUrl: null, mode: 'connect',
+        onUpdate: noop, onCreate: noop, onDelete: noop, onCreateConnection,
+        onDeleteConnection: noop, onUpdateConnection: noop, stamps: [], onCreateStamp: noop, onUpdateStamp: noop, onDeleteStamp: noop,
+      }));
+    });
+    // Обратный порядок: линия «б — а» та же самая.
+    for (const id of ['b', 'a']) await act(async () => { host.querySelector<HTMLButtonElement>(`[data-loc-list-id="${id}"]`)!.click(); });
+    return onCreateConnection;
+  };
+
+  it('такая же дорога без названия уже есть: открывается она, вторая поверх не ложится', async () => {
+    expect(await connect([{ ...road, label: '' }])).not.toHaveBeenCalled();
+    expect(host.querySelector('input[aria-label="Название связи"]')).not.toBeNull();
+  });
+
+  it.each([['река', { ...road, label: '', style: 'river' as const }], ['подписанная дорога', road]])('есть %s: новую связь провести можно', async (_, conn) => {
+    expect(await connect([conn])).toHaveBeenCalledWith('b', 'a');
+  });
+});

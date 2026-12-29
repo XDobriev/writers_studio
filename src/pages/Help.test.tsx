@@ -45,6 +45,11 @@ describe('/help', () => {
     expect(host.querySelector('a[href="mailto:support@avtorstudio.com"]')).not.toBeNull();
   });
 
+  it('после последнего ответа есть выход: листать обратно к логотипу не нужно', () => {
+    const exit = host.querySelector('main')!.lastElementChild!;
+    expect([exit.textContent, exit.getAttribute('href'), exit.className]).toEqual(['← На главную', '/', 'tap-area']);
+  });
+
   it('известна всем спискам публичных страниц', () => {
     for (const file of ['scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt', 'src/pages/Landing.tsx', 'src/components/AccountMenu.tsx']) {
       expect(readFileSync(resolve(process.cwd(), file), 'utf8'), file).toContain('/help');

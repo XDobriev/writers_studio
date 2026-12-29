@@ -34,6 +34,7 @@ export function TimelineEventSummary({
       <button
         type="button"
         className="tl-summary"
+        data-focus-id={event.id}
         style={{ borderTopColor: color }}
         aria-haspopup="dialog"
         onClick={onOpen}

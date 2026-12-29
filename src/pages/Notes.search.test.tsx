@@ -116,6 +116,18 @@ describe('Notes: поиск и глава', () => {
     await act(async () => button('Сохранить').click());
   }
 
+  it('сброс пустого результата не теряет фокус: он в поиске или на «Все»', async () => {
+    const press = (label: string) => act(async () => { button(label).focus(); button(label).click(); });
+    await search('дракон');
+    await press('Очистить поиск');
+    expect(cards()).toHaveLength(2);
+    expect(document.activeElement!.getAttribute('aria-label')).toBe('Поиск по заметкам');
+    await press('Вопрос');
+    await press('Сбросить фильтр');
+    expect(cards()).toHaveLength(2);
+    expect(document.activeElement).toBe(button('Все'));
+  });
+
   it('новая заметка другого типа сбрасывает фильтр, иначе её не видно', async () => {
     await act(async () => button('Вопрос').click());
     expect(pressed()).toBe('Вопрос');

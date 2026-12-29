@@ -110,8 +110,9 @@ describe('useDropdownPosition', () => {
     expect(lastResult?.bottom).toBe(154);
     expect(lastResult?.top).toBeUndefined();
     expect(lastResult?.overflowY).toBe('auto');
-    // maxHeight ограничен spaceAbove
-    expect(lastResult?.maxHeight).toBe(638);
+    // Выше кнопки 638px: меню длиннее этого сдвинется вниз, а не сожмётся
+    expect(lastResult?.translate).toBe('0 max(0px, calc(100% - 638px))');
+    expect(lastResult?.maxHeight).toBe(784);
   });
 
   it('учитывает кастомный estimatedHeight и gap', () => {
@@ -175,7 +176,7 @@ describe('useDropdownPosition', () => {
   });
 
   describe('инвариант: меню никогда не выходит за пределы экрана', () => {
-    it('для любой позиции кнопки на экране меню гарантированно укладывается в границы viewport', () => {
+    it('для любой позиции кнопки на экране меню гарантированно укладывается в границы viewport и не сжимается, пока влезает', () => {
       const windowHeights = [500, 600, 768, 900, 1080];
       const gap = 4;
       const screenPadding = 8;
@@ -204,20 +205,15 @@ describe('useDropdownPosition', () => {
           expect(lastResult).not.toBeNull();
           expect(lastResult?.overflowY).toBe('auto');
 
-          if (lastResult?.top !== undefined) {
-            // Меню открыто вниз: top >= 0, и (top + maxHeight) не превышает h
-            const topVal = Number(lastResult.top);
-            const maxH = Number(lastResult.maxHeight);
-            expect(topVal).toBeGreaterThanOrEqual(0);
-            expect(topVal + maxH).toBeLessThanOrEqual(h);
-          } else if (lastResult?.bottom !== undefined) {
-            // Меню открыто вверх: bottom >= 0, и (bottom + maxHeight) не превышает h
-            const bottomVal = Number(lastResult.bottom);
-            const maxH = Number(lastResult.maxHeight);
-            expect(bottomVal).toBeGreaterThanOrEqual(0);
-            expect(bottomVal + maxH).toBeLessThanOrEqual(h);
-          } else {
-            throw new Error('Ни top, ни bottom не определены');
+          for (const content of [130, 358, 2000]) {
+            const height = Math.min(content, Number(lastResult?.maxHeight));
+            expect(height).toBe(Math.min(content, h - 2 * screenPadding));
+            const room = Number(String(lastResult?.translate).match(/(-?[\d.]+)px( - 100%)?\)\)$/)![1]);
+            const start = lastResult?.top !== undefined
+              ? Number(lastResult.top) + Math.min(0, room - height)
+              : h - Number(lastResult!.bottom) - height + Math.max(0, height - room);
+            expect(start).toBeGreaterThanOrEqual(screenPadding);
+            expect(start + height).toBeLessThanOrEqual(h - screenPadding);
           }
         }
       }

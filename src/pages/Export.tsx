@@ -27,6 +27,7 @@ import { BookArchiveCard } from '../components/BookArchiveCard';
 import { BookExportPreview } from '../components/BookExportPreview';
 import { isImageUrl } from '../components/CoverPicker';
 import { listChapters } from '../lib/chapters';
+import { failedToLoad } from '../lib/errors';
 import { readDraft } from '../lib/chapterDrafts';
 import { isBookOwner } from '../lib/collaborators';
 import { listAllCharacters } from '../lib/characters';
@@ -35,6 +36,7 @@ import { generateMapPngBuffer } from '../lib/mapExport';
 import { plural } from '../lib/i18n';
 import { todayLocalISODate } from '../lib/dates';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
+import { focusMenu, onMenuKeyDown } from '../lib/menuKeys';
 import { type Book } from '../lib/supabase';
 import { useBookMutations } from '../lib/useBookMutations';
 import {
@@ -83,10 +85,14 @@ export default function Export() {
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const { data: characters = [] } = useAllCharacters(bookId);
-  const { data: notes = [] } = useNotes(bookId);
-  const { data: mapLocations = [] } = useLocations(bookId);
-  const { data: mapConnections = [] } = useConnections(bookId);
-  const { data: mapStamps = [] } = useStamps(bookId);
+  const notesQuery = useNotes(bookId);
+  const locationsQuery = useLocations(bookId);
+  const connectionsQuery = useConnections(bookId);
+  const stampsQuery = useStamps(bookId);
+  const { data: notes = [] } = notesQuery;
+  const { data: mapLocations = [] } = locationsQuery;
+  const { data: mapConnections = [] } = connectionsQuery;
+  const { data: mapStamps = [] } = stampsQuery;
   const { data: counts } = useBookContentCounts(bookId);
   const { data: seriesList } = useSeries(user?.id);
   const loadError = (bookError ?? chaptersError) as Error | null;
@@ -158,7 +164,16 @@ export default function Export() {
     return s ? { name: s.title, number: book.series_order } : undefined;
   }, [book, seriesList]);
 
-  const hasMapContent = !!(book?.map_bg_url || mapLocations.some((l) => l.x != null));
+  // Не пришло — не значит «пусто»: иначе автор выгрузит книгу без заметок, решив, что их нет.
+  const mapQueries = [locationsQuery, connectionsQuery, stampsQuery];
+  const mapFailed = mapQueries.some(failedToLoad);
+  const mapReady = !mapFailed && !mapQueries.some((q) => q.isPending);
+  const failedQueries = [notesQuery, ...mapQueries].filter(failedToLoad);
+  const failedNames = [failedToLoad(notesQuery) && 'заметки', failedToLoad(locationsQuery) && 'локации', mapFailed && 'карта мира'].filter(Boolean).join(', ');
+  const retrying = failedQueries.some((q) => q.isFetching);
+  const emptyHint = (query: { data?: unknown; errorUpdateCount: number; isPending: boolean; isPaused: boolean }, none: string) =>
+    failedToLoad(query) ? '— не загрузились' : query.isPending ? (query.isPaused ? '— нет сети' : '— загружаем…') : none;
+  const hasMapContent = mapReady && !!(book?.map_bg_url || mapLocations.some((l) => l.x != null));
   const characterCount = counts?.characters ?? characters.length;
   const locationCount = mapLocations.length;
   const showRoleToggle = includeLocations && mapLocations.some((l) => l.role.trim());
@@ -470,7 +485,7 @@ export default function Export() {
                 <button
                   ref={langBtnRef}
                   type="button"
-                  aria-haspopup="listbox"
+                  aria-haspopup="menu"
                   aria-expanded={langOpen}
                   aria-label="Язык документа"
                   className="export-lang-btn"
@@ -492,6 +507,14 @@ export default function Export() {
 
             {/* Toggles */}
             <div style={{ font: '500 var(--fs-label) var(--font-mono)', color: 'var(--ink-3)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 12 }}>Включить</div>
+            {failedQueries.length > 0 && (
+              <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, fontSize: 'var(--fs-sm)', color: 'var(--ink-2)' }}>
+                <span style={{ flex: 1 }}>Не загрузились: {failedNames}. Они на месте, но в этот файл не попадут.</span>
+                <button type="button" className="btn" disabled={retrying} onClick={() => failedQueries.forEach((q) => void q.refetch())}>
+                  {retrying ? 'Загружаем…' : 'Повторить'}
+                </button>
+              </div>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 12 }}>
               <ToggleRow
                 label={`Все главы (готовых: ${doneCnt} из ${chapters.length})`}
@@ -513,7 +536,7 @@ export default function Export() {
                 label="Примечания автора в конце глав"
                 hint={notes.length
                   ? `— ${chapterNotesCount} к главам${bookNotesCount ? `, ${bookNotesCount} ${plural(bookNotesCount, 'общая', 'общие', 'общих')} — отдельным разделом` : ''}`
-                  : '— нет заметок'}
+                  : emptyHint(notesQuery, '— нет заметок')}
                 isOn={includeNotes && notes.length > 0}
                 onChange={(v) => notes.length > 0 && setIncludeNotes(v)}
                 isDisabled={notes.length === 0}
@@ -527,7 +550,7 @@ export default function Export() {
               />
               <ToggleRow
                 label="Локации в конце книги"
-                hint={locationCount ? `— ${locationCount} ${plural(locationCount, 'локация', 'локации', 'локаций')}` : '— нет локаций'}
+                hint={locationCount ? `— ${locationCount} ${plural(locationCount, 'локация', 'локации', 'локаций')}` : emptyHint(locationsQuery, '— нет локаций')}
                 isOn={includeLocations && locationCount > 0}
                 onChange={(v) => locationCount > 0 && setIncludeLocations(v)}
                 isDisabled={locationCount === 0}
@@ -545,7 +568,7 @@ export default function Export() {
               {format !== 'pdf' && (
                 <ToggleRow
                   label="Карта мира отдельной страницей"
-                  hint={!LAYOUT_FORMATS.includes(format) ? '— недоступно для текстовых форматов' : !hasMapContent ? '— карта не заполнена' : undefined}
+                  hint={!LAYOUT_FORMATS.includes(format) ? '— недоступно для текстовых форматов' : mapFailed ? '— не загрузилась' : !mapReady ? (mapQueries.some((q) => q.isPaused) ? '— нет сети' : '— загружаем…') : !hasMapContent ? '— карта не заполнена' : undefined}
                   isOn={includeMap && hasMapContent && LAYOUT_FORMATS.includes(format)}
                   onChange={(v) => hasMapContent && LAYOUT_FORMATS.includes(format) && setIncludeMap(v)}
                   isDisabled={!hasMapContent || !LAYOUT_FORMATS.includes(format)}
@@ -698,14 +721,14 @@ export default function Export() {
       <UpgradePrompt open={showUpgrade} feature="export" onClose={() => setShowUpgrade(false)} />
       {langOpen && <div onClick={() => setLangOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }} />}
       {langOpen && (
-        <div role="listbox" aria-label="Язык документа" style={{ position: 'fixed', top: langPos.top, left: langPos.left, width: langPos.width, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--r-2)', zIndex: 'var(--z-dropdown)', boxShadow: 'var(--shadow-pop)', overflow: 'hidden' }}>
+        <div role="menu" aria-label="Язык документа" ref={focusMenu} onKeyDown={(e) => onMenuKeyDown(e, closeLang, langBtnRef.current)} style={{ position: 'fixed', top: langPos.top, left: langPos.left, width: langPos.width, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--r-2)', zIndex: 'var(--z-dropdown)', boxShadow: 'var(--shadow-pop)', overflow: 'hidden' }}>
           {LANGUAGES.map(l => (
             <button
               key={l.value}
               type="button"
-              role="option"
-              aria-selected={language === l.value}
-              onClick={() => { setLanguage(l.value); setLangOpen(false); }}
+              role="menuitemradio"
+              aria-checked={language === l.value}
+              onClick={() => { setLanguage(l.value); setLangOpen(false); langBtnRef.current?.focus(); }}
               className="listbox-option"
               style={{ fontSize: 'var(--fs-ui)' }}
             >

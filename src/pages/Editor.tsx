@@ -15,7 +15,7 @@ import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { SearchJumpContext } from '../lib/searchJump';
 import { useIncomingSearchJump } from '../lib/useIncomingSearchJump';
 import { clearImportNotice, readImportNotice } from '../lib/importNotice';
-import { toUserMessage } from '../lib/errors';
+import { failedToLoad, toUserMessage } from '../lib/errors';
 
 export default function Editor() {
   const { id: bookId } = useParams<{ id: string }>();
@@ -118,7 +118,10 @@ export default function Editor() {
         onTitleChange={workspace.changeTitle}
         draftScenes={draftScenes}
         activeDraft={activeDraft}
-        draftActions={workspace.draftActions}
+        draftActions={draftsQuery.data ? workspace.draftActions : {
+          ...workspace.draftActions,
+          load: { failed: failedToLoad(draftsQuery), retrying: draftsQuery.isFetching, retry: () => void draftsQuery.refetch() },
+        }}
         onDraftContentChange={workspace.changeDraftContent}
         onDraftTitleChange={workspace.changeDraftTitle}
         onGoalChange={onGoalChange}

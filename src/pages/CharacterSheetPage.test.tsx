@@ -9,6 +9,8 @@ import { MemoryRouter } from 'react-router-dom';
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 import CharacterSheetPage from './CharacterSheetPage';
 
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null }) }));
+
 const read = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
 let root: Root;
 let host: HTMLDivElement;

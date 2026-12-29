@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon';
 import { NewsTabs } from '../components/NewsTabs';
 import { PublicPage } from '../components/PublicPage';
 import { ReleaseExample } from '../components/ReleaseExamples';
+import { useAuth } from '../lib/auth';
 import { releaseMonths, shortDate, type ExampleId, type Release, type ReleaseMonth } from '../data/releases';
 import { usePageMeta } from '../lib/usePageMeta';
 import { breadcrumbJsonLd, useJsonLd } from '../lib/useJsonLd';
@@ -103,6 +104,7 @@ function Month({ month }: { month: ReleaseMonth }) {
 }
 
 export default function Changelog() {
+  const { session } = useAuth();
   usePageMeta({
     title: 'История изменений — Авторская студия',
     description: 'Что появилось в Авторской студии: новые разделы, бесплатные инструменты и исправления по месяцам.',
@@ -112,7 +114,7 @@ export default function Changelog() {
   return (
     <PublicPage
       path="/changelog"
-      signup
+      demo
       title="История изменений"
       lead="Что появилось в студии: новые разделы, бесплатные инструменты и мелкие правки."
     >
@@ -122,8 +124,12 @@ export default function Changelog() {
       </nav>
       {MONTHS.map((m) => <Month key={m.id} month={m} />)}
       <div className="news__end">
-        <Link to="/demo" className="btn btn--primary">Попробовать демо без регистрации</Link>
-        <Link to="/login?tab=signup" className="btn">Начать писать бесплатно</Link>
+        {session ? <Link to="/books" className="btn btn--primary">К полке</Link> : (
+          <>
+            <Link to="/demo" className="btn btn--primary">Попробовать демо без регистрации</Link>
+            <Link to="/login?tab=signup" className="btn">Начать писать бесплатно</Link>
+          </>
+        )}
       </div>
     </PublicPage>
   );

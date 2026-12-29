@@ -84,6 +84,7 @@ export function useOutlineMutations({
   const queryClient = useQueryClient();
   const env = useMutationEnv(bookId);
   const creatingRef = useRef(false);
+  const creatingDraftRef = useRef(false);
 
   const createChapterAction = useCallback(async (navigateOnCreate = true): Promise<Chapter | null> => {
     if (!env || !bookId || !userId || creatingRef.current) return null;
@@ -281,7 +282,8 @@ export function useOutlineMutations({
   }, [env, chapters, setError]);
 
   const createDraft = useCallback(async (title?: string): Promise<DraftScene | null> => {
-    if (!env || !userId) return null;
+    if (!env || !userId || creatingDraftRef.current) return null;
+    creatingDraftRef.current = true;
     try {
       const position = draftScenes?.length ?? 0;
       const defaultTitle = title || `Сцена ${position + 1}`;
@@ -293,6 +295,8 @@ export function useOutlineMutations({
     } catch (e) {
       setError(toUserMessage(e, 'Не удалось создать черновик. Попробуйте ещё раз.'));
       return null;
+    } finally {
+      creatingDraftRef.current = false;
     }
   }, [env, userId, draftScenes?.length, setError]);
 

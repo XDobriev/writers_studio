@@ -9,7 +9,7 @@ import { formatDay } from '../lib/dates';
 import { useAutoResize } from '../lib/useAutoResize';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { BookLoadError } from '../components/BookLoadError';
-import { trapTab, useModalFocus } from '../lib/useModalFocus';
+import { returnFocus, trapTab, useFocusAfterDelete, useModalFocus } from '../lib/useModalFocus';
 import {
   DndContext,
   closestCenter,
@@ -108,6 +108,7 @@ function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, l
     <div
       ref={setNodeRef}
       className="note-card"
+      data-focus-id={note.id}
       role="button"
       tabIndex={0}
       aria-label={`Открыть заметку: ${note.text.slice(0, 60) || 'без текста'}`}
@@ -130,11 +131,12 @@ function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, l
         position: 'relative',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-        <span style={{
+      <div className="note-card__head">
+        <span title={label} style={{
           fontSize: 'var(--fs-meta)', padding: '2px 8px', borderRadius: 20,
           background: colorSoft, color,
-          fontWeight: 500, flexShrink: 0,
+          fontWeight: 500,
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         }}>
           {label}
         </span>
@@ -147,7 +149,6 @@ function SortableNoteCard({ note, chapterTitle, chapterHref, color, colorSoft, l
             style={{
               fontSize: 'var(--fs-meta)', color: 'var(--ink-3)',
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              marginLeft: 'auto',
             }}
           >
             {chapterTitle}
@@ -312,6 +313,12 @@ export default function Notes() {
   const formTextRef = useAutoResize(formText);
   const modalEditTextRef = useAutoResize(modalEditText);
   useModalFocus(modalNote !== null, modalPanelRef);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+  // Кнопки сброса исчезают вместе с фокусом: он переходит на фильтр «Все» или в поле поиска.
+  const allRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const focusAfterDelete = useFocusAfterDelete(notes, addBtnRef);
 
   const [filterKind, setFilterKind] = useState<NoteKind | 'all'>('all');
   const [query, setQuery] = useState('');
@@ -360,6 +367,8 @@ export default function Notes() {
       activeChapterId ?? undefined,
     );
     if (note) {
+      // Форма исчезнет вместе с фокусом. Если автор за время записи ушёл в другое поле, не отбираем.
+      returnFocus(addBtnRef.current, formRef.current);
       setFormText('');
       setFormCustomLabel('');
       setFormCustomColor('idea');
@@ -381,6 +390,7 @@ export default function Notes() {
   };
 
   const closeForm = () => {
+    addBtnRef.current?.focus();
     setShowForm(false);
     setFormText('');
     setFormCustomLabel('');
@@ -552,7 +562,7 @@ export default function Notes() {
                 <span>Заметки</span>
                 <span className="chip">{filtered.length}</span>
               </div>
-              <button className="btn btn--primary collection-toolbar__action" onClick={() => setShowForm(true)} aria-label="Добавить заметку">
+              <button ref={addBtnRef} className="btn btn--primary collection-toolbar__action" onClick={() => setShowForm(true)} aria-label="Добавить заметку">
                 <Icon name="plus" size={13} />
                 {!isMobile && 'Добавить'}
               </button>
@@ -574,6 +584,7 @@ export default function Notes() {
                 {(['all', ...BASE_KINDS, 'custom'] as Array<NoteKind | 'all'>).map((k) => (
                   <button
                     key={k}
+                    ref={k === 'all' ? allRef : undefined}
                     type="button"
                     aria-pressed={filterKind === k}
                     className={'tb-btn collection-filter' + (filterKind === k ? ' tb-btn--on' : '')}
@@ -584,6 +595,7 @@ export default function Notes() {
                 ))}
               </div>
               <input
+                ref={searchRef}
                 type="search"
                 className="input collection-toolbar__search"
                 aria-label="Поиск по заметкам"
@@ -601,7 +613,7 @@ export default function Notes() {
                 <ErrorBanner message={error} onDismiss={clearError} style={{ marginBottom: 12 }} />
               )}
               {showForm && (
-                <div style={{
+                <div ref={formRef} style={{
                   background: 'var(--surface)', border: '1px solid var(--border)',
                   borderRadius: 'var(--r-10)', padding: '16px',
                   display: 'flex', flexDirection: 'column', gap: 12,
@@ -662,11 +674,11 @@ export default function Notes() {
           {filtered.length === 0 && !showForm ? (
             wanted ? (
               <SectionEmptyState title="Ничего не нашлось.">
-                <button className="btn btn--ghost" onClick={() => setQuery('')}>Очистить поиск</button>
+                <button className="btn btn--ghost" onClick={() => { searchRef.current?.focus(); setQuery(''); }}>Очистить поиск</button>
               </SectionEmptyState>
             ) : filterKind !== 'all' ? (
               <SectionEmptyState title={`Нет заметок типа «${KIND_LABELS[filterKind]}».`}>
-                <button className="btn btn--ghost" onClick={() => setFilterKind('all')}>Сбросить фильтр</button>
+                <button className="btn btn--ghost" onClick={() => { allRef.current?.focus(); setFilterKind('all'); }}>Сбросить фильтр</button>
               </SectionEmptyState>
             ) : (
               <SectionEmptyState
@@ -836,6 +848,7 @@ export default function Notes() {
         open={!!confirmDelete}
         message={noteDeleteQuestion(confirmDelete?.text ?? '')}
         onConfirm={() => {
+          focusAfterDelete(confirmDelete!.id, filtered);
           onDelete(confirmDelete!.id);
           setConfirmDelete(null);
           closeModal();

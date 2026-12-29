@@ -159,12 +159,14 @@ export default function Terms() {
         <div style={{ marginTop: 48, paddingTop: 24, borderTop: '1px solid var(--border-soft)', display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap' }}>
           <Link
             to="/"
+            className="tap-area"
             style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}
           >
             ← На главную
           </Link>
           <Link
             to="/privacy"
+            className="tap-area"
             style={{ font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)', textDecoration: 'none' }}
           >
             Политика конфиденциальности

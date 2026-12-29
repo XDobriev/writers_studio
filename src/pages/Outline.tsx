@@ -5,7 +5,7 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { motion } from 'framer-motion';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BookNotFound } from '../components/BookNotFound';
-import { isBookNotFound, toUserMessage } from '../lib/errors';
+import { failedToLoad, isBookNotFound, toUserMessage } from '../lib/errors';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
 import {
   DndContext,
@@ -39,6 +39,8 @@ import { characterFill, characterInk, getCharacterColor, setPovCharacter, remove
 import { characterLabel } from '../lib/characterNames';
 import { plural } from '../lib/i18n';
 import { CharacterAvatar } from '../components/CharacterAvatar';
+import { focusFirstItem, focusMenu, onMenuKeyDown } from '../lib/menuKeys';
+import { useFocusAfterDelete } from '../lib/useModalFocus';
 import { deleteChapterQuestion, useDeletedChapters } from '../lib/deletedChapters';
 import { TrashDialog } from '../components/TrashDialog';
 import { isBookOwner } from '../lib/collaborators';
@@ -77,6 +79,7 @@ function BulkPovButton({
     try {
       await setPovForAllChapters(chapters.map((c) => c.id), characterId);
       onDone();
+      appliedRef.current = true;
       setOpen(false);
     } catch (e) {
       setError(toUserMessage(e));
@@ -84,6 +87,14 @@ function BulkPovButton({
       setApplying(false);
     }
   };
+
+  // Пока применяем, кнопка отключена: фокус возвращаем, когда она снова доступна.
+  const appliedRef = useRef(false);
+  useEffect(() => {
+    if (open || applying || !appliedRef.current) return;
+    appliedRef.current = false;
+    triggerRef.current?.focus();
+  }, [open, applying]);
 
   if (characters.length === 0) return null;
 
@@ -95,7 +106,7 @@ function BulkPovButton({
         className="btn"
         disabled={applying || chapters.length === 0}
         onClick={() => setOpen((v) => !v)}
-        aria-haspopup="true"
+        aria-haspopup="menu"
         aria-expanded={open}
         title="Применить один POV ко всем главам"
       >
@@ -106,7 +117,7 @@ function BulkPovButton({
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }} onMouseDown={() => setOpen(false)} />
           {dropdownStyle && (
-            <div style={{
+            <div role="menu" aria-label="Применить POV ко всем главам" ref={focusMenu} onKeyDown={(e) => onMenuKeyDown(e, () => setOpen(false), triggerRef.current)} style={{
               ...dropdownStyle,
               background: 'var(--bg-deep)', border: '1px solid var(--border-strong)',
               borderRadius: 'var(--r-2)', padding: 6, minWidth: 200,
@@ -128,6 +139,7 @@ function BulkPovButton({
                   <button
                     key={char.id}
                     type="button"
+                    role="menuitem"
                     onClick={() => void handleApplyAll(char.id)}
                     className="ctx-item"
                     style={{ padding: '5px 6px', borderRadius: 5, gap: 7 }}
@@ -181,13 +193,16 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
     return () => document.removeEventListener('keydown', handler);
   }, [open]);
 
+  /** Выбор сделан: пункт исчезнет вместе с фокусом, возвращаем его на кнопку. */
+  const close = () => { triggerRef.current?.focus(); setOpen(false); };
+
   const handleSet = async (characterId: string) => {
     const char = allCharacters.find((c) => c.id === characterId);
     if (!char) return;
     try {
       await setPovCharacter(chapterId, characterId);
       onChanged();
-      setOpen(false);
+      close();
     } catch (e) {
       setError(toUserMessage(e));
     }
@@ -197,7 +212,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
     try {
       await removePovCharacter(chapterId, characterId);
       onChanged();
-      setOpen(false);
+      close();
     } catch (e) {
       setError(toUserMessage(e));
     }
@@ -210,7 +225,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
           ref={triggerRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
-          aria-haspopup="true"
+          aria-haspopup="menu"
           aria-expanded={open}
           aria-label="Добавить POV-персонажа"
           className={compact ? undefined : 'pov-pill pov-trigger'}
@@ -236,7 +251,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
           ref={triggerRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
-          aria-haspopup="true"
+          aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`POV: ${povEntries[0].character_name}`}
           className={compact ? undefined : 'pov-trigger'}
@@ -264,7 +279,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
           ref={triggerRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
-          aria-haspopup="true"
+          aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`POV: ${povEntries.map(e => e.character_name).join(', ')}`}
           className={compact ? undefined : 'pov-pill pov-trigger'}
@@ -299,7 +314,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
       {open && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }} onMouseDown={() => setOpen(false)} />
-          {dropdownStyle && <div style={{
+          {dropdownStyle && <div role="menu" aria-label="POV персонаж" ref={focusMenu} onKeyDown={(e) => onMenuKeyDown(e, () => setOpen(false), triggerRef.current)} style={{
             ...dropdownStyle,
             background: 'var(--bg-deep)', border: '1px solid var(--border-strong)',
             borderRadius: 'var(--r-2)', padding: 6, minWidth: 180, maxWidth: 240,
@@ -321,7 +336,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
             </p>
           )}
           {allCharacters.length === 0 && charactersState === 'ready' && (
-            <Link to={`/books/${bookId}/characters?create=true`} className="ctx-item tl-touch-target" style={{ justifyContent: 'flex-start', textDecoration: 'none' }}>
+            <Link to={`/books/${bookId}/characters?create=true`} role="menuitem" className="ctx-item tl-touch-target" style={{ justifyContent: 'flex-start', textDecoration: 'none' }}>
               <Icon name="plus" size={12} />Создать персонажа
             </Link>
           )}
@@ -333,6 +348,8 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
               <button
                 key={char.id}
                 type="button"
+                role="menuitemcheckbox"
+                aria-checked={isPov}
                 onClick={() => isPov ? handleRemove(char.id) : handleSet(char.id)}
                 className="ctx-item"
                 style={{
@@ -373,7 +390,8 @@ interface RowProps {
   setRenameFor: (id: string | null) => void;
   onRename: (id: string, title: string) => void;
   maxWords: number;
-  povEntries: Array<{ character_id: string; character_name: string; character_index: number }>;
+  /** `null` — рассказчики ещё не пришли: «+ POV» показывать рано. */
+  povEntries: Array<{ character_id: string; character_name: string; character_index: number }> | null;
   allCharacters: Character[];
   charactersState: CharactersState;
   onPovChanged: () => void;
@@ -419,7 +437,8 @@ function SortableChapterRow({
   useEffect(() => {
     if (renameFor === c.id) {
       setRenameValue(c.title);
-      setTimeout(() => renameInputRef.current?.select(), 0);
+      // стандарт не обещает, что select() переведёт фокус сам
+      setTimeout(() => { renameInputRef.current?.focus(); renameInputRef.current?.select(); }, 0);
     }
   }, [renameFor, c.id, c.title]);
 
@@ -430,6 +449,14 @@ function SortableChapterRow({
   };
 
   const isRenaming = renameFor === c.id;
+
+  // Поле названия исчезает вместе с фокусом: после Enter и Esc возвращаем его на «Действия».
+  const renamedByKeyRef = useRef(false);
+  useEffect(() => {
+    if (isRenaming || !renamedByKeyRef.current) return;
+    renamedByKeyRef.current = false;
+    document.querySelector<HTMLElement>(`[data-focus-id="${c.id}"]`)?.focus();
+  }, [isRenaming, c.id]);
 
   const volume = (
     <span style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--ink-3)', marginTop: stacked ? 0 : 4, flexShrink: 0, whiteSpace: 'nowrap' }}>
@@ -486,8 +513,11 @@ function SortableChapterRow({
             onChange={(e) => setRenameValue(e.target.value)}
             onBlur={commitRename}
             onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== 'Escape') return;
+              e.preventDefault(); // иначе этот же Enter нажмёт кнопку, на которую вернётся фокус
+              renamedByKeyRef.current = true;
               if (e.key === 'Enter') commitRename();
-              if (e.key === 'Escape') setRenameFor(null);
+              else setRenameFor(null);
             }}
             aria-label="Название главы"
             style={{
@@ -527,16 +557,18 @@ function SortableChapterRow({
       )}
 
       <div className="outline-pov">
-        <PovBadge
-          bookId={bookId}
-          chapterId={c.id}
-          povEntries={povEntries}
-          allCharacters={allCharacters}
-          charactersState={charactersState}
-          onChanged={onPovChanged}
-          setError={setError}
-          compact={compact}
-        />
+        {povEntries ? (
+          <PovBadge
+            bookId={bookId}
+            chapterId={c.id}
+            povEntries={povEntries}
+            allCharacters={allCharacters}
+            charactersState={charactersState}
+            onChanged={onPovChanged}
+            setError={setError}
+            compact={compact}
+          />
+        ) : <span aria-hidden="true" style={{ display: 'block', width: compact ? 22 : 54, height: 22 }} />}
       </div>
 
       <div
@@ -554,6 +586,9 @@ function SortableChapterRow({
           }}
           title="Действия"
           aria-label="Действия"
+          aria-haspopup="menu"
+          aria-expanded={menuFor === c.id}
+          data-focus-id={c.id}
         >
           <Icon name="moremenu" size={14} />
         </button>
@@ -562,7 +597,14 @@ function SortableChapterRow({
           <div style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }} onMouseDown={() => setMenuFor(null)} />
         )}
         {menuFor === c.id && menuDropdownStyle && (
-          <div style={{
+          <div
+            // Пункты сменились вопросом или вернулись: фокус ставится заново.
+            key={deleteConfirmFor === c.id ? 'confirm' : 'actions'}
+            role="menu"
+            aria-label="Действия с главой"
+            ref={focusFirstItem}
+            onKeyDown={(e) => onMenuKeyDown(e, () => setMenuFor(null), menuRef.current)}
+            style={{
             ...menuDropdownStyle,
             background: 'var(--bg-deep)', border: '1px solid var(--border-strong)',
             borderRadius: 'var(--r-6)', padding: 4, minWidth: 160,
@@ -577,11 +619,14 @@ function SortableChapterRow({
                 <div className="inline-confirm">
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => void onDelete(c.id)}
                     className="btn-inline-danger"
                   >Удалить</button>
                   <button
                     type="button"
+                    role="menuitem"
+                    autoFocus
                     onClick={() => setDeleteConfirmFor(null)}
                     className="btn-inline-cancel"
                     style={{ background: 'var(--surface)' }}
@@ -592,6 +637,7 @@ function SortableChapterRow({
               <>
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => { setRenameFor(c.id); setMenuFor(null); }}
                   className="ctx-item"
                 >
@@ -615,8 +661,11 @@ function SortableChapterRow({
                     <button
                       key={t.type}
                       type="button"
+                      role="menuitemradio"
+                      aria-checked={isCurrent}
                       onClick={() => {
                         onTypeChange(c.id, t.type);
+                        menuRef.current?.focus();
                         setMenuFor(null);
                       }}
                       className="ctx-item"
@@ -630,6 +679,7 @@ function SortableChapterRow({
                 <div style={{ height: 1, background: 'var(--border-soft)', margin: '4px 0' }} />
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => setDeleteConfirmFor(c.id)}
                   className="ctx-item ctx-item--danger"
                 >
@@ -655,7 +705,10 @@ export default function Outline() {
   // «Персонажей нет» говорим, только когда список пришёл
   const charactersState: CharactersState = charactersData ? 'ready'
     : charactersError || charactersFetch === 'paused' ? 'failed' : 'loading';
-  const { data: povEntries = [] } = useChapterPovMap(bookId);
+  // Рассказчик добавляется к прежним: «+ POV» до ответа сервера дал бы главе второго.
+  const povQuery = useChapterPovMap(bookId);
+  const { data: povEntries, isFetching: povFetching, refetch: refetchPov } = povQuery;
+  const povFailed = failedToLoad(povQuery);
   const { data: trash } = useDeletedChapters(bookId);
   const [trashOpen, setTrashOpen] = useState(false);
 
@@ -706,7 +759,10 @@ export default function Outline() {
     );
   }, [chapters]);
 
+  const createBtnRef = useRef<HTMLButtonElement>(null);
+  const focusAfterDelete = useFocusAfterDelete(chapters, createBtnRef);
   const handleDelete = async (id: string) => {
+    focusAfterDelete(id, chapters ?? []);
     setMenuFor(null);
     setDeleteConfirmFor(null);
     await onDelete(id);
@@ -749,7 +805,7 @@ export default function Outline() {
               {!isMobile && chapters && <span className="chip">{totals.count} {plural(totals.count, 'глава', 'главы', 'глав')} · {totals.words.toLocaleString('ru')} сл</span>}
             </div>
             <div className="workspace-toolbar__actions">
-              {!isMobile && chapters && chapters.length > 0 && characters.length > 0 && (
+              {!isMobile && chapters && chapters.length > 0 && characters.length > 0 && povEntries && (
                 <BulkPovButton
                   chapters={chapters}
                   characters={characters}
@@ -778,7 +834,7 @@ export default function Outline() {
                 {!isMobile && ' Корзина'}
                 {!!trash?.length && <span className="trash-count">{trash.length}</span>}
               </button>
-              <button className="btn" onClick={() => void onCreate()} aria-label="Новая глава">
+              <button ref={createBtnRef} className="btn" onClick={() => void onCreate()} aria-label="Новая глава">
                 <Icon name="plus" size={14} />
                 {!isMobile && ' Новая глава'}
               </button>
@@ -815,6 +871,15 @@ export default function Outline() {
                     </span>
                   </div>
 
+                  {povFailed && (
+                    <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10, fontSize: 'var(--fs-sm)', color: 'var(--ink-2)' }}>
+                      <span>Рассказчики глав (POV) не загрузились, но они на месте.</span>
+                      <button type="button" className="btn" disabled={povFetching} onClick={() => void refetchPov()}>
+                        {povFetching ? 'Загружаем…' : 'Повторить'}
+                      </button>
+                    </div>
+                  )}
+
                   <DndContext accessibility={dndAccessibility} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
                     <SortableContext items={chapters.map((c) => c.id)} strategy={verticalListSortingStrategy}>
                       {chapters.map((c, i) => (
@@ -834,7 +899,7 @@ export default function Outline() {
                           setRenameFor={setRenameFor}
                           onRename={onRename}
                           maxWords={maxWords}
-                          povEntries={povEntries.filter((e) => e.chapter_id === c.id)}
+                          povEntries={povEntries?.filter((e) => e.chapter_id === c.id) ?? null}
                           allCharacters={characters}
                           charactersState={charactersState}
                           onPovChanged={onPovChanged}

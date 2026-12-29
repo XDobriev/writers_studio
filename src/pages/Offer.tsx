@@ -241,9 +241,9 @@ export default function Offer() {
         </Section>
 
         <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 32, marginTop: 48, display: 'flex', gap: 24, flexWrap: 'wrap', font: '400 var(--fs-ui) var(--font-ui)', color: 'var(--ink-3)' }}>
-          <Link to="/" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>← На главную</Link>
-          <Link to="/terms" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>Соглашение</Link>
-          <Link to="/privacy" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>Конфиденциальность</Link>
+          <Link to="/" className="tap-area" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>← На главную</Link>
+          <Link to="/terms" className="tap-area" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>Соглашение</Link>
+          <Link to="/privacy" className="tap-area" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>Конфиденциальность</Link>
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 import { ErrorBanner } from './ErrorBanner';
 import { GenrePicker } from './GenrePicker';
 import { CoverPicker, COVERS } from './CoverPicker';
+import { parseBookGoal } from '../lib/continueWriting';
 import { toUserMessage } from '../lib/errors';
 import type { Book } from '../lib/supabase';
 
@@ -245,15 +246,11 @@ export function EditBookModal({
             <input
               id="edit-book-goal"
               className="input"
-              type="number"
-              min={0}
-              step={1000}
+              inputMode="numeric"
+              autoComplete="off"
               value={goal || ''}
               placeholder="например 70000 (необязательно)"
-              onChange={(e) => {
-                const val = e.target.value.trim();
-                setGoal(val === '' ? 0 : Math.max(0, parseInt(val, 10) || 0));
-              }}
+              onChange={(e) => setGoal(parseBookGoal(e.target.value) ?? 0)}
               disabled={saving}
             />
             <div style={{ marginTop: 6, fontSize: 'var(--fs-meta)', color: 'var(--ink-3)', lineHeight: 1.5 }}>

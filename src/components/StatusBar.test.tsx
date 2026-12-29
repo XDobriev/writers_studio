@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StatusBar } from './StatusBar';
 
 let root: Root;
-const mount = async (width: number) => {
+const mount = async (width: number, onGoalChange?: (goal: number) => void) => {
   vi.stubGlobal('matchMedia', (query: string) => {
     const max = Number(/max-width: (\d+)px/.exec(query)?.[1] ?? Infinity);
     const min = Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0);
@@ -14,7 +14,7 @@ const mount = async (width: number) => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   const host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
-  await act(async () => root.render(<StatusBar statusLabel="Сохранено · 16:16" todayWords={123} goalWords={1000} streak={12} />));
+  await act(async () => root.render(<StatusBar statusLabel="Сохранено · 16:16" todayWords={123} goalWords={1000} streak={12} onGoalChange={onGoalChange} />));
   return host.querySelector('.status')!.textContent!.replace(/\s/g, ' ');
 };
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
@@ -42,5 +42,44 @@ describe('строка состояния редактора', () => {
 
   it('на компьютере полная', async () => {
     expect(await mount(1440)).toContain('сегодня · 123/1 000 слов');
+  });
+
+  describe('правка дневной цели', () => {
+    const goal = () => document.querySelector<HTMLElement>('.status__goal')!;
+    const input = () => document.querySelector<HTMLInputElement>('.status__goal-input')!;
+    const press = (el: HTMLElement, key: string, repeat = false) =>
+      act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true })); });
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    it('после Enter и Escape фокус возвращается на цель, а Escape ничего не меняет', async () => {
+      const onGoalChange = vi.fn();
+      await mount(1440, onGoalChange);
+      await press(goal(), 'Enter');
+      await type('700');
+      await press(input(), 'Escape');
+      expect(document.activeElement).toBe(goal());
+      expect(onGoalChange).not.toHaveBeenCalled();
+      await press(goal(), 'Enter');
+      await type('700');
+      await press(input(), 'Enter');
+      expect(document.activeElement).toBe(goal());
+      expect(onGoalChange.mock.calls).toEqual([[700]]);
+    });
+
+    it('зажатый Enter не открывает поле заново', async () => {
+      await mount(1440);
+      await press(goal(), 'Enter', true);
+      expect(input()).toBeNull();
+    });
+
+    it('число длиннее пяти цифр не набрать: база его не примет', async () => {
+      await mount(1440);
+      await press(goal(), 'Enter');
+      await type('99999999999');
+      expect(input().value).toBe('99999');
+    });
   });
 });

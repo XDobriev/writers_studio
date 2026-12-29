@@ -31,6 +31,7 @@ import { TimelineEventCard } from '../components/TimelineEventCard';
 import { TimelineEventSummary } from '../components/TimelineEventSummary';
 import { TimelineFilters } from '../components/TimelineFilters';
 import { useBook, useChapters, useTimelineEvents } from '../lib/queries';
+import { useFocusAfterDelete } from '../lib/useModalFocus';
 import { TimelineLane } from '../components/TimelineLane';
 import { EventDetailPanel } from '../components/EventDetailPanel';
 
@@ -50,6 +51,8 @@ export default function Timeline() {
   const queryError = ((book ? null : bookError) ?? (events ? null : eventsQueryError)
     ?? (chapters ? null : chaptersError));
   const [filter, setFilter] = useState<TypeFilter>('all');
+  // Кнопка сброса исчезает вместе с фокусом: он переходит на «Все».
+  const allRef = useRef<HTMLButtonElement>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [view, setView] = useState<View>(
     () => (localStorage.getItem('timeline-view') as View | null) ?? 'list'
@@ -187,6 +190,8 @@ export default function Timeline() {
     if (filter === 'all') return events;
     return events.filter((e) => e.type === filter);
   }, [events, filter]);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const focusAfterDelete = useFocusAfterDelete(events, addBtnRef);
 
   if (!bookId) return <Navigate to="/books" replace />;
   if (isBookNotFound(bookError)) return <BookNotFound />;
@@ -257,13 +262,13 @@ export default function Timeline() {
                     </button>
                   </div>
                 )}
-                <button onClick={handleCreate} className="btn">
+                <button ref={addBtnRef} onClick={handleCreate} className="btn">
                   <Icon name="plus" size={14} /> Событие
                 </button>
               </div>
             </div>
 
-            <TimelineFilters variant="inline" filter={filter} onFilter={setFilter} />
+            <TimelineFilters variant="inline" filter={filter} onFilter={setFilter} allRef={allRef} />
           </header>
 
           {mutationError && (
@@ -282,7 +287,7 @@ export default function Timeline() {
             </SectionEmptyState>
           ) : filtered.length === 0 ? (
             <SectionEmptyState title="Нет событий в этом слое">
-              <button className="btn btn--ghost" onClick={() => setFilter('all')}>Сбросить фильтр</button>
+              <button className="btn btn--ghost" onClick={() => { allRef.current?.focus(); setFilter('all'); }}>Сбросить фильтр</button>
             </SectionEmptyState>
           ) : showLane ? (
             <TimelineLane
@@ -350,7 +355,10 @@ export default function Timeline() {
       <ConfirmDialog
         open={!!confirmDeleteId}
         message="Удалить это событие? Действие нельзя отменить."
-        onConfirm={handleDeleteConfirmed}
+        onConfirm={() => {
+          if (confirmDeleteId) focusAfterDelete(confirmDeleteId, filtered);
+          return handleDeleteConfirmed();
+        }}
         onCancel={() => setConfirmDeleteId(null)}
       />
       <UpgradePrompt

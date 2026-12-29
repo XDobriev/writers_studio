@@ -107,7 +107,7 @@ const mockNotes: Note[] = [
 
 vi.mock('../lib/queries', async (original) => ({
   ...(await original<typeof import('../lib/queries')>()),
-  useNotes: () => (notArrived.notes ? { data: undefined, isPending: true, fetchStatus: notArrived.offline ? 'paused' : 'fetching' } : { data: mockNotes }),
+  useNotes: () => notesQuery.failed ? { data: undefined, errorUpdateCount: 1, ...(notesQuery.retrying ? { isPending: true, error: null, fetchStatus: 'fetching' } : { isPending: false, error: new Error('boom'), fetchStatus: 'idle' }), refetch: notesQuery.refetch } : (notArrived.notes ? { data: undefined, isPending: true, fetchStatus: notArrived.offline ? 'paused' : 'fetching' } : { data: mockNotes }),
   useChapterMembers: () => ({ data: mockMembers }),
   useCharacters: () => (notArrived.characters ? { data: undefined, isFetching: false, fetchStatus: notArrived.offline ? 'paused' : 'idle' } : { data: mockCharacters }),
   useRelationships: () => ({ data: mockRelationships }),
@@ -118,6 +118,7 @@ vi.mock('../lib/queries', async (original) => ({
 
 const chapterList = vi.hoisted(() => ({ data: [] as { id: string; title: string; position: number; created_at: string }[] }));
 const notArrived = vi.hoisted(() => ({ notes: false, characters: false, offline: false }));
+const notesQuery = vi.hoisted(() => ({ failed: false, retrying: false, refetch: vi.fn() }));
 const historyState = vi.hoisted(() => ({ data: [] as unknown[] | undefined }));
 vi.mock('../lib/useRelationshipHistory', () => ({
   useRelationshipHistory: () => ({ data: historyState.data }),
@@ -156,6 +157,8 @@ function mount(props?: Partial<Parameters<typeof RightPanel>[0]>): HTMLElement {
 beforeEach(() => {
   chapterList.data = [{ id: 'chap-1', title: 'Глава 1', position: 0, created_at: '2026-01-01' }];
   historyState.data = [];
+  notesQuery.failed = false;
+  notesQuery.retrying = false;
   notArrived.notes = false;
   notArrived.characters = false;
   notArrived.offline = false;
@@ -448,6 +451,26 @@ describe('RightPanel: история отношений не загрузила�
     const group = el.querySelector('[aria-label="Отношения героев в этой главе"]');
     expect(group?.textContent).toContain('Отношения');
     expect(group?.textContent).not.toContain('к концу главы');
+  });
+});
+
+describe('RightPanel: заметки не загрузились', () => {
+  it('говорит о сбое и даёт повторить, а не пишет, что заметок нет', () => {
+    notesQuery.failed = true;
+    const el = mount();
+    expect(el.textContent).toContain('Заметки не загрузились');
+    expect(el.textContent).not.toContain('Заметок для этой главы нет');
+    act(() => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Повторить')!.click(); });
+    expect(notesQuery.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('во время повтора сообщение остаётся, а рядом не появляется вторая «Загрузка…»', () => {
+    notesQuery.failed = true;
+    notesQuery.retrying = true;
+    const el = mount();
+    expect(el.textContent).toContain('Заметки не загрузились');
+    expect([...el.querySelectorAll('button')].find((b) => b.textContent === 'Загружаем…')?.disabled).toBe(true);
+    expect(el.textContent).not.toContain('Загрузка…');
   });
 });
 

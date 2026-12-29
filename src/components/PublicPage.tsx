@@ -2,6 +2,7 @@
 // Правила вида: docs/design.md, раздел «Public pages».
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
 import { Icon } from './Icon';
 import { LogoMark } from './LogoMark';
 import '../styles/author-sheet.css';
@@ -24,22 +25,24 @@ interface Props {
   path: (typeof PAGES)[number][0] | NewsPath;
   title: string;
   lead: ReactNode;
-  /** Страница рассказывает о студии: в шапке демо и регистрация вместо входа. Главная кнопка стоит ниже, поэтому без заливки. */
-  signup?: boolean;
+  /** Страница рассказывает о студии: в шапке рядом с регистрацией ещё и демо. */
+  demo?: boolean;
   children: ReactNode;
 }
 
-export function PublicPage({ path, title, lead, signup, children }: Props) {
+export function PublicPage({ path, title, lead, demo, children }: Props) {
+  const { session } = useAuth();
   return (
     <div className="as asheet-page">
       <header className="asheet-page__top">
         <Link to="/" className="asheet-page__brand"><LogoMark size={20} /><span>авторская студия</span></Link>
-        {signup ? (
+        {/* Вошедшему «Начать бесплатно» говорило бы, что его выкинуло из аккаунта. Без заливки: главная кнопка стоит ниже. */}
+        {session ? <Link to="/books" className="btn">К полке</Link> : (
           <div className="asheet-page__nav">
-            <Link to="/demo" className="btn btn--ghost asheet-page__demo">Демо</Link>
+            {demo && <Link to="/demo" className="btn btn--ghost asheet-page__demo">Демо</Link>}
             <Link to="/login?tab=signup" className="btn"><span>Начать<span className="asheet-page__rest"> бесплатно</span></span></Link>
           </div>
-        ) : <Link to="/login" className="btn">Войти</Link>}
+        )}
       </header>
 
       <main>

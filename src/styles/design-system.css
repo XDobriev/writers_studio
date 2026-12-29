@@ -1014,6 +1014,10 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   cursor: pointer;
   transition: background var(--dur-hover, 0.12s), color var(--dur-hover, 0.12s), border-color var(--dur-hover, 0.12s);
 }
+/* Палец: выбор места и главы в окнах «Превратить» и «Вставить» стоит вплотную. */
+@media (max-width: 767px), (pointer: coarse) {
+  .draft-scene-banner__select, .draft-scene-banner__seg-btn { min-height: 44px; }
+}
 .draft-scene-banner__seg-btn:hover {
   background: var(--surface-3);
   color: var(--ink);
@@ -1157,7 +1161,9 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 .status > * { flex-shrink: 0; }
 .status-dot { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--ok); }
 /* Телефон: строка умещается без прокрутки вбок; серия есть в обзоре книги */
-.status__goal { display: inline-flex; align-items: center; align-self: stretch; padding: 0 2px; border-bottom: 1px dashed var(--border); cursor: pointer; }
+.status__goal { display: inline-flex; align-items: center; align-self: stretch; padding: 0 6px; margin: 0 -4px; border-bottom: 1px dashed var(--border); cursor: pointer; }
+/* Строка обрезает всё, что выше и ниже неё: рамка фокуса рисуется внутрь. */
+.status__goal:focus-visible { outline-offset: -2px; }
 .status__dot { color: var(--ink-4); }
 /* Кнопки важнее чисел: когда строка уже своего содержимого, первыми уходят время чтения и знаки. */
 @media (max-width: 1023px) { .status__reading { display: none; } }
@@ -1312,7 +1318,7 @@ button.chip:not(.chip--accent):hover { background: var(--surface-2); }
   border-radius: var(--r-2);
   border: 1px solid var(--border);
   font-size: var(--fs-sm); color: var(--ink);
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   background: transparent;
   cursor: pointer;
   font-family: inherit;
@@ -1937,7 +1943,11 @@ select.input {
   border-color: var(--border-strong) !important;
 }
 .note-card__drag { top: 10px; right: 10px; width: 20px; height: 20px; touch-action: none; }
-.note-card__chapter { margin-right: 20px; }
+/* Подпись типа и глава: короткое видно целиком, длинные делят строку поровну. Отступ справа — под ручку. */
+.note-card__head {
+  display: grid; grid-template-columns: minmax(0, auto) minmax(0, auto); justify-content: space-between;
+  align-items: center; gap: 6px; flex-shrink: 0; padding-right: 20px;
+}
 .cork-card__drag { top: 8px; right: 8px; width: 20px; height: 20px; }
 /* Нажимается всё поле карточки между названием и статусом, а не одна строка текста. */
 .cork-card__synopsis { min-height: 64px; padding: 8px 0; cursor: text; }
@@ -1962,7 +1972,8 @@ select.input {
    а не начинало перетаскивание. Ссылка на главу кончается там, где начинается ручка. */
 @media (hover: none) {
   .note-card__drag { top: 2px; right: 2px; width: 44px; height: 44px; }
-  .note-card__chapter { padding: 14px 0; margin: -14px 32px -14px 0; }
+  .note-card__head { padding-right: 32px; }
+  .note-card__chapter { padding: 14px 0; margin: -14px 0; }
   .cork-card__drag { top: 0; right: 0; width: 44px; height: 44px; }
 }
 
@@ -3392,6 +3403,7 @@ select.input {
   transition: background var(--dur-hover);
 }
 .ctx-item:hover { background: var(--surface-2); }
+.ctx-item:focus-visible { outline-offset: -2px; } /* список с прокруткой обрезает рамку по краям */
 .ctx-item--danger { color: var(--danger); }
 .ctx-item--danger:hover { background: color-mix(in oklch, var(--danger) 8%, var(--surface-2)); }
 
@@ -3414,7 +3426,8 @@ select.input {
   transition: background var(--dur-hover);
 }
 .listbox-option:hover { background: var(--surface-2); }
-.listbox-option[aria-selected="true"] { background: var(--surface-3); }
+.listbox-option[aria-checked="true"] { background: var(--surface-3); }
+.listbox-option:focus-visible { outline-offset: -2px; } /* список обрезает рамку по краям */
 
 /* ── Dashboard quick-action card ── */
 .dash-quick-action {
@@ -4626,6 +4639,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   }
   /* Роли персонажа переносятся на вторую строку: 36 px и зазор 8 дают 44 между рядами, области касания не накладываются. */
   .char-roles button.chip { height: 36px; }
+  .tl-event-title { min-height: 44px; }
   .genre-tags { gap: 8px; }
   .genre-tags button { min-height: 36px; }
   .note-kinds { gap: 8px; }
@@ -5032,7 +5046,6 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   .tb-search__input { height: 100%; }
   .na-chips { gap: 8px; }
   .na-chips .chip, .na-own { height: 36px; }
-  .tl-event-title { min-height: 44px; }
   .status { height: calc(45px + env(safe-area-inset-bottom, 0px)); }
   .status-icon-btn { width: 44px; height: 44px; margin: 0 -10px 0 -4px; }
   .profile-back { min-height: 44px; }

@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, RefObject } from 'react';
 import { TYPE_GLYPHS, type Location } from '../lib/locations';
 import type { MapMode } from '../pages/Map';
 import type { ChapterRef } from '../lib/locationMentions';
@@ -18,6 +18,8 @@ interface MapLocationListProps {
   onTogglePlace: (id: string) => void;
   onPlaceCenter: (id: string) => void;
   onAdd: () => void;
+  /** Кнопка «+»: на неё встаёт фокус, когда удалили последнее место. */
+  addRef?: RefObject<HTMLButtonElement>;
   onMove: (id: string, dx: number, dy: number) => void;
   /** В каких главах упоминается место (по тексту) и переход в главу. */
   chaptersByLocation?: Map<string, ChapterRef[]>;
@@ -31,7 +33,7 @@ interface MapLocationListProps {
 // разместить, добавить. Только UI: состояние и мутации — в WorldMap.
 export function MapLocationList({
   locations, mode, selectedId, connectFrom, pendingPlaceId,
-  onActivate, onTogglePlace, onPlaceCenter, onAdd, onMove, chaptersByLocation, onOpenChapter, readOnly = false,
+  onActivate, onTogglePlace, onPlaceCenter, onAdd, addRef, onMove, chaptersByLocation, onOpenChapter, readOnly = false,
 }: MapLocationListProps) {
   const mapped = locations.filter((l) => l.x != null && l.y != null);
   const unmapped = locations.filter((l) => l.x == null || l.y == null);
@@ -55,6 +57,7 @@ export function MapLocationList({
         <span>Локации · {locations.length}</span>
         {!readOnly && (
           <button
+            ref={addRef}
             type="button"
             className="map-loclist__add"
             aria-label="Добавить локацию в центре карты"
@@ -73,6 +76,7 @@ export function MapLocationList({
                   type="button"
                   className={'map-loclist__item' + (selectedId === loc.id || connectFrom === loc.id ? ' map-loclist__item--on' : '')}
                   data-loc-list-id={loc.id}
+                  data-focus-id={isActive ? loc.id : undefined}
                   aria-pressed={selectedId === loc.id || connectFrom === loc.id}
                   aria-describedby={!readOnly && mode === 'place' ? 'map-loclist-hint' : undefined}
                   disabled={!isActive}
@@ -99,6 +103,7 @@ export function MapLocationList({
                   <button
                     type="button"
                     className="map-loclist__act"
+                    data-focus-id={loc.id}
                     title="Разместить на карте кликом"
                     aria-label={`Разместить на карте кликом: ${loc.name}`}
                     aria-pressed={pendingPlaceId === loc.id}
