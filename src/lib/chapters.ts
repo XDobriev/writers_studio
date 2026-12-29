@@ -32,7 +32,8 @@ export interface ChapterActions {
   onSelectChapter?: (id: string) => void;
   /** Главу открыли с клавиатуры (Enter, Space): редактор переводит курсор в её текст (B-52). */
   onOpenedByKeyboard?: (id: string) => void;
-  onCreateChapter?: () => void;
+  /** Возвращает id новой главы: редактор ставит курсор в её текст. */
+  onCreateChapter?: () => string | undefined | Promise<string | undefined>;
   onStatusChange?: (id: string, status: ChapterStatus) => void;
   onTypeChange?: (id: string, type: ChapterType) => void;
   onDeleteChapter?: (id: string) => void;

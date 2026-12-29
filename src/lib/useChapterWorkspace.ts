@@ -226,10 +226,11 @@ export function useChapterWorkspace({
   });
 
   const createChapter = useCallback(async () => {
-    if (!bookId || !userId) return;
+    if (!bookId || !userId) return undefined;
     await flushDraft();
     const created = await structure.createChapter(false);
     if (created) setSearch(withParams(search, { draft: null, chapter: created.id }), { replace: false });
+    return created?.id;
   }, [bookId, userId, flushDraft, structure, search, setSearch]);
 
   const createDraft = useCallback(async () => {

@@ -203,6 +203,7 @@ export default function Demo() {
         },
       ]);
       setActiveId(id);
+      return id;
     },
     onStatusChange: (id, status: ChapterStatus) =>
       setChapters((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c))),

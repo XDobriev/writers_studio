@@ -4439,7 +4439,11 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   transition: background var(--dur-hover);
 }
 .dict-row:hover { background: var(--surface-2); }
+/* Только что добавленное слово: список сам прокрутился к нему. */
+.dict-row--new, .dict-row--new:hover { background: var(--accent-soft); }
+/* scroll-margin: крестик в фокусе не прячется под закреплённой шапкой с полем ввода. */
 .dict-del {
+  scroll-margin-top: 150px;
   width: 28px; height: 28px;
   display: flex; align-items: center; justify-content: center;
   background: none; border: none; border-radius: var(--r-1);

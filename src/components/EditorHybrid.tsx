@@ -31,6 +31,7 @@ import { useProfile, QUERY_KEYS, useAllCharacters, useArticles, useLocations, us
 import { roleInBook } from '../lib/collaborators';
 import { PlaceMentionsContext } from '../lib/placeMentions';
 import { useLocationHover } from '../lib/useLocationHover';
+import { isAuthorElsewhere, isTouchScreen } from '../lib/newChapterFocus';
 import { AddArticleContext, ArticleMentionsContext, type TextAnchor } from '../lib/articleMentions';
 import { useMentionHover } from '../lib/useMentionHover';
 import { useCharacterHover } from '../lib/useCharacterHover';
@@ -464,7 +465,7 @@ interface EditorHybridProps {
   versionToast?: boolean;
   /** Демо-режим на /demo: скрывает share (данные не сохраняются). */
   demo?: boolean;
-  /** Глава, которую открыли с клавиатуры ещё до появления редактора: курсор встанет в её текст (B-52). */
+  /** Глава, которую открыли с клавиатуры или только что создали ещё до появления редактора: курсор встанет в её текст (B-52). */
   openedByKeyboard?: string | null;
 }
 
@@ -557,9 +558,9 @@ export function EditorHybrid({
     }
   }, [demo, book, activeChapter, activeDraft, activeContentReady, editor, isMobile, chapters]);
 
-  // B-52: глава, открытая с клавиатуры, переводит курсор в свой текст, как только он загружен.
+  // B-52: глава, открытая с клавиатуры, и новая глава переводят курсор в свой текст, как только он загружен.
   // Запрос живёт недолго и отменяется любым нажатием или касанием: фоновая загрузка фокус не перехватывает.
-  const [textFocusFor, setTextFocusFor] = useState<string | null>(openedByKeyboard);
+  const [textFocusFor, setTextFocusFor] = useState<string | null>(() => (isAuthorElsewhere() ? null : openedByKeyboard));
   useEffect(() => {
     if (!textFocusFor) return;
     const cancel = () => setTextFocusFor(null);
@@ -582,6 +583,12 @@ export function EditorHybrid({
     () => chapterActions && {
       ...chapterActions,
       onOpenedByKeyboard: (id: string) => { chapterActions.onOpenedByKeyboard?.(id); setTextFocusFor(id); },
+      onCreateChapter: chapterActions.onCreateChapter && (async () => {
+        const from = document.activeElement;
+        const id = await chapterActions.onCreateChapter?.();
+        if (id && !isTouchScreen() && !isAuthorElsewhere(from)) setTextFocusFor(id);
+        return id;
+      }),
     },
     [chapterActions],
   );
@@ -663,7 +670,7 @@ export function EditorHybrid({
 
   const { showNoteForm, resetShowNoteForm } = useKeyboardShortcuts({
     onSave,
-    chapterActions,
+    chapterActions: chapterActionsWithFocus,
     chapters,
     activeChapter,
     isReal,
@@ -898,7 +905,7 @@ export function EditorHybrid({
               <div className="sheet" style={{ width: sheetWidth, padding: sheetPad, color: 'var(--ink-3)', textAlign: 'center' }}>
                 <div style={{ font: '500 var(--fs-title) var(--font-serif)', color: 'var(--ink-2)', marginBottom: 8 }}>Глав пока нет.</div>
                 <div style={{ marginBottom: 18, fontSize: 'var(--fs-ui)' }}>Создайте первую главу — она появится в боковой панели.</div>
-                <button className="btn btn--primary" onClick={chapterActions?.onCreateChapter}>
+                <button className="btn btn--primary" onClick={chapterActionsWithFocus?.onCreateChapter}>
                   <Icon name="plus" size={14} /> Новая глава
                 </button>
               </div>
@@ -979,6 +986,7 @@ export function EditorHybrid({
               chapterActions={chapterActionsWithFocus ? {
                 ...chapterActionsWithFocus,
                 onSelectChapter: (id) => { chapterActionsWithFocus.onSelectChapter?.(id); sidebar.close(); },
+                onCreateChapter: chapterActionsWithFocus.onCreateChapter && (() => { sidebar.close(); return chapterActionsWithFocus.onCreateChapter?.(); }),
               } : undefined}
               draftScenes={draftScenes}
               activeDraftId={activeDraft?.id ?? null}

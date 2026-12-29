@@ -48,6 +48,7 @@ import { isOfflineNow } from './offlineMutations';
 import { isNetworkFailure, isRequestAborted } from './useOnlineStatus';
 import { useMutationEnv } from './useMutationEnv';
 import { toUserMessage } from './errors';
+import { NEW_CHAPTER_STATE } from './newChapterFocus';
 
 export interface UseOutlineMutationsOptions {
   bookId: string | undefined;
@@ -114,7 +115,7 @@ export function useOutlineMutations({
         }),
       });
       if (navigateOnCreate && navigate) {
-        navigate(`/books/${bookId}/editor?chapter=${row.id}`);
+        navigate(`/books/${bookId}/editor?chapter=${row.id}`, { state: { [NEW_CHAPTER_STATE]: row.id } });
       }
       return row as Chapter;
     } catch (e) {

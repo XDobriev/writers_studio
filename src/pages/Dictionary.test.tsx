@@ -152,6 +152,84 @@ describe('Словарь', () => {
     expect(status()).toBe('');
   });
 
+  describe('новое слово в длинном списке', () => {
+    // Экран 800 px, закреплённая шапка с полем ввода до 140 px.
+    const add = async (word: string, rowTop: number, save: () => Promise<void> = () => Promise.resolve()) => {
+      addWord.mockImplementationOnce(save);
+      document.body.append(host);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const [top, height] = this.classList.contains('dict-row') ? [rowTop, 40] : (this as HTMLElement).style.position === 'sticky' ? [0, 140] : [0, 0];
+        return { top, height, bottom: top + height } as DOMRect;
+      });
+      mount({ data: { user_dictionary: ['ёлкин'] }, isError: false });
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), word);
+        input().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      profile.current = { data: { user_dictionary: ['ёлкин', word] }, isError: false };
+      await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === 'Добавить')!.click());
+      return scrollBy;
+    };
+    const marked = () => [...host.querySelectorAll('.dict-row--new span')].map(e => e.textContent);
+    const setGlobal = (name: 'innerHeight' | 'visualViewport' | 'matchMedia', value: unknown) =>
+      Object.defineProperty(window, name, { configurable: true, writable: true, value });
+    const before = { visualViewport: window.visualViewport, matchMedia: window.matchMedia };
+
+    beforeEach(() => { vi.useFakeTimers(); setGlobal('innerHeight', 800); });
+    afterEach(() => {
+      vi.useRealTimers(); vi.restoreAllMocks(); host.remove();
+      setGlobal('visualViewport', before.visualViewport); setGlobal('matchMedia', before.matchMedia);
+    });
+
+    it('ниже экрана: список прокручен к нему, слово выделено ненадолго, курсор в поле ввода', async () => {
+      const scrollBy = await add('якорь', 3000);
+      // Середина видимой части списка (140…800) — 470, середина строки — 3020.
+      expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 2550, behavior: 'smooth' });
+      expect(marked()).toEqual(['якорь']);
+      expect(document.activeElement).toBe(input());
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(marked()).toEqual([]);
+    });
+
+    it('уже на экране: прокрутки нет, но слово выделено', async () => {
+      expect(await add('якорь', 500)).not.toHaveBeenCalled();
+      expect(marked()).toEqual(['якорь']);
+    });
+
+    it('спрятано под закреплённой шапкой: прокручивает', async () => {
+      expect(await add('абака', 120)).toHaveBeenCalledOnce();
+    });
+
+    it('закрыто клавиатурой телефона: место считается по видимой части экрана', async () => {
+      setGlobal('visualViewport', { offsetTop: 0, height: 400 });
+      expect(await add('якорь', 500)).toHaveBeenCalledExactlyOnceWith({ top: 250, behavior: 'smooth' });
+    });
+
+    it('«меньше движения»: без плавной прокрутки', async () => {
+      setGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+      expect(await add('якорь', 3000)).toHaveBeenCalledExactlyOnceWith({ top: 2550, behavior: 'auto' });
+    });
+
+    it('сервер отказал: ни прокрутки, ни выделения', async () => {
+      expect(await add('якорь', 3000, () => Promise.reject(new Error('Failed to fetch')))).not.toHaveBeenCalled();
+      expect(marked()).toEqual([]);
+    });
+
+    it('автор уже ищет другое: список под ним не прокручивается', async () => {
+      let finish: () => void = () => {};
+      const scrollBy = await add('якорь', 3000, () => new Promise<void>((resolve) => { finish = resolve; }));
+      act(() => host.querySelector<HTMLInputElement>('input[aria-label="Поиск по словарю"]')!.focus());
+      await act(async () => finish());
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
+
+    it('поле ввода закреплено вместе с шапкой: прокрутка его не увозит', () => {
+      mount({ data: { user_dictionary: ['ёлкин'] }, isError: false });
+      expect((input().closest('[style*="sticky"]') as HTMLElement | null)?.contains(host.querySelector('header'))).toBe(true);
+    });
+  });
+
   it('слово не удалилось: сообщение закреплено с шапкой, а не вверху списка', async () => {
     removeWord.mockRejectedValueOnce(new Error('Failed to fetch'));
     mount({ data: { user_dictionary: ['верхнеозёрск'] }, isError: false });
