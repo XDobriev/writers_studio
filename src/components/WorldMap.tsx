@@ -4,6 +4,7 @@ import { plural } from '../lib/i18n';
 import { TYPE_GLYPHS, TYPE_LABELS, type Location, type LocationPatch, type LocationType } from '../lib/locations';
 import { CONNECTION_STYLES, type LocationConnection, type ConnectionPatch } from '../lib/connections';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
+import { useFocusAfterDelete } from '../lib/useModalFocus';
 import type { SeenText } from '../lib/longText';
 import { getMapTemplate, type MapTemplateId } from '../lib/mapTemplates';
 import { CANVAS_H as CH, CANVAS_W as CW, connectionGeometry, fitPlaces, labelsCollide, pinLabel, PIN_LABEL_MAX } from '../lib/mapGeometry';
@@ -222,8 +223,9 @@ export function WorldMap({
       }
       // На телефоне (< 768 px) в портретной ориентации вписывание по ширине оставляет карту полоской в треть экрана —
       // там масштаб по высоте и видна середина (docs/features/maps.md). На планшете и десктопе вписываем карту целиком.
+      // Полоса подсказки в высоту не входит: иначе место у нижнего края карты лежит под ней.
       const portrait = isMobile && height > width;
-      const s = portrait ? height / CH : Math.min(width / CW, height / CH) * 0.85;
+      const s = portrait ? (height - HINT_BOTTOM - HINT_PHONE_HEIGHT) / CH : Math.min(width / CW, height / CH) * 0.85;
       return { scale: s, x: (width - CW * s) / 2, y: portrait ? 0 : (height - CH * s) / 2 };
     };
     let fitted: ReturnType<typeof fitView> = null;
@@ -321,7 +323,17 @@ export function WorldMap({
     });
   }, []);
 
-  const onTouchEnd = useCallback(() => { touchRef.current = null; }, []);
+  const canvasRef = useRef<SVGSVGElement>(null);
+  const onTouchEnd = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+    touchRef.current = null;
+    // Карточка уже открылась по pointerup, а щелчок того же касания браузер шлёт следом — и он нажал бы
+    // то, что оказалось под пальцем: «Снять с карты», «Удалить», крестик. Холсту щелчок не нужен.
+    const target = e.target as Element;
+    if (!e.cancelable || (target !== e.currentTarget && !canvasRef.current?.contains(target))) return;
+    e.preventDefault();
+    // Вместе со щелчком отменяется и уход фокуса из поля: иначе клавиатура осталась бы на экране.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }, []);
 
   // ── Esc ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -444,15 +456,22 @@ export function WorldMap({
     if (!connectFrom) {
       setConnectFrom(id);
     } else if (connectFrom !== id) {
+      setConnectFrom(null);
+      // Новая связь — дорога без названия. Такая между этими местами уже есть — открываем её: вторая легла бы
+      // точно поверх. Подписанная дорога не мешает: рядом с ней автор может проводить реку, она рисуется дугой.
+      const same = connections.find(c => c.style === 'road' && !c.label.trim()
+        && ((c.from_id === connectFrom && c.to_id === id) || (c.from_id === id && c.to_id === connectFrom)));
+      if (same) { setSelectedConnId(same.id); return; }
       void onCreateConnection(connectFrom, id).then(created => {
         if (created) setSelectedConnId(created.id);
       });
-      setConnectFrom(null);
     }
   };
 
   // ── Клавиатурный путь: список локаций ────────────────────────────────────
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const focusAfterDelete = useFocusAfterDelete(locations, addRef);
   const focusListItem = (id: string) => {
     containerRef.current?.parentElement
       ?.querySelector<HTMLElement>(`[data-loc-list-id="${id}"]`)?.focus();
@@ -696,7 +715,9 @@ export function WorldMap({
       {/* ── Canvas ── */}
       <div
         ref={containerRef}
-        style={{ flex: 1, overflow: 'hidden', position: 'relative', cursor: mode === 'connect' ? 'crosshair' : mode === 'stamp' ? 'cell' : pendingPlaceId ? 'cell' : 'default' }}
+        // touchAction: иначе через несколько пикселей браузер забирает жест себе (pointercancel),
+        // и на телефоне карта и метки не двигаются за пальцем.
+        style={{ flex: 1, overflow: 'hidden', position: 'relative', touchAction: 'none', cursor: mode === 'connect' ? 'crosshair' : mode === 'stamp' ? 'cell' : pendingPlaceId ? 'cell' : 'default' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -706,6 +727,7 @@ export function WorldMap({
         onTouchEnd={onTouchEnd}
       >
         <svg
+          ref={canvasRef}
           style={{ position: 'absolute', left: pan.x, top: pan.y, width: CW * scale, height: CH * scale, userSelect: 'none' }}
           viewBox={`0 0 ${CW} ${CH}`}
         >
@@ -952,7 +974,13 @@ export function WorldMap({
                 <button
                   type="button"
                   className="map-popup-btn map-popup-btn--danger"
-                  onClick={() => { setSelectedId(null); onDelete(selected.id); }}
+                  // Карточку не закрываем: Map ещё спросит, и после «Отмены» автор вернётся к ней. Удалённое место уберёт её само.
+                  onClick={() => {
+                    // Порядок списка справа: сначала места на карте, потом неразмещённые.
+                    const placed = (l: Location) => l.x != null && l.y != null;
+                    focusAfterDelete(selected.id, [...locations.filter(placed), ...locations.filter(l => !placed(l))]);
+                    onDelete(selected.id);
+                  }}
                 >
                   Удалить
                 </button>
@@ -1075,6 +1103,7 @@ export function WorldMap({
           onTogglePlace={(id) => { if (pendingPlaceId === id) setPendingPlaceId(null); else startPlacing(id); }}
           onPlaceCenter={handleListPlaceCenter}
           onAdd={handleListAdd}
+          addRef={addRef}
           onMove={handleListMove}
           chaptersByLocation={chaptersByLocation}
           onOpenChapter={onOpenChapter}
@@ -1175,7 +1204,7 @@ export function WorldMap({
             <button type="button" className="map-loc-btn" onClick={() => { onUpdate(selected.id, { x: null, y: null }); setSelectedId(null); }}>
               Снять с карты
             </button>
-            <button type="button" className="map-loc-btn map-loc-btn--danger" onClick={() => { setSelectedId(null); onDelete(selected.id); }}>
+            <button type="button" className="map-loc-btn map-loc-btn--danger" onClick={() => onDelete(selected.id)}>
               Удалить
             </button>
           </div>

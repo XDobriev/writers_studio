@@ -14,6 +14,9 @@ vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: mockM
 const loc = (id: string, x: number): Location =>
   ({ id, name: id, type: 'city', x, y: 0.5, role: '', description: '', size: 1 }) as unknown as Location;
 
+/** Подсказка в две строки (42 px) и отступ под ней (16 px). */
+const HINT_STRIP = 58;
+
 const observers: (() => void)[] = [];
 const resized = () => observers.forEach((cb) => cb());
 let root: Root;
@@ -71,10 +74,15 @@ describe('WorldMap: начальный масштаб (B-27)', () => {
     expect(eastPx).toBeLessThan(374);
   });
 
-  it('на портретном телефоне (isMobile=true, 390×780) по-прежнему масштабирует по высоте', () => {
+  it('на портретном телефоне (isMobile=true, 390×780) масштабирует по высоте над полосой подсказки', () => {
     const { y, scale } = renderWithBox(390, 780, true);
-    expect(scale).toBeCloseTo(780 / 900, 4);
+    expect(scale).toBeCloseTo((780 - HINT_STRIP) / 900, 4);
     expect(y).toBe(0);
+  });
+
+  it('на портретном телефоне весь низ карты виден: место у края не лежит под подсказкой', () => {
+    const { y, scale } = renderWithBox(320, 504, true);
+    expect(y + 900 * scale).toBeLessThanOrEqual(504 - HINT_STRIP);
   });
 
   describe('высота холста изменилась: закрыли баннер о куки, повернули экран', () => {
@@ -87,7 +95,7 @@ describe('WorldMap: начальный масштаб (B-27)', () => {
     it('нетронутая карта вписывается заново, без пустой полосы снизу', () => {
       renderWithBox(390, 668, true);
       resize(390, 800);
-      expect(parseFloat(svg().style.width) / 1600).toBeCloseTo(800 / 900, 4);
+      expect(parseFloat(svg().style.width) / 1600).toBeCloseTo((800 - HINT_STRIP) / 900, 4);
     });
 
     it('масштаб и сдвиг, выбранные автором, не сбрасываются', () => {
@@ -95,7 +103,7 @@ describe('WorldMap: начальный масштаб (B-27)', () => {
       const canvas = svg().parentElement!;
       act(() => { canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 })); });
       const chosen = svg().style.width;
-      expect(parseFloat(chosen) / 1600).not.toBeCloseTo(668 / 900, 4);
+      expect(parseFloat(chosen) / 1600).not.toBeCloseTo((668 - HINT_STRIP) / 900, 4);
       resize(390, 800);
       expect(svg().style.width).toBe(chosen);
     });

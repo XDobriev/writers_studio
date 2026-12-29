@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
 
 // Фокус модалок/дроверов: единая реализация вместо копий в каждом компоненте.
 // - при открытии фокус переходит в модалку (на initialRef или на саму панель);
@@ -38,6 +38,36 @@ export function returnFocus(to: HTMLElement | null, panel: HTMLElement | null) {
   const active = document.activeElement;
   if (active && active !== document.body && !panel?.contains(active)) return;
   to?.focus();
+}
+
+/**
+ * Запись удалили, и вернуть фокус некуда: кнопка исчезла вместе с ней, а следующий Tab начинал
+ * с верха страницы. Фокус встаёт на соседнюю запись (`data-focus-id`), в пустом списке — на `fallbackRef`.
+ * Возвращённую функцию вызвать перед удалением с тем списком, который видит автор; ответ — id соседа.
+ */
+export function useFocusAfterDelete(
+  items: readonly { id: string }[] | undefined,
+  fallbackRef: RefObject<HTMLElement | null>,
+) {
+  const deletedRef = useRef<{ id: string; neighbourId?: string } | null>(null);
+  useEffect(() => {
+    const deleted = deletedRef.current;
+    if (!deleted || !items || items.some((x) => x.id === deleted.id)) return;
+    deletedRef.current = null;
+    // Закрытое окно подтверждения ещё видно в анимации и держит фокус; ушёл сам — не отбираем.
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.closest('[role="alertdialog"]')) return;
+    // Сравнением, а не селектором: id слова из словаря — само слово, в нём бывает кавычка.
+    const neighbour = [...document.querySelectorAll<HTMLElement>('[data-focus-id]')]
+      .find((el) => el.dataset.focusId === deleted.neighbourId);
+    (neighbour || fallbackRef.current)?.focus();
+  }, [items, fallbackRef]);
+  return useCallback((id: string, visible: readonly { id: string }[]) => {
+    const at = visible.findIndex((x) => x.id === id);
+    const neighbourId = (visible[at + 1] ?? visible[at - 1])?.id;
+    deletedRef.current = { id, neighbourId };
+    return neighbourId;
+  }, []);
 }
 
 export function useModalFocus(

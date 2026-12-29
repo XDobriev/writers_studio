@@ -18,6 +18,7 @@ export interface Release {
 }
 
 export const RELEASES: readonly Release[] = [
+  { date: '2026-12-29', title: 'Карта мира на телефоне', text: 'Карту и метки можно двигать пальцем, а место у нижнего края больше не прячется под подсказкой.' },
   {
     date: '2026-12-27', title: 'Конвертер Word в FB2 и EPUB', example: 'tools', link: { to: '/docx-v-fb2' },
     text: 'Проверьте главы, добавьте обложку и скачайте книгу для читалки.',
