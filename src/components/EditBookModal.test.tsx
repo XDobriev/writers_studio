@@ -109,6 +109,18 @@ describe('EditBookModal', () => {
     );
   });
 
+  it('цель «70.000» сохраняется как 70 000 слов, а не 70', async () => {
+    const container = mount();
+    const goal = container.querySelector<HTMLInputElement>('#edit-book-goal')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(goal, '70.000');
+      goal.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(goal.value).toBe('70000');
+    await act(async () => { [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Сохранить'))!.click(); });
+    expect(mockOnSave).toHaveBeenCalledWith(expect.objectContaining({ goal: 70000 }));
+  });
+
   it('обложка не загрузилась: причина по-русски рядом с обложкой, выбор цвета её убирает', async () => {
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;

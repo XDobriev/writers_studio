@@ -24,7 +24,7 @@ import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { useResponsive } from '../lib/useResponsive';
 import { computeActivityData } from '../lib/activity';
-import { formatDay, toLocalISODate } from '../lib/dates';
+import { daysInWork, formatDay, toLocalISODate } from '../lib/dates';
 import { parseLocalISODate, useLocalDateKey } from '../lib/useLocalDateKey';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { OfflineBookCard } from '../components/OfflineBookCard';
@@ -48,11 +48,6 @@ const QUICK_ACTIONS: Array<{ title: string; dest: string; icon: 'tree' | 'char' 
   { title: 'Новая заметка',  dest: 'Заметки →',    icon: 'note',  path: '/notes?create=true'      },
   { title: 'Новое событие',  dest: 'Хронология →', icon: 'clock', path: '/timeline?create=true'   },
 ];
-
-function daysBetween(a: Date, b: Date): number {
-  const ms = Math.abs(b.getTime() - a.getTime());
-  return Math.max(1, Math.floor(ms / 86400000));
-}
 
 export default function Dashboard() {
   const { id } = useParams<{ id: string }>();
@@ -142,7 +137,7 @@ export default function Dashboard() {
     const done = chapters.filter((c) => c.status === 'done').length;
     const progress = chapters.filter((c) => c.status === 'progress').length;
     const draft = chapters.filter((c) => c.status === 'draft').length;
-    const daysActive = daysBetween(new Date(book.created_at), new Date());
+    const daysActive = daysInWork(book.created_at);
     const goalPct = goalPercent(book.words, book.goal);
     return { done, progress, draft, daysActive, goalPct };
   }, [book, chapters]);

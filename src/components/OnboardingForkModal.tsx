@@ -17,6 +17,7 @@ import {
   type LiteraryFormId,
 } from '../lib/onboardingTemplates';
 import { isPlanLimitError } from '../lib/profiles';
+import { parseBookGoal } from '../lib/continueWriting';
 import { toUserMessage } from '../lib/errors';
 import type { Book } from '../lib/supabase';
 
@@ -241,6 +242,7 @@ export function OnboardingForkModal({
           {step === 'configure' && (
             <button
               type="button"
+              className="tap-area"
               onClick={() => setStep('cards')}
               disabled={loading}
               style={{
@@ -710,15 +712,11 @@ export function OnboardingForkModal({
                 </label>
                 <input
                   id="fork-target-words"
-                  type="number"
-                  min={0}
-                  step={1000}
+                  inputMode="numeric"
+                  autoComplete="off"
                   className="input"
                   value={targetWords ?? ''}
-                  onChange={(e) => {
-                    const val = e.target.value.trim();
-                    setTargetWords(val === '' ? null : Math.max(0, parseInt(val, 10) || 0));
-                  }}
+                  onChange={(e) => setTargetWords(parseBookGoal(e.target.value))}
                   placeholder="например 70000 (необязательно)"
                   disabled={loading}
                 />

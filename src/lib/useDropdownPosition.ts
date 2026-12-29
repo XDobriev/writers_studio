@@ -20,6 +20,7 @@ function areStylesEqual(a: CSSProperties | null, b: CSSProperties | null): boole
     a.bottom === b.bottom &&
     a.right === b.right &&
     a.maxHeight === b.maxHeight &&
+    a.translate === b.translate &&
     a.overflowY === b.overflowY &&
     a.zIndex === b.zIndex
   );
@@ -58,24 +59,27 @@ export function useDropdownPosition(
       // Открываем вверх, если снизу места не хватает для полного меню и сверху места больше
       const openUpwards = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
 
+      // Не влезло у кнопки — сдвигаем, а не сжимаем: на телефоне прокрутки не видно, и последние пункты
+      // («Удалить главу») пропадали. Проценты в translate считаются от настоящей высоты меню.
+      const maxHeight = window.innerHeight - 2 * screenPadding;
       let nextStyle: CSSProperties;
       if (openUpwards) {
-        const maxHeight = Math.max(120, spaceAbove);
         nextStyle = {
           position: 'fixed',
           bottom: window.innerHeight - rect.top + gap,
           right,
           maxHeight,
+          translate: `0 max(0px, calc(100% - ${spaceAbove}px))`,
           overflowY: 'auto',
           zIndex,
         };
       } else {
-        const maxHeight = Math.max(120, spaceBelow);
         nextStyle = {
           position: 'fixed',
           top: rect.bottom + gap,
           right,
           maxHeight,
+          translate: `0 min(0px, calc(${spaceBelow}px - 100%))`,
           overflowY: 'auto',
           zIndex,
         };

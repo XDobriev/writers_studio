@@ -48,7 +48,7 @@ export function ConvertDraftModal({
         </div>
         <button
           type="button"
-          className="btn btn--ghost"
+          className="btn btn--ghost tap-area"
           style={{ padding: 4, width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
           onClick={onCancel}
           aria-label="Закрыть"
@@ -175,7 +175,7 @@ export function InsertDraftModal({
         </div>
         <button
           type="button"
-          className="btn btn--ghost"
+          className="btn btn--ghost tap-area"
           style={{ padding: 4, width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
           onClick={onCancel}
           aria-label="Закрыть"

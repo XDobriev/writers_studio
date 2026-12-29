@@ -10,6 +10,7 @@ import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { SectionEmptyState } from '../components/SectionEmptyState';
 import { toUserMessage } from '../lib/errors';
+import { useFocusAfterDelete } from '../lib/useModalFocus';
 
 function groupByLetter(words: string[]): [string, string[]][] {
   const sorted = [...words].sort((a, b) => a.localeCompare(b, 'ru', { sensitivity: 'base' }));
@@ -36,6 +37,7 @@ export default function Dictionary() {
   const [duplicate, setDuplicate] = useState<string | null>(null);
   const addingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const { error, setError, clearError } = useErrorState();
 
   const words = useMemo(() => profile?.user_dictionary ?? [], [profile?.user_dictionary]);
@@ -47,6 +49,10 @@ export default function Dictionary() {
   }, [words, search]);
 
   const groups = useMemo(() => groupByLetter(filtered), [filtered]);
+
+  // Слов не осталось — фокус на заголовке, а не в поле: на телефоне поле открыло бы клавиатуру.
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const focusAfterDelete = useFocusAfterDelete(useMemo(() => words.map((id) => ({ id })), [words]), titleRef);
 
   // Правим и откатываем только своё слово: возврат прежнего списка целиком отменил бы и то,
   // что автор успел сделать, пока запрос шёл.
@@ -70,6 +76,9 @@ export default function Dictionary() {
     setNewWord('');
     try {
       await addWordToDictionary(user.id, word);
+      // Новое слово должно быть видно сразу: скрытое поиском принимают за несохранённое.
+      // Если за время записи набрали другой запрос, его не трогаем.
+      if (!normalizeName(word).includes(normalizeName(search.trim()))) setSearch(now => (now === search ? '' : now));
     } catch (e) {
       updateWords(user.id, withoutWord(word));
       setNewWord(newWord);
@@ -84,6 +93,7 @@ export default function Dictionary() {
     if (!user) return;
     clearError();
     setDuplicate(null);
+    focusAfterDelete(word, groups.flatMap(([, group]) => group.map((id) => ({ id }))));
     updateWords(user.id, withoutWord(word));
     try {
       await removeWordFromDictionary(user.id, word);
@@ -125,7 +135,7 @@ export default function Dictionary() {
             Назад
           </button>
           <span style={{ flex: 1, font: '600 var(--fs-lg) var(--font-ui)', color: 'var(--ink)', letterSpacing: '-0.01em' }}>
-            Словарь
+            <span ref={titleRef} tabIndex={-1}>Словарь</span>
           </span>
           {wordCount > 0 && (
             <span style={{
@@ -182,6 +192,7 @@ export default function Dictionary() {
               <path d="M10.5 10.5L13 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
             </svg>
             <input
+              ref={searchRef}
               className="input"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -213,9 +224,10 @@ export default function Dictionary() {
 
           {/* No search results */}
           {wordCount > 0 && filtered.length === 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '48px 0', color: 'var(--ink-4)' }}>
-              <span style={{ font: '400 var(--fs-ui) var(--font-ui)' }}>Ничего не найдено</span>
-            </div>
+            <SectionEmptyState title="Ничего не найдено">
+              {/* Кнопка исчезнет вместе с фокусом, поэтому курсор переходит в поле поиска. */}
+              <button className="btn btn--ghost" onClick={() => { setSearch(''); searchRef.current?.focus(); }}>Очистить поиск</button>
+            </SectionEmptyState>
           )}
 
           {/* Word list grouped by letter */}
@@ -235,7 +247,10 @@ export default function Dictionary() {
                   </span>
                   <button
                     className="dict-del"
+                    data-focus-id={word}
                     onClick={() => handleRemove(word)}
+                    // Фокус переходит на следующее слово: зажатый Enter удалил бы их все.
+                    onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}
                     aria-label={`Удалить «${word}»`}
                   >
                     ×

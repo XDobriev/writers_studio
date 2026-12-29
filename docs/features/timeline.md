@@ -33,7 +33,7 @@
 
 - `TimelineLane` — горизонтальная ось с узлами по `position`.
 - `SortableNode` — узел: карточки чередуются выше/ниже оси (`index % 2`), цветной кружок на оси = тип события.
-- Drag-and-drop через `@dnd-kit/sortable` (`horizontalListSortingStrategy`). Drag отключён при активном фильтре — в этом случае `useSortable({ disabled: true })`.
+- Drag-and-drop через `@dnd-kit/sortable` (`horizontalListSortingStrategy`). Drag отключён при активном фильтре — в этом случае `useSortable({ disabled: true })`. На сенсорном экране ручка берётся зоной 44 px (`tap-area`): она накрывает строку даты, касание без движения по-прежнему открывает событие.
 - При клике на узел — боковая панель `EventDetailPanel` с полным inline-редактированием (`EventCard`).
 - `reorderTimelineEvents` в `timeline.ts` — batch-update `position` для всех событий после drag.
 

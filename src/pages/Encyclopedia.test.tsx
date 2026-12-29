@@ -153,7 +153,10 @@ describe('список статей', () => {
     expect(rows()).toEqual(['Синяя папка']);
     await type(labelled<HTMLInputElement>('Найти статью'), 'ничего такого');
     expect(text()).toContain('Ничего не найдено');
+    button('Сбросить')!.focus();
     await click(button('Сбросить'));
+    // Кнопка исчезла, фокус не потерян.
+    expect(document.activeElement).toBe(button('Все'));
     expect(rows()).toHaveLength(4);
   });
 });
@@ -218,6 +221,42 @@ describe('статья', () => {
     await click(button('Удалить'));
     expect(api.onDeleteConfirmed).toHaveBeenCalledWith('2');
     expect(where).toBe('/books/b1/encyclopedia?article=3');
+  });
+
+  const removeOpened = async () => {
+    api.onDeleteConfirmed.mockImplementation(async (id: string) => { articles = articles!.filter((x) => x.id !== id); });
+    await act(async () => { labelled('Удалить статью')!.focus(); });
+    await click(labelled('Удалить статью'));
+    await act(async () => { button('Удалить')!.focus(); });
+    await click(button('Удалить'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+  };
+  const focusedRow = () => document.activeElement?.querySelector('.en-row__name')?.textContent;
+
+  it('из середины списка открывается соседняя, а не первая, и фокус на её строке', async () => {
+    await open('?article=3');
+    await removeOpened();
+    expect(where).toBe('/books/b1/encyclopedia?article=4');
+    expect(focusedRow()).toBe('Понятой');
+  });
+
+  it('последнюю в списке заменяет предыдущая', async () => {
+    await open('?article=1');
+    await removeOpened();
+    expect(where).toBe('/books/b1/encyclopedia?article=4');
+    expect(focusedRow()).toBe('Понятой');
+  });
+
+  it('на телефоне после удаления — список, фокус на соседней статье; после последней — на «Новая статья»', async () => {
+    screen = { isMobile: true, isTablet: true };
+    articles = articles!.slice(0, 2);
+    await open('?article=2');
+    await removeOpened();
+    expect(where).toBe('/books/b1/encyclopedia');
+    expect(focusedRow()).toBe('Синяя папка');
+    await click(document.activeElement);
+    await removeOpened();
+    expect(document.activeElement?.textContent?.trim()).toBe('Новая статья');
   });
 });
 

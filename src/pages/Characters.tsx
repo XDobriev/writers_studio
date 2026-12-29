@@ -38,6 +38,7 @@ import { CharacterHeroBlock } from '../components/CharacterHeroBlock';
 import { CharacterRelationshipsSection } from '../components/CharacterRelationsBlock';
 import { CharacterChaptersTab } from '../components/CharacterChaptersTab';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { useFocusAfterDelete } from '../lib/useModalFocus';
 import { isOfflineStoragePersistent, useOutboxBookItems } from '../lib/offlineStore';
 import type { SeenText } from '../lib/longText';
 
@@ -77,6 +78,8 @@ export default function Characters() {
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [query, setQuery] = useState('');
+  // Кнопка сброса исчезает вместе с фокусом: он переходит на «Все».
+  const allRef = useRef<HTMLButtonElement>(null);
   const [charToDelete, setCharToDelete] = useState<Character | null>(null);
   const { isMobile } = useResponsive();
   const [sbOpen, setSbOpen] = useState(false);
@@ -218,6 +221,11 @@ export default function Characters() {
   });
 
   patchLocalRef.current = patchLocal;
+  /** Картотека — «Новый персонаж»; карточка героя — кнопка возврата к списку. */
+  const headBtnRef = useRef<HTMLButtonElement>(null);
+  // Ждём, пока закроется окно (оно открыто до ответа сервера) и вместо удалённого откроется следующий герой.
+  const deleteSettled = !charToDelete && (!activeId || !!active);
+  const focusAfterDelete = useFocusAfterDelete(deleteSettled ? characters : undefined, headBtnRef);
 
   const onCreateRef = useRef(onCreate);
   onCreateRef.current = onCreate;
@@ -278,12 +286,13 @@ export default function Characters() {
                   </button>
                 )}
                 {isMobile && activeId && (
-                  <button className="tb-btn" onClick={clearCharacter} title="К списку персонажей" aria-label="К списку персонажей">
+                  <button ref={headBtnRef} className="tb-btn" onClick={clearCharacter} title="К списку персонажей" aria-label="К списку персонажей">
                     <Icon name="arrows" size={16} />
                   </button>
                 )}
                 {!isMobile && viewMode === 'detail' && (
                   <button
+                    ref={headBtnRef}
                     className="tb-btn"
                     onClick={goToGrid}
                     style={{ color: 'var(--accent)', borderColor: 'color-mix(in oklch, var(--accent) 25%, transparent)', gap: 5 }}
@@ -300,7 +309,7 @@ export default function Characters() {
               <div className={showGrid ? 'collection-toolbar__action' : 'workspace-toolbar__actions'}>
                 {readOnly && <span className="chip">Только чтение</span>}
                 {showGrid && !readOnly && (
-                  <button onClick={handleCreate} className="tb-btn" title="Новый персонаж" aria-label="Новый персонаж">
+                  <button ref={headBtnRef} onClick={handleCreate} className="tb-btn" title="Новый персонаж" aria-label="Новый персонаж">
                     <Icon name="plus" size={14} />
                   </button>
                 )}
@@ -375,6 +384,7 @@ export default function Characters() {
                     {ROLE_FILTERS.map((f) => (
                       <button
                         key={f.value}
+                        ref={f.value === 'all' ? allRef : undefined}
                         type="button"
                         onClick={() => setRoleFilter(f.value)}
                         className={'tb-btn' + (roleFilter === f.value ? ' tb-btn--on' : '')}
@@ -514,7 +524,7 @@ export default function Characters() {
               onSelect={selectCharacter}
               onCreate={readOnly ? undefined : handleCreate}
               onDelete={readOnly ? undefined : setCharToDelete}
-              onClearFilter={() => { setQuery(''); setRoleFilter('all'); }}
+              onClearFilter={() => { allRef.current?.focus(); setQuery(''); setRoleFilter('all'); }}
               hasMore={!!hasNextPage}
               onLoadMore={() => void fetchNextPage()}
               loadingMore={isFetchingCharacters}
@@ -527,7 +537,10 @@ export default function Characters() {
       <ConfirmDialog
         open={!!charToDelete}
         message={charToDelete ? `Удалить «${charToDelete.name || 'Без имени'}»? Это действие нельзя отменить.` : ''}
-        onConfirm={() => onDeleteConfirmed(charToDelete!.id)}
+        onConfirm={() => {
+          focusAfterDelete(charToDelete!.id, filtered);
+          return onDeleteConfirmed(charToDelete!.id);
+        }}
         onCancel={() => setCharToDelete(null)}
       />
       <UpgradePrompt
@@ -705,6 +718,7 @@ function CharacterCard({ character: c, onSelect, onDelete }: { character: Charac
       <button
         onClick={() => onSelect(c.id)}
         data-testid="character-card"
+        data-focus-id={c.id}
         className="char-card"
       >
         <div className="char-card__portrait" style={{ background: ROLE_PORTRAIT_BG[c.role] }}>

@@ -40,7 +40,33 @@ describe('ряды кнопок-меток на телефоне', () => {
   it('доска и заметки: синопсис нажимается всем полем, ссылка на главу 40 px (снизу начинается текст заметки)', () => {
     expect(css).toMatch(/\.cork-card__synopsis \{ min-height: 64px;/);
     expect(readFileSync('src/pages/Corkboard.tsx', 'utf8')).toContain('className="cork-card__synopsis"');
-    expect(css).toMatch(/@media \(hover: none\) \{[^@]*\.note-card__chapter \{ padding: 14px 0; margin: -14px 32px -14px 0; \}/);
+    expect(css).toMatch(/@media \(hover: none\) \{[^@]*\.note-card__chapter \{ padding: 14px 0; margin: -14px 0; \}/);
+    // Длинная подпись типа не вытесняет главу: обе колонки сжимаются, справа место под ручку.
+    expect(css).toMatch(/\.note-card__head \{[^}]*grid-template-columns: minmax\(0, auto\) minmax\(0, auto\)/);
+    expect(css).toMatch(/@media \(hover: none\) \{[^@]*\.note-card__head \{ padding-right: 32px; \}/);
+  });
+
+  it('лента хронологии: ручка события берётся пальцем на 44 px, а не на высоту значка', () => {
+    expect(css).toMatch(/\.tap-area::after \{[^}]*height: 44px/);
+    const handle = readFileSync('src/components/TimelineLane.tsx', 'utf8').match(/<div\s+\{\.\.\.attributes\}[\s\S]*?title="Перетащить"/)![0];
+    expect(handle).toContain('className="tap-area"');
+  });
+
+  it('страницы из писем и приглашений: единственная ссылка-выход нажимается на 44 px', () => {
+    for (const file of ['src/components/TokenAction.tsx', 'src/pages/Invite.tsx', 'src/pages/ShareBook.tsx']) {
+      const links = readFileSync(file, 'utf8').match(/<Link [^>]*>/g)!;
+      expect(links.length, file).toBeGreaterThan(0);
+      for (const link of links) expect(link, file).toContain('tap-area');
+    }
+  });
+
+  it('окна «Превратить сцену» и «Вставить в главу»: выбор места и главы 44 px под палец', () => {
+    expect(css).toMatch(/@media \(max-width: 767px\), \(pointer: coarse\) \{\n  \.draft-scene-banner__select, \.draft-scene-banner__seg-btn \{ min-height: 44px; \}/);
+  });
+
+  it('«Назад к вариантам» в окне новой книги и название события: 44 px под палец', () => {
+    expect(readFileSync('src/components/OnboardingForkModal.tsx', 'utf8')).toMatch(/className="tap-area"\s+onClick=\{\(\) => setStep\('cards'\)\}/);
+    expect(phone).toContain('.tl-event-title { min-height: 44px; }');
   });
 
   it('окно «Ссылка» в редакторе на телефоне: кнопки 44 px', () => {
@@ -128,4 +154,9 @@ describe('ряды кнопок-меток на телефоне', () => {
     expect(touch).toContain('.map-loclist__item, .map-loclist__row { min-height: 44px; }');
     expect(touch).toContain('.map-loclist__hint { display: none; }');
   });
+});
+
+// Без этого кнопка шире своего содержимого прижимает его к левому краю: «✓» после «Сохранить» в настройках.
+it('содержимое кнопки .btn стоит по центру', () => {
+  expect(css.match(/\n\.btn \{[^}]*\}/)![0]).toContain('justify-content: center');
 });

@@ -1,4 +1,4 @@
-import { formatDay } from './dates';
+import { calendarDaysSince, formatDay } from './dates';
 import { plural } from './i18n';
 
 /** Прогноз «завершение через N дней» показывается, только если он не дальше года. */
@@ -21,12 +21,10 @@ export function pickContinueChapter<T extends { updated_at: string }>(chapters: 
   return best;
 }
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-
 /** «сегодня в 22:14», «вчера в 22:14», «3 дня назад», «12 дек», «12 дек 2025» — по местному календарю, не по UTC. */
 export function describeLastEdit(updatedAt: string, now: Date = new Date()): string {
   const edited = new Date(updatedAt);
-  const daysAgo = Math.max(0, Math.round((startOfDay(now) - startOfDay(edited)) / 86_400_000));
+  const daysAgo = calendarDaysSince(updatedAt, now);
   const time = edited.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   if (daysAgo === 0) return `сегодня в ${time}`;
   if (daysAgo === 1) return `вчера в ${time}`;
@@ -55,6 +53,15 @@ export function forecastDays(wordsLeft: number, avg7: number, writingDays: numbe
 export function averagePace(words: number, importedWords: number, days: number): number | null {
   const pace = Math.round((words - importedWords) / days);
   return pace > 0 ? pace : null;
+}
+
+/**
+ * Цель книги из поля ввода: «70.000», «70,000» и «70 000 слов» — это 70 000, а не 70.
+ * Длиннее семи цифр — опечатка, а слишком большое число база не принимает. Пусто — `null`.
+ */
+export function parseBookGoal(text: string): number | null {
+  const digits = text.replace(/\D/g, '').slice(0, 7);
+  return digits ? Number(digits) : null;
 }
 
 /** Процент цели для полки и обзора: перевыполнение видно (113%), а 100% появляется, только когда цель достигнута. */

@@ -324,6 +324,7 @@ function SortableNode({
     <div
       role="button"
       tabIndex={0}
+      data-focus-id={event.id}
       onClick={onSelect}
       onKeyDown={(e) => {
         // Пробел и Enter на ручке берут событие для перемещения, а не открывают карточку.
@@ -349,6 +350,7 @@ function SortableNode({
         <div
           {...attributes}
           {...listeners}
+          className="tap-area"
           style={{
             cursor: isDragging ? 'grabbing' : 'grab',
             color: 'var(--ink-4)',

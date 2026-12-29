@@ -5,17 +5,13 @@ import { Icon } from './Icon';
 import { dropdownVariants } from '../lib/motion';
 import { useMenuDismiss } from '../lib/useMenuDismiss';
 import { pluralDays } from '../lib/i18n';
-import { formatDay } from '../lib/dates';
+import { daysInWork, formatDay } from '../lib/dates';
 import { goalPercent } from '../lib/continueWriting';
 import type { Book } from '../lib/supabase';
 import { isSampleBook } from '../lib/onboardingTemplates';
 import { ROLE_LABELS, type InviteRole } from '../lib/collaborators';
 
 const isImageUrl = (v: string) => v.startsWith('http') || v.startsWith('blob:');
-
-function dayDiff(iso: string): number {
-  return Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 86_400_000));
-}
 
 interface BookCardProps {
   book: Book;
@@ -28,6 +24,7 @@ interface BookCardProps {
 
 export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRole }: BookCardProps) {
   const b = book;
+  const days = daysInWork(b.created_at);
   const authorLabel = b.author || defaultAuthor;
   const hasImage = b.cover ? isImageUrl(b.cover) : false;
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -128,7 +125,7 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRo
             )}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-sm)', color: 'var(--ink-3)' }}>
-            <span>{dayDiff(b.created_at)} {pluralDays(dayDiff(b.created_at))} в работе</span>
+            <span>{days} {pluralDays(days)} в работе</span>
             <span>изм. {formatDay(b.updated_at)}</span>
           </div>
         </div>
