@@ -36,6 +36,9 @@ import type { SeenText } from './longText';
 export interface ListCache<Row extends { id: string }> {
   find(qc: QueryClient, key: QueryKey, id: string): Row | undefined;
   update(qc: QueryClient, key: QueryKey, id: string, patch: Partial<Row>): void;
+  /** Несколько правок за один проход и одно обновление кэша (T-52). */
+  updateMany(qc: QueryClient, key: QueryKey, patches: ReadonlyMap<string, Partial<Row>>): void;
+  all(qc: QueryClient, key: QueryKey): Row[];
   /** Влить ответ сервера без «эха» (см. cacheMerge). */
   confirm(qc: QueryClient, key: QueryKey, server: Row, sent: Partial<Row>): void;
   add(qc: QueryClient, key: QueryKey, row: Row, placement: 'append' | 'prepend'): void;
@@ -47,6 +50,10 @@ export interface ListCache<Row extends { id: string }> {
   withRow(data: unknown, id: string, before: unknown): unknown;
   /** Заменить весь список (порядок после drag-and-drop). */
   replace(qc: QueryClient, key: QueryKey, rows: Row[]): void;
+}
+
+function patchRows<Row extends { id: string }>(rows: Row[], patches: ReadonlyMap<string, Partial<Row>>): Row[] {
+  return rows.map((r) => (patches.has(r.id) ? { ...r, ...patches.get(r.id) } : r));
 }
 
 /** `rows` со строкой `id` из `before` сразу за ближайшей предыдущей соседкой, которая ещё на месте. */
@@ -65,6 +72,10 @@ export function plainList<Row extends { id: string }>(): ListCache<Row> {
     update: (qc, key, id, patch) => {
       qc.setQueryData<Row[]>(key, (prev) => (prev ? prev.map((r) => (r.id === id ? { ...r, ...patch } : r)) : prev));
     },
+    updateMany: (qc, key, patches) => {
+      qc.setQueryData<Row[]>(key, (prev) => (prev ? patchRows(prev, patches) : prev));
+    },
+    all: (qc, key) => qc.getQueryData<Row[]>(key) ?? [],
     confirm: (qc, key, server, sent) => {
       qc.setQueryData<Row[]>(key, (prev) => mergeConfirmedInList(prev, server, sent));
     },
@@ -91,6 +102,10 @@ export function infinitePages<Row extends { id: string }>(): ListCache<Row> {
     update: (qc, key, id, patch) => {
       qc.setQueryData<Data>(key, (prev) => mapPages(prev, (page) => page.map((r) => (r.id === id ? { ...r, ...patch } : r))));
     },
+    updateMany: (qc, key, patches) => {
+      qc.setQueryData<Data>(key, (prev) => mapPages(prev, (page) => patchRows(page, patches)));
+    },
+    all: (qc, key) => qc.getQueryData<Data>(key)?.pages.flat() ?? [],
     confirm: (qc, key, server, sent) => {
       qc.setQueryData<Data>(key, (prev) => mapPages(prev, (page) =>
         page.map((r) => (r.id === server.id ? mergeConfirmed(r, server, sent) : r))));
@@ -383,9 +398,9 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       if (changes.length === 0) return { offline: false };
       const wiped = watchOfflineWipe();
       const key = adapter.key(bookId);
-      const prevById = new Map(changes.map((c) => [c.id, cache.find(qc, key, c.id)]));
+      const prevById = new Map(cache.all(qc, key).map((r) => [r.id, r]));
       if (options?.nextRows) cache.replace(qc, key, options.nextRows);
-      else for (const c of changes) cache.update(qc, key, c.id, c.patch as Partial<Row>);
+      else cache.updateMany(qc, key, new Map(changes.map((c) => [c.id, c.patch as Partial<Row>])));
 
       const enqueue = async () => {
         for (const c of changes) await queue!.queueUpdate(bookId, c.id, c.patch, prevById.get(c.id));
