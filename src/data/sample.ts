@@ -19,27 +19,6 @@ interface SampleLocation {
   note: string;
 }
 
-interface SampleTimelineEntry {
-  era: string;
-  title: string;
-  type: 'world' | 'plot' | 'character' | 'other';
-}
-
-interface SampleMargin {
-  id: number;
-  kind: 'idea' | 'question' | 'todo' | 'important';
-  time: string;
-  text: string;
-  quote: string;
-}
-
-interface SampleVersion {
-  date: string;
-  words: number;
-  label: string;
-  active?: boolean;
-}
-
 interface SampleNovel {
   title: string;
   author: string;
@@ -48,9 +27,6 @@ interface SampleNovel {
   chapters: SampleChapter[];
   characters: SampleCharacter[];
   locations: SampleLocation[];
-  timeline: SampleTimelineEntry[];
-  margins: SampleMargin[];
-  versions: SampleVersion[];
 }
 
 export const NOVEL: SampleNovel = {
@@ -85,54 +61,6 @@ export const NOVEL: SampleNovel = {
     { name: 'Сольва', type: 'village', note: 'Перекрёсток на тракте' },
     { name: 'Серая Цапля', type: 'other', note: 'Трактир в трёх днях от Корны' },
     { name: 'Лес Тихой', type: 'forest', note: 'Тянется от Сольвы до северных болот' },
-  ],
-  timeline: [
-    { era: 'Год 412', title: 'Основание Корны', type: 'world' },
-    { era: 'Год 580', title: 'Первая экспедиция Тереи', type: 'world' },
-    { era: 'Зима 824', title: 'Город исчезает', type: 'plot' },
-    { era: 'Весна 825', title: 'Иней получает приказ', type: 'plot' },
-    { era: 'Весна 825', title: 'Прибытие в Сольву', type: 'plot' },
-    { era: 'Весна 825', title: 'Встреча с Лето', type: 'character' },
-    { era: 'Лето 825', title: 'Под башней', type: 'plot' },
-  ],
-  margins: [
-    {
-      id: 1,
-      kind: 'idea',
-      time: 'вчера',
-      text: 'Сделать упоминание матери Инея в самом начале — отзеркалит финал.',
-      quote: 'тоньше и темнее, чем шёлк, но плотнее',
-    },
-    {
-      id: 2,
-      kind: 'question',
-      time: '2 ч',
-      text: 'Откуда у трактирщика серебряный ключ? Это ружьё на стене или просто деталь?',
-      quote: 'Серебряный ключ висел на гвозде',
-    },
-    {
-      id: 3,
-      kind: 'todo',
-      time: '5 мин',
-      text: 'Проверить — Иней могла быть в Корне ребёнком? Нужен флэшбек в гл. 7.',
-      quote: 'я родилась там же, где и снег',
-    },
-    {
-      id: 4,
-      kind: 'important',
-      time: '10 мин',
-      text: 'НЕ называть имя двенадцатого картографа до главы 8.',
-      quote: 'один из нас не вернулся',
-    },
-  ],
-  versions: [
-    { date: '8 мая, 14:32', words: 4720, label: 'Финал главы', active: true },
-    { date: '8 мая, 11:07', words: 4380, label: 'Снимок · авто' },
-    { date: '7 мая, 22:14', words: 4102, label: 'После правок Е.' },
-    { date: '7 мая, 19:50', words: 3940, label: 'Снимок · авто' },
-    { date: '6 мая, 23:11', words: 3840, label: 'Перенесла сцену' },
-    { date: '5 мая, 17:22', words: 2980, label: 'Снимок · авто' },
-    { date: '4 мая, 09:58', words: 2120, label: 'Начало' },
   ],
 };
 

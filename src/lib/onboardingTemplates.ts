@@ -7,7 +7,8 @@ import type { SeriesTransferState } from '../components/SeriesTransferPicker';
 import { COVERS } from '../components/CoverPicker';
 import { NOVEL } from '../data/sample';
 import { SAMPLE_CHARACTERS } from '../data/sampleCharacters';
-import { SAMPLE_CHAPTERS, SAMPLE_NOTE_CHAPTERS, SAMPLE_POV_NAME } from '../data/sampleChapters';
+import { SAMPLE_CHAPTERS, SAMPLE_POV_NAME } from '../data/sampleChapters';
+import { SAMPLE_ARTICLES, SAMPLE_NOTES, SAMPLE_TIMELINE } from '../data/sampleWorld';
 import { relationLabels, SAMPLE_RELATIONSHIPS } from '../data/sampleRelations';
 
 export type LiteraryFormId = 'novel' | 'novella' | 'short_story' | 'free';
@@ -221,11 +222,12 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
     const { error: historyErr } = await supabase.from('character_relationship_events').insert(relations.flatMap((r) => r.events));
     if (historyErr) throw historyErr;
 
-    const notes = NOVEL.margins.map((note, position) => ({
+    const notes = SAMPLE_NOTES.map((note, position) => ({
       book_id: book.id,
       user_id: userId,
-      chapter_id: chapters.find((c) => c.position === SAMPLE_NOTE_CHAPTERS[note.id] - 1)!.id,
+      chapter_id: chapterByNumber.get(note.chapter)!,
       kind: note.kind,
+      custom_label: note.label ?? null,
       text: note.text,
       position,
     }));
@@ -249,18 +251,30 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
     const { error: locErr } = await supabase.from('locations').insert(locationsToCreate);
     if (locErr) throw locErr;
 
-    // 5. События хронологии (7 событий — соблюдаем Free limit <= 10)
-    const timelineToCreate = NOVEL.timeline.map((t, i) => ({
+    // 5. События хронологии: на Free остаётся место для своих (sampleWorld.test.ts)
+    const timelineToCreate = SAMPLE_TIMELINE.map((t, i) => ({
       book_id: book.id,
       user_id: userId,
       era: t.era,
       title: t.title,
       type: t.type,
-      description: '',
+      description: t.description,
+      chapter_id: t.chapter ? chapterByNumber.get(t.chapter)! : null,
       position: i,
     }));
     const { error: timeErr } = await supabase.from('timeline_events').insert(timelineToCreate);
     if (timeErr) throw timeErr;
+
+    const { error: articleErr } = await supabase.from('encyclopedia_articles').insert(SAMPLE_ARTICLES.map((a) => ({
+      book_id: book.id,
+      user_id: userId,
+      title: a.title,
+      aliases: [...a.aliases],
+      category: a.category,
+      body: a.body,
+      match_lowercase: true,
+    })));
+    if (articleErr) throw articleErr;
 
     return book;
   } catch (err) {

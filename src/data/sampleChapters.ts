@@ -91,6 +91,3 @@ export const SAMPLE_CHAPTERS: readonly SampleChapterText[] = [
 ];
 
 export const SAMPLE_POV_NAME = 'Иней Ворон';
-
-/** Номер главы для каждой заметки из NOVEL.margins (ключ — id заметки). */
-export const SAMPLE_NOTE_CHAPTERS: Record<number, number> = { 1: 1, 2: 3, 3: 1, 4: 8 };
