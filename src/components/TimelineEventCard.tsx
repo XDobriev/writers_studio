@@ -9,6 +9,7 @@ import {
 import type { ChapterMeta } from '../lib/chapters';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
 import type { SeenText } from '../lib/longText';
+import { useAutoResize } from '../lib/useAutoResize';
 import { Icon } from './Icon';
 
 export function TimelineEventCard({
@@ -22,7 +23,8 @@ export function TimelineEventCard({
   event: TimelineEvent;
   chapters: ChapterMeta[];
   onUpdate: (patch: TimelineEventPatch, seen?: SeenText) => Promise<void> | void;
-  onDelete: () => void;
+  /** Показанное на экране: набранное меньше секунды назад в кэш ещё не попало. */
+  onDelete: (shown: { title: string; description: string }) => void;
   onEdit?: () => void;
   focusOnMount?: boolean;
 }) {
@@ -40,6 +42,7 @@ export function TimelineEventCard({
   );
   const containerRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const descRef = useAutoResize(description);
 
   useEffect(() => { setEra(event.era); }, [event.id, event.era]);
   useEffect(() => { setTitle(event.title); }, [event.id, event.title]);
@@ -127,7 +130,7 @@ export function TimelineEventCard({
           </div>
           <button
             type="button"
-            onClick={onDelete}
+            onClick={() => onDelete({ title, description })}
             data-focus-id={event.id}
             title="Удалить событие"
             aria-label="Удалить событие"
@@ -158,6 +161,7 @@ export function TimelineEventCard({
         />
 
         <textarea
+          ref={descRef}
           className="tl-event-desc inline-field inline-field--bare"
           value={description}
           onChange={onDescChange}
@@ -169,7 +173,6 @@ export function TimelineEventCard({
             font: '400 var(--fs-ui)/1.55 var(--font-serif)',
             color: 'var(--ink-2)',
             background: 'transparent',
-            resize: 'vertical',
             padding: 0,
             marginBottom: 12,
           }}

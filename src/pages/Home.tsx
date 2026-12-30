@@ -38,7 +38,7 @@ import { syncCharacterAcrossAllChapters } from '../lib/crossrefs';
 import type { Character } from '../lib/characters';
 import { trackGoal } from '../lib/analytics';
 import { OnboardingForkModal } from '../components/OnboardingForkModal';
-import { EditBookModal } from '../components/EditBookModal';
+import { EditBookModal, type BookPassportPatch } from '../components/EditBookModal';
 import { cloneSampleBook, isSampleBook } from '../lib/onboardingTemplates';
 import { useAuth } from '../lib/auth';
 import { useUserDisplay } from '../lib/useUserDisplay';
@@ -167,13 +167,7 @@ export default function Home() {
     setEditBook(b);
   };
 
-  const handleSaveEditBook = async (patch: {
-    title: string;
-    author: string | null;
-    genres: string[];
-    goal: number;
-    cover: string;
-  }) => {
+  const handleSaveEditBook = async (patch: BookPassportPatch) => {
     if (!editBook) return;
     await bookMutations.update(editBook.id, patch);
     setEditBook(null);

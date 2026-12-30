@@ -51,7 +51,7 @@ const structure = {
 };
 const outlineOpts: { onRebaseChapter?: unknown; onCancelChapterSave?: unknown; onCancelDraftSave?: unknown } = {};
 vi.mock('./useOutlineMutations', () => ({
-  useOutlineMutations: (opts: typeof outlineOpts) => { Object.assign(outlineOpts, opts); return structure; },
+  useOutlineMutations: (opts: typeof outlineOpts) => { Object.assign(outlineOpts, opts); return { ...structure, reportFailure: () => {} }; },
 }));
 
 import { useChapterWorkspace } from './useChapterWorkspace';
@@ -74,7 +74,7 @@ function Probe({
   search = useLocation().search;
   ws = useChapterWorkspace({
     bookId: 'b1', userId: 'u1', isPro: true, isOfflineSession: false,
-    chapters, chaptersChecked, draftScenes: drafts, draftsLoaded, setError: vi.fn(),
+    chapters, chaptersChecked, draftScenes: drafts, draftsLoaded, setError: vi.fn(), clearFailure: vi.fn(),
   });
   return null;
 }

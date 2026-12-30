@@ -9,12 +9,19 @@ type Named = { id: string; name: string; role: CharacterRole };
 export function characterLabel(character: Named, all: readonly Named[]): string {
   const name = character.name.trim();
   if (!name) return 'Без имени';
-  const namesakes = all.filter((c) => normalizeName(c.name.trim()) === normalizeName(name));
-  if (namesakes.length < 2) return name;
+  const mark = namesakeMark(character, all);
+  return mark ? `${name} · ${mark}` : name;
+}
+
+/** Чем герой отличается от тёзок: «второстепенный 2»; тёзок нет — пусто. */
+export function namesakeMark(character: Named, all: readonly Named[]): string {
+  const name = normalizeName(character.name.trim());
+  const namesakes = all.filter((c) => normalizeName(c.name.trim()) === name);
+  if (!name || namesakes.length < 2) return '';
   const role = ROLE_LABELS[character.role].toLowerCase();
   const sameRole = namesakes.filter((c) => c.role === character.role);
   const number = sameRole.length > 1 ? ` ${sameRole.findIndex((c) => c.id === character.id) + 1}` : '';
-  return `${name} · ${role}${number}`;
+  return `${role}${number}`;
 }
 
 export function hasAlias(aliases: readonly string[], value: string): boolean {

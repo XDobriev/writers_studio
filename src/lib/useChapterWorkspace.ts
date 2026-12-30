@@ -56,7 +56,9 @@ export interface UseChapterWorkspaceOptions {
   chaptersChecked?: boolean;
   draftScenes: DraftScene[];
   draftsLoaded: boolean;
-  setError: (message: string) => void;
+  setError: (message: string, source?: string) => void;
+  /** Снять сообщение о сбое прошлого действия. О несохранённом тексте здесь не сообщают: у него своя плашка. */
+  clearFailure: (source: string) => void;
   /** Снимок версии создан (например, показать тост). */
   onVersionCreated?: () => void;
 }
@@ -71,6 +73,7 @@ export function useChapterWorkspace({
   draftScenes,
   draftsLoaded,
   setError,
+  clearFailure,
   onVersionCreated,
 }: UseChapterWorkspaceOptions) {
   const queryClient = useQueryClient();
@@ -217,6 +220,7 @@ export function useChapterWorkspace({
     chapters,
     draftScenes,
     setError,
+    clearFailure,
     onCancelChapterSave: autosave.cancelChapter,
     onCancelDraftSave: cancelDraft,
     onRebaseChapter: autosave.rebase,
@@ -224,6 +228,7 @@ export function useChapterWorkspace({
     chapterSeenTexts: autosave.seenChapterTexts,
     onDraftNotice: autosave.setNotice,
   });
+  const { reportFailure } = structure;
 
   const createChapter = useCallback(async () => {
     if (!bookId || !userId) return undefined;
@@ -258,20 +263,21 @@ export function useChapterWorkspace({
   // и когда текст сцены уже на сервере, иначе неудача оставила бы правки лишь на экране.
   const runMove = useCallback(async (sceneId: string, task: () => Promise<void>) => {
     if (moveInProgressRef.current) {
-      if (moveInProgressRef.current !== sceneId) setError('Предыдущий перенос ещё идёт. Подождите немного и повторите.');
+      if (moveInProgressRef.current !== sceneId) reportFailure('Предыдущий перенос ещё идёт. Подождите немного и повторите.');
       return;
     }
     if (isNavigatorOffline() || isOfflineSession) {
-      setError('Нет соединения с сервером. Проверьте интернет и повторите.');
+      reportFailure('Нет соединения с сервером. Проверьте интернет и повторите.');
       return;
     }
     moveInProgressRef.current = sceneId;
+    reportFailure(null);
     try {
       await task();
     } finally {
       moveInProgressRef.current = null;
     }
-  }, [isOfflineSession, setError]);
+  }, [isOfflineSession, reportFailure]);
 
   /** Дожидается, пока сцена окажется на сервере; `false` — не получилось. */
   const sendScene = useCallback(async (sceneId: string) => {
@@ -284,9 +290,9 @@ export function useChapterWorkspace({
       await flushDraft();
     }
     if (!offlineDrafts.isQueuedSync(sceneId)) return true;
-    setError('Сцена ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
+    reportFailure('Сцена ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
     return false;
-  }, [flushDraft, scheduleDraft, setError]);
+  }, [flushDraft, scheduleDraft, reportFailure]);
 
   // Главу, созданную при сбое сети, редактор не шлёт, пока в ней нет правки. Без неё вставке некуда
   // писать, а превращение не может сдвинуть главы: сервер отклоняет весь сдвиг, уже создав новую.
@@ -318,7 +324,7 @@ export function useChapterWorkspace({
   const convertDraftToChapter = useCallback((sceneId: string, placement: DraftConvertPlacement) => (
     runMove(sceneId, async () => {
       if (!await sendChapters()) {
-        setError(CHAPTER_NOT_SAVED);
+        reportFailure(CHAPTER_NOT_SAVED);
         return;
       }
       if (!await sendScene(sceneId)) return;
@@ -327,7 +333,7 @@ export function useChapterWorkspace({
         return res ? res.chapter.id : null;
       });
     })
-  ), [runMove, sendChapters, setError, sendScene, moveDraft, structure]);
+  ), [runMove, sendChapters, reportFailure, sendScene, moveDraft, structure]);
 
   const draftScenesRef = useRef(draftScenes);
   draftScenesRef.current = draftScenes;
@@ -346,7 +352,7 @@ export function useChapterWorkspace({
       try {
         // Неотправленный текст главы тоже лёг бы поверх вставки.
         if (!await sendChapters() || autosave.hasUnsaved()) {
-          setError(CHAPTER_NOT_SAVED);
+          reportFailure(CHAPTER_NOT_SAVED);
           return;
         }
         if (!await sendScene(sceneId)) return;
@@ -363,7 +369,7 @@ export function useChapterWorkspace({
         setInsertingInto(null);
       }
     })
-  ), [runMove, sendChapters, autosave, setError, sendScene, moveDraft, structure]);
+  ), [runMove, sendChapters, autosave, reportFailure, sendScene, moveDraft, structure]);
 
   const changeDraftContent = useCallback((html: string) => {
     if (!activeDraft || !bookId) return;

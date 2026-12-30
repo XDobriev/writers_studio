@@ -50,6 +50,8 @@ export function OnboardingForkModal({
   const [bookTitle, setBookTitle] = useState('');
   const [selectedForm, setSelectedForm] = useState<LiteraryFormId>('novel');
   const [targetWords, setTargetWords] = useState<number | null>(70000);
+  // Число вписал автор: выбор формы его не меняет. Стёр — форма снова подставляет своё.
+  const goalTypedRef = useRef(false);
   const [genres, setGenres] = useState<string[]>([]);
   const [cover, setCover] = useState<string>(initialCover || COVERS[0]);
   const [uploadingCover, setUploadingCover] = useState(false);
@@ -92,6 +94,7 @@ export function OnboardingForkModal({
       setBookTitle(fields.bookTitle);
       setSelectedForm(fields.selectedForm);
       setTargetWords(fields.targetWords);
+      goalTypedRef.current = false;
       setGenres(fields.genres);
       setCover(fields.cover);
       setUploadingCover(false);
@@ -116,6 +119,11 @@ export function OnboardingForkModal({
       setTimeout(() => titleInputRef.current?.focus(), 50);
     }
   }, [step]);
+
+  const chooseForm = (form: (typeof LITERARY_FORMS)[number]) => {
+    setSelectedForm(form.id);
+    if (!goalTypedRef.current) setTargetWords(form.targetWords);
+  };
 
   const handleCardKeyDown = (e: KeyboardEvent, action: () => void) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -163,7 +171,8 @@ export function OnboardingForkModal({
       titleInputRef.current?.focus();
       return;
     }
-    if (!userId || loading) return;
+    // Пока грузится своя обложка, книга создалась бы без неё.
+    if (!userId || loading || uploadingCover) return;
 
     setLoading(true);
     setLoadingAction('Создаём книгу…');
@@ -622,15 +631,11 @@ export function OnboardingForkModal({
                       role="radio"
                       aria-checked={isSelected}
                       tabIndex={0}
-                      onClick={() => {
-                        setSelectedForm(form.id);
-                        setTargetWords(form.targetWords);
-                      }}
+                      onClick={() => chooseForm(form)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          setSelectedForm(form.id);
-                          setTargetWords(form.targetWords);
+                          chooseForm(form);
                         }
                       }}
                       style={{
@@ -716,7 +721,11 @@ export function OnboardingForkModal({
                   autoComplete="off"
                   className="input"
                   value={targetWords ?? ''}
-                  onChange={(e) => setTargetWords(parseBookGoal(e.target.value))}
+                  onChange={(e) => {
+                    const goal = parseBookGoal(e.target.value);
+                    goalTypedRef.current = goal !== null;
+                    setTargetWords(goal);
+                  }}
                   placeholder="например 70000 (необязательно)"
                   disabled={loading}
                 />
@@ -807,10 +816,11 @@ export function OnboardingForkModal({
               type="button"
               className="btn btn--primary"
               onClick={handleCreateFromForm}
-              disabled={loading || !bookTitle.trim()}
+              disabled={loading || uploadingCover || !bookTitle.trim()}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
             >
-              {loading ? 'Создание…' : 'Создать книгу и начать →'}
+              {uploadingCover && <span className="btn-spinner" />}
+              {uploadingCover ? 'Загружаем обложку…' : loading ? 'Создание…' : 'Создать книгу и начать →'}
             </button>
           )}
         </div>

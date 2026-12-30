@@ -58,6 +58,13 @@ afterEach(() => {
 });
 
 describe('EditBookModal', () => {
+  const type = (input: HTMLInputElement, value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const escape = () => act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text)!;
+
   it('не рендерится при isOpen=false', () => {
     const container = mount({}, false);
     expect(container.querySelector('[role="dialog"]')).toBeNull();
@@ -82,6 +89,22 @@ describe('EditBookModal', () => {
     expect(goalInput.value).toBe('60000');
   });
 
+  it('своя обложка ещё загружается: сохранить нельзя ни кнопкой, ни Enter, потом сохраняется с ней', async () => {
+    let uploaded!: (url: string) => void;
+    const container = mount({ onUploadCover: () => new Promise((resolve) => { uploaded = resolve; }) });
+    const save = () => container.querySelector<HTMLButtonElement>('.fork-modal-footer-actions .btn--primary')!;
+    const file = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(file, 'files', { value: [new File(['x'], 'cover.png', { type: 'image/png' })] });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(save().disabled).toBe(true);
+    expect(save().textContent).toBe('Загружаем обложку…');
+    await act(async () => { container.querySelector('#edit-book-title')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(mockOnSave).not.toHaveBeenCalled();
+    await act(async () => { uploaded('https://example.com/cover.webp'); });
+    await act(async () => { save().click(); });
+    expect(mockOnSave).toHaveBeenCalledWith(expect.objectContaining({ cover: 'https://example.com/cover.webp' }));
+  });
+
   it('сохраняет обновлённые поля при нажатии «Сохранить»', async () => {
     const container = mount();
 
@@ -99,14 +122,45 @@ describe('EditBookModal', () => {
       saveBtn?.click();
     });
 
-    expect(mockOnSave).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Новое название',
-        author: 'Иван Автор',
-        goal: 60000,
-        cover: '#7c1d1d',
-      }),
-    );
+    expect(mockOnSave).toHaveBeenCalledWith({ title: 'Новое название' });
+  });
+
+  // B-71: книга без обложки, автора и цели, жанр — только в старом поле genre.
+  const BARE_BOOK: Book = { ...MOCK_BOOK, cover: '', author: null, goal: 0, genres: null as unknown as string[] };
+
+  it('сохраняются только поля, которые правил автор: обложка по умолчанию книге не ставится', async () => {
+    const container = mount({ book: BARE_BOOK });
+    expect(container.querySelector('.cover-swatch[aria-pressed="true"]')).toBeNull();
+    type(container.querySelector('#edit-book-title') as HTMLInputElement, 'Другое название');
+    await act(async () => { button('Сохранить').click(); });
+    expect(mockOnSave).toHaveBeenCalledWith({ title: 'Другое название' });
+  });
+
+  it('выбранная автором обложка сохраняется, и больше ничего', async () => {
+    mount({ book: BARE_BOOK });
+    act(() => { document.querySelector<HTMLButtonElement>('[aria-label="Обложка 1"]')!.click(); });
+    await act(async () => { button('Сохранить').click(); });
+    expect(mockOnSave).toHaveBeenCalledWith({ cover: '#7c1d1d' });
+  });
+
+  it('ничего не поменяли: «Сохранить» просто закрывает окно', async () => {
+    mount({ book: BARE_BOOK });
+    await act(async () => { button('Сохранить').click(); });
+    expect(mockOnSave).not.toHaveBeenCalled();
+    expect(mockOnClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('свои жанры не меняются от того, что автор прошёл через их поле', async () => {
+    const container = mount({ book: { ...MOCK_BOOK, genres: ['Киберпанк', 'Фэнтези', 'Соларпанк'] } });
+    const own = container.querySelector<HTMLInputElement>('[aria-label="Свой жанр"]')!;
+    expect(document.activeElement).not.toBe(own);
+    act(() => { own.focus(); own.blur(); });
+    await act(async () => { button('Сохранить').click(); });
+    expect(mockOnSave).not.toHaveBeenCalled();
+    type(own, 'Стимпанк');
+    act(() => { own.focus(); own.blur(); });
+    await act(async () => { button('Сохранить').click(); });
+    expect(mockOnSave).toHaveBeenCalledWith({ genres: ['Стимпанк', 'Фэнтези', 'Соларпанк'] });
   });
 
   it('цель «70.000» сохраняется как 70 000 слов, а не 70', async () => {
@@ -145,19 +199,13 @@ describe('EditBookModal', () => {
   ])('паспорт не сохранился: окно называет причину по-русски (%o)', async (failure, text) => {
     mockOnSave.mockRejectedValueOnce(failure);
     mount();
-    const save = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Сохранить')!;
+    type(document.querySelector<HTMLInputElement>('#edit-book-title')!, 'Новое название');
+    const save = button('Сохранить');
     await act(async () => { save.click(); });
     // в закреплённой части у кнопок, иначе после прокрутки его не видно
     expect(document.querySelector('.fork-modal-footer [role=alert]')?.textContent).toContain(text);
     expect(save.disabled).toBe(false);
   });
-
-  const type = (input: HTMLInputElement, value: string) => act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  const escape = () => act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-  const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text)!;
 
   it('Esc с несохранёнными правками сначала спрашивает', async () => {
     const container = mount();

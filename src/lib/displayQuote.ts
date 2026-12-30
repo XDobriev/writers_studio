@@ -4,6 +4,12 @@ export function displayQuote(quote: string): string {
   return `«${/^(?:«.*»|„[^„“"]*["“]|"[^"]*")$/s.test(text) ? text.slice(1, -1) : text}»`;
 }
 
+/** Вопрос перед удалением называет запись: похожих рядом много, а вернуть её нельзя. */
+export function deleteQuestion(what: string, name = ''): string {
+  const shown = quoteStart(name, 120);
+  return `Удалить ${what}${shown ? ` «${shown}»` : ''}?\nЭто действие нельзя отменить.`;
+}
+
 /** Начало текста в одну строку: обрезает по слову без знака перед «…», слишком длинное слово — просто по длине. */
 export function quoteStart(text: string, max: number): string {
   const chars = [...text.replace(/\s+/g, ' ').trim()]; // по символам: эмодзи не режется пополам

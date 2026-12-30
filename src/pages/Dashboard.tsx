@@ -6,7 +6,7 @@ import { toastVariants } from '../lib/motion';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon';
 import { Sidebar, WithMode } from '../components/Chrome';
-import { EditBookModal } from '../components/EditBookModal';
+import { EditBookModal, type BookPassportPatch } from '../components/EditBookModal';
 import { CollaboratorsModal } from '../components/CollaboratorsModal';
 import { useAuth } from '../lib/auth';
 import { isBookOwner } from '../lib/collaborators';
@@ -71,7 +71,7 @@ export default function Dashboard() {
   // Паспорт книги и соавторов меняет только владелец; редактор работает с содержимым.
   const isOwner = isBookOwner(book, user?.id);
   const [weeklyToast, setWeeklyToast] = useState<string | null>(null);
-  const { error: mutationError, setError: setMutationError, clearError: clearMutationError } = useErrorState();
+  const { error: mutationError, setError: setMutationError, clearError: clearMutationError, clearFailure } = useErrorState();
 
   const navigate = useNavigate();
 
@@ -80,6 +80,7 @@ export default function Dashboard() {
     userId: book?.user_id,
     chapters,
     setError: setMutationError,
+    clearFailure,
   });
 
   const chapterActions = useMemo<ChapterActions>(() => ({
@@ -114,13 +115,7 @@ export default function Dashboard() {
     setEditOpen(true);
   };
 
-  const handleSaveEditBook = async (patch: {
-    title: string;
-    author: string | null;
-    genres: string[];
-    goal: number;
-    cover: string;
-  }) => {
+  const handleSaveEditBook = async (patch: BookPassportPatch) => {
     if (!id) return;
     await bookMutations.update(id, patch);
     setEditOpen(false);

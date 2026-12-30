@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAutoResize } from '../lib/useAutoResize';
 
 interface CharacterFieldCardProps {
   label: string;
@@ -12,6 +13,7 @@ interface CharacterFieldCardProps {
 export function CharacterFieldCard({ label, value, onChange, warn, hint, readOnly }: CharacterFieldCardProps) {
   const [local, setLocal] = useState(value);
   const initialRef = useRef(value);
+  const textRef = useAutoResize(local);
 
   useEffect(() => {
     if (value !== initialRef.current) {
@@ -30,6 +32,7 @@ export function CharacterFieldCard({ label, value, onChange, warn, hint, readOnl
         <div className="char-field-card__hint">{hint}</div>
       )}
       <textarea
+        ref={textRef}
         className="char-field-card__text"
         value={local}
         readOnly={readOnly}

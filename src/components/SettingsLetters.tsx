@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../lib/auth';
 import { answerLetters, markLettersAnswered, needsContactEmail } from '../lib/marketingConsent';
 import type { Profile } from '../lib/profiles';
 import { QUERY_KEYS } from '../lib/queries';
+import { useFocusIfLost } from '../lib/useModalFocus';
 import { LettersForm, LettersList } from './LettersForm';
 
 /** Письма о книге в настройках: переключатель, а у вошедших через Telegram и VK ещё и адрес для писем. */
@@ -14,6 +15,11 @@ export function SettingsLetters({ profile }: { profile: Profile | null | undefin
   const [error, setError] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
   const [justSent, setJustSent] = useState(false);
+
+  // «Сменить адрес» и «Не присылать» исчезают от нажатия: фокус — в поле почты или на заголовке раздела.
+  const sectionRef = useRef<HTMLElement>(null);
+  useFocusIfLost(changing, () => sectionRef.current?.querySelector<HTMLElement>(changing ? 'input[type="email"]' : 'h3'));
+  useFocusIfLost(!!profile?.marketing_consent, () => (profile?.marketing_consent ? null : sectionRef.current?.querySelector('h3')));
 
   const answer = async (consent: boolean) => {
     if (!user) return;
@@ -65,8 +71,8 @@ export function SettingsLetters({ profile }: { profile: Profile | null | undefin
   if (!profile) return null;
   const { contact_email: address, contact_email_pending: pending } = profile;
   return (
-    <section className="letters-settings" aria-labelledby="settings-letters">
-      <h3 id="settings-letters" className="letters-settings__title">Письма о книге</h3>
+    <section ref={sectionRef} className="letters-settings" aria-labelledby="settings-letters">
+      <h3 id="settings-letters" tabIndex={-1} className="letters-settings__title">Письма о книге</h3>
       {address && <p className="letters-form__done">Приходят на {address}.</p>}
       {pending && !justSent && (
         <p className="letters-form__done">Ждём подтверждения: {pending}. Нажмите «Подтвердить» в письме, ссылка действует 7 дней.</p>

@@ -8,7 +8,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 export const NEW_CHAPTER_STATE = 'newChapter';
 
 /** Палец вместо мыши: фокус открыл бы клавиатуру, а она закрывает пол-экрана. */
-export const isTouchScreen = () => window.matchMedia('(pointer: coarse)').matches;
+export const isTouchScreen = () => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
 /** Автор занят другим: открыто окно или курсор в поле, куда он перешёл после `from`. */
 export function isAuthorElsewhere(from: Element | null = null): boolean {

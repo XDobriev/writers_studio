@@ -13,13 +13,14 @@ let unlabeled = false;
 let autos: Array<{ id: string; trigger: string; created_at: string; word_count: number }> = [];
 let modalProps: { version: { id: string } | null; onRestored: (content: string) => void } | null = null;
 let confirmProps: { open: boolean; message: string; onConfirm: () => Promise<void> };
+const createNamed = vi.fn<(content: string, label: string) => Promise<void>>();
 const removeVersion = vi.fn<(id: string) => Promise<void>>();
 const version = (id: string, label: string) =>
   ({ id, chapter_id: 'c1', user_id: 'me', word_count: 5, label, trigger: 'manual', created_at: '2026-12-01T10:00:00Z' });
 
 vi.mock('../lib/useBookEntitlements', () => ({ useBookEntitlements: () => ({ ownerPlan, isOwner }) }));
 vi.mock('../lib/useUserDisplay', () => ({ useUserDisplay: () => ({ isPro: ownPro }) }));
-vi.mock('../lib/useVersionMutations', () => ({ useVersionMutations: () => ({ createNamed: vi.fn(), remove: removeVersion }) }));
+vi.mock('../lib/useVersionMutations', () => ({ useVersionMutations: () => ({ createNamed, remove: removeVersion }) }));
 vi.mock('../lib/queries', () => ({
   useChapterVersions: () => ({
     isLoading: false,
@@ -103,6 +104,54 @@ describe('VersionsPanel: тариф книги', () => {
     expect(text).toContain('Моя редакция');
     expect(text).toContain('+ Сохранить текущую версию');
     expect(text).not.toContain('последние 10 копий');
+  });
+});
+
+describe('VersionsPanel: форма названия закрылась', () => {
+  const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
+
+  it('повтор удался: «Не удалось сохранить версию» больше не висит', async () => {
+    mount(true);
+    act(() => button('+ Сохранить текущую версию').click());
+    const input = el.querySelector<HTMLInputElement>('[aria-label="Название версии"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Черновик 1');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    createNamed.mockRejectedValueOnce(new Error('internal error'));
+    await act(async () => button('Сохранить').click());
+    expect(el.querySelector('[role="alert"]')).not.toBeNull();
+    createNamed.mockResolvedValueOnce(undefined);
+    await act(async () => button('Сохранить').click());
+    expect(createNamed).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it.each([
+    ['Сохранить', true], ['Отмена', true], ['Отмена', false],
+  ])('«%s», начата из текста: %s', async (how, fromText) => {
+    mount(true);
+    document.body.appendChild(el);
+    const editor = document.body.appendChild(document.createElement('div'));
+    editor.setAttribute('contenteditable', 'true');
+    editor.tabIndex = 0;
+    const open = button('+ Сохранить текущую версию');
+    (fromText ? editor : open).focus();
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => { open.dispatchEvent(down); open.click(); });
+    expect(down.defaultPrevented).toBe(true);
+
+    const input = el.querySelector<HTMLInputElement>('[aria-label="Название версии"]')!;
+    expect(document.activeElement).toBe(input);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Черновик');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { button(how).focus(); button(how).click(); });
+    expect(el.querySelector('[aria-label="Название версии"]')).toBeNull();
+    expect(document.activeElement).toBe(fromText ? editor : button('+ Сохранить текущую версию'));
+    editor.remove();
+    el.remove();
   });
 });
 

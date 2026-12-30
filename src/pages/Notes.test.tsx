@@ -60,6 +60,7 @@ vi.mock('../lib/notes', async (orig) => ({
   ...(await orig<typeof import('../lib/notes')>()),
   fetchNotes: (...args: unknown[]) => fetchNotesMock(...args),
   createNote: (...args: unknown[]) => createNoteMock(...args),
+  updateNote: vi.fn(async (id: string, kind: string, text: string) => ({ id, kind, text, chapter_id: null, created_at: '2026-01-01T00:00:00Z' })),
   deleteNote: vi.fn(async () => undefined),
 }));
 
@@ -475,6 +476,24 @@ describe('Notes — действия с главами в сайдбаре и с
     expect(question()).toBeNull();
   });
 
+  it.each(['Сохранить', 'Отмена', 'Escape', 'Не сохранять'])('правка закончилась (%s): окно заметки по-прежнему закрывается по Escape', async (how) => {
+    await editFirstNote();
+    // Отложенный фокус открытия окна не должен подменить собой проверяемый.
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+    const press = (el: Element) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    act(() => field().focus());
+    if (how === 'Escape') press(field());
+    else if (how === 'Не сохранять') {
+      type('Новая мысль');
+      press(field());
+      await act(async () => { button(how).focus(); button(how).click(); });
+    } else await act(async () => { button(how).focus(); button(how).click(); });
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe(container!.querySelector('.note-modal-panel'));
+    press(document.activeElement!);
+    expect(overlay()).toBeNull();
+  });
+
   it('Escape в новой заметке с текстом сначала спрашивает', async () => {
     await mountNotes();
     act(() => container!.querySelector<HTMLButtonElement>('[aria-label="Добавить заметку"]')!.click());
@@ -522,6 +541,7 @@ describe('Notes — действия с главами в сайдбаре и с
       createNoteMock.mockImplementationOnce(() => new Promise<Note>((resolve) => { saved = resolve; }));
       type('Мысль');
       await press('Enter', true);
+      expect(field().readOnly).toBe(true); // дописанное сейчас пропало бы вместе с формой
       const search = container!.querySelector<HTMLInputElement>('[aria-label="Поиск по заметкам"]')!;
       act(() => search.focus());
       await act(async () => { saved({ ...row, id: 'n-new-2' }); });

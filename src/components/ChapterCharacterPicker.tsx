@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Character } from '../lib/characters';
+import { returnToText, typingCursor } from '../lib/useModalFocus';
 
 interface ChapterCharacterPickerProps {
   label: string;
@@ -22,6 +23,8 @@ export function ChapterCharacterPicker({
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  /** Список открыли посреди набора: после выбора курсор возвращается в текст. */
+  const cursorRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -35,7 +38,8 @@ export function ChapterCharacterPicker({
 
   function close() {
     setOpen(false);
-    triggerRef.current?.focus();
+    if (cursorRef.current?.isConnected) returnToText(cursorRef.current);
+    else triggerRef.current?.focus();
   }
 
   return (
@@ -43,6 +47,8 @@ export function ChapterCharacterPicker({
       ref={containerRef}
       className="rp-character-picker"
       onKeyDown={(event) => {
+        // Enter, открывший список, ещё зажат: его повторы выбрали бы первого персонажа.
+        if (event.key === 'Enter' && event.repeat) { event.preventDefault(); return; }
         if (event.key !== 'Escape' || !open) return;
         event.stopPropagation();
         close();
@@ -59,7 +65,12 @@ export function ChapterCharacterPicker({
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         aria-disabled={disabled}
-        onClick={() => { if (!disabled) setOpen(!open); }}
+        onClick={() => {
+          if (disabled) return;
+          if (open) { close(); return; }
+          cursorRef.current = typingCursor(containerRef.current);
+          setOpen(true);
+        }}
       >
         {children}
       </button>

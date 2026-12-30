@@ -257,6 +257,26 @@ describe('Страница /profile (F-2)', () => {
     expect(container!.querySelector('.profile-header-name')!.textContent).toBe('Михаил Булгаков');
   });
 
+  it('сервер отказал: курсор снова в имени, исправлять и повторять можно с клавиатуры', async () => {
+    let refuse!: (e: Error) => void;
+    mockUpdateProfile.mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    renderWithProviders(<ProfilePage />, makeProfile({ display_name: 'Иван Бунин' }));
+    await act(async () => { await new Promise((done) => { setTimeout(done, 40); }); });
+    const input = container!.querySelector('#profile-name') as HTMLInputElement;
+    act(() => { setNativeInputValue(input, 'Михаил Булгаков'); });
+    input.focus();
+    await act(async () => { input.form!.requestSubmit(); });
+    expect(input.disabled).toBe(true);
+    // Браузер снимает фокус с отключённого сам, jsdom — нет.
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    elsewhere.remove();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => { refuse(new Error('internal error')); });
+    await vi.waitFor(() => expect(document.activeElement).toBe(input));
+    expect(input.value).toBe('Михаил Булгаков');
+  });
+
   it('сохранение пустого имени передаёт display_name: null (возврат к фолбэку)', async () => {
     renderWithProviders(<ProfilePage />, makeProfile({ display_name: 'Иван Бунин' }));
 
@@ -512,5 +532,32 @@ describe('BookCard — отображение имени автора из пр�
     );
     expect(container!.textContent).toContain('Псевдоним Автора');
     expect(container!.textContent).not.toContain('Иван Бунин');
+  });
+});
+
+describe('профиль с клавиатуры: фокус не пропадает вместе с кнопкой (B-70)', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+
+  it('имя сохранили кнопкой: она отключена, фокус в поле', async () => {
+    renderWithProviders(<ProfilePage />, makeProfile());
+    await settle();
+    const input = container!.querySelector<HTMLInputElement>('#profile-name')!;
+    act(() => setNativeInputValue(input, 'Другое'));
+    const save = container!.querySelector<HTMLButtonElement>('.profile-save-btn')!;
+    await act(async () => { save.focus(); save.click(); });
+    await settle();
+    expect(save.disabled).toBe(true);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('аватар удалили: фокус на «Сменить фото»', async () => {
+    renderWithProviders(<ProfilePage />, makeProfile({ avatar_url: 'https://cdn.example.com/a.webp' }));
+    await settle();
+    const remove = [...container!.querySelectorAll('button')].find((b) => b.textContent === 'Удалить аватар')!;
+    act(() => { remove.focus(); remove.click(); });
+    await settle();
+    await pressInDialog('Удалить');
+    await settle();
+    expect(document.activeElement?.textContent).toBe('Сменить фото');
   });
 });

@@ -12,6 +12,7 @@ import { useAuth } from '../lib/auth';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { trapTab } from '../lib/useModalFocus';
+import { useAutoResize } from '../lib/useAutoResize';
 
 interface Props {
   bookId: string;
@@ -67,25 +68,46 @@ export function NewArticlePopover({ bookId, articles, title: selected, anchor, o
   }, [typed]);
 
   const panelRef = useRef<HTMLDivElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useAutoResize(body);
   useLayoutEffect(() => {
     if (blocked) return;
     // На телефоне клавиатура сразу закрыла бы шторку: поле откроет сам автор.
     const phone = window.matchMedia?.('(max-width: 768px)').matches;
-    (phone ? panelRef.current : bodyRef.current ?? panelRef.current)?.focus({ preventScroll: true });
+    (phone ? panelRef.current : panelRef.current?.querySelector('textarea') ?? panelRef.current)?.focus({ preventScroll: true });
   }, [blocked]);
 
-  // Под выделением, а если снизу не помещается — над ним; всегда в пределах окна.
+  // Отключённая кнопка теряет фокус: на время запроса держит его окно, после сбоя — «Добавить».
+  // Сохраняли клавишей Enter из поля — курсор остаётся в нём.
+  useEffect(() => {
+    const at = document.activeElement;
+    if (busy) {
+      if (at === document.body || at === submitRef.current) panelRef.current?.focus({ preventScroll: true });
+    } else if (error && at === panelRef.current) submitRef.current?.focus();
+  }, [busy, error]);
+
+  // Под выделением, а если снизу не помещается — над ним; всегда в пределах окна. Описание растёт — окно
+  // остаётся с той же стороны от слова: перескок посреди набора сбил бы с мысли.
   const [place, setPlace] = useState({ x: anchor.left, y: anchor.bottom + 8 });
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
-    const { width, height } = panel.getBoundingClientRect();
-    const x = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8));
     const below = anchor.bottom + 8;
-    const above = anchor.top - height - 8;
-    const lowest = Math.max(8, window.innerHeight - height - 8);
-    setPlace({ x, y: below <= lowest ? below : above >= 8 ? above : lowest });
+    let over: boolean | null = null;
+    const fit = () => {
+      const { width, height } = panel.getBoundingClientRect();
+      const x = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8));
+      const above = anchor.top - height - 8;
+      const lowest = Math.max(8, window.innerHeight - height - 8);
+      over ??= below > lowest && above >= 8;
+      const y = over ? Math.max(8, above) : Math.min(below, lowest);
+      setPlace((prev) => (prev.x === x && prev.y === y ? prev : { x, y }));
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(panel);
+    return () => observer.disconnect();
   }, [anchor, blocked]);
 
   const submit = async (e: FormEvent) => {
@@ -181,11 +203,14 @@ export function NewArticlePopover({ bookId, articles, title: selected, anchor, o
                 rows={3}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+                }}
               />
               {error && <ErrorBanner size="sm" message={error} />}
               <div className="na-act">
                 <button type="button" className="btn btn--ghost" onClick={requestClose} disabled={busy}>Отмена</button>
-                <button type="submit" className="btn btn--primary" disabled={busy || taken || !title.trim()} aria-busy={busy}>Добавить</button>
+                <button ref={submitRef} type="submit" className="btn btn--primary" disabled={busy || taken || !title.trim()} aria-busy={busy}>Добавить</button>
               </div>
             </form>
           )}

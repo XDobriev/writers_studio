@@ -1,10 +1,14 @@
 // Баннеры состояния автосохранения главы: ошибка записи и информационное уведомление
 // (восстановленный черновик, конфликт правок между окнами, глава в корзине). Показываются над текстом редактора.
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { usePinnedToScreen } from '../lib/useKeyboardInset';
 
 export function UnsavedBanner({ onRetry }: { onRetry: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  usePinnedToScreen(ref); // строка состояния под клавиатурой телефона: о сбое говорит только эта плашка
   return (
-    <div className="save-banner save-banner--error" role="alert">
+    <div ref={ref} className="save-banner save-banner--error" role="alert">
       <span>Изменения пока не отправлены. Повторим автоматически.</span>
       <button type="button" className="save-banner__btn" onClick={onRetry}>Повторить</button>
     </div>

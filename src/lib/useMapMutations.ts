@@ -19,7 +19,12 @@ interface UseMapMutationsOptions {
   userId: string | undefined;
   locations: Location[] | undefined;
   selectedStampType: StampType;
-  setError: (msg: string) => void;
+  setError: (msg: string, source: string) => void;
+  /**
+   * Снять сообщение о сбое, когда запись прошла: правки повторяются сами, автор об этом не узнал бы.
+   * Только о том же действии (источник — вид действия и id): чужой сбой удачная запись не прячет.
+   */
+  clearFailure: (...sources: string[]) => void;
 }
 
 // Двойной тап по одной точке холста не должен создавать две наложенные сущности.
@@ -31,7 +36,7 @@ function isDuplicateTap(prev: TapMark, x: number, y: number, now: number): boole
   return !!prev && now - prev.t < DUP_TAP_MS && Math.abs(x - prev.x) < DUP_TAP_DIST && Math.abs(y - prev.y) < DUP_TAP_DIST;
 }
 
-export function useMapMutations({ bookId, userId, locations, selectedStampType, setError }: UseMapMutationsOptions) {
+export function useMapMutations({ bookId, userId, locations, selectedStampType, setError, clearFailure }: UseMapMutationsOptions) {
   const queryClient = useQueryClient();
   // Карта работает только онлайн: общий модуль даёт оптимистичный кэш, откат и merge ответа сервера
   // без «эха», но не очередь. Правка места или связи попадает в outbox, только если раздел закрыли,
@@ -40,7 +45,7 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
   const lastLocTapRef = useRef<TapMark>(null);
   const lastStampTapRef = useRef<TapMark>(null);
   const creatingConnRef = useRef(false);
-  const fail = useCallback((e: unknown) => setError(toUserMessage(e)), [setError]);
+  const fail = useCallback((e: unknown, source: string) => setError(toUserMessage(e), source), [setError]);
 
   // ── Location ─────────────────────────────────────────────────────────────
 
@@ -50,9 +55,11 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
     if (isDuplicateTap(lastLocTapRef.current, x, y, now)) return;
     lastLocTapRef.current = { t: now, x, y };
     try {
-      await locationsMutations.create(env, { userId, payload: { position: locations?.length ?? 0, x, y } });
-    } catch (e) { fail(e); }
-  }, [env, userId, locations, fail]);
+      const { row } = await locationsMutations.create(env, { userId, payload: { position: locations?.length ?? 0, x, y } });
+      clearFailure('place-create');
+      return row;
+    } catch (e) { fail(e, 'place-create'); }
+  }, [env, userId, locations, fail, clearFailure]);
 
   const onPatchLocal = useCallback((id: string, patch: LocationPatch) => {
     if (!env) return;
@@ -70,18 +77,20 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
         return true;
       }
       await locationsMutations.update(env, id, patch, { seen });
+      clearFailure(`place-edit:${id}`);
       return true;
     } catch (e) {
-      fail(e);
+      fail(e, `place-edit:${id}`);
       return false;
     }
-  }, [env, fail]);
+  }, [env, fail, clearFailure]);
 
   /** Сбой бросает: его показывает окно подтверждения. */
   const onDeleteConfirmed = useCallback(async (id: string) => {
     if (!env) return;
     await locationsMutations.remove(env, id);
-  }, [env]);
+    clearFailure(`place-edit:${id}`);
+  }, [env, clearFailure]);
 
   // ── Stamp ─────────────────────────────────────────────────────────────────
 
@@ -92,29 +101,32 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
     lastStampTapRef.current = { t: now, x, y };
     try {
       await stampsMutations.create(env, { userId, payload: { type: selectedStampType, x, y } });
-    } catch (e) { fail(e); }
-  }, [env, userId, selectedStampType, fail]);
+      clearFailure('stamp-create');
+    } catch (e) { fail(e, 'stamp-create'); }
+  }, [env, userId, selectedStampType, fail, clearFailure]);
 
   const onUpdateStamp = useCallback(async (id: string, patch: StampPatch): Promise<boolean> => {
     if (!env) return false;
     try {
       await stampsMutations.update(env, id, patch);
+      clearFailure(`stamp-edit:${id}`);
       return true;
     } catch (e) {
-      fail(e);
+      fail(e, `stamp-edit:${id}`);
       return isBookNotFound(e); // рельеф уже удалили: повторять нечего
     }
-  }, [env, fail]);
+  }, [env, fail, clearFailure]);
 
   const onDeleteStamp = useCallback(async (id: string) => {
     if (!env) return;
     try {
       await stampsMutations.remove(env, id);
+      clearFailure(`stamp-remove:${id}`, `stamp-edit:${id}`);
     } catch (e) {
-      fail(e);
+      fail(e, `stamp-remove:${id}`);
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.stamps(env.bookId) });
     }
-  }, [env, queryClient, fail]);
+  }, [env, queryClient, fail, clearFailure]);
 
   // ── Connection ────────────────────────────────────────────────────────────
 
@@ -123,13 +135,14 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
     creatingConnRef.current = true;
     try {
       const { row } = await connectionsMutations.create(env, { userId, payload: { fromId, toId } });
+      clearFailure('connection-create');
       return row;
     } catch (e) {
-      fail(e);
+      fail(e, 'connection-create');
     } finally {
       creatingConnRef.current = false;
     }
-  }, [env, userId, fail]);
+  }, [env, userId, fail, clearFailure]);
 
   const onUpdateConnection = useCallback(async (id: string, patch: ConnectionPatch): Promise<boolean> => {
     if (!env) return false;
@@ -141,23 +154,25 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
         return true;
       }
       await connectionsMutations.update(env, id, patch);
+      clearFailure(`connection-edit:${id}`);
       return true;
     } catch (e) {
-      fail(e);
+      fail(e, `connection-edit:${id}`);
       return false;
     }
-  }, [env, fail]);
+  }, [env, fail, clearFailure]);
 
   /** Сбой бросает: его показывает окно подтверждения. */
   const onDeleteConnection = useCallback(async (id: string) => {
     if (!env) return;
     try {
       await connectionsMutations.remove(env, id);
+      clearFailure(`connection-edit:${id}`);
     } catch (e) {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.connections(env.bookId) });
       throw e;
     }
-  }, [env, queryClient]);
+  }, [env, queryClient, clearFailure]);
 
   // ── Background / template ─────────────────────────────────────────────────
 
@@ -175,26 +190,29 @@ export function useMapMutations({ bookId, userId, locations, selectedStampType, 
       if (uploadError) throw uploadError;
       const { data: { publicUrl } } = supabase.storage.from('map-backgrounds').getPublicUrl(path);
       await updateBook(bookId, { map_bg_url: `${publicUrl}?t=${Date.now()}` });
+      clearFailure('background');
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-    } catch (e) { setError(toUserMessage(e)); }
-  }, [bookId, userId, queryClient, setError]);
+    } catch (e) { fail(e, 'background'); }
+  }, [bookId, userId, queryClient, fail, clearFailure]);
 
   const onTemplateChange = useCallback(async (templateId: string) => {
     if (!bookId) return;
     try {
       await updateBook(bookId, { map_template: templateId });
+      clearFailure('background');
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
-    } catch (e) { setError(toUserMessage(e)); }
-  }, [bookId, queryClient, setError]);
+    } catch (e) { fail(e, 'background'); }
+  }, [bookId, queryClient, fail, clearFailure]);
 
   const onRemoveBg = useCallback(async () => {
     if (!bookId) return;
     try {
       await updateBook(bookId, { map_bg_url: null });
+      clearFailure('background');
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
       if (userId) removeMapBackgroundFile(userId, bookId);
-    } catch (e) { setError(toUserMessage(e)); }
-  }, [bookId, userId, queryClient, setError]);
+    } catch (e) { fail(e, 'background'); }
+  }, [bookId, userId, queryClient, fail, clearFailure]);
 
   return {
     onCreate, onUpdate, onPatchLocal, onDeleteConfirmed,

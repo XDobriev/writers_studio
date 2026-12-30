@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { SOUNDS, selectSound, setAmbientVolume, stopAmbientSound, useAmbientSound } from '../lib/ambientSound';
 import { useDropdownPosition } from '../lib/useDropdownPosition';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
+import { returnToText, typingCursor } from '../lib/useModalFocus';
 
 // Кнопка «Фоновые звуки» с попапом: выбор звука, громкость, стоп. Состояние плеера — в
 // lib/ambientSound (переживает смену страницы); здесь только UI — иконка в StatusBar.
@@ -25,8 +26,14 @@ export function AmbientSoundControl() {
 
   useEscapeToClose(popupOpen, () => {
     setPopupOpen(false);
-    wrapperRef.current?.querySelector('button')?.focus();
+    if (!typingCursor(null)) wrapperRef.current?.querySelector('button')?.focus();
   });
+
+  // Ползунку нужен фокус, пока его тянут; оставшись там, он ловил бы стрелки, которыми автор двигает курсор в тексте.
+  const giveCursorBack = (e: PointerEvent) => {
+    const text = e.pointerType === 'mouse' ? typingCursor(null) : null;
+    if (text) document.addEventListener('pointerup', () => returnToText(text), { once: true });
+  };
 
   const isActive = popupOpen || isPlaying;
 
@@ -85,6 +92,7 @@ export function AmbientSoundControl() {
               max={1}
               step={0.01}
               value={volume}
+              onPointerDown={giveCursorBack}
               onChange={(e) => setAmbientVolume(parseFloat(e.target.value))}
               style={{
                 flex: 1,

@@ -8,6 +8,9 @@ import { useResponsive } from '../lib/useResponsive';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { BookNotFound } from '../components/BookNotFound';
 import { isBookNotFound } from '../lib/errors';
+import { quoteStart } from '../lib/displayQuote';
+import { characterLabel, namesakeMark } from '../lib/characterNames';
+import type { CharacterRelationship } from '../lib/relationships';
 import { BookLoadError } from '../components/BookLoadError';
 import { Icon } from '../components/Icon';
 import { SectionEmptyState } from '../components/SectionEmptyState';
@@ -262,6 +265,14 @@ export default function Characters() {
     error: 'Ошибка сохранения',
   };
 
+  const saveStatus = (
+    <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: saveState === 'error' ? 'var(--danger)' : 'var(--ink-3)', whiteSpace: 'nowrap' }}>
+      {saveLabel[saveState]}
+    </span>
+  );
+  // На телефоне статус встаёт на место названия раздела: рядом им тесно, и шапка переносилась на вторую строку.
+  const statusInTitle = isMobile && !!active && saveState !== 'idle';
+
   const showSidebar = !isMobile;
   const showMain = true;
   const showGrid = !isMobile ? viewMode === 'grid' : !activeId;
@@ -301,9 +312,9 @@ export default function Characters() {
                     Сетка
                   </button>
                 )}
-                <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>
+                {statusInTitle ? saveStatus : <span style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)' }}>
                   {!isMobile && viewMode === 'detail' && active ? (active.name || 'Без имени') : (isMobile ? 'Персонажи' : 'Картотека персонажей')}
-                </span>
+                </span>}
               </div>
 
               <div className={showGrid ? 'collection-toolbar__action' : 'workspace-toolbar__actions'}>
@@ -315,11 +326,7 @@ export default function Characters() {
                 )}
 
                 {/* Detail: статус сохранения + стрелки навигации */}
-                {!showGrid && (
-                  <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: saveState === 'error' ? 'var(--danger)' : 'var(--ink-3)' }}>
-                    {saveLabel[saveState]}
-                  </span>
-                )}
+                {!showGrid && !statusInTitle && saveStatus}
                 {!showGrid && (
                   <div className="tb-grp">
                     <button
@@ -520,6 +527,7 @@ export default function Characters() {
           ) : (
             <CharacterGrid
               characters={filtered}
+              all={characters}
               emptyAll={characters.length === 0}
               onSelect={selectCharacter}
               onCreate={readOnly ? undefined : handleCreate}
@@ -536,7 +544,7 @@ export default function Characters() {
 
       <ConfirmDialog
         open={!!charToDelete}
-        message={charToDelete ? `Удалить «${charToDelete.name || 'Без имени'}»? Это действие нельзя отменить.` : ''}
+        message={charToDelete ? characterDeleteQuestion(charToDelete, characters, relationships) : ''}
         onConfirm={() => {
           focusAfterDelete(charToDelete!.id, filtered);
           return onDeleteConfirmed(charToDelete!.id);
@@ -582,8 +590,16 @@ const CHAR_GRID_GAP = 14;
 const CHAR_GRID_PADDING = 24;
 const CHAR_CARD_MIN_WIDTH = 160;
 
+/** База удаляет связи героя вместе с ним: об этом говорим до удаления. */
+function characterDeleteQuestion(character: Character, all: Character[], relationships: CharacterRelationship[]): string {
+  const lost = relationships.filter((r) => r.char_a_id === character.id || r.char_b_id === character.id).length;
+  const warning = lost > 0 ? `Связи с другими героями (${lost}) и их история тоже сотрутся.\n` : '';
+  return `Удалить персонажа «${quoteStart(characterLabel(character, all), 120)}»?\n${warning}Это действие нельзя отменить.`;
+}
+
 function CharacterGrid({
   characters,
+  all,
   emptyAll,
   onSelect,
   onCreate,
@@ -594,6 +610,8 @@ function CharacterGrid({
   loadingMore = false,
 }: {
   characters: Character[];
+  /** Все герои книги: тёзка может быть скрыт фильтром. */
+  all: Character[];
   emptyAll: boolean;
   onSelect: (id: string) => void;
   /** Без onCreate и onDelete картотека только для чтения. */
@@ -696,7 +714,7 @@ function CharacterGrid({
               {rowItems.map((item) =>
                 item === null
                   ? <AddCard key="add" onCreate={onCreate!} />
-                  : <CharacterCard key={item.id} character={item} onSelect={onSelect} onDelete={onDelete} />
+                  : <CharacterCard key={item.id} character={item} mark={namesakeMark(item, all)} onSelect={onSelect} onDelete={onDelete} />
               )}
             </div>
           );
@@ -712,7 +730,7 @@ function CharacterGrid({
   );
 }
 
-function CharacterCard({ character: c, onSelect, onDelete }: { character: Character; onSelect: (id: string) => void; onDelete?: (c: Character) => void }) {
+function CharacterCard({ character: c, mark, onSelect, onDelete }: { character: Character; mark: string; onSelect: (id: string) => void; onDelete?: (c: Character) => void }) {
   return (
     <div className="char-card-wrap">
       <button
@@ -739,7 +757,7 @@ function CharacterCard({ character: c, onSelect, onDelete }: { character: Charac
         <div className="char-card__body">
           <div className="char-card__name">{c.name || 'Без имени'}</div>
           <div className="char-card__role" style={{ color: ROLE_COLOR[c.role] }}>
-            {ROLE_LABELS[c.role]}
+            {mark || ROLE_LABELS[c.role]}
           </div>
         </div>
       </button>

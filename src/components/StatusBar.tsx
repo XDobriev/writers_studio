@@ -4,6 +4,7 @@ import { READING_WPM } from '../lib/chapters';
 import { useResponsive } from '../lib/useResponsive';
 import { useDropdownPosition } from '../lib/useDropdownPosition';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
+import { keepTypingFocus, returnToText, typingCursor } from '../lib/useModalFocus';
 import { AmbientSoundControl } from './AmbientSoundControl';
 import { ShareProgressModal } from './ShareProgressModal';
 import { EDITOR_FONTS, getStoredEditorFont, applyEditorFont, EDITOR_FONT_EVENT, type EditorFontId } from '../lib/editorFont';
@@ -36,12 +37,14 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
   const [goalInput, setGoalInput] = useState('');
   const goalRef = useRef<HTMLSpanElement>(null);
   const returnToGoal = useRef(false);
-  // Поле цели исчезает вместе с фокусом: после Enter и Escape вернуть его на саму цель.
+  const cursorRef = useRef<HTMLElement | null>(null);
+  // Поле цели исчезает вместе с фокусом: после Enter и Escape вернуть его в текст, если автор печатал, иначе на саму цель.
   // После щелчка мимо не трогать — автор уже ушёл в текст.
   useEffect(() => {
     if (editingGoal || !returnToGoal.current) return;
     returnToGoal.current = false;
-    goalRef.current?.focus();
+    if (cursorRef.current?.isConnected) returnToText(cursorRef.current);
+    else goalRef.current?.focus();
   }, [editingGoal]);
   const { isNarrow, isMobile } = useResponsive();
 
@@ -86,7 +89,7 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
 
   useEscapeToClose(fontOpen, () => {
     setFontOpen(false);
-    fontWrapperRef.current?.querySelector('button')?.focus();
+    if (!typingCursor(null)) fontWrapperRef.current?.querySelector('button')?.focus();
   });
 
   useEffect(() => {
@@ -95,15 +98,24 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
     return () => window.removeEventListener(EDITOR_FONT_EVENT, handler);
   }, []);
 
+  function editGoal() {
+    cursorRef.current = typingCursor(barRef.current);
+    setGoalInput(String(goalWords));
+    setEditingGoal(true);
+  }
+
   function commitGoal() {
     const n = parseInt(goalInput, 10);
     if (n > 0) onGoalChange?.(n);
     setEditingGoal(false);
   }
 
+  // На телефоне подпись о несохранённом тексте и цель дня рядом не помещаются: о тексте знать важнее.
+  const showGoal = todayWords !== undefined && (editingGoal || !isNarrow || (saveState !== 'error' && saveState !== 'offline'));
+
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>
-    <div className="status" ref={barRef}>
+    <div className="status" ref={barRef} onMouseDown={keepTypingFocus}>
       <span><span className="status-dot" style={{ display: 'inline-block', marginRight: 6, verticalAlign: 'middle', background: saveState === 'error' ? 'var(--danger)' : saveState === 'offline' ? 'var(--warn)' : saveState === 'saving' ? 'var(--accent-2)' : 'var(--ok)' }} />{statusLabel ?? (savedAt ? `Сохранено · ${savedAt}` : 'Сохранение…')}</span>
       {!isNarrow && (
         <>
@@ -116,7 +128,7 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
         </>
       )}
       <span style={{ flex: 1 }} />
-      {todayWords !== undefined && (
+      {showGoal && (
         <>
           {editingGoal ? (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
@@ -129,6 +141,7 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
                 onChange={(e) => setGoalInput(e.target.value.replace(/\D/g, '').slice(0, GOAL_DIGITS))}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                  e.preventDefault(); // фокус уже в тексте: Enter добавил бы туда абзац
                   returnToGoal.current = true;
                   if (e.key === 'Enter') commitGoal();
                   else setEditingGoal(false);
@@ -150,8 +163,8 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
               tabIndex={0}
               aria-label={`Дневная цель: ${goalWords.toLocaleString('ru')} ${plural(goalWords, 'слово', 'слова', 'слов')}. Нажмите, чтобы изменить`}
               title="Нажмите, чтобы изменить цель"
-              onClick={() => { setGoalInput(String(goalWords)); setEditingGoal(true); }}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (e.repeat) return; setGoalInput(String(goalWords)); setEditingGoal(true); } }}
+              onClick={editGoal}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) editGoal(); } }}
             >
               {isMobile
                 ? `сегодня ${todayWords?.toLocaleString('ru') ?? '—'}/${goalWords.toLocaleString('ru')}`

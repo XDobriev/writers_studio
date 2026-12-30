@@ -11,8 +11,10 @@ import { WithMode, Sidebar } from '../components/Chrome';
 import { Icon, type IconName } from '../components/Icon';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { deleteQuestion } from '../lib/displayQuote';
 import { MapStyleModal } from '../components/MapStyleModal';
 import { WorldMap } from '../components/WorldMap';
+import { useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 import { useAuth } from '../lib/auth';
 import { isBookOwner } from '../lib/collaborators';
 import { getMapTemplate } from '../lib/mapTemplates';
@@ -47,13 +49,14 @@ export default function MapScreen() {
   const { byLocation: chaptersByLocation } = useLocationChapters(bookId, locations ?? NO_LOCATIONS);
   const [selectedStampType, setSelectedStampType] = useState<StampType>('mountain');
 
-  const { error: mutationError, setError, clearError } = useErrorState();
+  const { error: mutationError, setError, clearError, clearFailure } = useErrorState();
   const [bgModalOpen, setBgModalOpen] = useState(false);
   // Сбой фонового обновления не прячет карту: описание места в этот момент могут править
   const queryError = ((book ? null : bookError) ?? (locations ? null : locErr) ?? (connections ? null : connErr));
 
   const [mode, setMode] = useState<MapMode>('place');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // Имя запоминаем вместе с id: на время запроса место уже убрано из списка, а вопрос ещё на экране.
+  const [locToDelete, setLocToDelete] = useState<{ id: string; name: string } | null>(null);
   const [connToDelete, setConnToDelete] = useState<{ id: string; label: string } | null>(null);
 
   const tbRef = useRef<HTMLDivElement>(null);
@@ -85,14 +88,17 @@ export default function MapScreen() {
     onCreateStamp, onUpdateStamp, onDeleteStamp,
     onCreateConnection, onUpdateConnection, onDeleteConnection,
     onFileChange, onTemplateChange, onRemoveBg,
-  } = useMapMutations({ bookId, userId: user?.id, locations, selectedStampType, setError });
+  } = useMapMutations({ bookId, userId: user?.id, locations, selectedStampType, setError, clearFailure });
 
-  const onDelete = useCallback((id: string) => { setConfirmDeleteId(id); }, []);
+  const onDelete = useCallback((id: string) => {
+    setLocToDelete({ id, name: locations?.find((l) => l.id === id)?.name ?? '' });
+  }, [locations]);
 
   // ── Export PNG ───────────────────────────────────────────────────────────
 
   const [exportBusy, setExportBusy] = useState(false);
   const [sbOpen, setSbOpen] = useState(false);
+  useHoldFocusWhileDisabled(!!book && !!locations && !!connections, tbRef); // «Скачать PNG» отключена, пока карта рисуется
 
   const onExportPng = useCallback(async () => {
     if (!book || !locations || !connections) return;
@@ -151,8 +157,8 @@ export default function MapScreen() {
               рендерится условно по tbOverflowing (см. ниже) — не blend-трюк, т.к. кнопка
               «Скачать PNG» стоит впритык к правому краю на десктопе. */}
           <div style={{ position: 'relative', flexShrink: 0 }}>
-          <div className="tb" ref={tbRef} style={{ justifyContent: 'space-between', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="tb map-tb" ref={tbRef}>
+            <div className="map-tb__grp">
               {isMobile && (
                 <button type="button" className="tb-btn" onClick={() => setSbOpen(true)} title="Навигация" aria-label="Навигация" style={{ flexShrink: 0 }}>
                   <Icon name="panel" size={16} />
@@ -181,13 +187,13 @@ export default function MapScreen() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <div className="map-tb__grp">
               {isOwner && (
                 <button
                   className="btn btn--ghost"
                   onClick={() => setBgModalOpen(true)}
                   aria-label="Стиль карты"
-                  style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
+                  style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, flexShrink: 0 }}
                 >
                   <Icon name="image" size={14} />
                   {!isMobile && <span>Фон</span>}
@@ -198,7 +204,7 @@ export default function MapScreen() {
                 onClick={() => { void onExportPng(); }}
                 disabled={exportBusy}
                 aria-label="Скачать PNG"
-                style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
+                style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, flexShrink: 0 }}
               >
                 {exportBusy ? <span className="btn-spinner" /> : <Icon name="download" size={14} />}
                 {!isMobile && <span>{exportBusy ? 'Генерация…' : 'PNG'}</span>}
@@ -262,7 +268,7 @@ export default function MapScreen() {
               onModeChange={setMode}
               onUpdate={onUpdate}
               onPatchLocal={onPatchLocal}
-              onCreate={(x, y) => { void onCreate(x, y); }}
+              onCreate={onCreate}
               onDelete={onDelete}
               onCreateConnection={onCreateConnection}
               onDeleteConnection={(id) => setConnToDelete({ id, label: connections.find((c) => c.id === id)?.label.trim() ?? '' })}
@@ -336,10 +342,10 @@ export default function MapScreen() {
       />
 
       <ConfirmDialog
-        open={!!confirmDeleteId}
-        message="Удалить локацию? Действие нельзя отменить."
-        onConfirm={async () => { await onDeleteConfirmed(confirmDeleteId!); setConfirmDeleteId(null); }}
-        onCancel={() => setConfirmDeleteId(null)}
+        open={!!locToDelete}
+        message={deleteQuestion('локацию', locToDelete?.name)}
+        onConfirm={async () => { await onDeleteConfirmed(locToDelete!.id); setLocToDelete(null); }}
+        onCancel={() => setLocToDelete(null)}
       />
 
       <ConfirmDialog

@@ -64,6 +64,18 @@ describe('форма новой статьи', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('Ctrl+Enter в описании добавляет статью, пустое название — нет (B-73)', async () => {
+    await open();
+    await type('Описание', 'Вторник');
+    const send = () => act(async () => { field('Описание').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })); });
+    await type('Название статьи', ' ');
+    await send();
+    expect(onCreate).not.toHaveBeenCalled();
+    await type('Название статьи', 'Приёмный день');
+    await send();
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'Приёмный день', body: 'Вторник' }));
+  });
+
   it('своя категория снимает выбранную, а вписанная «улики» — это уже имеющиеся «Улики»', async () => {
     await open();
     await click(button('Архив'));
@@ -99,6 +111,33 @@ describe('форма новой статьи', () => {
     expect(document.querySelector('[role="alert"]')).not.toBeNull();
     expect(field('Описание').value).toBe('Текст');
     expect(button('Добавить').disabled).toBe(false);
+  });
+
+  // Отключённая на время запроса кнопка теряет фокус, и Tab уходил за окно.
+  const refuseLater = () => {
+    let refuse!: () => void;
+    onCreate.mockImplementation(() => new Promise<void>((done) => { refuse = () => { hooks.onError(new Error('Нет доступа')); done(); }; }));
+    return () => act(async () => refuse());
+  };
+
+  it('сбой: фокус не покидает окно и встаёт на «Добавить»', async () => {
+    const refuse = refuseLater();
+    await open();
+    button('Добавить').focus();
+    await click(button('Добавить'));
+    expect(document.activeElement).toBe(panel());
+    await refuse();
+    expect(document.activeElement).toBe(button('Добавить'));
+  });
+
+  it('сохраняли клавишей Enter из названия: курсор остаётся в нём', async () => {
+    const refuse = refuseLater();
+    await open();
+    field('Название статьи').focus();
+    await act(async () => { panel()!.querySelector('form')!.requestSubmit(); });
+    expect(document.activeElement).toBe(field('Название статьи'));
+    await refuse();
+    expect(document.activeElement).toBe(field('Название статьи'));
   });
 });
 
@@ -177,5 +216,45 @@ describe('лимит бесплатного тарифа', () => {
     await click(document.querySelector('.upgrade')!);
     expect(onClose).not.toHaveBeenCalled();
     expect(field('Описание').value).toBe('Текст');
+  });
+});
+
+describe('длинное описание', () => {
+  // Высота окна, как в браузере, складывается из высоты поля; поле растёт на 20 px за каждую строку.
+  const heightOf = (el: Element) => {
+    const area = el.matches('textarea') ? el as HTMLTextAreaElement : el.querySelector('textarea');
+    return (area?.value.split('\n').length ?? 0) * 20 + (el.matches('textarea') ? 0 : 100);
+  };
+  let resized: () => void;
+  beforeEach(() => {
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) { return heightOf(this); });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return { width: 372, height: heightOf(this) } as DOMRect; });
+    const seen: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { seen.push(cb); } observe() {} disconnect() {} });
+    resized = () => act(() => seen.forEach((cb) => cb()));
+    vi.stubGlobal('innerHeight', 400);
+  });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  const top = () => Number.parseInt(panel()!.style.getPropertyValue('--na-y'), 10);
+  const rows = (n: number) => Array(n).fill('строка').join('\n');
+
+  it('поле растёт, а окно под словом сдвигается вверх и остаётся на экране', async () => {
+    await open();
+    expect(top()).toBe(128);
+    await type('Описание', rows(11));
+    resized();
+    expect(field('Описание').style.height).toBe('220px');
+    expect(top() + 320).toBeLessThanOrEqual(400);
+  });
+
+  it('окно над словом растёт вверх и слово не закрывает', async () => {
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    await act(async () => root.render(createElement(NewArticlePopover, {
+      bookId: 'b1', articles: book, title: 'Паром', anchor: { left: 40, top: 360, bottom: 380 }, onClose,
+    })));
+    expect(top()).toBe(232);
+    await type('Описание', rows(6));
+    resized();
+    expect(top() + 220).toBe(352);
   });
 });

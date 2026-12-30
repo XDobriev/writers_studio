@@ -93,6 +93,60 @@ describe('доска: правка синопсиса', () => {
     expect(host.querySelector('textarea')).toBeNull();
   });
 
+  it.each([['Escape', { key: 'Escape' }], ['Ctrl+Enter', { key: 'Enter', ctrlKey: true }]])('%s: фокус остаётся на синопсисе этой карточки', (_name, init) => {
+    show();
+    press(edit('Новый синопсис'), init);
+    expect(document.activeElement?.className).toBe('cork-card__synopsis');
+    // Клавиша ещё зажата: её повтор не открывает правку снова.
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    act(() => { document.activeElement!.dispatchEvent(held); });
+    expect(host.querySelector('textarea')).toBeNull();
+  });
+
+  it('щелчок мимо фокус на карточку не возвращает', () => {
+    show();
+    const field = edit('Новый синопсис');
+    act(() => field.blur());
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('сервер отказал: фокус на «Повторить», после удачного повтора — снова на синопсисе', async () => {
+    data.onPatch.mockResolvedValueOnce(false);
+    show();
+    const field = edit('Новый синопсис');
+    await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' })); });
+    const retry = host.querySelector<HTMLElement>('.cork-card__unsaved button')!;
+    expect(document.activeElement).toBe(retry);
+    await act(async () => { retry.click(); });
+    expect(document.activeElement?.className).toBe('cork-card__synopsis');
+  });
+
+  it('поле растёт вместе с текстом', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this instanceof HTMLTextAreaElement ? this.value.length : 0; });
+    show();
+    expect(edit('а'.repeat(142)).style.height).toBe('142px');
+    height.mockRestore();
+  });
+
+  it('щелчок мимо: текст записан сразу, а поле закрывается после щелчка', async () => {
+    show();
+    const field = edit('Новый синопсис');
+    // Закройся поле уже по нажатию, строка карточек сжалась бы и щелчок попал бы мимо цели.
+    act(() => { document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+    act(() => { field.blur(); });
+    expect(data.onPatch.mock.calls).toEqual([['c1', { synopsis: 'Новый синопсис' }]]);
+    expect(host.querySelector('textarea')).not.toBeNull();
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      document.body.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(data.onPatch).toHaveBeenCalledTimes(1);
+  });
+
   it('Escape без правки ничего не отправляет', () => {
     show();
     press(edit(), { key: 'Escape' });

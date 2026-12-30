@@ -453,7 +453,7 @@ describe('свободная сцена: перенос в рукопись из
     expect(server.tables.chapters.size).toBe(0);
     expect(rows().has('s1')).toBe(true);
     expect(await listOutboxItems('b1')).toHaveLength(1);
-    expect(setError).toHaveBeenCalledWith(expect.stringMatching(/ещё не сохранена/));
+    expect(setError).toHaveBeenCalledWith(expect.stringMatching(/ещё не сохранена/), 'structure');
   });
 });
 

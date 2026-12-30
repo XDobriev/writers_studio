@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { focusNext } from '../lib/useModalFocus';
 
 interface ErrorBannerProps {
   message: string;
@@ -22,7 +23,8 @@ export function ErrorBanner({ message, onDismiss, size, style }: ErrorBannerProp
         <button
           type="button"
           className="error-banner__close"
-          onClick={onDismiss}
+          // detail === 0 — нажали с клавиатуры: после мыши и касания фокус в поле открыл бы экранную клавиатуру.
+          onClick={(e) => { if (e.detail === 0) focusNext(e.currentTarget); onDismiss(); }}
           title="Закрыть"
           aria-label="Закрыть"
         >

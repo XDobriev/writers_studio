@@ -33,7 +33,7 @@ export default function Editor() {
   const draftsQuery = useDraftScenes(bookId);
   const { data: draftScenes = [], isSuccess: draftsLoaded } = draftsQuery;
   useOfflineBookPreload(bookId, chapters);
-  const { error: mutationError, setError, clearError } = useErrorState();
+  const { error: mutationError, setError, clearError, clearFailure } = useErrorState();
   // Закрытие стирает запись в sessionStorage; состояние нужно только ради перерисовки.
   const [, setDismissedImportNotice] = useState<string | null>(null);
   const importNotice = bookId ? readImportNotice(bookId) : null;
@@ -64,6 +64,7 @@ export default function Editor() {
     draftScenes,
     draftsLoaded,
     setError,
+    clearFailure,
     onVersionCreated: handleVersionCreated,
   });
   const { autosave, activeChapter, activeDraft } = workspace;
@@ -78,10 +79,11 @@ export default function Editor() {
     }
     try {
       await bookMutations.update(bookId, { daily_goal: goal }, { optimistic: true });
+      clearFailure('goal');
     } catch (e) {
-      setError(toUserMessage(e, 'Не удалось сохранить цель. Попробуйте ещё раз.'));
+      setError(toUserMessage(e, 'Не удалось сохранить цель. Попробуйте ещё раз.'), 'goal');
     }
-  }, [bookId, book, user, bookMutations, setError]);
+  }, [bookId, book, user, bookMutations, setError, clearFailure]);
 
   if (!bookId) return <Navigate to="/books" replace />;
 

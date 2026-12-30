@@ -1,3 +1,4 @@
+import { characterLabel } from './characterNames';
 import { useCallback, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -105,7 +106,8 @@ export function useCharacterRelationships({
     return true;
   }, [bookId, offlineNow, queryClient]);
 
-  const previousCharacter = characters?.find((c) => c.id === relationshipTrail[relationshipTrail.length - 1])?.name;
+  const previous = characters?.find((c) => c.id === relationshipTrail[relationshipTrail.length - 1]);
+  const previousCharacter = previous && characterLabel(previous, characters ?? []);
 
   const popTrail = useCallback(() => {
     if (relationshipTrail.length === 0) return null;

@@ -1,5 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { isSpellcheckUndecided, onSpellcheckChange, setSpellcheckEnabled } from '../lib/spellcheckSetting';
+import { returnToText } from '../lib/useModalFocus';
+
+/** Вопрос исчезает вместе с кнопкой. Мышью курсор из текста не уходит, а с клавиатуры фокус переходит в текст. */
+function answer(enabled: boolean) {
+  return {
+    onMouseDown: (e: MouseEvent) => e.preventDefault(),
+    onClick: (e: MouseEvent<HTMLButtonElement>) => {
+      const text = document.activeElement === e.currentTarget
+        ? e.currentTarget.closest('.spell-offer')?.parentElement?.querySelector<HTMLElement>('.ProseMirror')
+        : null;
+      setSpellcheckEnabled(enabled);
+      if (text) returnToText(text);
+    },
+  };
+}
 
 /** Разовый вопрос над текстом: без «Включить» рукопись в Яндекс не уходит. */
 export function SpellcheckOffer() {
@@ -16,8 +31,8 @@ export function SpellcheckOffer() {
         <a href="/privacy" target="_blank" rel="noreferrer">Подробнее</a>
       </span>
       <span className="spell-offer__actions">
-        <button type="button" className="btn btn--primary" onClick={() => setSpellcheckEnabled(true)}>Включить</button>
-        <button type="button" className="btn btn--ghost" onClick={() => setSpellcheckEnabled(false)}>Не надо</button>
+        <button type="button" className="btn btn--primary" {...answer(true)}>Включить</button>
+        <button type="button" className="btn btn--ghost" {...answer(false)}>Не надо</button>
       </span>
     </div>
   );

@@ -68,3 +68,22 @@ it('вошедший по почте: о предложениях сказано
   render({ offers_consent: false });
   expect(host.textContent).not.toContain('предложения');
 });
+
+it('«Сменить адрес» переводит фокус в поле почты, отказ — на заголовок раздела (B-70)', () => {
+  const client = new QueryClient();
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  const show = (over: Partial<Profile>) => act(() => root.render(
+    <QueryClientProvider client={client}>
+      <SettingsLetters profile={{ marketing_consent: true, offers_consent: true, contact_email: null, contact_email_pending: null, ...over } as Profile} />
+    </QueryClientProvider>,
+  ));
+  show({ contact_email: 'anna@mail.ru' });
+  const [change] = host.querySelectorAll('button');
+  act(() => { change.focus(); change.click(); });
+  expect(document.activeElement).toBe(host.querySelector('input[type="email"]'));
+  Array.from(host.querySelectorAll('button')).at(-1)!.focus();
+  show({ marketing_consent: false });
+  expect(document.activeElement).toBe(host.querySelector('h3'));
+  host.remove();
+});

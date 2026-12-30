@@ -76,7 +76,7 @@ vi.mock('../lib/supabase', async (original) => ({
   supabase: { rpc },
 }));
 
-const mockNotes: Note[] = [
+let mockNotes: Note[] = [
   {
     id: 'note-1',
     book_id: 'book-1',
@@ -125,12 +125,13 @@ vi.mock('../lib/useRelationshipHistory', () => ({
 }));
 
 const onAdd = vi.hoisted(() => vi.fn());
+const noteSaving = vi.hoisted(() => ({ on: false }));
 vi.mock('../lib/useNoteMutations', () => ({
   useNoteMutations: () => ({
     onAdd,
     onUpdate: vi.fn(),
     onDelete: vi.fn(),
-    isSaving: false,
+    isSaving: noteSaving.on,
   }),
 }));
 
@@ -258,6 +259,52 @@ describe('RightPanel: оживление блока «Персонажи гла�
     expect(document.activeElement).toBe(trigger);
   });
 
+  function typingInText() {
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    editor.tabIndex = 0;
+    document.body.appendChild(editor);
+    editor.focus();
+    return editor;
+  }
+  /** Нажатие мышью, как в браузере: фокус уходит на кнопку, если mousedown не отменён. */
+  async function mouse(target: HTMLElement) {
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => { target.dispatchEvent(down); });
+    if (!down.defaultPrevented) act(() => target.focus());
+    await act(async () => target.click());
+  }
+  const options = (el: HTMLElement) => el.querySelector<HTMLElement>('.rp-character-options');
+
+  it.each(['Назначить персонажа', 'Escape', 'та же кнопка'])('список открыт посреди набора, закрыт (%s): курсор снова в тексте', async (how) => {
+    const el = mount();
+    const editor = typingInText();
+    await mouse(button(el, 'Добавить персонажа'));
+    expect(options(el)!.contains(document.activeElement)).toBe(true);
+    if (how === 'Escape') act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    else await mouse(how === 'та же кнопка' ? button(el, 'Добавить персонажа') : button(options(el)!, 'Анна Каренина'));
+    expect(options(el)).toBeNull();
+    expect(document.activeElement).toBe(editor);
+  });
+
+  it('досье и открепление мышью курсор из текста не забирают', async () => {
+    const el = mount();
+    const editor = typingInText();
+    await mouse(button(el, 'Алексей Вронский'));
+    await mouse(button(el, 'Закрыть досье'));
+    await mouse(button(el, 'Открепить от главы: Алексей Вронский'));
+    await mouse(button(el, 'Снять POV: Анна Каренина'));
+    expect(document.activeElement).toBe(editor);
+  });
+
+  it('удержанный Enter открывает список, но никого не выбирает', () => {
+    const el = mount();
+    act(() => button(el, 'Добавить персонажа').click());
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    act(() => { document.activeElement!.dispatchEvent(held); });
+    expect(held.defaultPrevented).toBe(true);
+  });
+
   it('ссылка в связи сохраняет контекст главы редактора', () => {
     const el = mount({ focusedCharacterId: 'char-anna', focusedCharacterTs: 99 });
     const link = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Связи персонажа'))!;
@@ -359,7 +406,7 @@ describe('RightPanel: оживление блока «Персонажи гла�
     expect(el.querySelector('.rp-char-dossier')).toBeNull();
   });
 
-  it('при внешнем фокусе (focusedCharacterId из текста) переключает на вкладку Заметки и открывает досье', () => {
+  it('при внешнем фокусе (focusedCharacterId из текста) переключает на вкладку Заметки и открывает досье', async () => {
     const el = mount({
       focusedCharacterId: 'char-alexey',
       focusedCharacterTs: 12345,
@@ -378,6 +425,9 @@ describe('RightPanel: оживление блока «Персонажи гла�
     // Вкладка «Заметки» активна
     const notesTab = el.querySelector('#rp-tab-notes')!;
     expect(notesTab.getAttribute('aria-selected')).toBe('true');
+
+    // Фокус приходит кадром позже: не дождаться — он уйдёт в следующий тест.
+    await vi.waitFor(() => expect(document.activeElement).toBe(alexeyBtn));
   });
 
   it('заметки к главе остаются на месте прямо под блоком персонажей', () => {
@@ -425,6 +475,23 @@ describe('RightPanel: отношения героев главы', () => {
     expect(url).toContain('view=relationships');
     expect(url).toContain('chapter=chap-1');
     expect(url).toContain('from=editor');
+  });
+});
+
+describe('RightPanel: тёзки', () => {
+  it.each([['список героев книги пришёл', true], ['ещё не пришёл', false]])('%s: в главе и в отношениях с той же пометкой, что в меню выбора', (_name, arrived) => {
+    notArrived.characters = !arrived;
+    const before = mockCharacters[1].name;
+    mockCharacters[1].name = 'Анна Каренина';
+    try {
+      const el = mount();
+      const names = [...el.querySelectorAll('[aria-label="Персонажи главы"] .rp-member-name')].map((n) => n.textContent);
+      expect(names).toEqual(['Анна Каренина · главный герой', 'Анна Каренина · второстепенный']);
+      expect(el.querySelector('[aria-label="От чьего лица (POV)"] .rp-member-name')?.textContent).toBe(names[0]);
+      expect(el.querySelector('[data-member-id="char-anna"]')?.getAttribute('aria-label')).toBe(`${names[0]} (POV)`);
+      expect(el.querySelector(`[aria-label="Открепить от главы: ${names[1]}"]`)).not.toBeNull();
+      expect(el.querySelector('.rp-rel-names')?.textContent).toContain(names[1]);
+    } finally { mockCharacters[1].name = before; }
   });
 });
 
@@ -508,6 +575,87 @@ describe('RightPanel: курсор возвращается в текст пос
     expect(document.activeElement).toBe(editor);
   });
 
+  it('вкладка, открытая мышью посреди набора, курсор из текста не забирает; без набора фокус на ней', () => {
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    editor.tabIndex = 0;
+    document.body.appendChild(editor);
+    const el = mount();
+    const tab = el.querySelector<HTMLButtonElement>('#rp-tab-versions')!;
+    const pressed = () => {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      act(() => { tab.dispatchEvent(down); });
+      return down.defaultPrevented;
+    };
+    editor.focus();
+    expect(pressed()).toBe(true);
+    // Стрелки между вкладками работают только с фокусом на вкладке.
+    editor.blur();
+    expect(pressed()).toBe(false);
+  });
+
+  it.each([['из текста — снова в тексте', true], ['с клавиатуры — на карандаше той же заметки', false]])('правка заметки начата %s', (_name, fromText) => {
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    editor.tabIndex = 0;
+    document.body.appendChild(editor);
+    const el = mount();
+    const pencil = () => el.querySelector<HTMLButtonElement>('[aria-label="Редактировать заметку"]')!;
+    (fromText ? editor : pencil()).focus();
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => { pencil().dispatchEvent(down); pencil().click(); });
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Текст заметки');
+
+    const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
+    act(() => { cancel.focus(); cancel.click(); });
+    expect(document.activeElement).toBe(fromText ? editor : pencil());
+  });
+
+  it('автор набирал название главы: после «Отмены» курсор снова в названии', () => {
+    const title = document.body.appendChild(document.createElement('textarea'));
+    title.className = 'sheet-title';
+    const el = mount();
+    title.focus();
+    act(() => { el.querySelector<HTMLButtonElement>('[aria-label="Добавить заметку"]')!.click(); });
+    const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
+    act(() => { cancel.focus(); cancel.click(); });
+    expect(document.activeElement).toBe(title);
+  });
+
+  it.each([['Отмена', true], ['Удалить', true], ['Отмена', false], ['Удалить', false]])('удаление заметки: «%s», автор печатал — %s', async (label, typing) => {
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    editor.tabIndex = 0;
+    document.body.appendChild(editor);
+    const el = mount();
+    const trash = el.querySelector<HTMLButtonElement>('[aria-label="Удалить заметку"]')!;
+    (typing ? editor : trash).focus();
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => { trash.dispatchEvent(down); });
+    expect(down.defaultPrevented).toBe(typing);
+    act(() => trash.click());
+    const answer = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((b) => b.textContent === label)!;
+    act(() => answer.focus());
+    const kept = mockNotes;
+    if (label === 'Удалить') mockNotes = [];
+    try {
+      await act(async () => answer.click());
+      const active = document.activeElement;
+      if (typing) expect(active).toBe(editor);
+      else if (label === 'Отмена') expect(active).toBe(trash);
+      else expect(active?.getAttribute('aria-label')).toBe('Добавить заметку');
+    } finally { mockNotes = kept; }
+  });
+
+  it('правка закрылась из-за смены главы: фокус никуда не переводится', () => {
+    const el = mount();
+    act(() => { el.querySelector<HTMLButtonElement>('[aria-label="Редактировать заметку"]')!.click(); });
+    act(() => root!.render(createElement(QueryClientProvider, { client: queryClient },
+      createElement(RightPanel, { bookId: 'book-1', chapterId: 'chap-2', userId: 'user-1' }))));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it.each([['на экране', undefined, true], ['в шторке', 'true', false]])('форма открыта по Alt+N, панель %s', (_name, modal, returns) => {
     const editor = document.createElement('div');
     editor.setAttribute('contenteditable', 'true');
@@ -583,6 +731,50 @@ describe('RightPanel: недописанная заметка', () => {
     expect(field()?.value).toBe('Заметка к главе, дополненная');
     await press('Отмена');
     expect(document.body.textContent).toContain('Заметка к главе');
+  });
+
+  it('Ctrl+Enter сохраняет, как и в разделе «Заметки»', async () => {
+    onAdd.mockReset().mockResolvedValue({ id: 'new' });
+    mount();
+    await press('Добавить заметку');
+    type('Мысль посреди сцены');
+    const event = new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true });
+    await act(async () => { field()!.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(true);
+    expect(onAdd).toHaveBeenCalledWith('idea', 'Мысль посреди сцены', undefined, undefined, 'chap-1');
+    expect(field()).toBeNull();
+  });
+
+  it.each(['Добавить заметку', 'Редактировать заметку'])('«%s»: пока запись идёт, дописать нельзя, иначе хвост пропал бы вместе с формой', async (open) => {
+    mount();
+    await press(open);
+    type('Мысль');
+    act(() => field()!.focus());
+    await act(async () => { noteSaving.on = true; openChapter('chap-1'); });
+    expect(field()!.readOnly).toBe(true);
+    expect(document.activeElement).toBe(field());
+    await act(async () => { noteSaving.on = false; openChapter('chap-1'); });
+    expect(field()!.readOnly).toBe(false);
+    await press('Отмена');
+  });
+
+  it('заметка не сохранилась: фокус снова на «Сохранить», Enter повторяет попытку', async () => {
+    mount();
+    await act(async () => { await new Promise((done) => { setTimeout(done, 40); }); });
+    await press('Добавить заметку');
+    type('Проверить переправу');
+    const save = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Сохранить')!;
+    save.focus();
+    const saving = (on: boolean) => act(async () => { noteSaving.on = on; openChapter('chap-1'); });
+    await saving(true);
+    expect(save.disabled).toBe(true);
+    // Браузер снимает фокус с отключённого сам, jsdom — нет.
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    elsewhere.remove();
+    expect(document.activeElement).toBe(document.body);
+    await saving(false);
+    expect(document.activeElement).toBe(save);
   });
 });
 
@@ -668,4 +860,13 @@ describe('noteDeleteQuestion', () => {
   it('пустая заметка — без пустых кавычек', () => {
     expect(noteDeleteQuestion(' ')).toBe('Удалить заметку?\nЭто действие нельзя отменить.');
   });
+});
+
+it('форма заметки открыта с клавиатуры: после «Отмена» фокус на кнопке «Добавить заметку» (B-70)', () => {
+  const el = mount({ chapterId: 'chap-9' });
+  const add = el.querySelector<HTMLButtonElement>('[aria-label="Добавить заметку"]')!;
+  act(() => { add.focus(); add.click(); });
+  const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
+  act(() => { cancel.focus(); cancel.click(); });
+  expect(document.activeElement).toBe(add);
 });

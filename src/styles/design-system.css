@@ -521,6 +521,10 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   border-bottom: 1px solid var(--border-soft);
 }
 .editor-toolbar__formatting { grid-column: 2; grid-row: 1; min-width: 0; position: relative; }
+.map-tb { justify-content: space-between; gap: 8px; }
+.map-tb__grp { display: flex; align-items: center; gap: 8px; }
+/* Фокус сюда ставит только программа, когда закрылась карточка: рамка вокруг всей карты ничего не говорит. */
+.map-canvas:focus { outline: none; }
 .editor-toolbar__formatting > .tb { height: auto; border-bottom: 0; }
 .editor-toolbar__formatting::after {
   content: '';
@@ -551,6 +555,9 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   display: flex; align-items: center; justify-content: flex-end; gap: 6px;
   max-width: 100%; margin-inline-start: auto; flex-wrap: wrap;
 }
+/* Карточка героя: статус сохранения не переносит шапку, сокращается имя (целиком оно ниже, в карточке). */
+.workspace-toolbar.character-toolbar { flex-wrap: nowrap; }
+.character-toolbar > .workspace-toolbar__actions { flex: none; flex-wrap: nowrap; }
 .workspace-toolbar__views {
   display: flex; border: 1px solid var(--border); border-radius: var(--r-2);
   overflow: hidden;
@@ -570,7 +577,9 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 .tl-card__head { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
 .tl-types { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
 .tl-event-meta { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
-.tl-event-desc { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+/* Высоту задаёт текст (useAutoResize); в списке карточек — до потолка, в панели события прокручивается сама панель. */
+.tl-event-desc { resize: none; max-height: 240px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+[role="dialog"] .tl-event-desc { max-height: none; }
 /* Компактная карточка хронологии на телефоне (TimelineEventSummary): только чтение, тап открывает панель. */
 /* Закрытие панели и удаление события на телефоне и сенсорном экране: область нажатия не меньше 44 px. */
 @media (max-width: 767px), (pointer: coarse) {
@@ -732,7 +741,13 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   .collection-toolbar__action, .workspace-toolbar .btn { min-width: 44px; min-height: 44px; }
   .tb-btn { min-height: 44px; min-width: 44px; }
   .btn    { min-height: 44px; }
+  .map-tb .btn { min-width: 44px; }
   .input:not(.input--sm) { min-height: 44px; }
+}
+/* Семь кнопок по 44 px на экране 320 px встают впритык: иначе «Скачать PNG» уходила за край. */
+@media (max-width: 374px) {
+  .map-tb { padding: 0 2px; gap: 2px; }
+  .map-tb__grp { gap: 0; }
 }
 
 .corkboard-body {
@@ -786,6 +801,8 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   transition: opacity 0.08s ease-in;
 }
 .bubble-menu--leaving { opacity: 0; }
+/* Окно новой статьи открыто из этой панели и закрывает её лишь частью. Выделение живо: закроют — панель вернётся. */
+body:has(.na-layer) .bubble-menu { visibility: hidden; }
 .bubble-fmt { display: flex; align-items: center; gap: 1px; }
 
 /* Skeleton loading */
@@ -1865,6 +1882,12 @@ select.input {
 }
 
 .book-card { position: relative; }
+.book-card__caption { position: relative; z-index: 1; }
+/* Затемнение растёт вместе с подписью: название в три строки остаётся читаемым и на белой обложке. */
+.book-card__caption--image {
+  margin: 0 -20px -18px; padding: 36px 20px 18px;
+  background: linear-gradient(to top, oklch(0.08 0.01 50 / 0.85), oklch(0.08 0.01 50 / 0.65) calc(100% - 36px), transparent);
+}
 .book-card__menu { position: absolute; top: 10px; right: 10px; z-index: 1; }
 .book-card__menu-btn {
   display: flex; align-items: center; justify-content: center;
@@ -2339,7 +2362,8 @@ select.input {
   font-size: var(--fs-sm); line-height: 1.4;
   border-bottom: 1px solid var(--border-soft);
 }
-.save-banner--error { background: color-mix(in oklch, var(--danger) 12%, var(--bg)); color: var(--ink); }
+/* Над листом и тулбаром: с клавиатурой телефона плашка съезжает на них (usePinnedToScreen). */
+.save-banner--error { position: relative; z-index: calc(var(--z-drawer) - 1); background: color-mix(in oklch, var(--danger) 12%, var(--bg)); color: var(--ink); }
 .save-banner--info { background: var(--surface-2); color: var(--ink); }
 .save-banner__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .save-banner__btn {
@@ -2352,6 +2376,8 @@ select.input {
   .save-banner__btn { min-height: 44px; min-width: 44px; }
 }
 .error-banner--sm { gap: 8px; padding: 6px 10px; border-radius: var(--r-6); font-size: var(--fs-sm); }
+/* Здесь у соседей нет общего gap: без отступа сообщение прилипает к полю и к строкам героев. */
+.na-panel .error-banner, .rp-members > .error-banner { margin-block: 8px; }
 /* Чистый --danger на розовой подложке в тёмной теме даёт 4.1:1 */
 .error-banner__msg { min-width: 0; color: color-mix(in oklch, var(--danger) 75%, var(--ink)); }
 .error-banner__close {
@@ -3479,7 +3505,8 @@ select.input {
   width: 100%; font: 400 var(--fs-ui)/1.65 var(--font-serif);
   color: var(--ink); background: transparent;
   border: none; outline: none;
-  resize: vertical; padding: 0; min-height: 80px;
+  resize: none; padding: 0; min-height: 80px;
+  max-height: 60dvh; overflow-y: auto; /* растёт с текстом (useAutoResize); роман в «Предыстории» не вытесняет соседние поля */
 }
 
 /* ─── Landing layout ─────────────────────────────────────────────────────── */
@@ -4026,9 +4053,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   color: var(--ink-2);
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere; /* многоточие съедало пометку, по которой отличают тёзок */
 }
 .rp-member-pov {
   font: 600 var(--fs-tiny)/1 var(--font-ui);
@@ -5008,7 +5033,7 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
 .na-own:hover { box-shadow: inset 0 -1px 0 var(--border-strong); }
 .na-own:focus { box-shadow: inset 0 -1px 0 var(--accent); }
 .na-own::placeholder { color: var(--ink-3); opacity: 1; }
-.na-body { display: block; box-sizing: border-box; width: 100%; height: auto; min-height: 64px; padding: 8px 10px; resize: vertical; font: 400 var(--fs-lg)/1.5 var(--font-serif); }
+.na-body { display: block; box-sizing: border-box; width: 100%; height: auto; min-height: 64px; max-height: min(240px, 40dvh); overflow-y: auto; padding: 8px 10px; resize: none; font: 400 var(--fs-lg)/1.5 var(--font-serif); }
 .na-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 @media (max-width: 768px) {
   .na-layer { background: var(--scrim); }

@@ -309,3 +309,55 @@ describe('ImportManuscriptModal', () => {
     });
   });
 });
+
+describe('Импорт с клавиатуры: фокус остаётся у той же главы (B-70)', () => {
+  const chapter = (title: string) => ({ title, html: '<p>Первый абзац.</p><p>Второй абзац.</p>', words: 4 });
+  const preview = (chapters: MockImp['chapters'], kind: 'preview' | 'creating' = 'preview') => ({
+    ...mockImpState, chapters, title: 'Книга', isCustomized: true, create: vi.fn(), reset: vi.fn(), setTitle: vi.fn(), setMode: vi.fn(), clearError: vi.fn(), error: null,
+    state: {
+      kind, mode: 'headings', joins: [],
+      parsed: { format: 'docx', title: 'Книга', author: '', units: [], images: new Map(), notices: [] },
+      options: [{ mode: 'headings', count: 3, available: true }, { mode: 'single', count: 1, available: true }],
+    },
+  }) as unknown as Partial<MockImp>;
+  const onClose = vi.fn();
+  const render = () => act(() => root!.render(createElement(ImportManuscriptModal, {
+    isOpen: true, onClose, userId: 'u', limits: planLimits(true), cover: '#1a1a22', onNeedUpgrade: vi.fn(),
+  })));
+  const focused = () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent;
+  const press = (name: string, after: Partial<MockImp>) => {
+    const button = [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
+    act(() => { button.focus(); button.click(); mockImpState = after; });
+    render();
+  };
+  const [a, b, c] = ['Один', 'Два', 'Три'].map(chapter);
+
+  it('склейка — на главе, в которую склеили; разрезка — на второй части; сброс — на выбранной разбивке', () => {
+    const act3 = { mergeWithPrevious: vi.fn(), splitChapterAtParagraph: vi.fn(), resetSplits: vi.fn() };
+    mockImpState = { ...preview([a, b, c]), ...act3 };
+    mount();
+    press('Объединить главу «Три» с предыдущей', { ...preview([a, b]), ...act3 });
+    expect(focused()).toBe('Объединить главу «Два» с предыдущей');
+
+    act(() => { document.querySelector<HTMLElement>('[aria-label="Разрезать главу «Один»"]')!.click(); });
+    press('Разрезать главу «Один» перед абзацем 2', { ...preview([a, chapter('Один (2)'), b]), ...act3 });
+    expect(focused()).toBe('Объединить главу «Один (2)» с предыдущей');
+
+    press('Сбросить правки', { ...preview([a, b, c]), ...act3, isCustomized: false });
+    expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('книга не создалась: фокус снова на «Создать книгу»', async () => {
+    const frame = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+    mockImpState = preview([a]);
+    mount();
+    await frame();
+    press('Создать книгу', preview([a], 'creating'));
+    await frame();
+    expect(document.activeElement?.getAttribute('role')).toBe('dialog');
+    mockImpState = preview([a]);
+    render();
+    await frame();
+    expect(focused()).toBe('Создать книгу');
+  });
+});

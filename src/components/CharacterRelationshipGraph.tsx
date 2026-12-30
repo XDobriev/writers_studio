@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent } from 'react';
 import { getRelationshipGraph, getRelationshipEdge, getRelationshipLayout, getRelationshipBox, getEdgeLabelWidth, fitEdgeLabel, MAX_LABEL_BOOST } from '../lib/relationshipGraph';
 import { initialsFromName, ROLE_LABELS, type Character } from '../lib/characters';
+import { characterLabel, namesakeMark } from '../lib/characterNames';
 import { getCharacterColor } from '../lib/pov';
 import type { CharacterRelationship } from '../lib/relationships';
 import { plural } from '../lib/i18n';
@@ -37,9 +38,8 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
   // Граф сжимается под экран вместе с текстом: на планшете подписи были мельче 10 px (B-27).
   // Компенсируем сжатие, но не больше чем в MAX_LABEL_BOOST раз.
   const boost = Math.min(MAX_LABEL_BOOST, Math.max(1, 0.85 / scale));
-  const names = new Map(characters.map((c) => [c.id, c.name || 'Без имени']));
+  const names = new Map(characters.map((c) => [c.id, characterLabel(c, characters)]));
   const characterMap = new Map(characters.map((c) => [c.id, c]));
-  const active = characterMap.get(activeId);
   const secretCount = graph.relationships.filter((r) => r.is_secret).length;
   const focusedRelationship = focus?.kind === 'relationship' ? graph.relationships.find((r) => r.id === focus.id) : undefined;
   const focusedCharacter = focus?.kind === 'character' ? characterMap.get(focus.id) : undefined;
@@ -78,11 +78,13 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
     element.scrollTop = Math.max(0, topInset + (center.y - boxY) * scale - element.clientHeight / 2);
   }, [activeId, boxX, boxY, center.x, center.y, scale]);
 
+  // После касания фокус остаётся на связи: подсказка закрывала бы героя, а остальной граф оставался бы серым.
+  const focusByKeyboard = (e: FocusEvent<SVGGElement>, target: Focus) => { if (e.currentTarget.matches(':focus-visible')) setFocus(target); };
   const activate = (action: () => void) => { if (!disabled) action(); };
 
   return <section className={`rel-atlas${focus ? ' rel-atlas--focused' : ''}${dense ? ' rel-atlas--dense' : ''}`} aria-label="Карта отношений">
     <div className="rel-atlas__heading">
-      <div><span className="rel-atlas__eyebrow">Карта отношений</span><h4>{active?.name || 'Без имени'}</h4></div>
+      <div><span className="rel-atlas__eyebrow">Карта отношений</span><h4>{names.get(activeId) ?? 'Без имени'}</h4></div>
       <div className="rel-atlas__numbers"><span><strong>{String(graph.relationships.length).padStart(2, '0')}</strong> {plural(graph.relationships.length, 'связь', 'связи', 'связей')}</span>
         {secretCount > 0 && <span className="rel-atlas__secret-count" aria-label={`Секретных связей: ${secretCount}`}><Icon name="lock" size={13} /> {secretCount}</span>}
       </div>
@@ -126,7 +128,7 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
           return <g key={r.id} role="button" tabIndex={disabled ? -1 : 0} aria-disabled={disabled} data-relationship-id={r.id}
             aria-label={`История: ${accessible}`} className={`rel-atlas__edge${central ? '' : ' rel-atlas__edge--neighbor'}${highlighted ? ' rel-atlas__edge--lit' : ''}${r.is_secret ? ' rel-atlas__edge--secret' : ''}`}
             style={{ '--rel-tone': r.is_secret ? 'var(--accent-2)' : tone(partner), '--reveal-delay': `${Math.min(index * 35, 280)}ms` } as CSSProperties}
-            onPointerEnter={() => setFocus({ kind: 'relationship', id: r.id })} onPointerLeave={() => setFocus(null)} onFocus={() => setFocus({ kind: 'relationship', id: r.id })} onBlur={() => setFocus(null)}
+            onPointerEnter={() => setFocus({ kind: 'relationship', id: r.id })} onPointerLeave={() => setFocus(null)} onFocus={(e) => focusByKeyboard(e, { kind: 'relationship', id: r.id })} onBlur={() => setFocus(null)}
             onClick={() => activate(() => onSelectRelationship(r.id))}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(() => onSelectRelationship(r.id)); } }}>
             <title>{accessible}</title>
@@ -142,12 +144,12 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
           const p = points.get(c.id)!; const isActive = c.id === activeId; const radius = isActive ? 63 : 43;
           const avatar = c.avatar_url && !failedAvatars.has(c.avatar_url) ? c.avatar_url : null;
           const [firstName, ...rest] = (c.name || 'Без имени').split(/\s+/);
-          const lastName = rest.join(' ');
+          const lastName = namesakeMark(c, characters) || rest.join(' '); // у тёзок фамилия общая: место занимает отличие
           const highlighted = focus?.kind === 'character' ? focus.id === c.id || c.id === activeId : !!focusedRelationship && (focusedRelationship.char_a_id === c.id || focusedRelationship.char_b_id === c.id);
           return <g key={c.id} role="button" tabIndex={disabled ? -1 : 0} aria-disabled={disabled} data-character-id={c.id}
             className={`rel-atlas__node${isActive ? ' rel-atlas__node--hero' : ''}${highlighted ? ' rel-atlas__node--lit' : ''}`}
-            aria-label={`Показать связи: ${c.name || 'Без имени'}`} style={{ '--rel-tone': isActive ? 'var(--atlas-accent)' : tone(c.id), '--reveal-delay': `${Math.min(index * 65, 350)}ms` } as CSSProperties}
-            onPointerEnter={() => setFocus({ kind: 'character', id: c.id })} onPointerLeave={() => setFocus(null)} onFocus={() => setFocus({ kind: 'character', id: c.id })} onBlur={() => setFocus(null)}
+            aria-label={`Показать связи: ${names.get(c.id)}`} style={{ '--rel-tone': isActive ? 'var(--atlas-accent)' : tone(c.id), '--reveal-delay': `${Math.min(index * 65, 350)}ms` } as CSSProperties}
+            onPointerEnter={() => setFocus({ kind: 'character', id: c.id })} onPointerLeave={() => setFocus(null)} onFocus={(e) => focusByKeyboard(e, { kind: 'character', id: c.id })} onBlur={() => setFocus(null)}
             onClick={() => activate(() => onSelectCharacter(c.id))}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(() => onSelectCharacter(c.id)); } }}>
             <title>{c.name || 'Без имени'} · {ROLE_LABELS[c.role] || 'Персонаж'}</title>
@@ -180,7 +182,7 @@ export function CharacterRelationshipGraph({ activeId, characters, relationships
       {focusedRelationship ? <><span className="rel-atlas__eyebrow">{focusedRelationship.is_secret ? 'Секретная связь' : 'Отношения'}</span>
         <strong>{names.get(focusedRelationship.char_a_id)} <span>↔</span> {names.get(focusedRelationship.char_b_id)}</strong>
         <p>{focusedRelationship.label_a || 'Без подписи'} <span>/</span> {focusedRelationship.label_b || 'Без подписи'}</p></>
-        : <><span className="rel-atlas__eyebrow">{ROLE_LABELS[focusedCharacter!.role] || 'Персонаж'}</span><strong>{focusedCharacter!.name || 'Без имени'}</strong><p>Нажмите, чтобы исследовать окружение</p></>}
+        : <><span className="rel-atlas__eyebrow">{ROLE_LABELS[focusedCharacter!.role] || 'Персонаж'}</span><strong>{names.get(focusedCharacter!.id)}</strong><p>Нажмите, чтобы исследовать окружение</p></>}
     </div>}
   </section>;
 }

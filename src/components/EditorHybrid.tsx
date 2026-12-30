@@ -902,8 +902,8 @@ export function EditorHybrid({
                 <Skeleton tone="paper" lines={9} height={14} gap={18} widths={[96, 100, 100, 58, 96, 100, 100, 100, 42]} />
               </div>
             ) : (
-              <div className="sheet" style={{ width: sheetWidth, padding: sheetPad, color: 'var(--ink-3)', textAlign: 'center' }}>
-                <div style={{ font: '500 var(--fs-title) var(--font-serif)', color: 'var(--ink-2)', marginBottom: 8 }}>Глав пока нет.</div>
+              <div className="sheet" style={{ width: sheetWidth, padding: sheetPad, color: 'var(--paper-ink-2)', textAlign: 'center' }}>
+                <div style={{ font: '500 var(--fs-title) var(--font-serif)', color: 'var(--paper-ink)', marginBottom: 8 }}>Глав пока нет.</div>
                 <div style={{ marginBottom: 18, fontSize: 'var(--fs-ui)' }}>Создайте первую главу — она появится в боковой панели.</div>
                 <button className="btn btn--primary" onClick={chapterActionsWithFocus?.onCreateChapter}>
                   <Icon name="plus" size={14} /> Новая глава

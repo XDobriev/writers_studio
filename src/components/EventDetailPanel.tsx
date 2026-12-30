@@ -18,7 +18,7 @@ export function EventDetailPanel({
   event: TimelineEvent;
   chapters: ChapterMeta[];
   onUpdate: (patch: TimelineEventPatch, seen?: SeenText) => Promise<void> | void;
-  onDelete: () => void;
+  onDelete: (shown: { title: string; description: string }) => void;
   onClose: () => void;
   onEdit?: () => void;
   /** Только что созданное событие: фокус сразу в название, а не на саму панель. */

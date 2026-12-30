@@ -380,3 +380,57 @@ describe('TrashDialog', () => {
     await shows('возвращена на прежнее место');
   });
 });
+
+describe('корзина с клавиатуры: фокус не пропадает вместе с кнопкой (B-70)', () => {
+  const three = ['Первая', 'Вторая', 'Третья'].map((title, i) => ({ ...rows[0], id: `t${i}`, chapter_id: `x${i}`, title }));
+  const label = () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent;
+  const press = async (name: string) => {
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); }); // список загружен, фокус окна встал
+    const el = [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
+    await act(async () => { el.focus(); el.click(); await new Promise((r) => setTimeout(r, 30)); });
+  };
+  let left: typeof three;
+  beforeEach(() => {
+    left = three;
+    rpc.mockImplementation(async (name: string, args: { p_id?: string }) => {
+      if (name === 'list_deleted_chapters') return { data: left, error: null };
+      left = left.filter((x) => x.id !== args.p_id);
+      return { data: 'x', error: null };
+    });
+  });
+
+  it('вопрос ставит фокус на «Отмена», отмена возвращает на «Удалить навсегда»', async () => {
+    await mount();
+    await press('Удалить навсегда главу «Вторая»');
+    expect(label()).toBe('Отмена');
+    await press('Отмена');
+    expect(label()).toBe('Удалить навсегда главу «Вторая»');
+  });
+
+  it('после удаления и возврата — на соседней главе, после последней — на «Закрыть»', async () => {
+    await mount();
+    await press('Удалить навсегда главу «Вторая»');
+    await press('Да, удалить');
+    expect(label()).toBe('Вернуть главу «Третья»');
+    await press('Вернуть главу «Третья»');
+    expect(label()).toBe('Вернуть главу «Первая»');
+    await press('Вернуть главу «Первая»');
+    expect(label()).toBe('Закрыть');
+  });
+
+  it('удалить не вышло — фокус у той же главы', async () => {
+    rpc.mockImplementation(async (name: string) => (name === 'list_deleted_chapters' ? { data: three, error: null } : { data: null, error: { message: 'boom' } }));
+    await mount();
+    await press('Удалить навсегда главу «Первая»');
+    await press('Да, удалить');
+    expect(label()).toBe('Вернуть главу «Первая»');
+  });
+
+  it('прежних соседей нет: фокус на выборе места, после «Отмена» — на «Вернуть»', async () => {
+    await mount({ chapters: [{ id: 'other', title: 'Другая' }] });
+    await press('Вернуть главу «Первая»');
+    expect(document.activeElement?.tagName).toBe('SELECT');
+    await press('Отмена');
+    expect(label()).toBe('Вернуть главу «Первая»');
+  });
+});

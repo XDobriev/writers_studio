@@ -24,6 +24,7 @@ const OtherChapterPanel = lazy(() => import('./OtherChapterPanel').then(m => ({ 
 import { useErrorState } from '../lib/useErrorState';
 import { useAutoResize } from '../lib/useAutoResize';
 import { useKeptDraft } from '../lib/keptDraft';
+import { isFocusLost, keepTypingFocus, returnToText, typingCursor, useFocusAfterDelete, useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 import { ErrorBanner } from './ErrorBanner';
 import { failedToLoad, toUserMessage } from '../lib/errors';
 import { formatDay } from '../lib/dates';
@@ -33,7 +34,7 @@ import type { RestoreHold } from '../lib/useChapterAutosave';
 /** Нажатие мышью не уводит курсор из текста. */
 const keepTextFocus = (e: { preventDefault: () => void }) => e.preventDefault();
 
-function ChapterCharacterName({ member }: { member: ChapterMemberRow }) {
+function ChapterCharacterName({ member, label }: { member: ChapterMemberRow; label: string }) {
   const name = member.characters?.name || 'Без имени';
   const initials = name.trim().split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase();
   return (
@@ -43,7 +44,7 @@ function ChapterCharacterName({ member }: { member: ChapterMemberRow }) {
           ? <img src={member.characters.avatar_url} alt="" loading="lazy" decoding="async" className="rp-member-img" />
           : initials}
       </span>
-      <span className="rp-member-name">{name}</span>
+      <span className="rp-member-name">{label}</span>
     </>
   );
 }
@@ -117,11 +118,11 @@ export function RightPanel({
     idea: 'var(--note-idea-soft)', question: 'var(--note-question-soft)',
     todo: 'var(--note-todo-soft)', important: 'var(--note-important-soft)',
   };
-  const { error: noteError, setError: setNoteError, clearError: clearNoteError } = useErrorState();
+  const { error: noteError, setError: setNoteError, clearError: clearNoteError, clearFailure: clearNoteFailure } = useErrorState();
   const notesQuery = useNotes(bookId);
   const { data: allNotes = [], isPending: notesPending, fetchStatus: notesFetch, error: notesError, refetch: refetchNotes } = notesQuery;
   const notesFailed = failedToLoad(notesQuery);
-  const { onAdd, onUpdate, onDelete: handleDelete, isSaving: saving } = useNoteMutations({ bookId, userId, setError: setNoteError });
+  const { onAdd, onUpdate, onDelete: handleDelete, isSaving: saving } = useNoteMutations({ bookId, userId, setError: setNoteError, clearFailure: clearNoteFailure });
   const { data: chapterMembers = [], isPending: membersLoading, error: membersError, fetchStatus: membersFetch } = useChapterMembers(chapterId);
   const { data: charactersData, isFetching: charactersFetching, error: charactersError, fetchStatus: charactersFetch, hasNextPage, fetchNextPage } = useCharacters(bookId);
   const bookCharacters = useMemo(() => charactersData ?? [], [charactersData]);
@@ -174,8 +175,12 @@ export function RightPanel({
     () => (chapterId ? chapterRelationPairs(chapterMembers.map((m) => m.character_id), relationships, relationshipEvents, bookChapters, chapterId) : []),
     [chapterId, chapterMembers, relationships, relationshipEvents, bookChapters],
   );
-  const memberNames = useMemo(() => new Map(chapterMembers.map((m) => [m.character_id, m.characters?.name || 'Без имени'])), [chapterMembers]);
-  const labelFor = (character: Character) => characterLabel(character, bookCharacters);
+  // Герои главы могут быть за пределами загруженных страниц картотеки: тёзок ищем среди всех известных.
+  const knownCharacters = useMemo(() => [...new Map(
+    [...bookCharacters, ...chapterMembers.flatMap((m) => m.characters ?? [])].map((c) => [c.id, c] as const),
+  ).values()], [bookCharacters, chapterMembers]);
+  const labelFor = (character: Character) => characterLabel(character, knownCharacters);
+  const memberLabel = (member?: ChapterMemberRow) => (member?.characters ? labelFor(member.characters) : 'Без имени');
   const loadMore = hasNextPage ? () => { if (!charactersLoading) void fetchNextPage(); } : undefined;
   // Ошибка действия показывается в том блоке, где его выполнили; ошибки загрузки — у списка сцены.
   const actionError = isCurrentLinkMutation ? characterLink.error : null;
@@ -195,7 +200,7 @@ export function RightPanel({
         if (action === 'attach' || initiatingControl === document.body) return;
         const section = action === 'detach' ? sceneSection : povSection;
         requestAnimationFrame(() => {
-          if (currentChapter.current !== chapterId || document.activeElement !== document.body) return;
+          if (currentChapter.current !== chapterId || !isFocusLost(section.current)) return;
           const chosen = action === 'setPov' && Array.from(section.current?.querySelectorAll<HTMLElement>('[data-pov-character]') ?? [])
             .find((row) => row.dataset.povCharacter === character);
           (chosen || section.current)?.querySelector<HTMLButtonElement>('.rp-character-picker-trigger')?.focus();
@@ -256,17 +261,14 @@ export function RightPanel({
 
   // Писатель добавляет заметку посреди фразы: после формы курсор возвращается туда же.
   const panelRef = useRef<HTMLElement>(null);
+  useHoldFocusWhileDisabled(true, panelRef);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const rememberCursor = () => {
-    const active = document.activeElement;
-    // Из открытой шторки фокус в текст под ней не уходит: его вернёт сама шторка, когда закроется.
-    const inDrawer = panelRef.current?.closest('[aria-modal="true"]');
-    returnFocusRef.current = !inDrawer && active instanceof HTMLElement && active.closest('[contenteditable="true"]') ? active : null;
-  };
+  const addNoteRef = useRef<HTMLButtonElement>(null);
+  const editReturnRef = useRef<HTMLElement | null>(null);
   const openForm = () => {
     // Окно, а не уход на регистрацию: там пропал бы текст, набранный в демо.
     if (demo) { openSection(`/books/${bookId}/notes`); return; }
-    rememberCursor();
+    returnFocusRef.current = typingCursor(panelRef.current);
     openedHere.current = true;
     patchForm({ open: true });
   };
@@ -286,21 +288,39 @@ export function RightPanel({
       return;
     }
     setActiveTab('notes');
-    rememberCursor();
+    returnFocusRef.current = typingCursor(panelRef.current);
     openedHere.current = true;
     patchForm({ open: true });
     // Только нажатие Alt+N: смена главы форму не открывает.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showNoteForm]);
-  const formWasOpen = useRef(false);
+  const formWasOpen = useRef<string | null>(null);
   useEffect(() => {
-    const closed = formWasOpen.current && !showForm;
-    formWasOpen.current = showForm;
+    const closed = formWasOpen.current === draftKey && !showForm; // сменилась глава — форму закрыл не автор
+    formWasOpen.current = showForm ? draftKey : null;
     if (!closed) return;
-    if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus();
+    const back = returnFocusRef.current;
     returnFocusRef.current = null;
-  }, [showForm]);
+    if (back?.isConnected) returnToText(back);
+    else if (addNoteRef.current && isFocusLost(addNoteRef.current)) returnToText(addNoteRef.current);
+  }, [showForm, draftKey]);
+  // Правка заметки: курсор возвращается в текст, а начатая с клавиатуры — на карандаш той же заметки.
+  const lastEdit = useRef<{ id: string; draftKey: string } | null>(null);
+  useEffect(() => {
+    const ended = editingId ? null : lastEdit.current;
+    lastEdit.current = editingId ? { id: editingId, draftKey } : null;
+    if (!ended || ended.draftKey !== draftKey) return;
+    const back = editReturnRef.current;
+    editReturnRef.current = null;
+    // Пока заметка записывалась, автор мог сам перейти в другое поле.
+    const pencil = panelRef.current?.querySelector<HTMLElement>(`[data-focus-id="${ended.id}"]`);
+    if (!isFocusLost(pencil)) return;
+    if (back?.isConnected) returnToText(back);
+    else pencil?.focus();
+  }, [editingId, draftKey]);
 
+  // Пока заметка записывается, поля только для чтения (readOnly={saving}, фокус остаётся): дописанное после
+  // Ctrl+Enter в неё уже не попало бы и пропало вместе с формой.
   const handleAdd = async () => {
     const note = await onAdd(formKind, formText,
       formKind === 'custom' ? formCustomLabel || undefined : undefined,
@@ -310,11 +330,13 @@ export function RightPanel({
     onNoteFormClose?.();
   };
 
+  const focusAfterDelete = useFocusAfterDelete(allNotes, addNoteRef);
   const requestDelete = (note: Note) => {
     setConfirmDelete({ id: note.id, text: note.text });
   };
 
   const startEdit = (n: Note) => {
+    editReturnRef.current = typingCursor(panelRef.current);
     openedHere.current = true;
     patchEdit({ note: n, kind: n.kind, text: n.text, label: n.custom_label ?? '' });
   };
@@ -330,7 +352,7 @@ export function RightPanel({
 
   return (
     <aside className="rp" ref={panelRef}>
-      <div className="rp-head" role="tablist" onKeyDown={onTablistKeyDown} aria-label="Панели редактора">
+      <div className="rp-head" role="tablist" onMouseDown={keepTypingFocus} onKeyDown={onTablistKeyDown} aria-label="Панели редактора">
         <button
           type="button"
           id="rp-tab-notes"
@@ -368,14 +390,14 @@ export function RightPanel({
         )}
         <span style={{ flex: 1 }} />
         {shownTab === 'notes' && (
-          <button className="tb-btn" onMouseDown={keepTextFocus} onClick={() => { if (showForm) { patchForm({ open: false }); onNoteFormClose?.(); } else openForm(); }} title="Добавить заметку" aria-label="Добавить заметку">
+          <button ref={addNoteRef} className="tb-btn" onMouseDown={keepTextFocus} onClick={() => { if (showForm) { patchForm({ open: false }); onNoteFormClose?.(); } else openForm(); }} title="Добавить заметку" aria-label="Добавить заметку">
             <Icon name="plus" size={14} />
           </button>
         )}
       </div>
       <div className="rp-body">
         {noteError && (
-          <ErrorBanner message={noteError} onDismiss={clearNoteError} size="sm" style={{ margin: '8px 10px 0' }} />
+          <ErrorBanner message={noteError} onDismiss={clearNoteError} size="sm" style={{ marginBottom: 8 }} />
         )}
         {shownTab === 'versions' && (
           <div id="rp-panel-versions" role="tabpanel" aria-labelledby="rp-tab-versions" tabIndex={0}>
@@ -412,10 +434,10 @@ export function RightPanel({
           <div id="rp-panel-notes" className="rp-notes-panel" role="tabpanel" aria-labelledby="rp-tab-notes" tabIndex={0}>
           {chapterId && (
             <>
-            <section ref={povSection} className="rp-members" aria-label="От чьего лица (POV)">
+            <section ref={povSection} className="rp-members" onMouseDown={keepTypingFocus} aria-label="От чьего лица (POV)">
               <div className="rp-members-head">От чьего лица (POV)</div>
               {povMembers.map((member) => {
-                const name = member.characters?.name || 'Без имени';
+                const name = memberLabel(member);
                 return (
                   <div key={member.character_id} className="rp-character-row" data-pov-character={member.character_id}>
                     {canEditLinks ? (
@@ -429,10 +451,10 @@ export function RightPanel({
                         onChoose={(id) => saveCharacterLink('setPov', id, member.character_id)}
                         emptyMessage={charactersOffline ? NOT_LOADED_OFFLINE : 'Других персонажей пока нет'}
                       >
-                        <ChapterCharacterName member={member} />
+                        <ChapterCharacterName member={member} label={name} />
                         <Icon name="chevd" size={12} />
                       </ChapterCharacterPicker>
-                    ) : <div className="rp-member"><ChapterCharacterName member={member} /></div>}
+                    ) : <div className="rp-member"><ChapterCharacterName member={member} label={name} /></div>}
                     {canEditLinks && (
                       <button
                         type="button"
@@ -463,7 +485,7 @@ export function RightPanel({
               {povError && <ErrorBanner size="sm" message={toUserMessage(povError)} />}
               {!canEditLinks && povMembers.length === 0 && <p className="rp-character-empty">POV не назначен</p>}
             </section>
-            <section ref={sceneSection} className="rp-members" aria-label="Персонажи главы">
+            <section ref={sceneSection} className="rp-members" onMouseDown={keepTypingFocus} aria-label="Персонажи главы">
               <div className="rp-members-head">Персонажи главы</div>
               {canEditLinks && !charactersLoading && !charactersOffline && bookCharacters.length === 0 ? (
                 <button type="button" className="rp-member-btn rp-character-picker-trigger" onClick={() => navigate(`/books/${bookId}/characters?create=true`)}>
@@ -487,7 +509,7 @@ export function RightPanel({
               {sceneError && <ErrorBanner size="sm" message={toUserMessage(sceneError)} />}
               {membersLoading && <p className="rp-character-empty" role="status">{membersFetch === 'paused' ? NOT_LOADED_OFFLINE : 'Загружаем персонажей…'}</p>}
               {sceneMembers.map((member) => {
-                const name = member.characters?.name || 'Без имени';
+                const name = memberLabel(member);
                 const isSelected = selectedCharId === member.character_id;
                 return (
                   <div key={member.character_id} className="rp-character-row">
@@ -499,7 +521,7 @@ export function RightPanel({
                       className={'rp-member-btn' + (isSelected ? ' rp-member-btn--selected' : '')}
                       onClick={() => setSelectedCharId((prev) => (prev === member.character_id ? null : member.character_id))}
                     >
-                      <ChapterCharacterName member={member} />
+                      <ChapterCharacterName member={member} label={name} />
                       {member.is_pov && <span className="rp-member-pov">POV</span>}
                     </button>
                     {canEditLinks && member.manually_added && (
@@ -519,8 +541,8 @@ export function RightPanel({
                 <div className="rp-rels" role="group" aria-label="Отношения героев в этой главе">
                   <div className="rp-rels-head">{historyReady ? 'Отношения к концу главы' : 'Отношения'}</div>
                   {relationPairs.map((pair) => {
-                    const first = memberNames.get(pair.firstId) ?? 'Без имени';
-                    const second = memberNames.get(pair.secondId) ?? 'Без имени';
+                    const first = memberLabel(chapterMembers.find((m) => m.character_id === pair.firstId));
+                    const second = memberLabel(chapterMembers.find((m) => m.character_id === pair.secondId));
                     const text = [pair.labelFirst, pair.labelSecond].filter(Boolean).join(' / ') || 'Без подписи';
                     return (
                       <button
@@ -661,6 +683,7 @@ export function RightPanel({
                     aria-label="Название своего типа заметки"
                     placeholder="Название типа…"
                     value={formCustomLabel}
+                    readOnly={saving}
                     onChange={(e) => patchForm({ label: e.target.value })}
                     style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                     maxLength={32}
@@ -673,7 +696,11 @@ export function RightPanel({
                   placeholder="Текст заметки…"
                   aria-label="Текст заметки"
                   value={formText}
+                  readOnly={saving}
                   onChange={(e) => patchForm({ text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void handleAdd(); }
+                  }}
                   style={{ fontSize: 'var(--fs-sm)' }}
                   autoFocus={openedHere.current}
                 />
@@ -758,6 +785,7 @@ export function RightPanel({
                     aria-label="Название своего типа заметки"
                     placeholder="Название типа…"
                     value={editCustomLabel}
+                    readOnly={saving}
                     onChange={(e) => patchEdit({ label: e.target.value })}
                     style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                     maxLength={32}
@@ -769,7 +797,11 @@ export function RightPanel({
                   className="input input--textarea"
                   rows={3}
                   value={editText}
+                  readOnly={saving}
                   onChange={(e) => patchEdit({ text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void handleUpdate(); }
+                  }}
                   style={{ fontSize: 'var(--fs-sm)' }}
                   autoFocus={openedHere.current}
                 />
@@ -798,12 +830,17 @@ export function RightPanel({
                   <div className="mn-actions">
                     <button
                       className="tb-btn"
+                      data-focus-id={n.id}
+                      onMouseDown={keepTextFocus}
                       onClick={() => startEdit(n)}
+                      // Фокус возвращается сюда: удержанный на «Отмена» Enter открыл бы правку снова.
+                      onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}
                       title="Редактировать заметку"
                       aria-label="Редактировать заметку"
                     ><Icon name="pencil" size={12} /></button>
                     <button
                       className="tb-btn"
+                      onMouseDown={keepTypingFocus}
                       onClick={() => requestDelete(n)}
                       title="Удалить заметку"
                       aria-label="Удалить заметку"
@@ -828,6 +865,7 @@ export function RightPanel({
         open={!!confirmDelete}
         message={noteDeleteQuestion(confirmDelete?.text ?? '')}
         onConfirm={() => {
+          focusAfterDelete(confirmDelete!.id, notes);
           handleDelete(confirmDelete!.id);
           setConfirmDelete(null);
         }}

@@ -62,6 +62,7 @@ vi.mock('./draftScenes', () => ({
 }));
 
 import { useOutlineMutations } from './useOutlineMutations';
+import { useErrorState } from './useErrorState';
 
 describe('useOutlineMutations chapter types & numbering', () => {
   let root: Root | null = null;
@@ -70,6 +71,7 @@ describe('useOutlineMutations chapter types & numbering', () => {
   let mutations: ReturnType<typeof useOutlineMutations> | null = null;
   const navigateMock = vi.fn();
   const setErrorMock = vi.fn();
+  let shown: string | null = null;
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -109,13 +111,16 @@ describe('useOutlineMutations chapter types & numbering', () => {
     }
 
     function TestComponent() {
+      const errors = useErrorState();
+      shown = errors.error;
       mutations = useOutlineMutations({
         bookId: resolvedBookId,
         userId: 'user-1',
         chapters,
         draftScenes,
         navigate: navigateMock,
-        setError: setErrorMock,
+        setError: (message, source) => { setErrorMock(message); errors.setError(message, source); },
+        clearFailure: errors.clearFailure,
         onCancelChapterSave,
         onCancelDraftSave,
         onRebaseChapter,
@@ -150,6 +155,54 @@ describe('useOutlineMutations chapter types & numbering', () => {
     await act(async () => { await mutations!.createChapter(false); });
 
     expect(createChapterMock).toHaveBeenCalledWith('book-1', 'user-1', expect.objectContaining({ id: expect.any(String), title: 'Глава 2', position: 1 }));
+  });
+
+  describe('прошлое сообщение об ошибке', () => {
+    const row = (id: string, position: number) => ({ id, book_id: 'book-1', user_id: 'user-1', title: id, position, words: 1, status: 'draft', synopsis: '' }) as unknown as ChapterMeta;
+    const fail = async () => {
+      deleteChapterMock.mockRejectedValueOnce(new DbError('internal error', 'XX000', 'chapters'));
+      await act(async () => { await mutations!.deleteChapter('c-1'); });
+      expect(setErrorMock).toHaveBeenCalledTimes(1);
+      expect(shown).not.toBeNull();
+    };
+
+    it('повтор удался: сообщение снято', async () => {
+      setup([row('c-1', 0), row('c-2', 1)]);
+      await fail();
+      deleteChapterMock.mockResolvedValueOnce(undefined);
+      await act(async () => { await mutations!.deleteChapter('c-1'); });
+      expect(shown).toBeNull();
+      expect(setErrorMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('уведомление о сохранённой копии следующее действие не снимает: его закрывает автор', async () => {
+      setup([row('c-1', 0), row('c-2', 1)]);
+      await fail();
+      deleteChapterMock.mockImplementationOnce(async (_id: string, opts: { onKept: (copy: unknown) => void }) => { opts.onKept({ id: 'd-1', title: 'Копия' }); });
+      await act(async () => { await mutations!.deleteChapter('c-1'); });
+      expect(setErrorMock).toHaveBeenLastCalledWith(expect.stringContaining('свободной сценой «Копия»'));
+      deleteChapterMock.mockResolvedValueOnce(undefined);
+      await act(async () => { await mutations!.deleteChapter('c-2'); });
+      expect(shown).toContain('свободной сценой «Копия»');
+    });
+
+    it('сцена: не создалась, со второго раза создалась — сообщение снято', async () => {
+      setup([row('c-1', 0)]);
+      createDraftSceneMock.mockRejectedValueOnce(new DbError('internal error', 'XX000', 'draft_scenes'));
+      await act(async () => { await mutations!.createDraft(); });
+      expect(setErrorMock).toHaveBeenCalledTimes(1);
+      createDraftSceneMock.mockResolvedValueOnce({ id: 'd-1', book_id: 'book-1', title: 'Сцена 1', content: '', words: 0, position: 0 });
+      await act(async () => { await mutations!.createDraft(); });
+      expect(shown).toBeNull();
+    });
+
+    it('сбой, о котором сообщила сама страница (POV), снимается так же', async () => {
+      setup([row('c-1', 0)]);
+      act(() => mutations!.reportFailure('Не вышло'));
+      expect(setErrorMock).toHaveBeenLastCalledWith('Не вышло');
+      act(() => mutations!.reportFailure(null));
+      expect(shown).toBeNull();
+    });
   });
 
   it('onCreate после Пролога создает Главу 1 (а не Главу 2)', async () => {
