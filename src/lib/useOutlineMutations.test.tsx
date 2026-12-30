@@ -288,7 +288,7 @@ describe('useOutlineMutations chapter types & numbering', () => {
     expect(renumberChaptersMock).toHaveBeenCalledWith([
       expect.objectContaining({ id: 'c-1', title: 'Пролог. Начало' }),
       expect.objectContaining({ id: 'c-2', title: 'Глава 1. Путь героя' }),
-    ]);
+    ], chapters);
 
     // React Query кэш должен содержать обновленные главы
     const cached = queryClient.getQueryData<ChapterMeta[]>(QUERY_KEYS.chapters('book-1'));
@@ -346,7 +346,7 @@ describe('useOutlineMutations chapter types & numbering', () => {
     expect(renumberChaptersMock).toHaveBeenCalledWith([
       expect.objectContaining({ id: 'c-2', title: 'Интерлюдия. Тайны' }),
       expect.objectContaining({ id: 'c-3', title: 'Глава 2. Развязка' }),
-    ]);
+    ], chapters);
   });
 
   it('двойное нажатие «Новая сцена» создаёт одну сцену, а после сбоя кнопка снова работает', async () => {
@@ -444,6 +444,9 @@ describe('useOutlineMutations chapter types & numbering', () => {
     };
     const cancelMock = vi.fn();
     setup(existingChapters, [draft], cancelMock);
+    // Пока страница была открыта, соавтор переименовал главу: план строится по свежему списку.
+    const freshChapters = [{ ...existingChapters[0], title: 'Глава 1. Буря' }];
+    listChaptersMetaMock.mockResolvedValue(freshChapters);
 
     const convertedChapter = {
       ...existingChapters[0],
@@ -465,7 +468,7 @@ describe('useOutlineMutations chapter types & numbering', () => {
     });
 
     expect(cancelMock).not.toHaveBeenCalled();
-    expect(convertDraftSceneToChapterMock).toHaveBeenCalledWith(draft, existingChapters, { mode: 'end' });
+    expect(convertDraftSceneToChapterMock).toHaveBeenCalledWith(draft, freshChapters, { mode: 'end' });
     expect(res).toEqual({ chapter: convertedChapter, nextChapters });
     expect(queryClient.getQueryData(QUERY_KEYS.chapters('book-1'))).toEqual(nextChapters);
     expect(queryClient.getQueryData(QUERY_KEYS.draftScenes('book-1'))).toEqual([]);

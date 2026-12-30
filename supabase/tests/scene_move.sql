@@ -42,13 +42,14 @@ declare
   owner_ uuid := gen_random_uuid();
   other_ uuid := gen_random_uuid();
   reader_ uuid := gen_random_uuid();
+  coauthor_ uuid := gen_random_uuid();
 begin
   insert into auth.users (id, email, email_confirmed_at, created_at)
-  select u, u || '@example.test', now(), now() from unnest(array[owner_, other_, reader_]) u;
-  insert into ctx values ('owner', owner_), ('other', other_), ('reader', reader_), ('book', gen_random_uuid()),
+  select u, u || '@example.test', now(), now() from unnest(array[owner_, other_, reader_, coauthor_]) u;
+  insert into ctx values ('owner', owner_), ('other', other_), ('reader', reader_), ('coauthor', coauthor_), ('book', gen_random_uuid()),
     ('c1', gen_random_uuid()), ('c2', gen_random_uuid()), ('new', gen_random_uuid());
   insert into public.books (id, user_id, title) values (pg_temp.id('book'), owner_, 'Книга');
-  insert into public.book_collaborators (book_id, user_id, role) values (pg_temp.id('book'), reader_, 'viewer');
+  insert into public.book_collaborators (book_id, user_id, role) values (pg_temp.id('book'), reader_, 'viewer'), (pg_temp.id('book'), coauthor_, 'editor');
   insert into public.chapters (id, book_id, user_id, title, content, position) values
     (pg_temp.id('c1'), pg_temp.id('book'), owner_, 'Глава 1', '<p>Раз</p>', 0),
     (pg_temp.id('c2'), pg_temp.id('book'), owner_, 'Глава 2', '<p>Два</p>', 1);
@@ -113,6 +114,36 @@ begin
   before_ := (select updated_at::text from public.chapters where id = c1);
   perform public.rename_chapters(titles);
   perform pg_temp.check_('прежнее название строку не трогает', (select updated_at::text from public.chapters where id = c1) = before_);
+
+  -- Название, которое видел автор, уже сменил соавтор: не меняется ничего, а чужое название остаётся.
+  update public.chapters set title = 'Глава 2. Буря' where id = c1;
+  before_ := pg_temp.book_state();
+  titles := jsonb_build_array(jsonb_build_object('id', c1, 'from', 'Глава 2', 'title', 'Глава 7'),
+    jsonb_build_object('id', pg_temp.id('c2'), 'from', 'Глава 3', 'title', 'Глава 8'));
+  perform pg_temp.check_('чужое новое название: отказ', pg_temp.error_of(format('select public.rename_chapters(%L)', titles)) = 'P0001');
+  a := pg_temp.scene('Д');
+  perform pg_temp.check_('перенос поверх чужого названия: отказ', pg_temp.error_of(format(
+    'select public.convert_draft_scene(%L, %L, %L, %L, 2, 3, %L, %L)', a, (select updated_at from public.draft_scenes where id = a),
+    gen_random_uuid(), 'Глава 9', '[]', titles)) = 'P0001');
+  perform pg_temp.check_('после отказа всё по-прежнему', pg_temp.book_state() = before_ and exists (select 1 from public.draft_scenes where id = a));
+  -- Повтор после потерянного ответа: новые названия уже стоят, это не чужая правка.
+  titles := jsonb_build_array(jsonb_build_object('id', c1, 'from', 'Глава 2. Буря', 'title', 'Глава 7. Буря'));
+  perform public.rename_chapters(titles);
+  perform public.rename_chapters(titles);
+  perform pg_temp.check_('повтор перенумерации проходит', (select title from public.chapters where id = c1) = 'Глава 7. Буря');
+
+  -- ── Соавтор переносит сцену владельца ─────────────────────────────────────
+  perform pg_temp.become('coauthor');
+  select * into made from public.convert_draft_scene(a, (select updated_at from public.draft_scenes where id = a),
+    gen_random_uuid(), 'Глава 4', 2, 3, '[]', '[]');
+  perform pg_temp.check_('соавтор сделал главу из сцены владельца', made.content = '<p>Одинаковый текст</p>'
+    and not exists (select 1 from public.draft_scenes where id = a));
+  perform pg_temp.become('owner');
+  a := pg_temp.scene('Е');
+  perform pg_temp.become('coauthor');
+  perform pg_temp.check_('соавтор вставил сцену владельца', pg_temp.insert_scene(a, c1) = 1);
+  perform pg_temp.check_('после соавтора сцены нет', not exists (select 1 from public.draft_scenes where id = a));
+  perform pg_temp.become('owner');
 
   perform pg_temp.scene('Г');
 end $$;

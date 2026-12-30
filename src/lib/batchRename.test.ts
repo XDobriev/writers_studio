@@ -15,18 +15,20 @@ const UPDATES = [
   { id: 'c2', title: 'Глава 2', book_id: 'b1', user_id: 'u1' },
 ];
 
-it('перенумерация глав уходит одним запросом', async () => {
+const SHOWN = [{ id: 'c1', title: 'Глава 5' }, { id: 'c2', title: 'Глава 6' }, { id: 'c3', title: 'Эпилог' }];
+
+it('перенумерация глав уходит одним запросом и называет, какие названия видел автор', async () => {
   db.rpc.mockResolvedValue({ error: null });
-  await renumberChapters(UPDATES);
+  await renumberChapters(UPDATES, SHOWN);
   expect(db.rpc).toHaveBeenCalledExactlyOnceWith('rename_chapters', {
-    updates: [{ id: 'c1', title: 'Глава 1' }, { id: 'c2', title: 'Глава 2' }],
+    updates: [{ id: 'c1', from: 'Глава 5', title: 'Глава 1' }, { id: 'c2', from: 'Глава 6', title: 'Глава 2' }],
   });
 });
 
 it('отказ сервера бросается: список перечитают', async () => {
   const error = new Error('нет');
   db.rpc.mockResolvedValue({ error });
-  await expect(renumberChapters(UPDATES)).rejects.toBe(error);
+  await expect(renumberChapters(UPDATES, SHOWN)).rejects.toBe(error);
 });
 
 it('категория меняется одним запросом и только в своей книге', async () => {

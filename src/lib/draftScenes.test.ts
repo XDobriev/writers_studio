@@ -364,7 +364,7 @@ describe('convertDraftSceneToChapter', () => {
       p_title: 'Глава 2',
       p_position: 1,
       p_positions: [{ id: 'c2', position: 2 }],
-      p_titles: [{ id: 'c2', title: 'Глава 3' }],
+      p_titles: [{ id: 'c2', from: 'Глава 2', title: 'Глава 3' }],
     });
     expect(result.chapter.title).toBe('Глава 2');
     expect(shape(result.nextChapters)).toEqual([
@@ -393,7 +393,7 @@ describe('convertDraftSceneToChapter', () => {
 
     expect(sent()[1]).toMatchObject({
       p_positions: [{ id: 'c1', position: 1 }, { id: 'c2', position: 2 }],
-      p_titles: [{ id: 'c1', title: 'Глава 2' }, { id: 'c2', title: 'Глава 3' }],
+      p_titles: [{ id: 'c1', from: 'Глава 1', title: 'Глава 2' }, { id: 'c2', from: 'Глава 2', title: 'Глава 3' }],
     });
     expect(shape(result.nextChapters)).toEqual([
       { id: result.chapter.id, title: 'Глава 1. Новое начало', position: 0 },

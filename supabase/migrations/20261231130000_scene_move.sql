@@ -3,7 +3,8 @@
 -- или главу, а сбой одного из запросов перенумерации оставлял главы с одинаковыми номерами.
 --   insert_draft_scene  — дописать сцену в главу и убрать её из черновиков;
 --   convert_draft_scene — сделать из сцены главу, сдвинуть порядок и номера остальных, убрать её из черновиков;
---   rename_chapters     — новые названия нескольких глав, все или ни одного.
+--   rename_chapters     — новые названия нескольких глав, все или ни одного. С полем from (название, которое видел
+--                         автор) отказывает, если главу за это время переименовали: чужое название не затирается.
 -- Пустой ответ двух первых: сцена изменилась после чтения или её уже нет, ничего не записано.
 -- Права — RLS вызывающего (SECURITY INVOKER). Данные миграция не меняет.
 -- Применить в проде ДО мержа клиента, с разрешения владельца. Проверка: supabase/tests/scene_move.sql.
@@ -23,6 +24,15 @@ begin
     where c.id in (select (item ->> 'id')::uuid from jsonb_array_elements(updates) as item)
     order by c.id
       for update;
+
+  if exists (
+    select 1
+      from jsonb_array_elements(updates) as item
+      join public.chapters c on c.id = (item ->> 'id')::uuid
+     where c.title <> (item ->> 'from') and c.title <> (item ->> 'title')
+  ) then
+    raise exception 'Главы только что переименовали в другом окне или у соавтора. Проверьте список и повторите.';
+  end if;
 
   update public.chapters as c
      set title = item ->> 'title'
@@ -87,6 +97,13 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(s.book_id::text, 0))
      from public.draft_scenes s
     where s.id = p_scene_id;
+  -- Затем главы: автосохранение держит свою главу и ждёт строку книги, а вставка ниже взяла бы их наоборот.
+  perform 1
+     from public.chapters c
+     join public.draft_scenes s on s.book_id = c.book_id
+    where s.id = p_scene_id
+    order by c.id
+      for update of c;
 
   delete from public.draft_scenes
    where id = p_scene_id and updated_at = p_scene_updated_at

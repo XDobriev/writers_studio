@@ -277,7 +277,7 @@ export function useOutlineMutations({
       await chaptersMutations.batch(
         env,
         toUpdate.map((u) => ({ id: u.id, patch: { title: u.title } })),
-        { send: () => renumberChapters(toUpdate) },
+        { send: () => renumberChapters(toUpdate, chapters) },
       );
     } catch (e) {
       reportFailure(toUserMessage(e));
@@ -293,7 +293,7 @@ export function useOutlineMutations({
       await chaptersMutations.batch(
         env,
         updates.map((u) => ({ id: u.id, patch: { title: u.title } })),
-        { nextRows: nextChapters, send: () => renumberChapters(updates) },
+        { nextRows: nextChapters, send: () => renumberChapters(updates, chapters) },
       );
     } catch (e) {
       reportFailure(toUserMessage(e));
@@ -355,7 +355,9 @@ export function useOutlineMutations({
     reportFailure(null);
     try {
       const fresh = await readSceneForMove(scene);
-      const { chapter, nextChapters } = await convertDraftSceneToChapter(fresh, chapters, placement);
+      // Место и номера считаются по свежему списку: соавтор мог добавить, переставить или переименовать главы.
+      const current = await fetchChapterList(bookId, queryClient);
+      const { chapter, nextChapters } = await convertDraftSceneToChapter(fresh, current, placement);
       // Загрузка списка, начатая до конвертации, затёрла бы новую главу.
       await queryClient.cancelQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
       queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), nextChapters);

@@ -5,6 +5,7 @@ import {
   forgetDeletedChapter,
   getChapterContent,
   updateChapterMeta,
+  withShownTitles,
   type Chapter,
   type ChapterMeta,
   type ChapterPatch,
@@ -530,7 +531,7 @@ export async function convertDraftSceneToChapter(
       p_words: words,
       p_position: insertIndex,
       p_positions: plan.reorderUpdates,
-      p_titles: renumbered.filter((u) => u.id !== id).map((u) => ({ id: u.id, title: u.title })),
+      p_titles: withShownTitles(renumbered.filter((u) => u.id !== id), chapters),
     }).maybeSingle();
   });
 
