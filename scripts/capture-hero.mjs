@@ -27,7 +27,10 @@ async function openDemo(options) {
     new URL(route.request().url()).origin === origin
       ? route.continue()
       : route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
-  await context.addInitScript(() => localStorage.setItem('cookie_consent_v1', 'rejected'));
+  await context.addInitScript(() => {
+    localStorage.setItem('cookie_consent_v1', 'rejected');
+    sessionStorage.setItem('demo_guide_visit', 'closed'); // подсказки демо на снимке не нужны
+  });
   const page = await context.newPage();
   await page.goto(`${origin}/demo`, { timeout: 120_000 });
   const name = page.locator('.tiptap .char-mention-first').first();

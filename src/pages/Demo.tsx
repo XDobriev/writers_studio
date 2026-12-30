@@ -130,7 +130,8 @@ export default function Demo() {
     if (fresh.length && guide.finished) trackDemoGuide('complete');
   }, [guide.done, guide.finished]);
 
-  const spotOn = spot !== null && activeView === 'editor';
+  // Только первая глава: в остальных подсветились бы и другие герои.
+  const spotOn = spot !== null && activeView === 'editor' && !target.chapterId;
   useEffect(() => {
     if (!spotOn) return;
     let tries = 0;
@@ -245,7 +246,11 @@ export default function Demo() {
 
   const noteActions = useMemo<DemoNoteActions>(() => ({
     add: ({ kind, text, label, chapterId }) => {
-      const note = demoNote(crypto.randomUUID(), { kind, text, chapter_id: chapterId ?? null, custom_label: label ?? null, position: 0 });
+      const now = new Date().toISOString();
+      const note = {
+        ...demoNote(crypto.randomUUID(), { kind, text, chapter_id: chapterId ?? null, custom_label: label ?? null, position: 0 }),
+        created_at: now, updated_at: now, // у учебных заметок дата своя
+      };
       setNotes((prev) => [note, ...prev]);
       trackDemoAction();
       return note;
@@ -323,6 +328,10 @@ export default function Demo() {
     </div>
   );
 
+  // Вебвизор не видит того, что посетитель набрал: сюда вставляют отрывки своих рукописей. Открыты ему только
+  // разделы без полей ввода и пока ничего не изменено: набранное попадает и в них (названия глав, «Где встречается»).
+  const recordable = !['editor', 'structure'].includes(activeView)
+    && chapters === DEMO_CHAPTERS && contentMap === DEMO_CONTENT && notes === DEMO_NOTES;
   const outlineChanged = activeView === 'structure' && !sameOutline(chapters, restoredChapters(chapters));
 
   return (
@@ -344,7 +353,7 @@ export default function Demo() {
           }}
         />
       )}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+      <div className={recordable ? undefined : 'ym-hide-content ym-disable-keys'} style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <DemoCastContext.Provider value={cast}>
           {worldSidebar}
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -357,7 +366,11 @@ export default function Demo() {
               chapters={chapters}
               chaptersByCharacter={chaptersByCharacter}
               target={target}
-              onOpen={openTarget}
+              onOpen={(next) => {
+                // Та же «Иней Ворон», что в подсказке, только кнопкой в этом разделе.
+                if (next.charId === INEY) completeStep('character');
+                openTarget(next);
+              }}
               onOpenChapter={openChapterFromWorld}
             />
           ) : activeView === 'map' ? (

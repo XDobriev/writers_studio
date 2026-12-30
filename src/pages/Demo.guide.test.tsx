@@ -24,7 +24,7 @@ vi.mock('../components/EditorHybrid', async () => {
           <div className="tiptap" tabIndex={-1}><span data-char-id={DEMO_CHARACTERS[0].id}>Иней Ворон</span></div>
           <button id="add-note" onClick={() => cast.noteActions.add({ kind: 'note', text: 'Моя заметка', chapterId: activeChapter.id } as never)}>+</button>
           <nav><Link to={`/books/${DEMO_BOOK_ID}/timeline`}>Хронология</Link><Link to={`/books/${DEMO_BOOK_ID}/notes`}>Заметки</Link></nav>
-          <ul>{cast.notes.map((n) => <li key={n.id}>{n.text}</li>)}</ul>
+          <ul>{cast.notes.map((n) => <li key={n.id}>{n.text} {n.created_at.slice(0, 10)}</li>)}</ul>
         </div>
       );
     },
@@ -140,10 +140,25 @@ describe('адрес и данные демо', () => {
   it('заметка посетителя появляется в списке и живёт только в памяти страницы', async () => {
     await open();
     await click($('#add-note'));
-    expect($('ul')?.textContent).toContain('Моя заметка');
+    expect($('ul')?.textContent).toContain(`Моя заметка ${new Date().toISOString().slice(0, 10)}`);
     await close();
     await open();
     expect($('ul')?.textContent).not.toContain('Моя заметка');
+  });
+
+  it('набранное не попадает в запись Вебвизора: ни в редакторе, ни в разделах после правки', async () => {
+    const hidden = () => $('main, .tiptap')!.closest('.ym-hide-content.ym-disable-keys') !== null;
+    await open();
+    expect(hidden()).toBe(true);
+    await act(() => router.navigate('/demo?view=timeline'));
+    await eventually(() => expect($('main')).not.toBeNull());
+    expect(hidden()).toBe(false); // текст учебной книги скрывать незачем
+    await act(() => router.navigate('/demo'));
+    await eventually(() => expect($('#add-note')).not.toBeNull());
+    await click($('#add-note'));
+    await act(() => router.navigate('/demo?view=timeline'));
+    await eventually(() => expect($('main')).not.toBeNull());
+    expect(hidden()).toBe(true);
   });
 
   it('закрытый раздел объясняет себя и не уводит со страницы', async () => {

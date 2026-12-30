@@ -71,7 +71,7 @@ test('demo opens a chapter from the menu beside the map, where chapters are read
   await expect(chapters.getByText('Тишина в Корне')).toBeVisible();
   await expect(chapters.getByRole('button', { name: /Новая глава|Статус главы/ })).toHaveCount(0);
   await chapters.getByText('Письмо из Корны').click();
-  await expect(page).toHaveURL(/\/demo$/);
+  await expect(page).toHaveURL(/\/demo\?chapter=2$/);
   await expect(page.locator('.tiptap')).toBeVisible();
   await expect(chapters.locator('.sb-item--on')).toContainText('Письмо из Корны');
 });
@@ -100,8 +100,8 @@ for (const view of ['characters', 'map']) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/demo?view=${view}`);
 
-    await expect(page.getByRole('link', { name: 'Начать свою книгу бесплатно' }).first()).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('button', { name: '← К тексту' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('link', { name: 'Своя книга' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('navigation', { name: 'Разделы демо' }).getByRole('link', { name: 'Текст' })).toBeInViewport({ ratio: 1 });
     if (view === 'map') {
       await expect(page.getByText('Перетащите карту')).toBeVisible();
       await expect(page.getByText(/колесо мыши/)).toHaveCount(0);

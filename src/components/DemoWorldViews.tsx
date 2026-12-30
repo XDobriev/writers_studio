@@ -46,7 +46,7 @@ export function DemoCharactersView({
   const onSelectTab = (tab: 'info' | 'relationships') => onOpen({ view: 'characters', charId: active.id, tab, at: target.at });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg)' }}>
+    <main style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg)' }}>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 20px 40px' }}>
         <div className="demo-char" style={{ maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Переключатель героев демо */}
@@ -74,6 +74,7 @@ export function DemoCharactersView({
                 >
                   <span
                     aria-hidden="true"
+                    data-theme="dark" // кружок тёмный в обеих темах
                     style={{
                       width: 24,
                       height: 24,
@@ -109,6 +110,7 @@ export function DemoCharactersView({
             <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
               <div
                 aria-hidden="true"
+                data-theme="dark"
                 style={{
                   width: 56,
                   height: 56,
@@ -275,7 +277,7 @@ export function DemoCharactersView({
           </OwnBookHint>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -297,7 +299,7 @@ export function DemoMapView({
   onOpenChapter,
 }: DemoMapViewProps) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg-void)' }}>
+    <main style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg-void)' }}>
       <WorldMap
         readOnly
         locations={locations}
@@ -320,6 +322,6 @@ export function DemoMapView({
         onUpdateStamp={noop}
         onDeleteStamp={noop}
       />
-    </div>
+    </main>
   );
 }
