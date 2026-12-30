@@ -2,12 +2,8 @@ import { createRepository } from './repository';
 import type { Tables } from './database.types';
 import {
   countWords,
-  createChapter,
   forgetDeletedChapter,
   getChapterContent,
-  reorderChapters,
-  renumberChapters,
-  updateChapter,
   updateChapterMeta,
   type Chapter,
   type ChapterMeta,
@@ -28,6 +24,8 @@ import { offlineDrafts } from './offlineEntities';
 import { supabase } from './supabase';
 import { containsWhole } from './textContainment';
 import { derivedId } from './derivedId';
+import { announceChapterSaved } from './chapterSignal';
+import { newClientUuid } from './uuid';
 
 export type DraftScene = Tables<'draft_scenes'>;
 export type DraftScenePatch = Partial<Pick<DraftScene, 'title' | 'content' | 'words' | 'position'>>;
@@ -162,8 +160,6 @@ async function growCopy(source: SceneSource, prefix: string): Promise<DraftScene
 
 export const FOREIGN_MARK = 'копия из другого окна';
 const GONE_MARK = 'спасённый текст';
-// Пока шёл перенос, дописать могли и в этом же окне: «из другого окна» тут было бы неправдой.
-const MOVE_MARK = 'дописано во время переноса';
 
 async function keepForeignText(
   source: SceneSource & Pick<DraftScene, 'updated_at'>,
@@ -244,8 +240,35 @@ export async function readSceneForMove(scene: DraftScene): Promise<DraftScene> {
     throw new Error('Сцена ещё не сохранена на сервере. Дождитесь сохранения и повторите.');
   }
   const fresh = await getDraftScene(scene.id);
-  if (!fresh) throw new Error('Эту сцену уже удалили на другом устройстве.');
+  if (!fresh) throw new Error(SCENE_GONE);
   return fresh;
+}
+
+// Перенести её могло и это окно: ответ сервера потерялся, а повтор сцены уже не нашёл.
+const SCENE_GONE = 'Этой сцены уже нет в черновиках: её перенесли в книгу или удалили.';
+
+/**
+ * Перенос сцены в рукопись. `send` записывает главу и удаляет сцену одной транзакцией (B-75), поэтому
+ * повтор после сбоя ничего не дублирует. `null` от сервера — сцену дописали после чтения: берём свежий текст.
+ */
+async function moveScene(
+  scene: DraftScene,
+  send: (fresh: DraftScene) => PromiseLike<{ data: Chapter | null; error: unknown }>,
+): Promise<Chapter> {
+  let fresh = scene;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data, error } = await send(fresh);
+    if (error) throw error;
+    if (data) {
+      void removeOutboxItem(offlineDrafts.key(scene.id));
+      void dismissOfflineConflictByChapter(scene.id);
+      return data;
+    }
+    const now = await getDraftScene(scene.id);
+    if (!now) throw new Error(SCENE_GONE);
+    fresh = now;
+  }
+  throw new Error('Сцену меняют прямо сейчас. Повторите перенос чуть позже.');
 }
 
 /** Что удаляющий видел на экране: текст сервера, не входящий сюда, удалять без копии нельзя. */
@@ -484,41 +507,35 @@ export async function convertDraftSceneToChapter(
   scene: DraftScene,
   chapters: readonly ChapterMeta[],
   placement: DraftConvertPlacement,
-  onKept?: DeleteGuard['onKept'],
 ): Promise<{ chapter: Chapter; nextChapters: ChapterMeta[] }> {
   const insertIndex = resolveConvertPosition(chapters, placement);
-  const title = resolveConvertedChapterTitle(scene.title, chapters, insertIndex);
-  const words = countWords(scene.content);
+  const id = newClientUuid();
+  let nextChapters: ChapterMeta[] = [];
 
-  const created = await createChapter(scene.book_id, scene.user_id, {
-    title,
-    content: scene.content,
-    words,
-    position: insertIndex,
+  const chapter = await moveScene(scene, (fresh) => {
+    const { content, ...meta } = fresh;
+    const words = countWords(content);
+    const plan = buildChaptersAfterInsert(chapters, {
+      ...meta, id, words, synopsis: '', status: 'draft', position: insertIndex,
+      title: resolveConvertedChapterTitle(fresh.title, chapters, insertIndex),
+    }, insertIndex);
+    const renumbered = getChaptersNeedingRenumber(plan.nextChapters);
+    const titles = new Map(renumbered.map((u) => [u.id, u.title]));
+    nextChapters = plan.nextChapters.map((c) => ({ ...c, title: titles.get(c.id) ?? c.title }));
+    return supabase.rpc('convert_draft_scene', {
+      p_scene_id: fresh.id,
+      p_scene_updated_at: fresh.updated_at,
+      p_chapter_id: id,
+      p_title: nextChapters[insertIndex].title,
+      p_words: words,
+      p_position: insertIndex,
+      p_positions: plan.reorderUpdates,
+      p_titles: renumbered.filter((u) => u.id !== id).map((u) => ({ id: u.id, title: u.title })),
+    }).maybeSingle();
   });
 
-  const { content: _c, ...createdMeta } = created;
-  const { nextChapters, reorderUpdates } = buildChaptersAfterInsert(chapters, createdMeta, insertIndex);
-
-  if (reorderUpdates.length > 0) {
-    await reorderChapters(reorderUpdates);
-  }
-
-  const renumberUpdates = getChaptersNeedingRenumber(nextChapters);
-  let finalChapters = nextChapters;
-  if (renumberUpdates.length > 0) {
-    await renumberChapters(renumberUpdates);
-    const titleMap = new Map(renumberUpdates.map((u) => [u.id, u.title]));
-    finalChapters = nextChapters.map((c) => (titleMap.has(c.id) ? { ...c, title: titleMap.get(c.id)! } : c));
-  }
-
-  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept, mark: MOVE_MARK });
-
-  const finalTitle = finalChapters.find((c) => c.id === created.id)?.title ?? created.title;
-  return {
-    chapter: { ...created, position: insertIndex, title: finalTitle },
-    nextChapters: finalChapters,
-  };
+  const { content: _c, ...created } = chapter;
+  return { chapter, nextChapters: nextChapters.map((c) => (c.id === id ? created : c)) };
 }
 
 /**
@@ -529,18 +546,20 @@ export async function insertDraftSceneIntoChapter(
   scene: DraftScene,
   targetChapterId: string,
   position: DraftInsertPosition,
-  onKept?: DeleteGuard['onKept'],
 ): Promise<Chapter> {
   const current = await getChapterContent(targetChapterId);
-  const mergedContent = mergeSceneIntoChapterContent(current.content, scene.content, position);
-  const words = countWords(mergedContent);
-
-  // Условие на прочитанную версию: записанное за это время в главу не затирается, сцена остаётся.
-  const updated = await updateChapter(targetChapterId, {
-    content: mergedContent,
-    words,
-  }, current.updated_at);
-
-  await deleteDraftScene(scene.id, { seen: [scene.content], userId: scene.user_id, onKept, mark: MOVE_MARK });
+  const updated = await moveScene(scene, (fresh) => {
+    const content = mergeSceneIntoChapterContent(current.content, fresh.content, position);
+    return supabase.rpc('insert_draft_scene', {
+      p_scene_id: fresh.id,
+      p_scene_updated_at: fresh.updated_at,
+      p_chapter_id: targetChapterId,
+      // Записанное в главу за это время не затирается: сервер откажет, сцена останется.
+      p_chapter_updated_at: current.updated_at!,
+      p_content: content,
+      p_words: countWords(content),
+    }).maybeSingle();
+  });
+  announceChapterSaved(targetChapterId);
   return updated;
 }

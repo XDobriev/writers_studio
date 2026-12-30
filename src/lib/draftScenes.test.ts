@@ -5,11 +5,8 @@ const {
   mockRepoCreate,
   mockRepoUpdate,
   mockRepoDelete,
-  mockCreateChapter,
   mockGetChapterContent,
-  mockUpdateChapter,
-  mockReorderChapters,
-  mockRenumberChapters,
+  mockRpc,
   mockSceneDelete,
   mockServerScene,
 } = vi.hoisted(() => ({
@@ -18,11 +15,8 @@ const {
   mockRepoCreate: vi.fn(),
   mockRepoUpdate: vi.fn(),
   mockRepoDelete: vi.fn(),
-  mockCreateChapter: vi.fn(),
   mockGetChapterContent: vi.fn(),
-  mockUpdateChapter: vi.fn(),
-  mockReorderChapters: vi.fn(),
-  mockRenumberChapters: vi.fn(),
+  mockRpc: vi.fn(),
   mockSceneDelete: vi.fn(),
 }));
 
@@ -38,6 +32,7 @@ vi.mock('./repository', () => ({
 // Сцену на сервере после переноса никто не менял: копия не нужна.
 vi.mock('./supabase', () => ({
   supabase: {
+    rpc: (name: string, args: object) => ({ maybeSingle: () => mockRpc(name, args) }),
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: mockServerScene }) }),
       delete: () => ({
@@ -53,11 +48,7 @@ vi.mock('./chapters', async () => {
   const actual = await vi.importActual<typeof import('./chapters')>('./chapters');
   return {
     ...actual,
-    createChapter: mockCreateChapter,
     getChapterContent: mockGetChapterContent,
-    updateChapter: mockUpdateChapter,
-    reorderChapters: mockReorderChapters,
-    renumberChapters: mockRenumberChapters,
   };
 });
 
@@ -78,7 +69,7 @@ import {
   type DraftScene,
 } from './draftScenes';
 import { clearOfflineStore, listOfflineConflicts } from './offlineStore';
-import type { Chapter, ChapterMeta } from './chapters';
+import type { ChapterMeta } from './chapters';
 
 function makeChapterMeta(id: string, position: number, title = `Глава ${position + 1}`): ChapterMeta {
   return {
@@ -326,270 +317,133 @@ describe('convertDraftSceneToChapter', () => {
     makeChapterMeta('c1', 0, 'Глава 1'),
     makeChapterMeta('c2', 1, 'Глава 2'),
   ];
+  // Ответ convert_draft_scene: глава с тем, что прислал клиент, и текстом сцены.
+  const server = (scene: DraftScene) => mockRpc.mockImplementationOnce(async (_name: string, args: Record<string, never>) => ({
+    data: {
+      ...makeChapterMeta(args.p_chapter_id, args.p_position, args.p_title),
+      content: scene.content, words: args.p_words, updated_at: 'с сервера',
+    },
+    error: null,
+  }));
+  const sent = () => mockRpc.mock.lastCall as [string, Record<string, unknown>];
+  const shape = (list: ChapterMeta[]) => list.map((c) => ({ id: c.id, title: c.title, position: c.position }));
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+  beforeEach(() => { vi.resetAllMocks(); });
 
-  it('превращает черновик в главу в конце книги и удаляет черновик', async () => {
+  it('превращает черновик в главу в конце книги одним запросом', async () => {
     const scene = makeDraftScene();
-    const createdChapter: Chapter = {
-      ...makeChapterMeta('c3', 2, scene.title),
-      content: scene.content,
-      words: 7,
-    };
-    mockCreateChapter.mockResolvedValueOnce(createdChapter);
-    mockRepoDelete.mockResolvedValueOnce(undefined);
+    server(scene);
 
     const result = await convertDraftSceneToChapter(scene, existing, { mode: 'end' });
 
-    expect(mockCreateChapter).toHaveBeenCalledWith('book-1', 'user-1', {
-      title: 'Ночной разговор на мосту',
-      content: '<p>Туман поднимался над рекой.</p><p>Шаги затихли вдали.</p>',
-      words: 7,
-      position: 2,
-    });
-    expect(mockReorderChapters).not.toHaveBeenCalled();
-    expect(mockSceneDelete).toHaveBeenCalledWith('draft-1');
-    expect(result.chapter.id).toBe('c3');
-    expect(result.nextChapters.map((c) => c.id)).toEqual(['c1', 'c2', 'c3']);
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(sent()).toEqual(['convert_draft_scene', {
+      p_scene_id: 'draft-1',
+      p_scene_updated_at: scene.updated_at,
+      p_chapter_id: result.chapter.id,
+      p_title: 'Ночной разговор на мосту',
+      p_words: 7,
+      p_position: 2,
+      p_positions: [],
+      p_titles: [],
+    }]);
+    expect(mockSceneDelete).not.toHaveBeenCalled(); // сцену удаляет сама функция базы
+    expect(result.chapter.content).toBe(scene.content);
+    expect(result.nextChapters.map((c) => c.id)).toEqual(['c1', 'c2', result.chapter.id]);
+    expect(result.nextChapters[2].updated_at).toBe('с сервера');
+    expect(result.nextChapters[2]).not.toHaveProperty('content');
   });
 
-  it('превращает черновик с пустым названием в регулярную главу и перенумеровывает последующие главы', async () => {
-    const scene = makeDraftScene({ title: '   ' });
-    const createdChapter: Chapter = {
-      ...makeChapterMeta('c-new', 1, 'Глава 2'),
-      content: scene.content,
-      words: 7,
-    };
-    mockCreateChapter.mockResolvedValueOnce(createdChapter);
-    mockReorderChapters.mockResolvedValueOnce(undefined);
-    mockRenumberChapters.mockResolvedValueOnce(undefined);
-    mockRepoDelete.mockResolvedValueOnce(undefined);
+  it.each(['   ', 'Сцена 1'])('название «%s» даёт «Глава 2» после первой и сдвигает следующие', async (title) => {
+    const scene = makeDraftScene({ title });
+    server(scene);
 
-    const result = await convertDraftSceneToChapter(scene, existing, {
-      mode: 'after',
-      afterChapterId: 'c1',
-    });
+    const result = await convertDraftSceneToChapter(scene, existing, { mode: 'after', afterChapterId: 'c1' });
 
-    expect(mockCreateChapter).toHaveBeenCalledWith('book-1', 'user-1', {
-      title: 'Глава 2',
-      content: scene.content,
-      words: 7,
-      position: 1,
+    expect(sent()[1]).toMatchObject({
+      p_title: 'Глава 2',
+      p_position: 1,
+      p_positions: [{ id: 'c2', position: 2 }],
+      p_titles: [{ id: 'c2', title: 'Глава 3' }],
     });
-    expect(mockReorderChapters).toHaveBeenCalledWith([{ id: 'c2', position: 2 }]);
-    expect(mockRenumberChapters).toHaveBeenCalledWith([
-      { id: 'c2', title: 'Глава 3', book_id: 'book-1', user_id: 'user-1' },
-    ]);
-    expect(mockSceneDelete).toHaveBeenCalledWith('draft-1');
-    expect(result.nextChapters.map((c) => ({ id: c.id, title: c.title, position: c.position }))).toEqual([
+    expect(result.chapter.title).toBe('Глава 2');
+    expect(shape(result.nextChapters)).toEqual([
       { id: 'c1', title: 'Глава 1', position: 0 },
-      { id: 'c-new', title: 'Глава 2', position: 1 },
+      { id: result.chapter.id, title: 'Глава 2', position: 1 },
       { id: 'c2', title: 'Глава 3', position: 2 },
     ]);
   });
 
-  it('конвертация черновика с названием «Сцена 1» дает регулярную «Глава 2» при вставке после «Глава 1»', async () => {
-    const scene = makeDraftScene({ id: 'draft-s1', title: 'Сцена 1' });
-    const createdChapter: Chapter = {
-      ...makeChapterMeta('c-after-1', 1, 'Глава 2'),
-      content: scene.content,
-      words: 7,
-    };
-    mockCreateChapter.mockResolvedValueOnce(createdChapter);
-    mockReorderChapters.mockResolvedValueOnce(undefined);
-    mockRenumberChapters.mockResolvedValueOnce(undefined);
-    mockRepoDelete.mockResolvedValueOnce(undefined);
-
-    const result = await convertDraftSceneToChapter(scene, existing, {
-      mode: 'after',
-      afterChapterId: 'c1',
-    });
-
-    expect(mockCreateChapter).toHaveBeenCalledWith('book-1', 'user-1', {
-      title: 'Глава 2',
-      content: scene.content,
-      words: 7,
-      position: 1,
-    });
-    expect(result.chapter.title).toBe('Глава 2');
-    expect(mockRenumberChapters).toHaveBeenCalledWith([
-      { id: 'c2', title: 'Глава 3', book_id: 'book-1', user_id: 'user-1' },
-    ]);
-    expect(result.nextChapters.map((c) => c.title)).toEqual(['Глава 1', 'Глава 2', 'Глава 3']);
+  it('несколько дефолтных черновиков подряд становятся «Глава 1», «Глава 2», «Глава 3»', async () => {
+    let chapters: ChapterMeta[] = [];
+    for (const [i, title] of ['Сцена 1', 'Сцена 2', 'Сцена'].entries()) {
+      const scene = makeDraftScene({ id: `draft-${i}`, title });
+      server(scene);
+      ({ nextChapters: chapters } = await convertDraftSceneToChapter(scene, chapters, { mode: 'end' }));
+      expect(sent()[1]).toMatchObject({ p_title: `Глава ${i + 1}`, p_position: i });
+    }
+    expect(chapters.map((c) => c.title)).toEqual(['Глава 1', 'Глава 2', 'Глава 3']);
   });
 
-  it('последовательная конвертация нескольких дефолтных черновиков создает главы «Глава 1», «Глава 2», без дублирования «Сцена 1»', async () => {
-    // 1. Первая сцена конвертируется в пустую книгу
-    const sceneA = makeDraftScene({ id: 'draft-a', title: 'Сцена 1' });
-    const chapterA: Chapter = {
-      ...makeChapterMeta('ch-a', 0, 'Глава 1'),
-      content: sceneA.content,
-      words: 5,
-    };
-    mockCreateChapter.mockResolvedValueOnce(chapterA);
-    mockRepoDelete.mockResolvedValueOnce(undefined);
-
-    const step1 = await convertDraftSceneToChapter(sceneA, [], { mode: 'end' });
-    expect(mockCreateChapter).toHaveBeenLastCalledWith('book-1', 'user-1', {
-      title: 'Глава 1',
-      content: sceneA.content,
-      words: 7,
-      position: 0,
-    });
-    expect(step1.chapter.title).toBe('Глава 1');
-    expect(step1.nextChapters.map((c) => c.title)).toEqual(['Глава 1']);
-
-    // 2. Вторая дефолтная сцена «Сцена 2» конвертируется в конец книги
-    const sceneB = makeDraftScene({ id: 'draft-b', title: 'Сцена 2' });
-    const chapterB: Chapter = {
-      ...makeChapterMeta('ch-b', 1, 'Глава 2'),
-      content: sceneB.content,
-      words: 5,
-    };
-    mockCreateChapter.mockResolvedValueOnce(chapterB);
-    mockRepoDelete.mockResolvedValueOnce(undefined);
-
-    const step2 = await convertDraftSceneToChapter(sceneB, step1.nextChapters, { mode: 'end' });
-    expect(mockCreateChapter).toHaveBeenLastCalledWith('book-1', 'user-1', {
-      title: 'Глава 2',
-      content: sceneB.content,
-      words: 7,
-      position: 1,
-    });
-    expect(step2.chapter.title).toBe('Глава 2');
-    expect(step2.nextChapters.map((c) => c.title)).toEqual(['Глава 1', 'Глава 2']);
-
-    // 3. Третья дефолтная сцена без номера «Сцена» конвертируется в конец
-    const sceneC = makeDraftScene({ id: 'draft-c', title: 'Сцена' });
-    const chapterC: Chapter = {
-      ...makeChapterMeta('ch-c', 2, 'Глава 3'),
-      content: sceneC.content,
-      words: 5,
-    };
-    mockCreateChapter.mockResolvedValueOnce(chapterC);
-    mockRepoDelete.mockResolvedValueOnce(undefined);
-
-    const step3 = await convertDraftSceneToChapter(sceneC, step2.nextChapters, { mode: 'end' });
-    expect(mockCreateChapter).toHaveBeenLastCalledWith('book-1', 'user-1', {
-      title: 'Глава 3',
-      content: sceneC.content,
-      words: 7,
-      position: 2,
-    });
-    expect(step3.chapter.title).toBe('Глава 3');
-    expect(step3.nextChapters.map((c) => c.title)).toEqual(['Глава 1', 'Глава 2', 'Глава 3']);
-  });
-
-  it('не удаляет черновик при ошибке создания главы', async () => {
-    const scene = makeDraftScene();
-    mockCreateChapter.mockRejectedValueOnce(new Error('DB failure'));
-
-    await expect(
-      convertDraftSceneToChapter(scene, existing, { mode: 'end' }),
-    ).rejects.toThrow('DB failure');
-    expect(mockSceneDelete).not.toHaveBeenCalled();
-  });
-
-  it('автоматически синхронизирует сквозную нумерацию глав при вставке нумерованной главы в начало', async () => {
+  it('нумерованная глава в начало сдвигает нумерацию остальных', async () => {
     const scene = makeDraftScene({ title: 'Глава 1. Новое начало' });
-    const createdChapter: Chapter = {
-      ...makeChapterMeta('c0', 0, 'Глава 1. Новое начало'),
-      content: scene.content,
-      words: 7,
-    };
-    mockCreateChapter.mockResolvedValueOnce(createdChapter);
-    mockReorderChapters.mockResolvedValueOnce(undefined);
-    mockRenumberChapters.mockResolvedValueOnce(undefined);
-    mockRepoDelete.mockResolvedValueOnce(undefined);
+    server(scene);
 
     const result = await convertDraftSceneToChapter(scene, existing, { mode: 'start' });
 
-    expect(mockReorderChapters).toHaveBeenCalledWith([
-      { id: 'c1', position: 1 },
-      { id: 'c2', position: 2 },
-    ]);
-    expect(mockRenumberChapters).toHaveBeenCalledWith([
-      { id: 'c1', title: 'Глава 2', book_id: 'book-1', user_id: 'user-1' },
-      { id: 'c2', title: 'Глава 3', book_id: 'book-1', user_id: 'user-1' },
-    ]);
-    expect(result.nextChapters.map((c) => ({ id: c.id, title: c.title, position: c.position }))).toEqual([
-      { id: 'c0', title: 'Глава 1. Новое начало', position: 0 },
+    expect(sent()[1]).toMatchObject({
+      p_positions: [{ id: 'c1', position: 1 }, { id: 'c2', position: 2 }],
+      p_titles: [{ id: 'c1', title: 'Глава 2' }, { id: 'c2', title: 'Глава 3' }],
+    });
+    expect(shape(result.nextChapters)).toEqual([
+      { id: result.chapter.id, title: 'Глава 1. Новое начало', position: 0 },
       { id: 'c1', title: 'Глава 2', position: 1 },
       { id: 'c2', title: 'Глава 3', position: 2 },
     ]);
   });
+
+  it('ошибка сервера доходит до вызывающего', async () => {
+    mockRpc.mockResolvedValueOnce({ data: null, error: new Error('DB failure') });
+    await expect(convertDraftSceneToChapter(makeDraftScene(), existing, { mode: 'end' })).rejects.toThrow('DB failure');
+  });
+
+  it('сцену всё время меняют: после трёх попыток отказ, а не бесконечный повтор', async () => {
+    mockRpc.mockResolvedValue({ data: null, error: null });
+    mockServerScene.mockResolvedValue({ data: makeDraftScene({ updated_at: 'новее' }), error: null });
+    await expect(convertDraftSceneToChapter(makeDraftScene(), existing, { mode: 'end' })).rejects.toThrow('меняют прямо сейчас');
+    expect(mockRpc).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('insertDraftSceneIntoChapter', () => {
+  const scene = makeDraftScene({ content: '<p>Дополнительная сцена из четырёх слов</p>' });
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    mockGetChapterContent.mockResolvedValue({ id: 'c1', content: '<p>Исходный текст главы</p>', updated_at: 'v7' });
   });
 
-  it('дописывает текст черновика в конец существующей главы, пересчитывает слова и удаляет черновик', async () => {
-    const scene = makeDraftScene({
-      content: '<p>Дополнительная сцена из четырёх слов</p>',
-      words: 5,
+  it.each([
+    ['end', '<p>Исходный текст главы</p><p>Дополнительная сцена из четырёх слов</p>'],
+    ['start', '<p>Дополнительная сцена из четырёх слов</p><p>Исходный текст главы</p>'],
+  ] as const)('вставка в %s: текст, слова и проверенные версии уходят одним запросом', async (position, content) => {
+    const updated = { ...makeChapterMeta('c1', 0), content, words: 8 };
+    mockRpc.mockResolvedValueOnce({ data: updated, error: null });
+
+    expect(await insertDraftSceneIntoChapter(scene, 'c1', position)).toEqual(updated);
+    expect(mockRpc).toHaveBeenCalledExactlyOnceWith('insert_draft_scene', {
+      p_scene_id: 'draft-1',
+      p_scene_updated_at: scene.updated_at,
+      p_chapter_id: 'c1',
+      p_chapter_updated_at: 'v7',
+      p_content: content,
+      p_words: 8,
     });
-    mockGetChapterContent.mockResolvedValueOnce({
-      id: 'c1',
-      content: '<p>Исходный текст главы</p>',
-      updated_at: 'v7',
-    });
-    const updatedChapter: Chapter = {
-      ...makeChapterMeta('c1', 0, 'Глава 1'),
-      content: '<p>Исходный текст главы</p><p>Дополнительная сцена из четырёх слов</p>',
-      words: 8,
-    };
-    mockUpdateChapter.mockResolvedValueOnce(updatedChapter);
-    mockRepoDelete.mockResolvedValueOnce(undefined);
-
-    const res = await insertDraftSceneIntoChapter(scene, 'c1', 'end');
-
-    expect(mockGetChapterContent).toHaveBeenCalledWith('c1');
-    expect(mockUpdateChapter).toHaveBeenCalledWith('c1', {
-      content: '<p>Исходный текст главы</p><p>Дополнительная сцена из четырёх слов</p>',
-      words: 8,
-    }, 'v7');
-    expect(mockSceneDelete).toHaveBeenCalledWith('draft-1');
-    expect(res).toEqual(updatedChapter);
-  });
-
-  it('вставляет текст черновика в начало главы', async () => {
-    const scene = makeDraftScene({
-      content: '<p>Эпиграф сцены</p>',
-      words: 2,
-    });
-    mockGetChapterContent.mockResolvedValueOnce({
-      id: 'c1',
-      content: '<p>Основной текст</p>',
-      updated_at: 'v8',
-    });
-    const updatedChapter: Chapter = {
-      ...makeChapterMeta('c1', 0, 'Глава 1'),
-      content: '<p>Эпиграф сцены</p><p>Основной текст</p>',
-      words: 4,
-    };
-    mockUpdateChapter.mockResolvedValueOnce(updatedChapter);
-    mockRepoDelete.mockResolvedValueOnce(undefined);
-
-    await insertDraftSceneIntoChapter(scene, 'c1', 'start');
-
-    expect(mockUpdateChapter).toHaveBeenCalledWith('c1', {
-      content: '<p>Эпиграф сцены</p><p>Основной текст</p>',
-      words: 4,
-    }, 'v8');
-    expect(mockSceneDelete).toHaveBeenCalledWith('draft-1');
-  });
-
-  it('не удаляет черновик, если обновление главы упало с ошибкой', async () => {
-    const scene = makeDraftScene();
-    mockGetChapterContent.mockResolvedValueOnce({ id: 'c1', content: '<p>Текст</p>' });
-    mockUpdateChapter.mockRejectedValueOnce(new Error('Network error'));
-
-    await expect(insertDraftSceneIntoChapter(scene, 'c1', 'end')).rejects.toThrow('Network error');
     expect(mockSceneDelete).not.toHaveBeenCalled();
+  });
+
+  it('ошибка сервера доходит до вызывающего', async () => {
+    mockRpc.mockResolvedValueOnce({ data: null, error: new Error('Network error') });
+    await expect(insertDraftSceneIntoChapter(scene, 'c1', 'end')).rejects.toThrow('Network error');
   });
 });
 

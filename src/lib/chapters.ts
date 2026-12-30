@@ -362,9 +362,9 @@ export async function reorderChapters(updates: { id: string; position: number }[
   if (error) throw error;
 }
 
-export async function renumberChapters(updates: Array<{ id: string; title: string; book_id?: string; user_id?: string }>): Promise<void> {
+/** Новые названия нескольких глав: все или ни одного, иначе у глав остались бы одинаковые номера (B-77). */
+export async function renumberChapters(updates: Array<{ id: string; title: string }>): Promise<void> {
   if (updates.length === 0) return;
-  const results = await Promise.all(updates.map((u) => supabase.from('chapters').update({ title: u.title }).eq('id', u.id)));
-  const failed = results.find((r) => r.error);
-  if (failed?.error) throw failed.error;
+  const { error } = await supabase.rpc('rename_chapters', { updates: updates.map(({ id, title }) => ({ id, title })) });
+  if (error) throw error;
 }

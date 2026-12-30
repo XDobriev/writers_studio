@@ -1698,6 +1698,31 @@ export type Database = {
         Returns: undefined
       }
       reorder_chapters: { Args: { updates: Json }; Returns: undefined }
+      rename_chapters: { Args: { updates: Json }; Returns: undefined }
+      insert_draft_scene: {
+        Args: {
+          p_scene_id: string
+          p_scene_updated_at: string
+          p_chapter_id: string
+          p_chapter_updated_at: string
+          p_content: string
+          p_words: number
+        }
+        Returns: Database["public"]["Tables"]["chapters"]["Row"][]
+      }
+      convert_draft_scene: {
+        Args: {
+          p_scene_id: string
+          p_scene_updated_at: string
+          p_chapter_id: string
+          p_title: string
+          p_words: number
+          p_position: number
+          p_positions: Json
+          p_titles: Json
+        }
+        Returns: Database["public"]["Tables"]["chapters"]["Row"][]
+      }
       reorder_notes: { Args: { updates: Json }; Returns: undefined }
       reorder_timeline_events: { Args: { updates: Json }; Returns: undefined }
       schedule_annual_pro_renewal: {

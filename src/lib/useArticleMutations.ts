@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react';
 import {
-  articleCategories, resolveCategory, updateArticle,
+  articleCategories, renameCategory, resolveCategory,
   type Article, type ArticlePatch, type ArticlePayload,
 } from './encyclopedia';
 import { articlesAdapter, articlesMutations } from './offlineAdapters';
@@ -95,7 +95,7 @@ export function useArticleMutations({
     await articlesMutations.batch(
       env,
       list.filter((a) => a.category === from).map((a) => ({ id: a.id, patch: { category: name } })),
-      { send: async (changes) => { await Promise.all(changes.map((c) => updateArticle(c.id, c.patch))); } },
+      { send: () => renameCategory(env.bookId, from, name) },
     );
     return name;
   }, [env, articles]);
