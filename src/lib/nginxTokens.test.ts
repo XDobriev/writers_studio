@@ -75,7 +75,7 @@ describe('nginx: токены в адресах', () => {
       expect(report(path), path).toMatch(/^; report-uri https:\/\/\S+sentry\.io\//);
       expect(policy(path), path).toBe('strict-origin-when-cross-origin');
     }
-    expect(conf).toContain('add_header Content-Security-Policy "$as_csp$as_csp_frame_ancestors$as_csp_report" always;');
+    expect(conf).toContain('add_header Content-Security-Policy "$as_csp$as_metrika_frame$as_csp_report" always;');
     expect(conf).toContain('add_header Referrer-Policy $as_referrer_policy always;');
   });
 });

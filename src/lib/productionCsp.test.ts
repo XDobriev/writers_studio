@@ -6,28 +6,6 @@ const policies = productionCsp();
 const directive = (csp: string, name: string) =>
   csp.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name} `)) ?? '';
 
-const nginxConf = fs.readFileSync('deploy/nginx.conf', 'utf8').replace(/\r\n/g, '\n');
-const app = fs.readFileSync('src/App.tsx', 'utf8');
-const sitemap = fs.readFileSync('scripts/generate-sitemap.mjs', 'utf8');
-const inSitemap = (path: string) => sitemap.includes(`loc: '${path}'`);
-const appRoutes = [...app.matchAll(/<Route path="([^"]+)"/g)]
-  .map((m) => m[1])
-  .filter((path) => path !== '*')
-  .map((path) => path.replace(/:\w+/g, 'a1b2-c3'));
-
-function nginxMap(name: string): (input: string) => string {
-  const block = nginxConf.match(new RegExp(`map \\$\\w+ \\$${name} \\{\\n([\\s\\S]*?)\\n\\}`));
-  if (!block) throw new Error(`В deploy/nginx.conf нет map $${name}`);
-  const rules = [...block[1].matchAll(/^\s*(?:"(~\*?)([^"]*)"|(default))\s+"([^"]*)";/gm)];
-  return (input) => {
-    for (const [, kind, pattern, isDefault, value] of rules) {
-      if (isDefault) continue;
-      if (new RegExp(pattern, kind === '~*' ? 'i' : '').test(input)) return value;
-    }
-    return rules.find((rule) => rule[3])?.[4] ?? '';
-  };
-}
-
 describe('боевой CSP', () => {
   it('читается из обоих конфигов', () => {
     expect(policies.map(([host]) => host)).toEqual(['nginx', 'vercel']);
@@ -51,53 +29,62 @@ describe('боевой CSP', () => {
   });
 });
 
-// Карты кликов, ссылок и скроллинга Яндекс.Метрики открывают публичные страницы во фрейме.
-// Приватные разделы приложения (всё вне sitemap и /demo) и адреса с токенами не должны
-// встраиваться никуда, кроме 'self'. Сверка с App.tsx не даст забыть новый приватный маршрут.
-describe('nginx: карты Яндекс.Метрики (frame-ancestors и X-Frame-Options)', () => {
-  const frameAncestors = nginxMap('as_csp_frame_ancestors');
-  const xFrameOptions = nginxMap('as_x_frame_options');
-  const isFramableInMetrika = (path: string) =>
-    inSitemap(path) || path === '/demo' || path.startsWith('/demo/');
+// Карты кликов, ссылок и скроллинга Метрики открывают страницу сайта во фрейме. Можно это только
+// публичным страницам (sitemap) и /demo: остальное, включая ещё не придуманные маршруты, закрыто.
+describe('nginx: кто может показывать сайт в своём фрейме', () => {
+  const conf = fs.readFileSync('deploy/nginx.conf', 'utf8').replace(/\r\n/g, '\n');
+  const sitemap = fs.readFileSync('scripts/generate-sitemap.mjs', 'utf8');
+  const routes = [...fs.readFileSync('src/App.tsx', 'utf8').matchAll(/<Route path="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((path) => path !== '*')
+    .map((path) => path.replace(/:\w+/g, 'a1b2-c3'));
+  const isPublic = (path: string) => path === '/demo' || sitemap.includes(`loc: '${path}'`);
 
-  it('в заголовках server используются map-переменные фреймов', () => {
-    expect(nginxConf).toContain('add_header X-Frame-Options $as_x_frame_options always;');
-    expect(nginxConf).toContain('add_header Content-Security-Policy "$as_csp$as_csp_frame_ancestors$as_csp_report" always;');
+  const block = conf.match(/map \$request_uri \$as_metrika_frame \{\n([\s\S]*?)\n\}/)?.[1] ?? '';
+  const rules = [...block.matchAll(/^\s*"(~\*?)([^"]*)"\s+"([^"]*)";/gm)];
+  /** Кому, кроме самого сайта, можно показать адрес во фрейме. */
+  const framedBy = (requestUri: string) => {
+    const rule = rules.find(([, kind, pattern]) => new RegExp(pattern, kind === '~*' ? 'i' : '').test(requestUri));
+    return (rule?.[3] ?? '').split(' ').filter(Boolean);
+  };
+
+  it('по умолчанию закрыто, а X-Frame-Options снимается только вместе с разрешением', () => {
+    expect(rules).toHaveLength(2);
+    expect(block).toMatch(/^\s*default\s+"";$/m);
+    expect(conf).toMatch(/map \$as_metrika_frame \$as_x_frame_options \{\n\s*""\s+SAMEORIGIN;\n\s*default\s+"";\n\}/);
+    expect(conf).toMatch(/; frame-ancestors 'self'";\n\}/);
+    expect(conf).toContain('add_header X-Frame-Options $as_x_frame_options always;');
+    expect(conf).toContain('add_header Content-Security-Policy "$as_csp$as_metrika_frame$as_csp_report" always;');
   });
 
-  it.each(appRoutes)('маршрут %s: встраивание в карты Метрики только для публичных страниц и /demo', (path) => {
-    if (isFramableInMetrika(path)) {
-      expect(frameAncestors(path)).toContain("frame-ancestors 'self'");
-      expect(frameAncestors(path)).toContain('https://metrika.yandex.ru');
-      expect(frameAncestors(path)).toContain('https://webvisor.com');
-      expect(frameAncestors(path)).toContain('https://*.webvisor.com');
-      expect(xFrameOptions(path)).toBe('');
-    } else {
-      expect(frameAncestors(path)).toBe("; frame-ancestors 'self'");
-      expect(xFrameOptions(path)).toBe('SAMEORIGIN');
+  it.each(routes)('маршрут %s: карты Метрики — только для публичных страниц и /demo', (path) => {
+    const sources = framedBy(path);
+    if (!isPublic(path)) {
+      expect(sources).toEqual([]);
+      return;
+    }
+    expect(sources).toEqual(expect.arrayContaining([
+      'https://metrika.yandex.ru', 'https://metrika.yandex.com', 'https://metrica.yandex.com',
+      'https://webvisor.com', 'https://*.webvisor.com',
+    ]));
+    // Только https и только домены Метрики и Вебвизора.
+    for (const source of sources) {
+      expect(source).toMatch(/^https:\/\/(?:(?:metrika|metrica|metr|analytics)\.(?:yandex(?:\.(?:ru|by|kz|uz|com|com\.tr))?|ya\.ru)|(?:\*\.)?webvisor\.com)$/);
     }
   });
 
-  it.each([
-    '/?utm_source=ig&utm_medium=social',
-    '/avtorskiy-list?utm_source=tg',
-    '/demo?utm_source=ig',
-  ])('публичный адрес с UTM %s открывается в картах Метрики', (path) => {
-    expect(frameAncestors(path)).toContain('https://metrika.yandex.ru');
-    expect(xFrameOptions(path)).toBe('');
-  });
+  it.each(['/?utm_source=ig&utm_medium=social', '/avtorskiy-list?utm_source=tg', '/demo?view=map'])(
+    'публичный адрес с параметрами %s открывается в картах', (path) => {
+      expect(framedBy(path)).toContain('https://metrika.yandex.ru');
+    });
 
   it.each([
-    '/Login',
-    '/sb/rest/v1/books',
-    '/reset-password?token_hash=abc',
-    '/unsubscribe?token=abc',
-    '/confirm-email?token=abc',
-    '/?token=secret',
-    '/demo?hash=secret',
-    '/avtorskiy-list?access_token=secret',
-  ])('служебный, приватный или токенный адрес %s закрыт от встраивания', (path) => {
-    expect(frameAncestors(path)).toBe("; frame-ancestors 'self'");
-    expect(xFrameOptions(path)).toBe('SAMEORIGIN');
+    '/Login', '/sb/rest/v1/books', '/sb-health', '/nonexistent',
+    // $request_uri не раскодирован: по этим адресам nginx отдаст вход и книги.
+    '/%62ooks/a1b2-c3', '//login', '/demo/../login', '/demo/%2e%2e/login', '/./books',
+    '/reset-password?token_hash=abc', '/unsubscribe?token=abc', '/confirm-email?token=abc',
+    '/?token=secret', '/demo?hash=secret', '/avtorskiy-list?access_token=secret',
+  ])('служебный, приватный или токенный адрес %s закрыт', (path) => {
+    expect(framedBy(path)).toEqual([]);
   });
 });

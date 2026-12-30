@@ -67,6 +67,7 @@ describe('/programmy-dlya-pisateley', () => {
     ]) {
       expect(readFileSync(resolve(process.cwd(), file), 'utf8'), file).toContain('/programmy-dlya-pisateley');
     }
-    expect(readFileSync(resolve(process.cwd(), 'deploy/nginx.conf'), 'utf8').match(/programmy-dlya-pisateley/g)).toHaveLength(2);
+    // Маршрут, редирект с .html и карты Метрики во фрейме.
+    expect(readFileSync(resolve(process.cwd(), 'deploy/nginx.conf'), 'utf8').match(/programmy-dlya-pisateley/g)).toHaveLength(3);
   });
 });
