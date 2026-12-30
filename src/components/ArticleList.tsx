@@ -1,5 +1,6 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CATEGORY_MAX, resolveCategory, type Article, type CategoryFilter } from '../lib/encyclopedia';
+import { isFocusLost, returnToText } from '../lib/useModalFocus';
 import { Icon } from './Icon';
 
 interface ArticleListProps {
@@ -28,6 +29,14 @@ export function ArticleList({
   // Кнопка «Сбросить» исчезает вместе с фокусом: он переходит на «Все», а без категорий — в поиск.
   const allRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Форма переименования исчезает вместе с фокусом: он возвращается на кнопку, которая её открыла.
+  const renameRef = useRef<HTMLButtonElement>(null);
+  const renameDoneRef = useRef(false);
+  useEffect(() => {
+    if (renaming || !renameDoneRef.current) return;
+    renameDoneRef.current = false;
+    if (renameRef.current && isFocusLost(renameRef.current)) returnToText(renameRef.current);
+  }, [renaming]);
   const chip = (label: string, value: CategoryFilter, on: boolean) => (
     <button
       key={`${value.kind}:${label}`}
@@ -62,16 +71,18 @@ export function ArticleList({
             {hasUncategorized && chip('Без категории', NONE, filter.kind === 'none')}
           </div>
         )}
-        {selected && onRenameCategory && (renaming === selected ? (
+        {/* Форма не зависит от фильтра: на время записи прежней категории в списке уже нет, а набранное должно дождаться ответа. */}
+        {onRenameCategory && (renaming !== null ? (
           <RenameCategory
-            key={selected}
-            name={selected}
-            others={categories.filter((c) => c !== selected)}
-            onDone={() => setRenaming(null)}
-            onRename={(to) => onRenameCategory(selected, to)}
+            key={renaming}
+            name={renaming}
+            gone={!categories.includes(renaming)}
+            others={categories.filter((c) => c !== renaming)}
+            onDone={() => { renameDoneRef.current = true; setRenaming(null); }}
+            onRename={(to) => onRenameCategory(renaming, to)}
           />
-        ) : (
-          <button type="button" className="en-link" aria-label="Переименовать категорию" onClick={() => setRenaming(selected)}>
+        ) : selected && (
+          <button ref={renameRef} type="button" className="en-link" aria-label="Переименовать категорию" onClick={() => setRenaming(selected)}>
             <Icon name="pencil" size={12} /> Переименовать «{selected}»
           </button>
         ))}
@@ -79,7 +90,7 @@ export function ArticleList({
       {articles.length === 0 ? (
         <div className="en-none">
           <p>Ничего не найдено</p>
-          <button type="button" className="btn btn--ghost" onClick={() => { (allRef.current ?? searchRef.current)?.focus(); onQuery(''); onFilter(ALL); }}>Сбросить</button>
+          <button type="button" className="btn btn--ghost" onClick={() => { (allRef.current ?? searchRef.current)?.focus(); setRenaming(null); onQuery(''); onFilter(ALL); }}>Сбросить</button>
         </div>
       ) : (
         <ul className="en-rows" aria-label="Статьи">
@@ -103,32 +114,41 @@ export function ArticleList({
   );
 }
 
-function RenameCategory({ name, others, onRename, onDone }: {
+function RenameCategory({ name, gone, others, onRename, onDone }: {
   name: string;
+  /** Такой категории больше нет: последнюю её статью перенесли в другую. */
+  gone: boolean;
   others: string[];
   onRename: (to: string) => Promise<void>;
   onDone: () => void;
 }) {
   const [value, setValue] = useState(name);
   const [busy, setBusy] = useState(false);
+  const fieldRef = useRef<HTMLInputElement>(null);
   const target = resolveCategory(value, others);
   const merges = target !== null && others.includes(target);
+  // Переименовывать нечего — форма закрывается. После «Готово» категории нет и во время записи, и на миг после отказа: тогда ждём.
+  const triedRef = useRef(false);
+  useEffect(() => { if (gone && !triedRef.current) onDone(); }, [gone, onDone]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !target) return;
     setBusy(true);
+    triedRef.current = true;
     try {
       await onRename(value);
       onDone();
     } catch {
       setBusy(false); // причину показывает страница, поле остаётся с набранным
+      if (isFocusLost(fieldRef.current)) fieldRef.current?.focus(); // «Готово» на время записи отключалось
     }
   };
 
   return (
     <form className="en-rename" onSubmit={(e) => { void submit(e); }}>
       <input
+        ref={fieldRef}
         className="input input--sm"
         value={value}
         maxLength={CATEGORY_MAX}
@@ -137,7 +157,7 @@ function RenameCategory({ name, others, onRename, onDone }: {
         aria-label="Новое название категории"
         autoFocus
       />
-      {merges && <p className="en-hint" role="status">Категория «{target}» уже есть: статьи объединятся.</p>}
+      {merges && !busy && <p className="en-hint" role="status">Категория «{target}» уже есть: статьи объединятся.</p>}
       <div className="en-rename__act">
         <button type="button" className="btn btn--ghost btn--sm" onClick={onDone}>Отмена</button>
         <button type="submit" className="btn btn--primary btn--sm" disabled={busy || !target}>Готово</button>
