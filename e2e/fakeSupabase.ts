@@ -7,10 +7,10 @@ import type { BrowserContext } from '@playwright/test';
 type Row = Record<string, unknown>;
 export type Tables = Record<string, Row[]>;
 
-export const USER_ID = '00000000-0000-4000-8000-000000000001';
+const USER_ID = '00000000-0000-4000-8000-000000000001';
 export const BOOK_ID = '00000000-0000-4000-8000-00000000b001';
 export const CHAPTER_ID = '00000000-0000-4000-8000-00000000c001';
-export const SECOND_CHAPTER_ID = '00000000-0000-4000-8000-00000000c002';
+const SECOND_CHAPTER_ID = '00000000-0000-4000-8000-00000000c002';
 
 const NOW = '2026-12-01T10:00:00.000Z';
 const user = {

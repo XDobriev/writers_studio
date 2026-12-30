@@ -774,9 +774,10 @@ export function WorldMap({
       {/* ── Canvas ── */}
       <div
         ref={containerRef}
+        className="map-canvas"
         // touchAction: иначе через несколько пикселей браузер забирает жест себе (pointercancel),
         // и на телефоне карта и метки не двигаются за пальцем.
-        style={{ flex: 1, overflow: 'hidden', position: 'relative', outline: 'none', touchAction: 'none', cursor: mode === 'connect' ? 'crosshair' : mode === 'stamp' ? 'cell' : pendingPlaceId ? 'cell' : 'default' }}
+        style={{ flex: 1, overflow: 'hidden', position: 'relative', touchAction: 'none', cursor: mode === 'connect' ? 'crosshair' : mode === 'stamp' ? 'cell' : pendingPlaceId ? 'cell' : 'default' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

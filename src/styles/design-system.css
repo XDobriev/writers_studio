@@ -523,6 +523,8 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
 .editor-toolbar__formatting { grid-column: 2; grid-row: 1; min-width: 0; position: relative; }
 .map-tb { justify-content: space-between; gap: 8px; }
 .map-tb__grp { display: flex; align-items: center; gap: 8px; }
+/* Фокус сюда ставит только программа, когда закрылась карточка: рамка вокруг всей карты ничего не говорит. */
+.map-canvas:focus { outline: none; }
 .editor-toolbar__formatting > .tb { height: auto; border-bottom: 0; }
 .editor-toolbar__formatting::after {
   content: '';
