@@ -78,6 +78,32 @@ it('телефон: после удаления из деталей фокус �
   expect(document.activeElement?.textContent).toContain('Шторм');
 });
 
+it('вопрос называет событие, а без названия — начало описания', async () => {
+  Object.assign(store.events[1], { title: ' ', description: 'Ветер сорвал крышу.' });
+  Object.assign(store.events[2], { title: '' });
+  mount(false);
+  const question = () => document.querySelector('[role="alertdialog"] .dialog__message')?.textContent;
+  await click(trash()[0]);
+  expect(question()).toBe('Удалить событие «Пожар»?\nЭто действие нельзя отменить.');
+  await click([...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button')].find((b) => b.textContent === 'Отмена')!);
+  await click(trash()[1]);
+  expect(question()).toContain('Удалить событие «Ветер сорвал крышу.»?');
+  await click([...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button')].find((b) => b.textContent === 'Отмена')!);
+  await click(trash()[2]);
+  expect(question()).toContain('Удалить событие?');
+  expect(store.events).toHaveLength(3);
+});
+
+it.each([false, true])('описание события видно целиком, а не две строки (телефон: %s)', async (isMobile) => {
+  const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+    .mockImplementation(function (this: HTMLElement) { return this instanceof HTMLTextAreaElement ? this.value.length : 0; });
+  Object.assign(store.events[0], { description: 'а'.repeat(161) });
+  mount(isMobile);
+  if (isMobile) await click(host.querySelector<HTMLElement>('.tl-summary')!);
+  expect(host.querySelector<HTMLElement>('.tl-event-desc')!.style.height).toBe('161px');
+  height.mockRestore();
+});
+
 it('пустой слой: после «Сбросить фильтр» фокус на «все»', async () => {
   mount(false);
   const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;

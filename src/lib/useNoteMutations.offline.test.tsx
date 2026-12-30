@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { DragEndEvent } from '@dnd-kit/core';
 import type { Note } from './notes';
 
 const createNoteMock = vi.fn();
@@ -18,6 +19,7 @@ vi.mock('./notes', async (orig) => ({
 }));
 
 import { useNoteMutations } from './useNoteMutations';
+import { useErrorState } from './useErrorState';
 import { QUERY_KEYS } from './queries';
 import { clearOfflineStore, getOutboxItem } from './offlineStore';
 import { offlineNotes } from './offlineEntities';
@@ -27,9 +29,14 @@ let container: HTMLDivElement;
 let qc: QueryClient;
 let api: ReturnType<typeof useNoteMutations>;
 const setErrorMock = vi.fn();
+let shown: string | null;
+let pageError: (message: string) => void;
 
 function Harness() {
-  api = useNoteMutations({ bookId: 'b1', userId: 'u1', setError: setErrorMock });
+  const state = useErrorState();
+  shown = state.error;
+  pageError = state.setError;
+  api = useNoteMutations({ bookId: 'b1', userId: 'u1', setError: (m, source) => { setErrorMock(m); state.setError(m, source); }, clearFailure: state.clearFailure });
   return null;
 }
 
@@ -126,5 +133,34 @@ describe('useNoteMutations (офлайн)', () => {
     createNoteMock.mockRejectedValueOnce({ code: '42501', message: 'new row violates row-level security policy' });
     await act(async () => { await api.onAdd('idea', 'Мысль'); });
     expect(setErrorMock).toHaveBeenLastCalledWith(expect.stringContaining('Нет доступа к этим данным'));
+  });
+
+  const list = () => qc.getQueryData<Note[]>(QUERY_KEYS.notes('b1'))!;
+  it.each([
+    ['добавить', () => api.onAdd('idea', 'Мысль')],
+    ['изменить', () => api.onUpdate('srv-note-1', 'idea', 'Другой текст')],
+    ['удалить', async () => api.onDelete('srv-note-1')],
+    ['переставить', () => api.onReorder([...list(), { ...list()[0], id: 'srv-note-2' }], { active: { id: 'srv-note-1' }, over: { id: 'srv-note-2' } } as DragEndEvent)],
+  ])('%s: новая попытка снимает прошлое «не сохранилась», но не уведомление, где искать сохранённый текст', async (_, attempt) => {
+    setOnline(true);
+    updateNoteMock.mockRejectedValueOnce(Object.assign(new Error('timeout'), { code: '57014' }));
+    await act(async () => { await api.onUpdate('srv-note-1', 'idea', 'Правка'); });
+    expect(shown).not.toBeNull();
+    setOnline(false);
+    await act(async () => { await attempt(); });
+    expect(shown).toBeNull();
+    setOnline(true); // без сети любое сообщение страницы читалось бы «нет соединения»
+    act(() => pageError('Текст сохранён свободной сценой «Копия»'));
+    setOnline(false);
+    await act(async () => { await attempt(); });
+    expect(shown).toContain('Копия');
+  });
+
+  it('пустая заметка — не попытка: сообщение о прошлой остаётся', async () => {
+    setOnline(true);
+    updateNoteMock.mockRejectedValueOnce(Object.assign(new Error('timeout'), { code: '57014' }));
+    await act(async () => { await api.onUpdate('srv-note-1', 'idea', 'Правка'); });
+    await act(async () => { await api.onAdd('idea', '  '); });
+    expect(shown).not.toBeNull();
   });
 });

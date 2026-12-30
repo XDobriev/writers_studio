@@ -5,10 +5,11 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-const { onCreate, onDeleteConnection, data, screen } = vi.hoisted(() => ({
+const { onCreate, onDeleteConnection, onDeleteConfirmed, data, screen } = vi.hoisted(() => ({
   screen: { isMobile: false, isNarrow: false },
   onCreate: vi.fn(),
   onDeleteConnection: vi.fn(async (_id: string) => {}),
+  onDeleteConfirmed: vi.fn(async (_id: string) => {}),
   data: { stamps: [] as Record<string, unknown>[], locations: [] as Record<string, unknown>[], connections: [] as Record<string, unknown>[] },
 }));
 
@@ -25,7 +26,7 @@ vi.mock('../lib/queries', () => {
   };
 });
 vi.mock('../lib/useLocationChapters', () => ({ useLocationChapters: () => ({ byLocation: new Map(), isPending: false }) }));
-vi.mock('../lib/useMapMutations', () => ({ useMapMutations: () => ({ onCreate, onDeleteConnection }) }));
+vi.mock('../lib/useMapMutations', () => ({ useMapMutations: () => ({ onCreate, onDeleteConnection, onDeleteConfirmed }) }));
 vi.mock('../components/Chrome', () => ({
   WithMode: (p: { children: ReactNode }) => createElement('div', null, p.children),
   Sidebar: () => null,
@@ -44,14 +45,15 @@ beforeAll(() => {
   // В jsdom размеров нет: без них масштаб холста нулевой и клик не переводится в доли.
   Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1600, height: 900 }) as DOMRect;
 });
+const render = () => act(() => {
+  root.render(createElement(MemoryRouter, { initialEntries: ['/books/b/map'] },
+    createElement(Routes, null, createElement(Route, { path: '/books/:id/map', element: createElement(MapScreen) }))));
+});
 function mount() {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => {
-    root.render(createElement(MemoryRouter, { initialEntries: ['/books/b/map'] },
-      createElement(Routes, null, createElement(Route, { path: '/books/:id/map', element: createElement(MapScreen) }))));
-  });
+  render();
 }
 const unmount = () => { act(() => root.unmount()); host.remove(); };
 beforeEach(() => { onCreate.mockClear(); onDeleteConnection.mockReset().mockResolvedValue(undefined); Object.assign(data, { stamps: [], locations: [], connections: [] }); mount(); });
@@ -155,6 +157,31 @@ describe('Удаление связи на карте', () => {
     await act(async () => { inDialog('Удалить').click(); });
     expect(onDeleteConnection).toHaveBeenCalledTimes(2);
   });
+});
+
+it('новое место сразу открыто для правки', async () => {
+  onCreate.mockImplementationOnce(async () => {
+    const created = { id: 'n1', name: 'Новая локация', type: 'city', x: 0.5, y: 0.5, role: '', description: '', size: 1 };
+    data.locations = [created];
+    return created;
+  });
+  await act(async () => { host.querySelector<HTMLElement>('[aria-label="Добавить локацию в центре карты"]')!.click(); });
+  render(); // список мест перечитан
+  const name = host.querySelector('input[aria-label="Название локации"]');
+  expect(name).not.toBeNull();
+  expect(document.activeElement).toBe(name);
+});
+
+it('удаление места: вопрос называет место', async () => {
+  unmount();
+  data.locations = ['Переправа', 'Город'].map((name, i) => ({ id: `l${i}`, name, type: 'city', x: 0.2 + i / 2, y: 0.5, role: '', description: '', size: 1 }));
+  mount();
+  act(() => { host.querySelector<HTMLElement>('[data-focus-id="l1"]')!.click(); });
+  act(() => { [...host.querySelectorAll('button')].find((b) => b.textContent === 'Удалить')!.click(); });
+  const dialog = document.querySelector('[role="alertdialog"]')!;
+  expect(dialog.textContent).toContain('Удалить локацию «Город»?');
+  await act(async () => { [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Удалить')!.click(); });
+  expect(onDeleteConfirmed).toHaveBeenCalledWith('l1');
 });
 
 describe('Шапка карты на телефоне', () => {

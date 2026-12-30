@@ -16,6 +16,7 @@ vi.mock('./auth', async (orig) => ({ ...(await orig<typeof import('./auth')>()),
 const spies = vi.hoisted(() => ({
   cancelDraft: vi.fn(),
   setError: vi.fn(),
+  clearFailure: vi.fn(),
   scheduleDraft: vi.fn(),
   flushDraft: vi.fn(() => Promise.resolve()),
   hasUnsaved: vi.fn(() => false),
@@ -72,6 +73,8 @@ function SlowPart() {
   return null;
 }
 
+const setError = (message: string) => { spies.setError(message); };
+
 function Probe() {
   search = useLocation().search;
   navigate = useNavigate();
@@ -84,7 +87,7 @@ function Probe() {
   });
   ws = useChapterWorkspace({
     bookId: 'b1', userId: 'u1', isPro: true, isOfflineSession: offlineSession,
-    chapters: chapters.data, draftScenes: drafts.data ?? [], draftsLoaded: drafts.isSuccess, setError: spies.setError,
+    chapters: chapters.data, draftScenes: drafts.data ?? [], draftsLoaded: drafts.isSuccess, setError, clearFailure: spies.clearFailure,
   });
   return createElement('div', null, ...[0, 1, 2, 3].map((i) => createElement(SlowPart, { key: `${search}-${i}` })));
 }
@@ -288,15 +291,31 @@ describe('перенос свободной сцены в книгу', () => {
     expect(network.insert).not.toHaveBeenCalled();
   });
 
-  it('после неудачи перенос можно повторить', async () => {
+  it('после неудачи перенос можно повторить, и сообщение о ней снимается', async () => {
     network.insert.mockRejectedValueOnce(new Error('Failed to fetch'));
     network.insert.mockResolvedValueOnce({ id: 'c3', content: '<p>s</p>', words: 1, updated_at: 'y' });
     await openScene();
     await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
     await settle();
+    expect(spies.setError).toHaveBeenCalledTimes(1);
+    spies.clearFailure.mockClear();
+    spies.clearFailure.mockClear();
     await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
     await settle();
     expect(params().get('chapter')).toBe('c3');
+    expect(spies.clearFailure).toHaveBeenCalledWith('structure');
+  });
+
+  it('текст главы не дошёл, потом дошёл: повтор переноса снимает «глава не сохранена»', async () => {
+    network.insert.mockResolvedValueOnce({ id: 'c3', content: '<p>s</p>', words: 1, updated_at: 'y' });
+    spies.hasUnsaved.mockImplementationOnce(() => true);
+    await openScene();
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    expect(spies.setError).toHaveBeenCalledTimes(1);
+    await ws.draftActions.onInsertDraftIntoChapter('d1', 'c3', 'end');
+    await settle();
+    expect(spies.clearFailure).toHaveBeenCalledWith('structure');
   });
 
   it('список сцен перечитали до конца переноса — главу 1 не открывают по пути', async () => {

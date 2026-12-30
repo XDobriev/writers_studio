@@ -35,12 +35,14 @@ import { useAllCharacters, useBook, useChapters, useChapterPovMap } from '../lib
 import type { Character } from '../lib/characters';
 import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { computeChapterRanks, getChaptersNeedingRenumber, type ChapterType, type ChapterRankInfo } from '../lib/chapterNumbering';
-import { characterFill, characterInk, getCharacterColor, setPovCharacter, removePovCharacter, setPovForAllChapters } from '../lib/pov';
+import { characterFill, characterInk, getCharacterColor, setPovCharacter, removePovCharacter, setPovForAllChapters, type PovEntry } from '../lib/pov';
 import { characterLabel } from '../lib/characterNames';
 import { plural } from '../lib/i18n';
+import { quoteStart } from '../lib/displayQuote';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { focusFirstItem, focusMenu, onMenuKeyDown } from '../lib/menuKeys';
-import { useFocusAfterDelete } from '../lib/useModalFocus';
+import { returnToText, useFocusAfterDelete } from '../lib/useModalFocus';
 import { deleteChapterQuestion, useDeletedChapters } from '../lib/deletedChapters';
 import { TrashDialog } from '../components/TrashDialog';
 import { isBookOwner } from '../lib/collaborators';
@@ -51,16 +53,22 @@ const STATUS_COLOR: Record<ChapterStatus, string> = {
   done: 'var(--ok)',
 };
 
+// Имя в меню переносится: многоточие съедало пометку в конце, по которой отличают тёзок.
+const MENU_NAME: CSSProperties = { font: '400 var(--fs-sm)/1.35 var(--font-ui)', flex: 1, minWidth: 0, overflowWrap: 'anywhere' };
+
 function BulkPovButton({
   chapters,
   characters,
+  povEntries,
   onDone,
   setError,
 }: {
   chapters: ChapterMeta[];
   characters: Character[];
+  povEntries: PovEntry[];
   onDone: () => void;
-  setError: (msg: string) => void;
+  /** `null` — новая попытка: прошлое сообщение о сбое снять. */
+  setError: (msg: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -74,11 +82,31 @@ function BulkPovButton({
     return () => document.removeEventListener('keydown', handler);
   }, [open]);
 
-  const handleApplyAll = async (characterId: string) => {
+  // Расставленных по главам рассказчиков замена снимает, и вернуть их нечем: сначала вопрос.
+  const [question, setQuestion] = useState({ characterId: '', message: '' });
+  const [asking, setAsking] = useState(false);
+
+  const applyAll = async (characterId: string) => {
+    setError(null);
+    await setPovForAllChapters(chapters.map((c) => c.id), characterId);
+    onDone();
+  };
+
+  const handlePick = async (char: Character) => {
+    const replaced = new Set(povEntries.filter((e) => e.character_id !== char.id).map((e) => e.chapter_id)).size;
+    if (replaced > 0) {
+      setQuestion({
+        characterId: char.id,
+        message: `Сделать «${quoteStart(characterLabel(char, characters), 120)}» рассказчиком всех глав?\nВ ${replaced} ${plural(replaced, 'главе', 'главах', 'главах')} сейчас указан другой, ${replaced === 1 ? 'эта отметка пропадёт' : 'эти отметки пропадут'}. Отменить замену нельзя.`,
+      });
+      triggerRef.current?.focus(); // сюда же вернёт фокус закрытое окно
+      setOpen(false);
+      setAsking(true);
+      return;
+    }
     setApplying(true);
     try {
-      await setPovForAllChapters(chapters.map((c) => c.id), characterId);
-      onDone();
+      await applyAll(char.id);
       appliedRef.current = true;
       setOpen(false);
     } catch (e) {
@@ -120,7 +148,7 @@ function BulkPovButton({
             <div role="menu" aria-label="Применить POV ко всем главам" ref={focusMenu} onKeyDown={(e) => onMenuKeyDown(e, () => setOpen(false), triggerRef.current)} style={{
               ...dropdownStyle,
               background: 'var(--bg-deep)', border: '1px solid var(--border-strong)',
-              borderRadius: 'var(--r-2)', padding: 6, minWidth: 200,
+              borderRadius: 'var(--r-2)', padding: 6, minWidth: 200, maxWidth: 280,
               boxShadow: 'var(--shadow-pop)',
             }}>
               <div style={{
@@ -140,12 +168,12 @@ function BulkPovButton({
                     key={char.id}
                     type="button"
                     role="menuitem"
-                    onClick={() => void handleApplyAll(char.id)}
+                    onClick={() => void handlePick(char)}
                     className="ctx-item"
                     style={{ padding: '5px 6px', borderRadius: 5, gap: 7 }}
                   >
                     <CharacterAvatar name={char.name} color={color} />
-                    <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-2)', flex: 1 }}>
+                    <span style={{ ...MENU_NAME, color: 'var(--ink-2)' }}>
                       {displayName}
                     </span>
                   </button>
@@ -156,6 +184,13 @@ function BulkPovButton({
           )}
         </>
       )}
+      <ConfirmDialog
+        open={asking}
+        message={question.message}
+        confirmLabel="Заменить"
+        onConfirm={async () => { await applyAll(question.characterId); setAsking(false); }}
+        onCancel={() => setAsking(false)}
+      />
     </div>
   );
 }
@@ -168,8 +203,10 @@ interface PovBadgeProps {
   povEntries: Array<{ character_id: string; character_name: string; character_index: number }>;
   allCharacters: Character[];
   charactersState: CharactersState;
-  onChanged: () => void;
-  setError: (msg: string) => void;
+  /** Промис — «свежий список пришёл». */
+  onChanged: () => void | Promise<unknown>;
+  /** `null` — новая попытка: прошлое сообщение о сбое снять. */
+  setError: (msg: string | null) => void;
   /** На мобиле — только аватар-кружок, без имени; тап открывает дропдаун. */
   compact?: boolean;
 }
@@ -181,8 +218,11 @@ const COMPACT_TRIGGER: CSSProperties = {
   background: 'transparent', border: 'none', cursor: 'pointer', flexShrink: 0,
 };
 
-function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersState, onChanged, setError, compact = false }: PovBadgeProps) {
+function PovBadge({ bookId, chapterId, povEntries: savedEntries, allCharacters, charactersState, onChanged, setError, compact = false }: PovBadgeProps) {
   const [open, setOpen] = useState(false);
+  // Выбранное видно сразу, а кнопка ждёт ответа: щелчок по другому имени «вдогонку» давал главе второго рассказчика.
+  const [pending, setPending] = useState<PovBadgeProps['povEntries'] | null>(null);
+  const povEntries = pending ?? savedEntries;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownStyle = useDropdownPosition(triggerRef, open ? 'open' : null);
 
@@ -193,38 +233,39 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
     return () => document.removeEventListener('keydown', handler);
   }, [open]);
 
-  /** Выбор сделан: пункт исчезнет вместе с фокусом, возвращаем его на кнопку. */
-  const close = () => { triggerRef.current?.focus(); setOpen(false); };
-
-  const handleSet = async (characterId: string) => {
-    const char = allCharacters.find((c) => c.id === characterId);
-    if (!char) return;
+  const change = async (next: PovBadgeProps['povEntries'], save: () => Promise<void>) => {
+    // Пункт исчезнет вместе с фокусом: возвращаем его на кнопку. Зажатый Enter меню снова не откроет.
+    if (triggerRef.current) returnToText(triggerRef.current);
+    setOpen(false);
+    setPending(next);
+    setError(null);
     try {
-      await setPovCharacter(chapterId, characterId);
-      onChanged();
-      close();
+      await save();
+      await onChanged();
     } catch (e) {
       setError(toUserMessage(e));
+    } finally {
+      setPending(null);
     }
   };
 
-  const handleRemove = async (characterId: string) => {
-    try {
-      await removePovCharacter(chapterId, characterId);
-      onChanged();
-      close();
-    } catch (e) {
-      setError(toUserMessage(e));
-    }
-  };
+  const handleSet = (char: Character) => change(
+    [...povEntries, { character_id: char.id, character_name: char.name, character_index: char.position }],
+    () => setPovCharacter(chapterId, char.id),
+  );
+  const handleRemove = (char: Character) => change(
+    povEntries.filter((e) => e.character_id !== char.id),
+    () => removePovCharacter(chapterId, char.id),
+  );
 
   return (
-    <div style={{ position: 'relative', flexShrink: 0 }}>
+    <div style={{ position: 'relative', flexShrink: 0, opacity: pending ? 0.6 : undefined }}>
       {povEntries.length === 0 ? (
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => { if (!pending) setOpen((v) => !v); }}
+          aria-disabled={pending !== null}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label="Добавить POV-персонажа"
@@ -250,7 +291,8 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => { if (!pending) setOpen((v) => !v); }}
+          aria-disabled={pending !== null}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`POV: ${povEntries[0].character_name}`}
@@ -278,7 +320,8 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => { if (!pending) setOpen((v) => !v); }}
+          aria-disabled={pending !== null}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`POV: ${povEntries.map(e => e.character_name).join(', ')}`}
@@ -350,7 +393,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
                 type="button"
                 role="menuitemcheckbox"
                 aria-checked={isPov}
-                onClick={() => isPov ? handleRemove(char.id) : handleSet(char.id)}
+                onClick={() => void (isPov ? handleRemove(char) : handleSet(char))}
                 className="ctx-item"
                 style={{
                   padding: '5px 6px', borderRadius: 5, gap: 7,
@@ -358,7 +401,7 @@ function PovBadge({ bookId, chapterId, povEntries, allCharacters, charactersStat
                 }}
               >
                 <CharacterAvatar name={char.name} color={color} />
-                <span style={{ font: '400 var(--fs-sm) var(--font-ui)', color: isPov ? characterInk(color) : 'var(--ink-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                <span style={{ ...MENU_NAME, color: isPov ? characterInk(color) : 'var(--ink-2)' }}>
                   {displayName}
                 </span>
                 {isPov && (
@@ -394,8 +437,9 @@ interface RowProps {
   povEntries: Array<{ character_id: string; character_name: string; character_index: number }> | null;
   allCharacters: Character[];
   charactersState: CharactersState;
-  onPovChanged: () => void;
-  setError: (msg: string) => void;
+  onPovChanged: () => void | Promise<unknown>;
+  /** `null` — новая попытка: прошлое сообщение о сбое снять. */
+  setError: (msg: string | null) => void;
   compact: boolean;
   /** Объём и статус под названием: телефон и планшет. */
   stacked: boolean;
@@ -712,9 +756,9 @@ export default function Outline() {
   const { data: trash } = useDeletedChapters(bookId);
   const [trashOpen, setTrashOpen] = useState(false);
 
-  const { error, setError } = useErrorState();
-  const { onCreate, onDelete, onRename, onDragEnd, onPovChanged, onRenumber, onTypeChange } = useOutlineMutations({
-    bookId, userId: user?.id, chapters, navigate, setError,
+  const { error, setError, clearError, clearFailure } = useErrorState();
+  const { onCreate, onDelete, onRename, onDragEnd, onPovChanged, onRenumber, onTypeChange, reportFailure } = useOutlineMutations({
+    bookId, userId: user?.id, chapters, navigate, setError, clearFailure,
   });
   const { isMobile, isTablet } = useResponsive();
   const [sbOpen, setSbOpen] = useState(false);
@@ -809,8 +853,9 @@ export default function Outline() {
                 <BulkPovButton
                   chapters={chapters}
                   characters={characters}
+                  povEntries={povEntries}
                   onDone={onPovChanged}
-                  setError={setError}
+                  setError={reportFailure}
                 />
               )}
               {needsRenumber && (
@@ -841,7 +886,7 @@ export default function Outline() {
             </div>
           </div>
 
-          {error && <ErrorBanner message={error} style={{ margin: '8px 24px 0', flexShrink: 0 }} />}
+          {error && <ErrorBanner message={error} onDismiss={clearError} style={{ margin: '8px 24px 0', flexShrink: 0 }} />}
 
           {!chapters && chaptersError ? (
             <SectionEmptyState title="Главы не загрузились." description={toUserMessage(chaptersError, 'Сервер не ответил. Попробуйте ещё раз.')}>
@@ -903,7 +948,7 @@ export default function Outline() {
                           allCharacters={characters}
                           charactersState={charactersState}
                           onPovChanged={onPovChanged}
-                          setError={setError}
+                          setError={reportFailure}
                           compact={isMobile}
                           stacked={isTablet}
                           rankInfo={chapterRanks.get(c.id) ?? { id: c.id, type: 'regular', regularNumber: i + 1, displayNumber: String(i + 1).padStart(2, '0'), badgeLabel: `ГЛ. ${String(i + 1).padStart(2, '0')}`, tocNumber: `${i + 1}.` }}
