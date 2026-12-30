@@ -37,13 +37,18 @@ let lastUrl: string | null = null;
 // Параметры, которые нужны отчётам: метки рекламы и поиска (ysclid Яндекс ставит на переходы из выдачи),
 // цели по адресу и раздел демо.
 const REPORTED_PARAM = /^(?:utm_\w+|yclid|ysclid|gclid|fbclid|etext|_openstat|plan|tab|view)$/;
+// Адрес внутри демо (demoLinks.ts): глава, герой и место учебной книги. Секретов в них нет, а без этого
+// списка ссылка из поста на карту или историю отношений выключала бы Вебвизор.
+const DEMO_PARAM = /^(?:chapter|char|pair|at|loc|article)$/;
+const isReported = (name: string, pathname: string) =>
+  REPORTED_PARAM.test(name) || (/^\/demo\/?$/.test(pathname) && DEMO_PARAM.test(name));
 
 // Ключ книги, токены входа и сброса пароля, подпись платежа не уходят в Метрику и referer: по адресам
 // из счётчика потом ходит робот Яндекса. Список разрешающий, чтобы новый токен не утёк сам собой.
 function pageUrl(): string {
   const url = new URL(location.href.replace(/\/(share|invite)\/[^/?#]+/, '/$1/[token]'));
   for (const name of new Set(url.searchParams.keys())) {
-    if (!REPORTED_PARAM.test(name)) url.searchParams.delete(name);
+    if (!isReported(name, url.pathname)) url.searchParams.delete(name);
   }
   // Supabase возвращает сессию в якоре (#access_token=…); обычный якорь — имя раздела без «=».
   if (url.hash.includes('=')) url.hash = '';
@@ -55,7 +60,7 @@ function pageUrl(): string {
 function hasToken(): boolean {
   const { pathname, search, hash } = location;
   if (/^\/(share|invite)\//.test(pathname) || hash.includes('=')) return true;
-  return !pathname.startsWith('/books/') && [...new URLSearchParams(search).keys()].some((name) => !REPORTED_PARAM.test(name));
+  return !pathname.startsWith('/books/') && [...new URLSearchParams(search).keys()].some((name) => !isReported(name, pathname));
 }
 
 const mayRecord = () => !cameByInvite && !hasToken();
@@ -81,9 +86,12 @@ export function trackSignupTab(): void {
 // Цель-событие: какая именно кнопка лендинга привела к шагу. Сам переход (/login?tab=signup, /demo)
 // Метрика видит по адресу, а место нажатия по адресу не определить. Без согласия не шлёт.
 // Идентификатор цели нужно завести в Метрике (тип «JavaScript-событие»), иначе это лишь событие в отчёте.
-export function trackGoal(name: string): void {
-  if (!started || !window.ym) return;
-  window.ym(COUNTER_ID, 'reachGoal', name);
+// `params` видны в отчёте «Параметры визитов»; только значения из закрытых списков, не текст посетителя.
+// Возвращает, ушло ли событие.
+export function trackGoal(name: string, params?: Record<string, unknown>): boolean {
+  if (!started || !window.ym) return false;
+  window.ym(COUNTER_ID, 'reachGoal', name, ...(params ? [params] : []));
+  return true;
 }
 
 function sendHit(url: string): void {

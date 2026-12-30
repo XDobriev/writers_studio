@@ -1,5 +1,7 @@
+import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { DemoCastContext } from '../lib/demoCast';
 import type { Article } from '../lib/encyclopedia';
 import { mentionCardPosition, type MentionHoverState } from '../lib/useMentionHover';
 
@@ -13,6 +15,7 @@ interface Props {
 /** Карточка статьи энциклопедии в тексте главы: категория, название, начало описания, ссылка на статью. */
 export function ArticleHoverCard({ state, bookId, onMouseEnter, onMouseLeave }: Props) {
   const navigate = useNavigate();
+  const demo = useContext(DemoCastContext);
   const { item: article, x, y } = state;
   const { left, top } = mentionCardPosition(x, y);
   const title = article.title.trim() || article.aliases[0];
@@ -33,7 +36,9 @@ export function ArticleHoverCard({ state, bookId, onMouseEnter, onMouseLeave }: 
         className="loc-card__open"
         onClick={() => {
           onMouseLeave();
-          navigate(`/books/${bookId}/encyclopedia?article=${article.id}`);
+          const path = `/books/${bookId}/encyclopedia?article=${article.id}`;
+          if (demo) demo.openSection(path);
+          else navigate(path);
         }}
       >
         Открыть статью →

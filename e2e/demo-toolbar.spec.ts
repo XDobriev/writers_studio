@@ -43,12 +43,11 @@ test('demo explains a closed section and keeps the draft until the visitor choos
   await page.keyboard.insertText('Локальный черновик');
   await expect(editor).toContainText('Локальный черновик');
 
-  // Персонажи и карта в демо открыты (G-21); диалог объясняет остальные разделы.
-  const closed = page.getByRole('navigation', { name: 'Разделы книги' }).getByRole('link', { name: 'Хронология' });
+  const closed = page.getByRole('navigation', { name: 'Разделы книги' }).getByRole('link', { name: 'Заметки' });
   await closed.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Хронология' });
+  const dialog = page.getByRole('dialog', { name: 'Заметки' });
   await expect(page).toHaveURL(/\/demo$/);
-  await expect(dialog).toHaveAccessibleDescription(/События истории по порядку.*после бесплатной регистрации/);
+  await expect(dialog).toHaveAccessibleDescription(/Все заметки книги.*после бесплатной регистрации/);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(closed).toBeFocused();
@@ -59,30 +58,24 @@ test('demo explains a closed section and keeps the draft until the visitor choos
   await expect(editor).toContainText('Локальный черновик');
 
   await closed.click();
-  await dialog.getByRole('link', { name: 'Начать свою книгу бесплатно' }).click();
+  await dialog.getByRole('link', { name: 'Начать новую книгу' }).click();
   await expect(page).toHaveURL(/\/login\?tab=signup$/);
 });
 
-test('demo explains notes instead of leaving for signup with the draft lost', async ({ page }) => {
+test('demo keeps a visitor note beside the text and never sends it anywhere', async ({ page }) => {
+  const outside: string[] = [];
+  page.on('request', (r) => { if (/\/(rest|storage)\/v1\//.test(r.url())) outside.push(r.url()); });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/demo');
   const editor = page.locator('.tiptap');
   await editor.press('End');
   await page.keyboard.insertText('Локальный черновик');
-  const dialog = page.getByRole('dialog', { name: 'Заметки' });
-  await page.locator('.btn--primary', { hasText: 'Добавить заметку' }).click();
-  await dialog.getByRole('button', { name: 'Продолжить в демо' }).click();
-  // Alt+N открывал форму, и «Сохранить» отправляло заметку в базу.
-  for (let i = 0; i < 2; i++) {
-    await expect(dialog).toBeHidden();
-    await editor.press('Alt+n');
-    await expect(dialog).toBeFocused();
-    await page.keyboard.press('Escape');
-  }
-  await expect(dialog).toBeHidden();
-  await expect(page.locator('.rp textarea, aside textarea')).toHaveCount(0);
-  await expect(page).toHaveURL(/\/demo$/);
+  await editor.press('Alt+n');
+  await page.keyboard.insertText('Вернуться к печати');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(page.getByText('Вернуться к печати')).toBeVisible();
   await expect(editor).toContainText('Локальный черновик');
+  expect(outside).toEqual([]);
 });
 
 test('demo explains a closed section above the mobile navigation drawer', async ({ page }) => {
@@ -90,31 +83,36 @@ test('demo explains a closed section above the mobile navigation drawer', async 
   await page.goto('/demo');
   await page.getByRole('button', { name: 'Главы', exact: true }).click();
   const navigation = page.getByRole('dialog', { name: 'Навигация' });
-  await navigation.getByRole('link', { name: 'Хронология' }).click();
+  await navigation.getByRole('link', { name: 'Заметки' }).click();
 
-  const dialog = page.getByRole('dialog', { name: 'Хронология' });
+  const dialog = page.getByRole('dialog', { name: 'Заметки' });
   await expect(page).toHaveURL(/\/demo$/);
   await dialog.getByRole('button', { name: 'Продолжить в демо' }).click({ trial: true });
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(navigation).toBeVisible();
-  await expect(navigation.getByRole('link', { name: 'Хронология' })).toBeFocused();
+  await expect(navigation.getByRole('link', { name: 'Заметки' })).toBeFocused();
 });
 
 for (const width of [320, 360, 390, 480, 659, 660, 768, 1040, 1920]) {
   test(`demo banner keeps the signup button whole and next to its text (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/demo');
-    const text = page.getByText('Пишите прямо в тексте, изменения не сохранятся.');
-    const cta = page.getByRole('link', { name: 'Начать свою книгу бесплатно' });
+    const phone = width < 768;
+    const cta = page.getByRole('link', { name: phone ? 'Своя книга' : 'Начать свою книгу бесплатно' });
     await expect(cta).toBeInViewport({ ratio: 1 });
-    const [t, b] = [(await text.boundingBox())!, (await cta.boundingBox())!];
-    // На широком экране у правого края кнопку не замечали.
-    if (width >= 660) expect(b.x - (t.x + t.width)).toBeLessThanOrEqual(24);
-    // На телефоне кнопка в одной строке с названием, текст под ними.
-    if (width < 660) expect(b.y).toBeLessThan(12);
-    // Текст читается целиком, а не обрывается многоточием.
-    expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const b = (await cta.boundingBox())!;
+    if (phone) {
+      // Бокового меню на экране нет: студию называет сама полоса.
+      await expect(page.locator('.demo-banner').getByText('Авторская студия')).toBeInViewport({ ratio: 1 });
+      expect(b.y).toBeLessThan(12);
+    } else {
+      // У правого края широкого экрана кнопку не замечали.
+      const text = page.getByText('Пробуйте всё: изменения не сохранятся.');
+      const t = (await text.boundingBox())!;
+      expect(b.x - (t.x + t.width)).toBeLessThanOrEqual(24);
+      expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }

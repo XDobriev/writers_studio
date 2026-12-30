@@ -10,7 +10,8 @@ import { computeChapterRanks } from '../../lib/chapterNumbering';
 import type { Book } from '../../lib/supabase';
 import { useBookMutations } from '../../lib/useBookMutations';
 import { Skeleton } from '../Skeleton';
-import { SidebarNav, type DemoSection } from './SidebarNav';
+import { SidebarNav } from './SidebarNav';
+import type { DemoSection } from '../../lib/demoLinks';
 import { SidebarFoot } from './SidebarFoot';
 import { OwnBookInvite } from '../OwnBookInvite';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -345,7 +346,7 @@ export function Sidebar({
                   className={'sb-item' + (activeChapterId === c.id ? ' sb-item--on' : '')}
                   style={{ flex: 1, width: '100%', textAlign: 'left', cursor: 'pointer' }}
                 >
-                  <span className="sb-item-num">{chapterRanks.get(c.id)?.displayNumber ?? String(i + 1).padStart(2, '0')}</span>
+                  <span className="sb-item-num">{(!demo && chapterRanks.get(c.id)?.displayNumber) || String(i + 1).padStart(2, '0')}</span>
                   <span className="sb-item-title" title={c.title || 'Без названия'}>{c.title || 'Без названия'}</span>
                 </button>
                 <div style={{ position: 'relative', flexShrink: 0, marginRight: 10 }}>

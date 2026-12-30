@@ -3800,40 +3800,134 @@ select.input {
   @container (max-width: 319.98px) { .lnd-hero-card, .lnd-hero-cursor { --card-scale: 0.82; } }
 }
 
-/* Полоса демо-режима над редактором /demo (DemoBanner) */
+/* Демо /demo: верхняя полоса (DemoBanner), разделы на телефоне (DemoNav), разделы книги (DemoBookViews) */
 .demo-banner {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 46px;
-  padding: 0 16px;
-  background: var(--bg-deep);
-  border-bottom: 1px solid var(--border-soft);
+  flex-shrink: 0; display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 16px;
+  background: var(--bg-deep); border-bottom: 1px solid var(--border-soft);
 }
-.demo-banner__title { font: 500 var(--fs-sm) var(--font-ui); color: var(--ink); flex-shrink: 0; }
-.demo-banner__desc {
-  font: 400 var(--fs-sm) var(--font-ui);
-  color: var(--ink-3);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.demo-banner__brand {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; flex-shrink: 0;
+  font: 500 var(--fs-sm) var(--font-ui); color: var(--ink); text-decoration: none; white-space: nowrap;
 }
-.demo-banner__cta { flex-shrink: 0; margin-left: 8px; }
-/* На мобилке .btn тянется до 44px (touch target) — полоса выше, чтобы кнопка не упиралась в края */
+.demo-banner__brand:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-1); }
+.demo-banner__desc { min-width: 0; font: 400 var(--fs-sm) var(--font-ui); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.demo-banner__cta { flex-shrink: 0; }
+.demo-banner__guide {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; min-width: 36px; min-height: 32px;
+  font: 500 var(--fs-sm) var(--font-ui); color: var(--ink-2);
+}
+.demo-banner__guide:hover { color: var(--ink); }
+.demo-banner__guide:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-1); }
+.demo-banner__phone { display: none; }
 /* Цели касания включая 768px: iPad вертикально — десктопная раскладка, но палец. */
-@media (max-width: 768px), (pointer: coarse) {
-  .demo-banner { height: 58px; }
+@media (max-width: 768px), (pointer: coarse) { .demo-banner { min-height: 52px; } .demo-banner__guide { min-width: 44px; min-height: 44px; } }
+@media (max-width: 767px) {
+  .demo-banner { gap: 8px; padding-inline: 12px; }
+  .demo-banner__desc, .demo-banner__wide { display: none; }
+  .demo-banner__phone { display: inline; }
+  .demo-banner__guide { margin-left: auto; }
+  .demo-banner__cta { padding-inline: 14px; }
+  .demo-banner__brand + .demo-banner__desc + .demo-banner__cta { margin-left: auto; }
 }
-/* До 660px подпись и кнопка не помещаются в одну строку: текст уходит вниз, а не обрывается */
-@media (max-width: 659px) {
-  .demo-banner { height: auto; flex-wrap: wrap; gap: 4px 8px; padding-block: 6px; }
-  .demo-banner__desc { order: 1; flex-basis: 100%; white-space: normal; }
-  .demo-banner__cta { margin-left: auto; }
+
+/* Знакомство с демо (DemoGuide): на широком экране одна строка с тремя шагами, уже 1100px — строка со следующим шагом */
+.demo-guide {
+  flex-shrink: 0; display: flex; align-items: center; gap: 4px 14px; min-height: 45px; padding: 0 8px 0 16px;
+  background: var(--surface); border-bottom: 1px solid var(--border-soft); font: 400 var(--fs-sm) var(--font-ui); color: var(--ink-2);
 }
-/* Без логотипа кнопка остаётся в одной строке с названием и на 320px */
-@media (max-width: 359px) { .demo-banner > svg, .demo-banner > img { display: none; } }
+.demo-guide__bar { display: contents; }
+.demo-guide__title { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.demo-guide__count { color: var(--ink-3); white-space: nowrap; }
+.demo-guide__next, .demo-guide__toggle { display: none; }
+.demo-guide__close { order: 1; margin-left: auto; font-size: 20px; }
+.demo-guide__icon { flex-shrink: 0; width: 36px; height: 36px; place-items: center; color: var(--ink-3); line-height: 1; }
+.demo-guide__icon:hover { color: var(--ink); }
+.demo-guide__body { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.demo-guide__body p { margin: 0 0 0 8px; color: var(--ink-3); }
+.demo-guide__step { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: var(--r-2); color: var(--ink); text-align: left; }
+.demo-guide__step:hover { background: var(--surface-2); }
+.demo-guide__step[data-done] { color: var(--ink-3); }
+.demo-guide__mark {
+  flex-shrink: 0; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--border-input); border-radius: var(--r-full);
+  font: 500 var(--fs-meta) var(--font-mono); color: var(--ink-2);
+}
+[data-done] > .demo-guide__mark { border-color: var(--ok); color: var(--ok); }
+.demo-guide button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-1); }
+@media (max-width: 1099px) {
+  .demo-guide { display: block; padding: 0; }
+  .demo-guide__bar { display: flex; align-items: center; gap: 8px; padding-left: 16px; }
+  .demo-guide__title { display: none; }
+  .demo-guide__next { display: block; flex: 1; min-width: 0; min-height: 44px; font-weight: 500; color: var(--ink); text-align: left; }
+  .demo-guide__toggle { display: grid; }
+  .demo-guide__icon { width: 40px; height: 44px; }
+  .demo-guide__close { margin-left: 0; }
+  .demo-guide__body { display: none; padding: 0 6px 8px; }
+  .demo-guide__own { padding-inline: 16px; }
+  .demo-guide__body p { margin: 4px 0; }
+  .demo-guide[data-expanded] .demo-guide__body { display: flex; }
+  .demo-guide__body > li { flex-basis: 100%; }
+  .demo-guide__step { width: 100%; min-height: 44px; }
+  .demo-guide[data-expanded] .demo-guide__toggle svg { transform: rotate(180deg); }
+}
+/* Первый шаг знакомства: имя, на которое нужно нажать */
+.demo-shell[data-spot] .char-mention-first { border-radius: var(--r-1); background: oklch(from var(--accent) l c h / 0.22); box-shadow: 0 0 0 4px oklch(from var(--accent) l c h / 0.22); }
+@media (prefers-reduced-motion: no-preference) {
+  .demo-shell[data-spot] .char-mention-first { animation: demo-spot 1.2s ease-in-out 3; }
+}
+@keyframes demo-spot { 50% { box-shadow: 0 0 0 9px oklch(from var(--accent) l c h / 0.12); } }
+.demo-shell .workspace-main { height: 100%; }
+
+.demo-nav {
+  flex-shrink: 0; display: flex; gap: 4px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; position: relative;
+  background: var(--bg-deep); border-bottom: 1px solid var(--border-soft);
+}
+.demo-nav::-webkit-scrollbar { display: none; }
+.demo-nav__item {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px;
+  font: 500 var(--fs-sm) var(--font-ui); color: var(--ink-3); text-decoration: none; box-shadow: inset 0 -2px transparent;
+}
+.demo-nav__item[aria-current] { color: var(--ink); box-shadow: inset 0 -2px var(--accent); }
+.demo-nav__item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.demo-view__title {
+  flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 45px; margin: 0; padding: 4px 16px;
+  border-bottom: 1px solid var(--border-soft); font: 500 var(--fs-ui) var(--font-ui); color: var(--ink);
+}
+.demo-view__title h1 { margin: 0; font: inherit; }
+.demo-view__title h1:focus { outline: none; }
+.demo-view__title p { margin: 0; font-weight: 400; color: var(--ink-3); }
+.demo-view__title .btn { margin-left: auto; }
+.demo-view__body { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 16px 40px; }
+.demo-back {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 45px; padding: 0 16px;
+  border-bottom: 1px solid var(--border-soft); font: 500 var(--fs-ui) var(--font-ui); color: var(--ink-2);
+}
+.demo-back:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.demo-events {
+  position: relative; display: flex; flex-direction: column; gap: 14px; max-width: 680px; margin: 0 auto; padding: 0 0 0 24px; list-style: none;
+}
+.demo-events::before { content: ''; position: absolute; left: 7px; top: 14px; bottom: 6px; width: 2px; background: var(--border-soft); }
+.demo-event { padding: 12px 16px 14px; background: var(--surface); border: 1px solid var(--border-soft); border-top: 2px solid; border-radius: var(--r-10); }
+.demo-event h2 { margin: 3px 0 4px; font: 500 var(--fs-lg)/1.3 var(--font-serif); color: var(--ink); }
+.demo-event p { margin: 0; }
+.demo-event > p:not(.tl-summary__meta) { font: 400 var(--fs-ui)/1.55 var(--font-serif); color: var(--ink-2); }
+.demo-event__chapter { display: inline-flex; align-items: center; min-height: 32px; margin-top: 4px; font: 500 var(--fs-sm) var(--font-ui); color: var(--accent); }
+.demo-event__chapter:hover { text-decoration: underline; }
+@media (pointer: coarse) { .demo-event__chapter { min-height: 44px; } }
+
+/* Пути из демо к своей книге: кнопками (окно, конец знакомства) или строкой под разделом */
+.own-book { display: flex; flex-wrap: wrap; gap: 8px; }
+.own-book--quiet { gap: 0 18px; }
+.own-book__link { display: inline-flex; align-items: center; min-height: 32px; font: 500 var(--fs-sm) var(--font-ui); color: var(--accent); }
+.own-book__link:hover { text-decoration: underline; }
+@media (pointer: coarse) { .own-book__link { min-height: 44px; } }
+.own-hint { max-width: 680px; margin: 28px auto 0; padding-top: 14px; border-top: 1px solid var(--border-soft); }
+.own-hint p { margin: 0 0 4px; font: 400 var(--fs-ui)/1.5 var(--font-ui); color: var(--ink-2); }
+.en-scroll > .own-hint { margin: 0 auto; padding: 14px 36px 40px; }
+.demo-char .own-hint { max-width: none; margin-top: 0; }
+@media (max-width: 767px) { .en-scroll > .own-hint { padding-inline: 16px; } }
+
+.rp-demo-note { margin: 0; padding: 20px 16px; font: 400 var(--fs-sm)/1.6 var(--font-ui); color: var(--ink-3); }
 
 /* Обёртка приватного контента для Вебвизора (App.tsx → AnalyticsPrivate): без своего бокса */
 .analytics-private { display: contents; }

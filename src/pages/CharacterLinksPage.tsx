@@ -31,9 +31,9 @@ export default function CharacterLinksPage() {
         </div>
         <LandingRelations />
         <div>
-          <p>В демо открыты карточки героев и граф их связей. Историю по главам вы ведёте уже в своей книге.</p>
+          <p>В демо та же история открыта целиком: что изменилось, в какой главе и почему. Из неё можно перейти к тексту главы.</p>
           <div className="asheet-page__act">
-            <Link to="/demo?view=characters" className="btn btn--primary">Открыть героев в демо без регистрации</Link>
+            <Link to="/demo?view=characters&char=iney&tab=relationships&pair=leto" className="btn btn--primary">Открыть историю в демо без регистрации</Link>
             <Link to="/login?tab=signup" className="btn">Создать свою книгу</Link>
           </div>
         </div>
@@ -45,7 +45,7 @@ export default function CharacterLinksPage() {
             <h2>Двусторонние роли и секретные связи</h2>
             <p>
               У каждой связи задаются обе стороны: кем второй герой приходится первому и наоборот — например,
-              «Наставник / Ученица» или «Подозреваемый / Давний знакомый». Если связь скрыта от остальных персонажей
+              «Наставник / Ученица» или «Проводник / Заказчица». Если связь скрыта от остальных персонажей
               или читателя, её можно пометить как секретную.
             </p>
           </section>

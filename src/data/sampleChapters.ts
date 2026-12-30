@@ -1,4 +1,4 @@
-// Наполнение демо-романа: тексты и синопсисы глав, связи персонажей, привязка заметок.
+// Наполнение демо-романа: тексты и синопсисы глав. Отношения героев — в sampleRelations.ts, заметки, хронология и статьи — в sampleWorld.ts.
 // Порядок глав — как в NOVEL.chapters. Счётчики слов нигде не записаны числом: считаются из текста.
 import { SAMPLE_PROSE } from './sample';
 
@@ -91,13 +91,3 @@ export const SAMPLE_CHAPTERS: readonly SampleChapterText[] = [
 ];
 
 export const SAMPLE_POV_NAME = 'Иней Ворон';
-
-/** `fromSees` — кем `to` приходится для `from`, `toSees` — наоборот. */
-export const SAMPLE_RELATIONSHIPS = [
-  { from: 'Иней Ворон', to: 'Стен Кальм', fromSees: 'Наставник', toSees: 'Ученица' },
-  { from: 'Иней Ворон', to: 'Лето Маркис', fromSees: 'Проводник', toSees: 'Заказчица' },
-  { from: 'Стен Кальм', to: 'Лето Маркис', fromSees: 'Подозреваемый', toSees: 'Давний знакомый' },
-] as const;
-
-/** Номер главы для каждой заметки из NOVEL.margins (ключ — id заметки). */
-export const SAMPLE_NOTE_CHAPTERS: Record<number, number> = { 1: 1, 2: 3, 3: 1, 4: 8 };

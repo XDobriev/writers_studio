@@ -43,7 +43,7 @@
 
 ## Герои в демо и на лендинге
 
-- Герои `/demo` берутся из учебного набора `src/data/sampleCharacters.ts` (он же создаёт учебную книгу). `DemoCastContext` из `src/lib/demoCast.ts` подменяет источник в `useCharacters`, `useChapterMembers`, `useRelationships` и `useLocations`: запросов о героях и местах из демо нет. «Персонажи» и «Карта мира» открываются в самом `/demo` (`?view=characters`, `?view=map`) в режиме чтения (`src/components/DemoWorldViews.tsx`): досье и граф текущих связей, без истории по главам. Меню слева в них то же, что у редактора; на телефоне вместо него короткая полоса разделов. Остальные разделы объясняет диалог ([меню демо](onboarding-fork.md#demo-menu)).
+- Герои `/demo` берутся из учебного набора `src/data/sampleCharacters.ts` (он же создаёт учебную книгу). `DemoCastContext` из `src/lib/demoCast.ts` подменяет источник в `useCharacters`, `useChapterMembers`, `useRelationships` и `useLocations`: запросов в базу из демо нет. «Персонажи» и «Карта мира» открываются в самом `/demo` (`?view=characters`, `?view=map`) в режиме чтения (`src/components/DemoWorldViews.tsx`): досье, граф связей и история отношений по главам на тех же компонентах, что в книге. Состояния пар по главам берутся из `src/data/sampleRelations.ts`: оттуда же лендинг, `/svyazi-personazhey` и учебная книга. Разделы и меню — [демо](onboarding-fork.md#demo-menu).
 - `CharacterCard` — вид карточки без положения и роутера: в редакторе его ставит `CharacterHoverCard`, на первом экране лендинга — `LandingHeroEditor` ([правило](../design.md)).
 
 <a id="name-search"></a>

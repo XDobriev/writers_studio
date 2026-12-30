@@ -1,14 +1,13 @@
 import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icon } from '../Icon';
+import type { DemoSection } from '../../lib/demoLinks';
 
-/** Разделы, открытые в /demo. Адрес страницы там один, поэтому текущий раздел приходит пропом. */
-export type DemoSection = 'editor' | 'characters' | 'map';
-const DEMO_OPEN = ['Манускрипт', 'Персонажи', 'Карта мира'];
+const DEMO_OPEN = ['Манускрипт', 'Персонажи', 'Хронология', 'Энциклопедия', 'Структура', 'Карта мира'];
 
 interface SidebarNavProps {
   bookId: string;
-  /** Только в демо: открытые разделы стоят первыми, остальные — под подписью и с замком. */
+  /** Только в демо, где адрес страницы один на все разделы: открытые разделы стоят первыми, остальные — под подписью и с замком. */
   demoSection?: DemoSection;
 }
 
@@ -28,7 +27,7 @@ export function SidebarNav({ bookId, demoSection }: SidebarNavProps) {
 
   function isNavActive(href: string | null): boolean {
     if (!href) return false;
-    if (demoSection) return href === `/books/${bookId}/${demoSection}`;
+    if (demoSection) return href === `/books/${bookId}/${demoSection === 'structure' ? 'outline' : demoSection}`;
     if (onCorkboard && href === `/books/${bookId}/outline`) return true;
     if (href === `/books/${bookId}`) return pathname === href;
     return pathname.startsWith(href);

@@ -82,7 +82,7 @@ it('крестик удаления версии: 24×24 мышью и 44 px н�
 
 it('«Удалить» и «Отмена» в вопросе об удалении главы на телефоне 44 px и не вплотную', () => {
   expect(css).toMatch(/@media \(hover: none\) \{\s*\.inline-confirm \{ gap: 8px; \}\s*\.btn-inline-danger, \.btn-inline-cancel \{ min-height: 44px; \}/);
-  for (const file of ['../pages/Outline.tsx', '../pages/Corkboard.tsx', './Sidebar/Sidebar.tsx']) {
+  for (const file of ['../pages/Outline.tsx', './CorkCard.tsx', './Sidebar/Sidebar.tsx']) {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
     expect(source, file).toMatch(/className="inline-confirm"[\s\S]{0,500}btn-inline-danger[\s\S]{0,500}btn-inline-cancel/);
   }

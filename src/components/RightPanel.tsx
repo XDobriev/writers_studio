@@ -130,8 +130,8 @@ export function RightPanel({
   const charactersOffline = charactersData === undefined && charactersFetch === 'paused';
   const charactersLoading = charactersFetching || (charactersData === undefined && !charactersError && !charactersOffline);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
-  // Связи героев главы: в демо героев подменяет учебный набор, запросов о связях нет.
-  const relationsBook = demoCast || demo ? undefined : bookId;
+  // Связи героев главы. В демо хуки отдают учебную книгу из контекста.
+  const relationsBook = demo && !demoCast ? undefined : bookId;
   const { data: relationships = [] } = useRelationships(relationsBook);
   const history = useRelationshipHistory(relationsBook, userId, !!relationsBook && !!chapterId);
   const relationshipEvents = useMemo(() => history.data ?? [], [history.data]);
@@ -224,6 +224,11 @@ export function RightPanel({
     });
   }, [focusedCharacterId, focusedCharacterTs]);
 
+  const reportCharacter = demoCast?.onCharacterOpen;
+  useEffect(() => {
+    if (selectedCharId) reportCharacter?.();
+  }, [selectedCharId, reportCharacter]);
+
   const charById = useMemo(() => {
     const map = new Map<string, Character>();
     for (const c of bookCharacters) map.set(c.id, c);
@@ -244,7 +249,7 @@ export function RightPanel({
     return allNotes.filter((n) => !n.chapter_id);
   }, [allNotes, chapterId, isDraftScene]);
   const [activeTab, setActiveTab] = useState<'notes' | 'versions' | 'chapter'>('notes');
-  // Вкладке есть что показать, только когда в книге есть хотя бы вторая глава (в демо список не грузится).
+  // Вкладке есть что показать, только когда в книге есть хотя бы вторая глава.
   const hasOtherChapter = bookChapters.length > 1;
   const shownTab = activeTab === 'chapter' && !hasOtherChapter ? 'notes' : activeTab;
   const draftKey = `${userId}:${bookId}:${draftId ?? chapterId}`;
@@ -266,8 +271,6 @@ export function RightPanel({
   const addNoteRef = useRef<HTMLButtonElement>(null);
   const editReturnRef = useRef<HTMLElement | null>(null);
   const openForm = () => {
-    // Окно, а не уход на регистрацию: там пропал бы текст, набранный в демо.
-    if (demo) { openSection(`/books/${bookId}/notes`); return; }
     returnFocusRef.current = typingCursor(panelRef.current);
     openedHere.current = true;
     patchForm({ open: true });
@@ -281,12 +284,6 @@ export function RightPanel({
   }, [draftKey]);
   useEffect(() => {
     if (!showNoteForm) return;
-    // Alt+N в демо: форма отправила бы заметку в базу. Флаг сбрасываем, чтобы клавиши сработали снова.
-    if (demo) {
-      openSection(`/books/${bookId}/notes`);
-      onNoteFormClose?.();
-      return;
-    }
     setActiveTab('notes');
     returnFocusRef.current = typingCursor(panelRef.current);
     openedHere.current = true;
@@ -401,7 +398,13 @@ export function RightPanel({
         )}
         {shownTab === 'versions' && (
           <div id="rp-panel-versions" role="tabpanel" aria-labelledby="rp-tab-versions" tabIndex={0}>
-            {chapterId && bookId && userId && (
+            {demoCast && (
+              <p className="rp-demo-note">
+                Студия сама сохраняет версии главы, пока вы пишете. Любую можно открыть и вернуть.
+                В демо изменения не сохраняются, поэтому версий здесь нет.
+              </p>
+            )}
+            {chapterId && bookId && userId && !demo && (
               <Suspense fallback={<div style={{ padding: 24, color: 'var(--ink-4)', fontSize: 'var(--fs-sm)', textAlign: 'center' }}>Загрузка…</div>}>
               <VersionsPanel
                 chapterId={chapterId}
@@ -551,7 +554,7 @@ export function RightPanel({
                         className="rp-rel"
                         aria-label={`${first} и ${second}: ${text}${pair.isSecret ? '; секретная связь' : ''}. Открыть историю`}
                         onClick={() => {
-                          const params = new URLSearchParams({ character: pair.firstId, view: 'relationships', chapter: chapterId!, from: 'editor' });
+                          const params = new URLSearchParams({ character: pair.firstId, view: 'relationships', chapter: chapterId!, relation: pair.id, from: 'editor' });
                           openSection(`/books/${bookId}/characters?${params}`);
                         }}
                       >

@@ -1,12 +1,7 @@
 // Живой пример на лендинге и странице /svyazi-personazhey: отношения двух героев учебной книги меняются от главы к главе.
-// Глава 3 — как в учебной книге (SAMPLE_RELATIONSHIPS), дальше — как в её пятой и шестой главах.
+// Данные те же, что в демо и в учебной книге (sampleRelations.ts).
 import { useState } from 'react';
-
-const STAGES = [
-  { chapter: 3, leto: 'Проводник', inei: 'Заказчица', note: 'Она наняла его в трактире на развилке.' },
-  { chapter: 5, leto: 'Спутник', inei: 'Попутчица', note: 'Она скрывает от него приписку на третьей карте.', secret: true },
-  { chapter: 6, leto: 'Единственный свидетель', inei: 'Попутчица', note: 'Кроме него, ворота Корны не помнит никто.' },
-] as const;
+import { INEY_LETO_HISTORY as STAGES } from '../data/sampleRelations';
 
 export function LandingRelations() {
   const [active, setActive] = useState(0);
@@ -22,15 +17,15 @@ export function LandingRelations() {
       </div>
       <div className="lnd-rel__pair">
         <p className="lnd-rel__hero"><span aria-hidden="true">ИВ</span>Иней Ворон</p>
-        <div className="lnd-rel__line" data-secret={'secret' in stage || undefined} aria-hidden="true" />
+        <div className="lnd-rel__line" data-secret={stage.isSecret} aria-hidden="true" />
         <p className="lnd-rel__hero"><span aria-hidden="true">ЛМ</span>Лето Маркис</p>
       </div>
       <div aria-live="polite">
         <dl className="lnd-rel__roles">
-          <div><dt>Лето для Иней</dt><dd>{stage.leto}</dd></div>
-          <div><dt>Иней для Лето</dt><dd>{stage.inei}</dd></div>
+          <div><dt>Лето для Иней</dt><dd>{stage.fromSees}</dd></div>
+          <div><dt>Иней для Лето</dt><dd>{stage.toSees}</dd></div>
         </dl>
-        <p className="lnd-rel__note">{'secret' in stage && <b>Тайна. </b>}{stage.note}</p>
+        <p className="lnd-rel__note">{stage.isSecret && <b>Тайна. </b>}{stage.note}</p>
       </div>
     </div>
   );

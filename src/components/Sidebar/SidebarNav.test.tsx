@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { SidebarNav, type DemoSection } from './SidebarNav';
+import { SidebarNav } from './SidebarNav';
+import type { DemoSection } from '../../lib/demoLinks';
 
 const STUDIO_ORDER = ['Дэшборд', 'Манускрипт', 'Персонажи', 'Хронология', 'Энциклопедия', 'Заметки', 'Структура', 'Карта мира'];
 
@@ -18,17 +19,17 @@ const current = (html: string) =>
   [...html.matchAll(/<a[^>]*aria-current="page"[^>]*>.*?<\/a>/g)].flatMap((m) => titles(m[0]));
 
 describe('SidebarNav в демо', () => {
-  it.each([['editor', 'Манускрипт'], ['characters', 'Персонажи'], ['map', 'Карта мира']] as const)(
+  it.each([['editor', 'Манускрипт'], ['characters', 'Персонажи'], ['map', 'Карта мира'], ['timeline', 'Хронология'], ['encyclopedia', 'Энциклопедия'], ['structure', 'Структура']] as const)(
     'раздел %s подсвечен, хотя адрес страницы /demo', (section, label) => {
       expect(current(render('/demo', section))).toEqual([label]);
     });
 
   it('открытые разделы стоят первыми, закрытые — под подписью и с замком', () => {
     const [open, closed] = render('/demo', 'editor').split('В своей книге');
-    expect(titles(open)).toEqual(['Манускрипт', 'Персонажи', 'Карта мира']);
-    expect(titles(closed)).toEqual(['Дэшборд', 'Хронология', 'Энциклопедия', 'Заметки', 'Структура']);
+    expect(titles(open)).toEqual(['Манускрипт', 'Персонажи', 'Хронология', 'Энциклопедия', 'Структура', 'Карта мира']);
+    expect(titles(closed)).toEqual(['Дэшборд', 'Заметки']);
     expect(open).not.toContain('sb-item-lock');
-    expect(closed.match(/sb-item-lock/g)).toHaveLength(5);
+    expect(closed.match(/sb-item-lock/g)).toHaveLength(2);
   });
 });
 

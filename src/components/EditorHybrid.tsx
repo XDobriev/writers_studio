@@ -607,10 +607,10 @@ export function EditorHybrid({
   const { isPro } = useBookEntitlements(demo ? undefined : book?.id);
 
   const { data: characters = [] } = useAllCharacters(book?.id);
-  // Места карты: подсветка названий в тексте и карточка по наведению. В демо карты нет.
+  // Места карты: подсветка названий в тексте и карточка по наведению. В демо и места, и статьи даёт контекст.
   const { data: bookLocations } = useLocations(demo ? undefined : book?.id);
   const places = useMemo(() => bookLocations ?? [], [bookLocations]);
-  // Статьи энциклопедии: то же самое. В демо их нет.
+  // Статьи энциклопедии: то же самое.
   const { data: bookArticles } = useArticles(demo ? undefined : book?.id);
   const articles = useMemo(() => bookArticles ?? [], [bookArticles]);
   const [focusedChar, setFocusedChar] = useState<{ id: string; ts: number } | null>(null);
@@ -946,7 +946,7 @@ export function EditorHybrid({
           <StatusBar
             words={activeDraft ? activeDraft.words : (shownWords ?? activeChapter?.words ?? 0)}
             chars={(activeDraft ? activeDraftReady : activeContentReady) ? countChars(activeDraft ? activeDraft.content : activeContent) : undefined}
-            statusLabel={saveStatusLabel(saveState, savedAt, undefined, online)}
+            statusLabel={demo ? 'Демо не сохраняется' : saveStatusLabel(saveState, savedAt, undefined, online)}
             saveState={isQuietOffline(saveState, online) ? 'offline' : saveState}
             todayWords={writingStats.pending ? null : writingStats.todayWords}
             goalWords={book?.daily_goal ?? 1000}
