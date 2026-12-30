@@ -29,5 +29,6 @@ it('адрес известен всем спискам страниц, на н�
     'src/App.tsx', 'scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt',
     'src/pages/Landing.tsx', 'src/components/PublicPage.tsx',
   ]) expect(read(file), file).toContain('/docx-v-fb2');
-  expect(read('deploy/nginx.conf').match(/docx-v-fb2/g)).toHaveLength(2);
+  // Маршрут, редирект с .html и карты Метрики во фрейме.
+  expect(read('deploy/nginx.conf').match(/docx-v-fb2/g)).toHaveLength(3);
 });

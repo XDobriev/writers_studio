@@ -27,5 +27,6 @@ it('адрес известен всем спискам страниц, на н�
     'src/App.tsx', 'scripts/generate-sitemap.mjs', 'scripts/prerender.mjs', 'index.html', 'public/llms.txt', 'public/llms-full.txt',
     'src/pages/Landing.tsx', 'src/components/PublicPage.tsx',
   ]) expect(read(file), file).toContain('/generator-imen');
-  expect(read('deploy/nginx.conf').match(/generator-imen/g)).toHaveLength(2);
+  // Маршрут, редирект с .html и карты Метрики во фрейме.
+  expect(read('deploy/nginx.conf').match(/generator-imen/g)).toHaveLength(3);
 });
