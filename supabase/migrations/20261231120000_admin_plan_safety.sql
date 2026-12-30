@@ -90,6 +90,9 @@ BEGIN
 
   UPDATE public.profiles
   SET plan = 'pro', plan_expires_at = v_new_exp,
+      -- План могли снять до этой миграции: карта осталась у Free, и Pro оживил бы списания с неё.
+      recurring_inv_id = CASE WHEN v_old.plan = 'pro' THEN recurring_inv_id END,
+      billing_attempts = CASE WHEN v_old.plan = 'pro' THEN billing_attempts ELSE 0 END,
       -- Обещанная дата списания позже нового срока — пауза остаётся. Иначе её снимет clear_subscription_pause.
       paused_for_expiry = CASE WHEN paused_until > v_new_exp THEN v_new_exp ELSE paused_for_expiry END
   WHERE user_id = target_user_id;

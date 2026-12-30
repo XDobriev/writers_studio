@@ -68,6 +68,13 @@ begin
     select 1 from public.admin_audit_log where target_user_id = pg_temp.id('plain') and action = 'set_plan'
       and payload ->> 'new_plan' = 'free' and (payload ->> 'renewal_stopped')::boolean));
 
+  -- План сняли до этой миграции: карта осталась привязанной к Free.
+  perform pg_temp.author('legacy', 'free', null, true);
+  update public.profiles set billing_attempts = 2, last_billed_at = now() where user_id = pg_temp.id('legacy');
+  perform public.extend_plan(pg_temp.id('legacy'), 7);
+  perform pg_temp.check_('Free со старой картой: подарок не списывает', not pg_temp.would_charge('legacy'));
+  perform pg_temp.check_('Free со старой картой: следов цикла нет', (pg_temp.prof('legacy')).billing_attempts = 0);
+
   perform pg_temp.author('back', 'pro', in_10, true);
   perform public.set_user_plan(pg_temp.id('back'), 'free');
   perform public.set_user_plan(pg_temp.id('back'), 'pro');
