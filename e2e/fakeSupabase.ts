@@ -25,7 +25,7 @@ export function sampleBook(): Tables {
   });
   return {
     profiles: [{ user_id: USER_ID, plan: 'lifetime', plan_expires_at: null, display_name: 'Автор', avatar_url: null, user_dictionary: [], onboarded_at: NOW, letters_answered_at: NOW, trial_used: true }],
-    books: [{ id: BOOK_ID, user_id: USER_ID, title: 'Учебная книга', author: 'Автор', genre: null, genres: [], cover: null, goal: 1000, created_at: NOW, updated_at: NOW, share_token: null, map_bg_url: null, map_template: null, series_id: null }],
+    books: [{ id: BOOK_ID, user_id: USER_ID, title: 'Учебная книга', author: 'Автор', genre: null, genres: [], cover: null, goal: 1000, words: 4, created_at: NOW, updated_at: NOW, share_token: null, map_bg_url: null, map_template: null, series_id: null }],
     chapters: [chapter(CHAPTER_ID, 0, 'Глава 1', '<p>Первая строка.</p>'), chapter(SECOND_CHAPTER_ID, 1, 'Глава 2', '<p>Вторая глава.</p>')],
   };
 }

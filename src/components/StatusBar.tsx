@@ -110,6 +110,9 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
     setEditingGoal(false);
   }
 
+  // На телефоне подпись о несохранённом тексте и цель дня рядом не помещаются: о тексте знать важнее.
+  const showGoal = todayWords !== undefined && (editingGoal || !isNarrow || (saveState !== 'error' && saveState !== 'offline'));
+
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>
     <div className="status" ref={barRef} onMouseDown={keepTypingFocus}>
@@ -125,7 +128,7 @@ export function StatusBar({ words = 0, chars, savedAt = '', statusLabel, saveSta
         </>
       )}
       <span style={{ flex: 1 }} />
-      {todayWords !== undefined && (
+      {showGoal && (
         <>
           {editingGoal ? (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>

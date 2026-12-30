@@ -112,6 +112,28 @@ it.each([
   rect.mockRestore();
 });
 
+it('место сняли с карты: фокус у его строки, даже когда она переехала в «Не размещены» не сразу', async () => {
+  screen.isMobile = false;
+  const noop = () => {};
+  let apply = noop;
+  function Page() {
+    const [locations, setLocations] = useState([place('a', 'Маяк'), place('b', 'Порт')]);
+    return <WorldMap
+      locations={locations} connections={[]} bgUrl={null} mode="place" stamps={[]}
+      onUpdate={(id, patch) => { apply = () => setLocations((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } as Location : l))); }}
+      onCreate={noop} onDelete={noop} onCreateConnection={async () => undefined} onDeleteConnection={noop}
+      onUpdateConnection={noop} onCreateStamp={noop} onUpdateStamp={noop} onDeleteStamp={noop}
+    />;
+  }
+  act(() => root.render(<Page />));
+  act(() => host.querySelector<HTMLElement>('[data-loc-list-id="a"]')!.click());
+  const off = [...host.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Снять с карты')!;
+  act(() => { off.focus(); off.click(); });
+  expect((document.activeElement as HTMLElement).dataset.locListId).toBe('a');
+  act(() => apply());
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Разместить на карте кликом: Маяк');
+});
+
 it('повтор того же щелчка отброшен: первое место всё равно открывается', async () => {
   mount();
   add();
