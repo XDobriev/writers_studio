@@ -22,6 +22,7 @@ import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useChapterTextEntries } from '../lib/useLocationChapters';
 import { newClientUuid } from '../lib/uuid';
 import { quoteStart } from '../lib/displayQuote';
+import { useFocusIfLost, useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 import '../styles/found-heroes.css';
 
 const SHOWN = 10;
@@ -112,6 +113,13 @@ export default function FoundHeroes() {
     document.getElementById(focusNext.current)?.focus();
     focusNext.current = null;
   });
+
+  // Кнопки отключены, пока герои добавляются; после сбоя и после окна тарифов нажатой кнопки может уже не быть.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const title = () => document.getElementById('fh-title');
+  useHoldFocusWhileDisabled(!!chapters && !!found, pageRef);
+  useFocusIfLost(failure, () => (failure ? title() : null));
+  useFocusIfLost(plansOpen, () => (plansOpen ? null : title()));
 
   if (book && userId && !isOwner) return <Navigate to={`/books/${bookId}`} replace />;
   const loadError = (book ? null : bookError) ?? (texts.data ? null : texts.error) ?? (castQuery.data ? null : castQuery.error) ?? searchError;
@@ -212,7 +220,7 @@ export default function FoundHeroes() {
   const skip = () => leave(added.length ? 'import_heroes_add' : 'import_heroes_skip', added);
 
   return (
-    <div className="as fh">
+    <div ref={pageRef} className="as fh">
       <main className="fh-page">
         {/* Целиком длинное название занимало на телефоне больше половины экрана, и герои уходили вниз. */}
         <h1 className="fh-title" id="fh-title" tabIndex={-1}>«{quoteStart(book.title, 50)}» теперь в студии</h1>

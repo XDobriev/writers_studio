@@ -37,6 +37,7 @@ import { plural } from '../lib/i18n';
 import { todayLocalISODate } from '../lib/dates';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { focusMenu, onMenuKeyDown } from '../lib/menuKeys';
+import { useFocusIfLost, useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 import { type Book } from '../lib/supabase';
 import { useBookMutations } from '../lib/useBookMutations';
 import {
@@ -124,6 +125,11 @@ export default function Export() {
   const [busy, setBusy] = useState(false);
   const [pdfPageSize, setPdfPageSize] = useState<PdfPageSize>('a5');
 
+  // «Скачать» и «Скачать архив» отключены, пока файл собирается, а «Повторить» после удачи исчезает.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const togglesRef = useRef<HTMLDivElement>(null);
+  useHoldFocusWhileDisabled(!!book && !!chapters, dialogRef);
+
   const closeLang = useCallback(() => setLangOpen(false), []);
   useEscapeToClose(langOpen, closeLang);
 
@@ -171,6 +177,7 @@ export default function Export() {
   const failedQueries = [notesQuery, ...mapQueries].filter(failedToLoad);
   const failedNames = [failedToLoad(notesQuery) && 'заметки', failedToLoad(locationsQuery) && 'локации', mapFailed && 'карта мира'].filter(Boolean).join(', ');
   const retrying = failedQueries.some((q) => q.isFetching);
+  useFocusIfLost(failedQueries.length > 0, () => togglesRef.current?.querySelector('input'));
   const emptyHint = (query: { data?: unknown; errorUpdateCount: number; isPending: boolean; isPaused: boolean }, none: string) =>
     failedToLoad(query) ? '— не загрузились' : query.isPending ? (query.isPaused ? '— нет сети' : '— загружаем…') : none;
   const hasMapContent = mapReady && !!(book?.map_bg_url || mapLocations.some((l) => l.x != null));
@@ -337,7 +344,7 @@ export default function Export() {
 
   return (
     <div className="as export-page">
-      <div className="export-dialog" style={{ maxWidth: 'min(1100px, calc(100vw - 32px))' }}>
+      <div ref={dialogRef} className="export-dialog" style={{ maxWidth: 'min(1100px, calc(100vw - 32px))' }}>
 
         {/* Header */}
         <div className="export-header">
@@ -515,7 +522,7 @@ export default function Export() {
                 </button>
               </div>
             )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 12 }}>
+            <div ref={togglesRef} style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 12 }}>
               <ToggleRow
                 label={`Все главы (готовых: ${doneCnt} из ${chapters.length})`}
                 hint={doneOnly ? `— только готовые (${doneCnt})` : undefined}
@@ -719,7 +726,7 @@ export default function Export() {
       </div>
 
       <UpgradePrompt open={showUpgrade} feature="export" onClose={() => setShowUpgrade(false)} />
-      {langOpen && <div onClick={() => setLangOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }} />}
+      {langOpen && <div onClick={() => { setLangOpen(false); langBtnRef.current?.focus(); }} style={{ position: 'fixed', inset: 0, zIndex: 'calc(var(--z-dropdown) - 1)' }} />}
       {langOpen && (
         <div role="menu" aria-label="Язык документа" ref={focusMenu} onKeyDown={(e) => onMenuKeyDown(e, closeLang, langBtnRef.current)} style={{ position: 'fixed', top: langPos.top, left: langPos.left, width: langPos.width, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--r-2)', zIndex: 'var(--z-dropdown)', boxShadow: 'var(--shadow-pop)', overflow: 'hidden' }}>
           {LANGUAGES.map(l => (

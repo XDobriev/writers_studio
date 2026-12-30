@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { deleteQuestion } from '../lib/displayQuote';
 import { MapStyleModal } from '../components/MapStyleModal';
 import { WorldMap } from '../components/WorldMap';
+import { useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 import { useAuth } from '../lib/auth';
 import { isBookOwner } from '../lib/collaborators';
 import { getMapTemplate } from '../lib/mapTemplates';
@@ -97,6 +98,7 @@ export default function MapScreen() {
 
   const [exportBusy, setExportBusy] = useState(false);
   const [sbOpen, setSbOpen] = useState(false);
+  useHoldFocusWhileDisabled(!!book && !!locations && !!connections, tbRef); // «Скачать PNG» отключена, пока карта рисуется
 
   const onExportPng = useCallback(async () => {
     if (!book || !locations || !connections) return;

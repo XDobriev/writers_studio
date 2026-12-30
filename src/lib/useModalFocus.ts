@@ -49,6 +49,9 @@ export function isFocusLost(near: Element | null | undefined): boolean {
   return !active || active === document.body || active.matches(':disabled') || (!!near && active !== near && active.contains(near));
 }
 
+/** Закрывшееся окно подтверждения ещё видно в анимации и держит фокус. */
+const inConfirm = () => !!document.activeElement?.closest('[role="alertdialog"]');
+
 /**
  * Действие убрало или отключило нажатую кнопку. Когда меняется `key`, потерянный фокус встаёт на `target()`.
  * Автор уже в другом месте — не отбираем.
@@ -61,8 +64,17 @@ export function useFocusIfLost(key: unknown, target: () => HTMLElement | null | 
     if (seen.current === key) return;
     seen.current = key;
     const el = targetRef.current();
-    if (el && isFocusLost(el)) returnToText(el); // зажатый Enter не должен нажать и новую кнопку
+    if (el && (isFocusLost(el) || inConfirm())) returnToText(el); // зажатый Enter не должен нажать и новую кнопку
   }, [key]);
+}
+
+/** Кнопка, которая исчезнет от нажатия («×» у сообщения), отдаёт фокус тому, куда ушёл бы Tab. */
+export function focusNext(button: HTMLElement) {
+  const scope = button.closest('[aria-modal="true"]') ?? document;
+  const all = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+  const at = all.indexOf(button);
+  const next = all[at + 1] ?? all[at - 1];
+  if (next) returnToText(next);
 }
 
 /** Где автор пишет: текст главы или свободной сцены и её название. */
@@ -151,8 +163,7 @@ export function useFocusAfterDelete(
     const neighbour = [...document.querySelectorAll<HTMLElement>('[data-focus-id]')]
       .find((el) => el.dataset.focusId === deleted.neighbourId);
     const target = neighbour || fallbackRef.current;
-    // Закрытое окно подтверждения ещё видно в анимации и держит фокус; ушёл сам — не отбираем.
-    if (!isFocusLost(target) && !document.activeElement?.closest('[role="alertdialog"]')) return;
+    if (!isFocusLost(target) && !inConfirm()) return; // ушёл сам — не отбираем
     if (target) returnToText(target); // зажатый Enter не должен открыть удаление соседней
   }, [items, fallbackRef]);
   return useCallback((id: string, visible: readonly { id: string }[]) => {
@@ -186,7 +197,7 @@ export function useHoldFocusWhileDisabled(open: boolean, panelRef: RefObject<HTM
       if (held && !held.matches(':disabled')) {
         if (held.isConnected && (active === panel || active === document.body)) returnToText(held);
         held = null;
-      } else if (!held && last instanceof HTMLElement && last.isConnected && last.matches(':disabled') && (active === last || active === document.body)) {
+      } else if (!held && last instanceof HTMLElement && last.isConnected && last.matches(':disabled') && (active === last || active === panel || active === document.body)) {
         held = last;
         panel?.focus({ preventScroll: true });
       } else if (last && !last.isConnected) {

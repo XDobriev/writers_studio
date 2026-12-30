@@ -8,6 +8,8 @@ import { PasswordInput } from './PasswordInput';
 import { plural } from '../lib/i18n';
 import { SettingsLetters } from './SettingsLetters';
 import { toUserMessage } from '../lib/errors';
+import { isTouchScreen } from '../lib/newChapterFocus';
+import { useFocusIfLost } from '../lib/useModalFocus';
 
 const FL: CSSProperties = { font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)', marginBottom: 4 };
 const FG: CSSProperties = { display: 'flex', flexDirection: 'column' };
@@ -84,6 +86,11 @@ export function SettingsProfileTab() {
       setPassSaving(false);
     }
   };
+
+  // После записи кнопка остаётся отключённой: фокус — в её поле. На сенсорном экране это открыло бы клавиатуру.
+  const field = (id: string) => () => (isTouchScreen() ? null : document.getElementById(id));
+  useFocusIfLost(nameSaved && !nameSaving, field('settings-name'));
+  useFocusIfLost(passSaved && !passSaving, field('settings-new-password'));
 
   return (
     <div id="sm-panel-profile" role="tabpanel" aria-labelledby="sm-tab-profile" tabIndex={0} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

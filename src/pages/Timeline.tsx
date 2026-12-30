@@ -54,14 +54,12 @@ export default function Timeline() {
   const [filter, setFilter] = useState<TypeFilter>('all');
   // Кнопка сброса исчезает вместе с фокусом: он переходит на «Все».
   const allRef = useRef<HTMLButtonElement>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<{ id: string; name: string } | null>(null);
   const [view, setView] = useState<View>(
     () => (localStorage.getItem('timeline-view') as View | null) ?? 'list'
   );
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
-
-  const toDelete = events?.find((e) => e.id === confirmDeleteId);
 
   const { isMobile } = useResponsive();
   const inlineMode = !isMobile && view === 'list';
@@ -156,13 +154,13 @@ export default function Timeline() {
     setJustCreatedId(null);
   }, []);
 
-  const handleDelete = useCallback((id: string) => {
-    setConfirmDeleteId(id);
+  const handleDelete = useCallback((id: string, shown: { title: string; description: string }) => {
+    setToDelete({ id, name: shown.title.trim() || shown.description });
   }, []);
 
   const handleDeleteConfirmed = useCallback(async () => {
-    const id = confirmDeleteId;
-    setConfirmDeleteId(null);
+    const id = toDelete?.id;
+    setToDelete(null);
     if (!bookId || !id) return;
     if (activeEventId === id) setActiveEventId(null);
     try {
@@ -170,7 +168,7 @@ export default function Timeline() {
     } catch (e) {
       setError(e, TIMELINE_FAILURE.remove(id));
     }
-  }, [bookId, confirmDeleteId, activeEventId, removeEvent, setError]);
+  }, [bookId, toDelete, activeEventId, removeEvent, setError]);
 
   const handleDragEnd = useCallback(
     async (event: DragEndEvent) => {
@@ -330,7 +328,7 @@ export default function Timeline() {
                         event={ev}
                         chapters={chapters}
                         onUpdate={(patch, seen) => handleUpdate(ev.id, patch, seen)}
-                        onDelete={() => handleDelete(ev.id)}
+                        onDelete={(shown) => handleDelete(ev.id, shown)}
                         onEdit={() => markEdited(ev.id)}
                         focusOnMount={ev.id === justCreatedId && ev.id !== activeEventId}
                       />
@@ -349,7 +347,7 @@ export default function Timeline() {
           event={activeEvent}
           chapters={chapters}
           onUpdate={(patch, seen) => handleUpdate(activeEvent.id, patch, seen)}
-          onDelete={() => handleDelete(activeEvent.id)}
+          onDelete={(shown) => handleDelete(activeEvent.id, shown)}
           onClose={handleCloseDetail}
           onEdit={() => markEdited(activeEvent.id)}
           autoFocusTitle={activeEvent.id === justCreatedId}
@@ -357,13 +355,13 @@ export default function Timeline() {
       )}
 
       <ConfirmDialog
-        open={!!confirmDeleteId}
-        message={deleteQuestion('событие', toDelete?.title.trim() || toDelete?.description)}
+        open={!!toDelete}
+        message={deleteQuestion('событие', toDelete?.name)}
         onConfirm={() => {
-          if (confirmDeleteId) focusAfterDelete(confirmDeleteId, filtered);
+          if (toDelete) focusAfterDelete(toDelete.id, filtered);
           return handleDeleteConfirmed();
         }}
-        onCancel={() => setConfirmDeleteId(null)}
+        onCancel={() => setToDelete(null)}
       />
       <UpgradePrompt
         open={showUpgrade}

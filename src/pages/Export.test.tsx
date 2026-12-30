@@ -571,3 +571,25 @@ describe('Export page: роль локации в сюжете (D-22)', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('Export page: фокус (B-70)', () => {
+  it('«Повторить» помогло и исчезло: фокус на первом переключателе', () => {
+    failing.notes = true;
+    const el = mount();
+    const retry = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Повторить')!;
+    retry.focus();
+    failing.notes = false;
+    act(() => { [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('TXT'))!.click(); }); // перерисовка
+    expect(retry.isConnected).toBe(false);
+    expect(document.activeElement).toBe(el.querySelector('.toggle-row input'));
+  });
+
+  it('щелчок мимо списка языков возвращает фокус на кнопку', () => {
+    const el = mount();
+    const lang = el.querySelector<HTMLButtonElement>('.export-lang-btn')!;
+    act(() => { lang.click(); });
+    act(() => { (el.querySelector('[role="menu"]')!.previousElementSibling as HTMLElement).click(); });
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(lang);
+  });
+});

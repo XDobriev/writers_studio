@@ -64,6 +64,18 @@ describe('форма новой статьи', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('Ctrl+Enter в описании добавляет статью, пустое название — нет (B-73)', async () => {
+    await open();
+    await type('Описание', 'Вторник');
+    const send = () => act(async () => { field('Описание').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })); });
+    await type('Название статьи', ' ');
+    await send();
+    expect(onCreate).not.toHaveBeenCalled();
+    await type('Название статьи', 'Приёмный день');
+    await send();
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'Приёмный день', body: 'Вторник' }));
+  });
+
   it('своя категория снимает выбранную, а вписанная «улики» — это уже имеющиеся «Улики»', async () => {
     await open();
     await click(button('Архив'));

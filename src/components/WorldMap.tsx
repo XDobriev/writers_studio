@@ -4,7 +4,7 @@ import { plural } from '../lib/i18n';
 import { TYPE_GLYPHS, TYPE_LABELS, type Location, type LocationPatch, type LocationType } from '../lib/locations';
 import { CONNECTION_STYLES, type LocationConnection, type ConnectionPatch } from '../lib/connections';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
-import { useFocusAfterDelete } from '../lib/useModalFocus';
+import { useFocusAfterDelete, useFocusIfLost } from '../lib/useModalFocus';
 import type { SeenText } from '../lib/longText';
 import { getMapTemplate, type MapTemplateId } from '../lib/mapTemplates';
 import { CANVAS_H as CH, CANVAS_W as CW, connectionGeometry, fitPlaces, labelsCollide, pinLabel, PIN_LABEL_MAX } from '../lib/mapGeometry';
@@ -326,6 +326,8 @@ export function WorldMap({
   }, []);
 
   const canvasRef = useRef<SVGSVGElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const openedNewRef = useRef({ id: '', at: 0 });
   const onTouchEnd = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
     touchRef.current = null;
     // Карточка уже открылась по pointerup, а щелчок того же касания браузер шлёт следом — и он нажал бы
@@ -334,7 +336,10 @@ export function WorldMap({
     if (!e.cancelable || (target !== e.currentTarget && !canvasRef.current?.contains(target))) return;
     e.preventDefault();
     // Вместе со щелчком отменяется и уход фокуса из поля: иначе клавиатура осталась бы на экране.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    // Кроме названия места, которое только что открылось: второе касание двойного забирало из него курсор.
+    const active = document.activeElement;
+    if (active === nameInputRef.current && Date.now() - openedNewRef.current.at < 500) return;
+    if (active instanceof HTMLElement) active.blur();
   }, []);
 
   // ── Esc ──────────────────────────────────────────────────────────────────
@@ -471,7 +476,6 @@ export function WorldMap({
   };
 
   // ── Клавиатурный путь: список локаций ────────────────────────────────────
-  const nameInputRef = useRef<HTMLInputElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const focusAfterDelete = useFocusAfterDelete(locations, addRef);
   const focusListItem = (id: string) => {
@@ -494,7 +498,6 @@ export function WorldMap({
   // Новое место: карточка открыта, название выделено — печатать можно сразу.
   const [newPlaceId, setNewPlaceId] = useState<string | null>(null);
   const createSeqRef = useRef(0);
-  const openedNewRef = useRef({ id: '', at: 0 });
   const selectedConn = connections.find(c => c.id === selectedConnId);
   const openCard = selectedId ?? selectedConn?.id;
   const viewRef = useRef({ mode, openCard });
@@ -524,6 +527,8 @@ export function WorldMap({
     nameInputRef.current?.select();
     setNewPlaceId(null);
   }, [newPlaceShown]);
+  // Закрылась карточка, список или вопрос, где был фокус: он остаётся на карте, а не в начале страницы.
+  useFocusIfLost(`${openCard} ${selectedStampId} ${unmappedSheetOpen} ${pendingPlaceId}`, () => containerRef.current);
   const handleListAdd = () => { const { x, y } = viewCenter(); createPlace(x, y); };
   const handleListPlaceCenter = (id: string) => { const { x, y } = viewCenter(); onUpdate(id, { x, y }); };
   const handleListMove = (id: string, dx: number, dy: number) => {
@@ -755,9 +760,10 @@ export function WorldMap({
       {/* ── Canvas ── */}
       <div
         ref={containerRef}
+        tabIndex={-1}
         // touchAction: иначе через несколько пикселей браузер забирает жест себе (pointercancel),
         // и на телефоне карта и метки не двигаются за пальцем.
-        style={{ flex: 1, overflow: 'hidden', position: 'relative', touchAction: 'none', cursor: mode === 'connect' ? 'crosshair' : mode === 'stamp' ? 'cell' : pendingPlaceId ? 'cell' : 'default' }}
+        style={{ flex: 1, overflow: 'hidden', position: 'relative', outline: 'none', touchAction: 'none', cursor: mode === 'connect' ? 'crosshair' : mode === 'stamp' ? 'cell' : pendingPlaceId ? 'cell' : 'default' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -1008,7 +1014,7 @@ export function WorldMap({
                 style={{ width: '100%', background: 'var(--surface-2)', borderRadius: 6, color: 'var(--ink-3)', padding: '6px 8px', font: '400 11px/1.55 var(--font-serif)', resize: 'none', minHeight: 32, overflowY: 'hidden', marginBottom: 10, scrollbarWidth: 'thin', scrollbarColor: 'var(--border) transparent' }}
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-soft)', paddingTop: 8 }}>
-                <button type="button" className="map-popup-btn" onClick={() => { onUpdate(selected.id, { x: null, y: null }); setSelectedId(null); }}>
+                <button type="button" className="map-popup-btn" onClick={() => { focusListItem(selected.id); onUpdate(selected.id, { x: null, y: null }); setSelectedId(null); }}>
                   Снять с карты
                 </button>
                 <button

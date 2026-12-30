@@ -12,7 +12,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { UpgradeModal } from '../components/UpgradeModal';
 import { toUserMessage } from '../lib/errors';
-import { useHoldFocusWhileDisabled } from '../lib/useModalFocus';
+import { isTouchScreen } from '../lib/newChapterFocus';
+import { useFocusIfLost, useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 
 const PLAN_LABEL: Record<string, string> = {
   free: 'Free',
@@ -54,6 +55,10 @@ export default function ProfilePage() {
 
   const isDirty = nameInput.trim() !== (profile?.display_name ?? '').trim();
 
+  const photoRef = useRef<HTMLButtonElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const retried = useRef(false);
+
   // offlineFirst: иначе без сети сохранение молча ждёт её, а поле заблокировано.
   const nameMutation = useMutation({
     networkMode: 'offlineFirst',
@@ -71,6 +76,13 @@ export default function ProfilePage() {
       setError(toUserMessage(err, 'Не удалось сохранить имя. Попробуйте ещё раз.'));
     },
   });
+
+  // Кнопки, которых после удачи уже не нажать: «Удалить аватар» исчезает, «Сохранить» остаётся отключённой, «Повторить»
+  // уходит вместе с сообщением. На сенсорном экране фокус в поле открыл бы клавиатуру.
+  const nameField = () => (isTouchScreen() ? null : nameRef.current);
+  useFocusIfLost(!!profile?.avatar_url, () => photoRef.current);
+  useFocusIfLost(savedFlash && !nameMutation.isPending, nameField);
+  useFocusIfLost(profileLoaded, () => (retried.current ? nameField() : null));
 
   const avatarMutation = useMutation({
     networkMode: 'offlineFirst',
@@ -164,7 +176,7 @@ export default function ProfilePage() {
         <div className="profile-wrap">
           {top}
           <SectionEmptyState title="Профиль не загрузился." description={`Имя, фото и тариф на месте. ${toUserMessage(loadError, 'Сервер не ответил. Попробуйте ещё раз.')}`}>
-            <button type="button" className="btn btn--primary" onClick={() => void refetch()}>Повторить</button>
+            <button type="button" className="btn btn--primary" onClick={() => { retried.current = true; void refetch(); }}>Повторить</button>
           </SectionEmptyState>
         </div>
       </div>
@@ -228,6 +240,7 @@ export default function ProfilePage() {
             </div>
             <div className="profile-avatar-actions">
               <button
+                ref={photoRef}
                 type="button"
                 className="profile-avatar-link"
                 onClick={() => fileInputRef.current?.click()}
@@ -256,6 +269,7 @@ export default function ProfilePage() {
           <label className="label" htmlFor="profile-name">Отображаемое имя</label>
           <form className="profile-field-row" onSubmit={handleSaveName}>
             <input
+              ref={nameRef}
               id="profile-name"
               className="input"
               value={nameInput}
