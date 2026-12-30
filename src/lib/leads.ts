@@ -3,11 +3,15 @@ import type { SignupSource } from './signupSource';
 
 export type LeadStep = 'confirmed' | 'has_text' | 'activated' | 'returned' | 'trial' | 'trial_auto' | 'checkout' | 'paid';
 
-export interface AdminLead extends Record<LeadStep, boolean> {
+type WorkField = 'own_book' | 'imported' | 'edited' | 'has_hero' | 'linked' | 'back_next_day' | 'back_week' | 'back_later';
+
+export interface AdminLead extends Record<LeadStep, boolean>, Record<WorkField, boolean> {
   id: string;
   email: string;
   created_at: string;
   signup_source: SignupSource | null;
+  /** Сколько дней автора прошло с первого действия в своей книге; ничего не делал — null. */
+  days_since_start: number | null;
 }
 
 /** По порядку пути. Шаги не строго вложены: пробу можно включить, ничего не написав. */
@@ -20,6 +24,23 @@ export const LEAD_STEPS: { key: LeadStep; label: string; hint: string }[] = [
   { key: 'trial', label: 'Проба вручную', hint: 'сам включил 7 дней Pro у замка' },
   { key: 'checkout', label: 'Счёт', hint: 'дошёл до оплаты' },
   { key: 'paid', label: 'Оплата', hint: 'деньги получены хотя бы раз' },
+];
+
+/**
+ * Работа со своей рукописью. Первые три — рубежи января: попробовал, поправил сам, вернулся.
+ * У возвратов `after` — с какого дня после первого действия ясно, что человек не вернулся; до этого он «ждём».
+ */
+export const WORK_STEPS: { key: string; label: string; hint: string; done: (lead: AdminLead) => boolean; after?: number }[] = [
+  { key: 'tried', label: 'Попробовал', hint: 'загрузил свою рукопись или сам менял текст своей книги', done: (l) => l.imported || l.edited },
+  { key: 'edited', label: 'Поправил сам', hint: 'сохранил изменение текста своей книги, хотя бы одно слово; загрузка рукописи не считается', done: (l) => l.edited },
+  { key: 'back', label: 'Вернулся', hint: 'менял текст в другой день после первого действия; день начинается в 4 утра по времени автора', done: (l) => l.back_week || l.back_later, after: 8 },
+  { key: 'back_next_day', label: 'Назавтра', hint: 'менял текст на следующий день', done: (l) => l.back_next_day, after: 2 },
+  { key: 'back_week', label: 'За неделю', hint: 'менял текст на 1–7-й день', done: (l) => l.back_week, after: 8 },
+  { key: 'back_later', label: 'Позже', hint: 'менял текст на 8-й день или позднее', done: (l) => l.back_later, after: 8 },
+  { key: 'own_book', label: 'Своя книга', hint: 'есть книга, кроме учебной', done: (l) => l.own_book },
+  { key: 'imported', label: 'Импорт', hint: 'загрузил рукопись или архив', done: (l) => l.imported },
+  { key: 'has_hero', label: 'Герой', hint: 'есть хотя бы один герой в своей книге', done: (l) => l.has_hero },
+  { key: 'linked', label: 'Связь', hint: 'есть отношения между героями в своей книге', done: (l) => l.linked },
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -77,10 +98,17 @@ export function isFirstWeek(lead: AdminLead, now: number): boolean {
   return now - Date.parse(lead.created_at) < 8 * DAY_MS;
 }
 
+interface StepCount { done: number; of: number }
+
+/** Возвраты считаются от тех, кто начал; `waiting` — у кого срок ещё не вышел. У остальных шагов его нет. */
+export interface WorkCount extends StepCount { waiting?: number }
+
 export interface ChannelSummary {
   channel: string;
   total: number;
-  steps: Record<LeadStep, { done: number; of: number }>;
+  steps: Record<LeadStep, StepCount>;
+  /** В порядке WORK_STEPS. */
+  work: WorkCount[];
 }
 
 function summarize(channel: string, leads: AdminLead[], now: number): ChannelSummary {
@@ -90,7 +118,11 @@ function summarize(channel: string, leads: AdminLead[], now: number): ChannelSum
     const counted = key === 'returned' ? leads.filter((l) => !isFirstWeek(l, now)) : leads;
     steps[key] = { done: counted.filter((l) => l[key]).length, of: counted.length };
   }
-  return { channel, total: leads.length, steps };
+  const started = leads.filter((l) => l.days_since_start !== null);
+  const work = WORK_STEPS.map(({ done, after }): WorkCount => after === undefined
+    ? { done: leads.filter(done).length, of: leads.length }
+    : { done: started.filter(done).length, of: started.length, waiting: started.filter((l) => !done(l) && l.days_since_start! < after).length });
+  return { channel, total: leads.length, steps, work };
 }
 
 /** Первая строка — все каналы вместе, дальше по убыванию регистраций. */
