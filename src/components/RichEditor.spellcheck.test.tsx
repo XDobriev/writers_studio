@@ -194,6 +194,27 @@ describe('человек ещё не выбрал', () => {
     expect(localStorage.getItem('as-spellcheck')).toBe('off');
   });
 
+  it.each(['Включить', 'Не надо'])('«%s»: курсор остаётся в тексте, а после ответа с клавиатуры переходит в него', async (label) => {
+    const editor = await mount();
+    const text = editor.view.dom;
+    const answer = () => [...offer()!.querySelectorAll('button')].find((b) => b.textContent === label)!;
+    act(() => text.focus());
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => { answer().dispatchEvent(down); });
+    expect(down.defaultPrevented).toBe(true);
+    await press(label);
+    expect(document.activeElement).toBe(text);
+
+    act(() => { localStorage.clear(); });
+    act(() => root!.unmount());
+    host.remove();
+    const again = (await mount()).view.dom;
+    act(() => answer().focus());
+    await press(label);
+    expect(offer()).toBeNull();
+    expect(document.activeElement).toBe(again);
+  });
+
   it('в публичном демо не спрашивает', async () => {
     window.history.pushState({}, '', '/demo');
     await mount();

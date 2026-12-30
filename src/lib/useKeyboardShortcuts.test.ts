@@ -60,6 +60,7 @@ describe('useKeyboardShortcuts', () => {
     metaKey?: boolean;
     altKey?: boolean;
     shiftKey?: boolean;
+    repeat?: boolean;
     target?: HTMLElement;
   }) {
     const event = new KeyboardEvent('keydown', {
@@ -71,6 +72,7 @@ describe('useKeyboardShortcuts', () => {
       metaKey: opts.metaKey ?? false,
       altKey: opts.altKey ?? false,
       shiftKey: opts.shiftKey ?? false,
+      repeat: opts.repeat ?? false,
     });
     const target = opts.target ?? document.body;
     act(() => {
@@ -183,6 +185,15 @@ describe('useKeyboardShortcuts', () => {
 
       const e = dispatchKey({ code: 'NumpadEnter', ctrlKey: true });
       expect(onCreateChapter).toHaveBeenCalledTimes(1);
+      expect(e.defaultPrevented).toBe(true);
+    });
+
+    it('удержанные клавиши главу не создают: Ctrl+Enter мог сохранять заметку, после которой фокус вернулся в текст', () => {
+      const onCreateChapter = vi.fn();
+      mountHook({ onCreateChapter });
+
+      const e = dispatchKey({ code: 'Enter', ctrlKey: true, repeat: true });
+      expect(onCreateChapter).not.toHaveBeenCalled();
       expect(e.defaultPrevented).toBe(true);
     });
 

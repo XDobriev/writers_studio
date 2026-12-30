@@ -72,7 +72,8 @@ export function useKeyboardShortcuts({
         // но заблокировано в остальных полях ввода.
         if (!inInput || isSheetTitle) {
           e.preventDefault();
-          chapterActionsRef.current?.onCreateChapter?.();
+          // Удержание: тем же нажатием сохранили заметку в панели, и фокус вернулся в текст.
+          if (!e.repeat) chapterActionsRef.current?.onCreateChapter?.();
         }
       } else if (e.altKey && !mod && !e.shiftKey && (e.code === 'ArrowLeft' || e.key === 'ArrowLeft')) {
         // На macOS Option+ArrowLeft — нативная навигация по словам в тексте. Внутри contenteditable/ProseMirror не перехватываем.

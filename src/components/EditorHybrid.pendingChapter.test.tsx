@@ -58,4 +58,12 @@ describe('EditorHybrid: глава ещё не нашлась', () => {
     await render([], false);
     expect(host.textContent).toContain('Глав пока нет');
   });
+
+  it('пустая книга: текст на листе берёт цвета бумаги, а не тёмной оболочки', async () => {
+    await render([], false);
+    const sheet = [...host.querySelectorAll<HTMLElement>('.sheet')].find((el) => el.textContent?.includes('Глав пока нет'));
+    expect(sheet).toBeDefined();
+    expect(sheet?.outerHTML).toContain('var(--paper-ink');
+    expect(sheet?.outerHTML).not.toContain('var(--ink');
+  });
 });

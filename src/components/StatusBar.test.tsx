@@ -19,7 +19,39 @@ const mount = async (width: number, onGoalChange?: (goal: number) => void) => {
 };
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
+const typingInText = () => {
+  const text = document.body.appendChild(document.createElement('div'));
+  text.setAttribute('contenteditable', 'true');
+  text.tabIndex = 0;
+  text.focus();
+  return text;
+};
+/** Щелчок, как в браузере: фокус уходит на кнопку, если mousedown не отменён. */
+const mouse = async (target: HTMLElement) => {
+  const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  act(() => { target.dispatchEvent(down); });
+  if (!down.defaultPrevented) act(() => target.focus());
+  await act(async () => target.click());
+};
+
 describe('строка состояния редактора', () => {
+  it.each(['Шрифт редактора', 'Фоновые звуки'])('«%s»: открыть мышью посреди набора и закрыть Esc — курсор в тексте; без набора фокус на кнопке', async (label) => {
+    await mount(1440);
+    const opener = document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    const escape = () => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    const text = typingInText();
+    await mouse(opener);
+    expect(opener.getAttribute('aria-expanded')).toBe('true');
+    await escape();
+    expect(opener.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(text);
+
+    text.blur();
+    await mouse(opener);
+    await escape();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('на телефоне короткая, чтобы уместиться без прокрутки вбок', async () => {
     const text = await mount(440);
     expect(text).toContain('сегодня 123/1 000');
@@ -67,6 +99,22 @@ describe('строка состояния редактора', () => {
       await press(input(), 'Enter');
       expect(document.activeElement).toBe(goal());
       expect(onGoalChange.mock.calls).toEqual([[700]]);
+    });
+
+    it.each(['Enter', 'Escape'])('цель открыли мышью посреди набора: после %s курсор снова в тексте', async (key) => {
+      await mount(1440);
+      const text = typingInText();
+      await mouse(goal());
+      act(() => input().focus());
+      const closing = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      await act(async () => { input().dispatchEvent(closing); });
+      expect(document.activeElement).toBe(text);
+      // Курсор уже в тексте, а нажатие ещё не закончено: без отмены Enter добавил бы абзац.
+      expect(closing.defaultPrevented).toBe(true);
+      // Зажатая клавиша не должна дописать в главу пустые строки.
+      const held = new KeyboardEvent('keydown', { key, repeat: true, bubbles: true, cancelable: true });
+      text.dispatchEvent(held);
+      expect(held.defaultPrevented).toBe(true);
     });
 
     it('зажатый Enter не открывает поле заново', async () => {
