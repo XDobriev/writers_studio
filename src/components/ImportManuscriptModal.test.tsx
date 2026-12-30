@@ -205,6 +205,26 @@ describe('ImportManuscriptModal', () => {
     expect(resetSplits).toHaveBeenCalledTimes(1);
   });
 
+  it('о слишком длинной главе предупреждает до создания книги, об обычной молчит (T-50)', () => {
+    const preview = (words: number) => {
+      mockImpState = {
+        ...mockImpState,
+        state: {
+          kind: 'preview', mode: 'single', joins: [],
+          parsed: { format: 'txt', title: 'Роман', author: null, units: [], images: new Map(), notices: [] },
+          options: [{ mode: 'single', count: 1, available: true }],
+        },
+        chapters: [{ title: 'Глава 1', html: '<p>Текст</p>', words }],
+      } as typeof mockImpState;
+      const text = mount().textContent ?? '';
+      act(() => root?.unmount());
+      document.body.innerHTML = '';
+      return text;
+    };
+    expect(preview(160_000)).toMatch(/Одна глава длиннее 15\s000 слов/);
+    expect(preview(15_000)).not.toContain('длиннее');
+  });
+
   it('поддерживает разрезку главы из одного абзаца пополам', () => {
     const splitChapterAtOffset = vi.fn();
 

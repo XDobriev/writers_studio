@@ -11,6 +11,9 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { ErrorBanner } from './ErrorBanner';
 
+/** Около 100 тыс. знаков: с этого объёма буква на телефоне появляется с задержкой (T-50). */
+const LONG_CHAPTER = 15_000;
+
 const MODE_LABELS: Record<SplitMode, string> = {
   headings: 'По заголовкам',
   pattern: 'По «Глава N»',
@@ -115,6 +118,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
   }
 
   const totalWords = imp.chapters.reduce((s, c) => s + c.words, 0);
+  const longChapters = imp.chapters.filter((c) => c.words > LONG_CHAPTER).length;
 
   return (
     <>
@@ -218,6 +222,12 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
                 </button>
               )}
             </div>
+            {longChapters > 0 && (
+              <p className="import-notices import-notices--text">
+                {longChapters === 1 ? 'Одна глава длиннее' : 'Есть главы длиннее'} {LONG_CHAPTER.toLocaleString('ru-RU')} слов. Набирать текст в {longChapters === 1 ? 'ней' : 'них'} будет
+                медленно, особенно на телефоне. Разделите текст кнопкой «Разрезать…» в списке глав.
+              </p>
+            )}
             <ol className="import-chapters" aria-label="Найденные главы" ref={listRef}>
               {imp.chapters.map((c, i) => {
                 const isExpanded = expandedSplitIndex === i;

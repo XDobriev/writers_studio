@@ -133,3 +133,25 @@ describe('слово-звание как прозвище', () => {
     expect(queen('Видел королеву')).toBe(true);
   });
 });
+
+describe('characterRegExp', () => {
+  it('граница слова — любая буква или цифра, а не только русская', () => {
+    const lev = characterRegExp('Лев');
+    for (const near of 'яЁїґөқzÀéßŁğαωԱბאع0_') {
+      expect(lev.test(`${near}Лев`), near).toBe(false);
+      expect(lev.test(`Лев${near}`), near).toBe(false);
+    }
+    for (const near of [' ', '-', '«', '—', '.', '\u00ad', '\u00a0', '’', '×', '😀', '。']) {
+      expect(lev.test(`${near}Лев${near}`), near).toBe(true);
+    }
+  });
+
+  it('на 150 героях выражения собираются быстро (T-50)', () => {
+    const cast = Array.from({ length: 150 }, (_, i) => ({ id: String(i), name: `Герой${'абвгдежзик'[i % 10]}${'лмнопрстуф'[Math.floor(i / 10)% 10]}${i > 99 ? 'ш' : ''}ов` }));
+    const started = performance.now();
+    const matchers = buildCharacterMatchers(cast);
+    for (const { body } of matchers.values()) characterRegExp(body!, 'gu').test('Здесь никого нет.');
+    // Было около 500 мс; запас на загруженную машину.
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+});

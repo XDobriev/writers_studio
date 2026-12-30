@@ -150,10 +150,17 @@ function isPositionExcludedFast(pos: number, sortedExclusions: ExclusionRange[])
   return false;
 }
 
+/**
+ * Каждый перенос — элемент страницы: в главе на 100 тыс. знаков их 14 тысяч, и буква появлялась за 89 мс вместо 36,
+ * а на телефоне вчетверо дольше (T-50). Обычная глава — 10–40 тысяч знаков, длиннее показываем без переносов.
+ */
+export const MAX_HYPHENATED = 50_000;
+
 export function buildHyphenationDecos(
   doc: PmNode,
   exclusions: ExclusionRange[] = [],
 ): DecorationSet {
+  if (doc.content.size > MAX_HYPHENATED) return DecorationSet.empty;
   const decos: Decoration[] = [];
   const normalizedExclusions = mergeExclusions(exclusions);
 
@@ -247,6 +254,8 @@ export const Hyphenation = Extension.create<HyphenationOptions>({
 
         props: {
           decorations: (state) => HYPH_KEY.getState(state),
+          // Без своих переносов — переносы браузера, если он знает русский.
+          attributes: (state): Record<string, string> => (state.doc.content.size > MAX_HYPHENATED ? { class: 'is-long' } : {}),
         },
 
         view: (view) => {

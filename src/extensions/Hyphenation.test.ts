@@ -5,6 +5,7 @@ import type { Character } from '../lib/characters';
 import type { Location } from '../lib/locations';
 import {
   buildHyphenationDecos,
+  MAX_HYPHENATED,
   isPositionExcluded,
   collectExclusions,
   type ExclusionRange,
@@ -172,3 +173,9 @@ describe('Hyphenation: места карты', () => {
   });
 });
 
+it('очень длинная глава показывается без переносов: иначе набор тормозит (T-50)', () => {
+  const word = 'переправа ';
+  const long = word.repeat(MAX_HYPHENATED / word.length);
+  expect(buildHyphenationDecos(createDoc(long)).find()).toEqual([]);
+  expect(buildHyphenationDecos(createDoc(long.slice(0, -word.length))).find().length).toBeGreaterThan(1000);
+});
