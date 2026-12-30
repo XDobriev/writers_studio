@@ -10,7 +10,7 @@ export interface SampleRelationState {
   isSecret?: boolean;
 }
 
-export interface SampleRelationChange extends SampleRelationState {
+interface SampleRelationChange extends SampleRelationState {
   /** Номер главы, к концу которой отношения стали такими. */
   chapter: number;
   /** Что изменилось и почему. */

@@ -8,7 +8,7 @@ import { SAMPLE_ARTICLES } from '../data/sampleWorld';
 
 /** Разделы, открытые в демо. */
 export type DemoSection = 'editor' | 'characters' | 'map' | 'timeline' | 'encyclopedia' | 'structure';
-export type DemoCharTab = 'info' | 'relationships';
+type DemoCharTab = 'info' | 'relationships';
 
 export interface DemoTarget {
   view: DemoSection;

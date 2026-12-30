@@ -17,12 +17,12 @@ import { SAMPLE_CHAPTERS, SAMPLE_POV_NAME } from '../data/sampleChapters';
 import { relationLabels, SAMPLE_RELATIONSHIPS } from '../data/sampleRelations';
 import { SAMPLE_ARTICLES, SAMPLE_NOTES, SAMPLE_TIMELINE } from '../data/sampleWorld';
 
-export const DEMO_TS = '2026-05-08T14:32:00Z';
+const DEMO_TS = '2026-05-08T14:32:00Z';
 
 // UUID, которых нет в базе: код рядом с рукописью ждёт именно такой формат id.
-export const demoId = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+const demoId = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 export const DEMO_BOOK_ID = demoId(1);
-export const DEMO_USER_ID = demoId(2);
+const DEMO_USER_ID = demoId(2);
 export const demoChapterId = (num: number) => demoId(1000 + num);
 
 // Первая глава — с оформлением витрины (пометки на полях, правки), остальные — как в учебной книге.
