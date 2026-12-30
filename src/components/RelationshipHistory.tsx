@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Character } from '../lib/characters';
 import { orderedRelationshipChapters, resolveRelationship, type CharacterRelationship, type RelationshipChapter, type RelationshipEvent, type RelationshipEventInput } from '../lib/relationships';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
+import { quoteStart } from '../lib/displayQuote';
+import { characterLabel } from '../lib/characterNames';
 import { toUserMessage } from '../lib/errors';
+import { useFocusAfterDelete, useInlineFormFocus } from '../lib/useModalFocus';
+import { useAutoResize } from '../lib/useAutoResize';
 
 export type RelationshipState = Pick<CharacterRelationship, 'label_a' | 'label_b' | 'is_secret'>;
 export type RelationshipHistoryDraft = { relationshipId: string; editing: 'baseline' | 'new' | RelationshipEvent; value: RelationshipEventInput };
@@ -45,14 +49,26 @@ export function RelationshipHistory({ relationship, characters, chapters, events
   const ranks = new Map(ordered.map((c, i) => [c.id, i]));
   const myEvents = events.filter((e) => e.relationship_id === relationship.id)
     .sort((a, b) => (ranks.get(a.chapter_id ?? '') ?? Infinity) - (ranks.get(b.chapter_id ?? '') ?? Infinity) || a.id.localeCompare(b.id));
-  const nameA = characters.find((c) => c.id === relationship.char_a_id)?.name || 'Без имени';
-  const nameB = characters.find((c) => c.id === relationship.char_b_id)?.name || 'Без имени';
+  const nameOf = (id: string) => { const c = characters.find((x) => x.id === id); return c ? characterLabel(c, characters) : 'Без имени'; };
+  const nameA = nameOf(relationship.char_a_id);
+  const nameB = nameOf(relationship.char_b_id);
   const editing = draft?.editing ?? null;
   const value = draft?.value ?? { chapter_id: null, label_a: '', label_b: '', is_secret: false, note: '' };
+  const noteRef = useAutoResize(value.note);
   const setValue = (next: RelationshipEventInput) => { if (draft) onDraftChange({ ...draft, value: next }); };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<RelationshipEvent | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const focusAfterDelete = useFocusAfterDelete(events, addBtnRef);
+  // Какой кнопкой открыли форму; после сохранения «Добавить изменение» бывает недоступна — тогда фокус на самой истории.
+  const openedBy = useRef('');
+  if (editing) openedBy.current = typeof editing === 'object' ? editing.id : editing;
+  useInlineFormFocus(relationship.id, !!editing, !!error && !busy, formRef, () =>
+    [...sectionRef.current?.querySelectorAll<HTMLButtonElement>('[data-rel-edit]:not(:disabled)') ?? []]
+      .find((b) => b.dataset.relEdit === openedBy.current) ?? sectionRef.current);
 
   const start = (target: 'baseline' | 'new' | RelationshipEvent) => {
     const used = new Set(myEvents.filter((e) => typeof target !== 'object' || e.id !== target.id).map((e) => e.chapter_id));
@@ -83,12 +99,12 @@ export function RelationshipHistory({ relationship, characters, chapters, events
     finally { setBusy(false); }
   };
 
-  return <section className="rel-history" aria-label="История отношений">
+  return <section ref={sectionRef} tabIndex={-1} className="rel-history" aria-label="История отношений">
     <div className="rel-history__head"><div><h3>История отношений</h3><p>{nameA} ↔ {nameB}</p></div>
       <button type="button" className="btn btn--ghost btn--sm" onClick={onClose} disabled={busy || !!editing} aria-label="Закрыть историю">×</button>
     </div>
     {error && <div role="alert" className="rel-error">{error}</div>}
-    {editing ? <form data-relationship-form className="rel-form" onSubmit={(e) => { void submit(e); }}>
+    {editing ? <form ref={formRef} data-relationship-form className="rel-form" onSubmit={(e) => { void submit(e); }}>
       <h4>{editing === 'baseline' ? 'Исправление исходного состояния' : editing === 'new' ? 'Изменение по сюжету' : 'Исправление записи'}</h4>
       <fieldset disabled={busy}>
         {editing !== 'baseline' && <label className="rel-field">Изменение к концу главы
@@ -101,7 +117,7 @@ export function RelationshipHistory({ relationship, characters, chapters, events
         </label>}
         <RelationshipStateFields value={value} onChange={(state) => setValue({ ...value, ...state })} nameA={nameA} nameB={nameB} symmetricDefault={editing === 'new'} />
         {editing !== 'baseline' && <label className="rel-field">Что изменилось и почему <span className="rel-hint">(необязательно)</span>
-          <textarea className="input input--sm" rows={3} maxLength={4000} value={value.note} onChange={(e) => setValue({ ...value, note: e.target.value })} />
+          <textarea ref={noteRef} className="input input--textarea" rows={3} maxLength={4000} value={value.note} onChange={(e) => setValue({ ...value, note: e.target.value })} />
         </label>}
         <div className="rel-form__actions"><button className="btn btn--primary btn--sm" type="submit">{busy ? 'Сохранение…' : 'Сохранить'}</button>
           <button className="btn btn--ghost btn--sm" type="button" onClick={() => { onDraftChange(null); setError(''); }}>Отмена</button></div>
@@ -111,7 +127,7 @@ export function RelationshipHistory({ relationship, characters, chapters, events
         <p>{nameA} → {nameB}: {relationship.label_a || 'Без подписи'}</p>
         <p>{nameB} → {nameA}: {relationship.label_b || 'Без подписи'}</p>
         {relationship.is_secret && <span className="rel-secret"><Icon name="lock" size={12} /> Секретная связь</span>}
-        {!readOnly && <button className="btn btn--ghost btn--sm" onClick={() => start('baseline')}>Исправить исходное</button>}
+        {!readOnly && <button className="btn btn--ghost btn--sm" data-rel-edit="baseline" onClick={() => start('baseline')}>Исправить исходное</button>}
       </div>
       <ol className="rel-timeline">{myEvents.map((event) => {
         const chapter = ordered.find((c) => c.id === event.chapter_id);
@@ -123,20 +139,21 @@ export function RelationshipHistory({ relationship, characters, chapters, events
           <p>{nameB} → {nameA}: {event.label_b || 'Без подписи'}</p>
           {event.is_secret && <span className="rel-secret"><Icon name="lock" size={12} /> Секретная связь</span>}
           {event.note && <p className="rel-history__note">{event.note}</p>}
-          {!readOnly && <div className="rel-form__actions"><button className="btn btn--ghost btn--sm" onClick={() => start(event)}>Исправить</button>
+          {!readOnly && <div className="rel-form__actions"><button className="btn btn--ghost btn--sm" data-rel-edit={event.id} data-focus-id={event.id} onClick={() => start(event)}>Исправить</button>
             <button className="btn btn--danger-ghost btn--sm" onClick={() => setDeleting(event)}>Удалить запись</button></div>}
         </li>;
       })}</ol>
       {myEvents.length === 0 && <p className="rel-hint">Изменений пока нет.{!readOnly && ' Записывайте только поворотные события — состояние сохранится до следующего изменения.'}</p>}
-      {!readOnly && <button className="btn btn--primary btn--sm" disabled={!ordered.some((c) => !myEvents.some((e) => e.chapter_id === c.id))} onClick={() => start('new')}>
+      {!readOnly && <button ref={addBtnRef} className="btn btn--primary btn--sm" disabled={!ordered.some((c) => !myEvents.some((e) => e.chapter_id === c.id))} data-rel-edit="new" onClick={() => start('new')}>
         <Icon name="plus" size={12} /> Добавить изменение
       </button>}
       {!readOnly && ordered.length === 0 && <p className="rel-hint">Создайте главу, чтобы привязать изменение к сюжету.</p>}
     </>}
-    <ConfirmDialog open={!!deleting} message="Удалить эту запись истории? Состояние связи будет рассчитано по оставшимся изменениям."
+    <ConfirmDialog open={!!deleting} message={`Удалить запись после главы «${quoteStart(ordered.find((c) => c.id === deleting?.chapter_id)?.title || deleting?.chapter_title || 'Без названия', 120)}»? Состояние связи будет рассчитано по оставшимся изменениям.`}
       onCancel={() => setDeleting(null)} onConfirm={async () => {
         if (!deleting) return;
         // Сбой показывает само окно: ошибка в начале длинной истории была за экраном.
+        focusAfterDelete(deleting.id, myEvents);
         await onDelete(deleting.id);
         setDeleting(null);
       }} />

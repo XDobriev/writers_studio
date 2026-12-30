@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
 import { useUserDisplay } from '../lib/useUserDisplay';
 import { useVersionMutations } from '../lib/useVersionMutations';
@@ -14,6 +14,7 @@ import type { RestoreHold } from '../lib/useChapterAutosave';
 import { toUserMessage } from '../lib/errors';
 import { formatDay } from '../lib/dates';
 import { plural } from '../lib/i18n';
+import { isFocusLost, returnToText, typingCursor } from '../lib/useModalFocus';
 
 interface VersionsPanelProps {
   chapterId: string;
@@ -61,6 +62,18 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
   const savingRef = useRef(false);
   const [labelInput, setLabelInput] = useState('');
   const [showLabelForm, setShowLabelForm] = useState(false);
+  // Форма названия закрылась: курсор снова в тексте, а если открывали с клавиатуры — фокус на той же кнопке.
+  const saveBtnRef = useRef<HTMLButtonElement>(null);
+  const cursorRef = useRef<HTMLElement | null>(null);
+  const formWasOpen = useRef(false);
+  useEffect(() => {
+    const closed = formWasOpen.current && !showLabelForm;
+    formWasOpen.current = showLabelForm;
+    // Пока версия записывалась, автор мог сам вернуться в текст.
+    if (!closed || !isFocusLost(saveBtnRef.current)) return;
+    if (cursorRef.current?.isConnected) returnToText(cursorRef.current);
+    else saveBtnRef.current?.focus();
+  }, [showLabelForm]);
   const [deleting, setDeleting] = useState<ChapterVersionMeta | null>(null);
 
   const named = versions.filter((v) => v.label !== null);
@@ -79,6 +92,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
     if (!labelInput.trim() || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
+    clearVersionError();
     try {
       await createNamed(currentContent, labelInput.trim());
       setLabelInput('');
@@ -219,8 +233,12 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
       {isPro && !showLabelForm && (
         <div className="vc-save-fade">
           <button
+            ref={saveBtnRef}
             type="button"
-            onClick={() => setShowLabelForm(true)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => { cursorRef.current = typingCursor(e.currentTarget); setShowLabelForm(true); }}
+            // Удержанный в форме Enter открыл бы её снова.
+            onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}
             className="vc-save-btn"
             style={{
               width: '100%', height: 30,
@@ -242,6 +260,7 @@ export function VersionsPanel({ chapterId, chapterTitle, bookId, userId, current
             placeholder="Название версии…"
             aria-label="Название версии"
             value={labelInput}
+            readOnly={saving}
             onChange={(e) => setLabelInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleSaveLabel();

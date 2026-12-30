@@ -163,7 +163,8 @@ export function OnboardingForkModal({
       titleInputRef.current?.focus();
       return;
     }
-    if (!userId || loading) return;
+    // Пока грузится своя обложка, книга создалась бы без неё.
+    if (!userId || loading || uploadingCover) return;
 
     setLoading(true);
     setLoadingAction('Создаём книгу…');
@@ -807,10 +808,11 @@ export function OnboardingForkModal({
               type="button"
               className="btn btn--primary"
               onClick={handleCreateFromForm}
-              disabled={loading || !bookTitle.trim()}
+              disabled={loading || uploadingCover || !bookTitle.trim()}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
             >
-              {loading ? 'Создание…' : 'Создать книгу и начать →'}
+              {uploadingCover && <span className="btn-spinner" />}
+              {uploadingCover ? 'Загружаем обложку…' : loading ? 'Создание…' : 'Создать книгу и начать →'}
             </button>
           )}
         </div>

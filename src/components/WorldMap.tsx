@@ -36,7 +36,8 @@ interface WorldMapProps {
   onUpdate: (id: string, patch: LocationPatch, seen?: SeenText) => Promise<boolean> | void;
   /** Немедленный локальный патч кэша при вводе названия, чтобы список мест и редактор не показывали старое имя (B-53). */
   onPatchLocal?: (id: string, patch: LocationPatch) => void;
-  onCreate: (x: number, y: number) => void;
+  /** Созданное место: его карточка сразу открывается. Пусто — не создано. */
+  onCreate: (x: number, y: number) => Promise<Location | undefined> | void;
   onDelete: (id: string) => void;
   onCreateConnection: (fromId: string, toId: string) => Promise<LocationConnection | undefined>;
   onDeleteConnection: (id: string) => void;
@@ -193,7 +194,8 @@ export function WorldMap({
 
   // ── Interaction refs ─────────────────────────────────────────────────────
   // connId — связь под указателем на нажатии: после захвата указателя pointerup приходит холсту.
-  const panRef = useRef<{ px: number; py: number; ox: number; oy: number; connId: string | null } | null>(null);
+  // closing — нажатие закрыло открытое окошко (место, связь, рельеф): этот же щелчок ничего не ставит на карту.
+  const panRef = useRef<{ px: number; py: number; ox: number; oy: number; connId: string | null; closing: boolean } | null>(null);
   const pinDragRef = useRef<{ id: string; startPX: number; startPY: number } | null>(null);
   const touchRef = useRef<{ dist: number; scale: number; cx: number; cy: number } | null>(null);
 
@@ -489,7 +491,40 @@ export function WorldMap({
     const { x, y } = getLogical(rect.left + rect.width / 2, rect.top + rect.height / 2);
     return { x: Math.min(Math.max(x, 0), 1), y: Math.min(Math.max(y, 0), 1) };
   };
-  const handleListAdd = () => { const { x, y } = viewCenter(); onCreate(x, y); };
+  // Новое место: карточка открыта, название выделено — печатать можно сразу.
+  const [newPlaceId, setNewPlaceId] = useState<string | null>(null);
+  const createSeqRef = useRef(0);
+  const openedNewRef = useRef({ id: '', at: 0 });
+  const selectedConn = connections.find(c => c.id === selectedConnId);
+  const openCard = selectedId ?? selectedConn?.id;
+  const viewRef = useRef({ mode, openCard });
+  viewRef.current = { mode, openCard };
+  const createPlace = (x: number, y: number) => {
+    const seq = ++createSeqRef.current;
+    const openBefore = openCard; // из списка место добавляют и при открытой карточке: новая её сменит
+    void Promise.resolve(onCreate(x, y)).then(created => {
+      if (!created) {
+        // Повтор двойного щелчка отброшен или запись не удалась: ждём предыдущее место.
+        if (seq === createSeqRef.current) createSeqRef.current--;
+        return;
+      }
+      // Пока место сохранялось, автор мог добавить следующее, открыть другое или сменить режим.
+      if (seq !== createSeqRef.current || viewRef.current.mode !== 'place' || viewRef.current.openCard !== openBefore) return;
+      openedNewRef.current = { id: created.id, at: Date.now() };
+      setSelectedId(created.id);
+      setSelectedConnId(null);
+      setNewPlaceId(created.id);
+    });
+  };
+  const newPlaceShown = !!newPlaceId && selectedId === newPlaceId
+    && editName !== '' && locations.some(l => l.id === newPlaceId && l.name === editName);
+  useEffect(() => {
+    if (!newPlaceShown) return;
+    nameInputRef.current?.focus();
+    nameInputRef.current?.select();
+    setNewPlaceId(null);
+  }, [newPlaceShown]);
+  const handleListAdd = () => { const { x, y } = viewCenter(); createPlace(x, y); };
   const handleListPlaceCenter = (id: string) => { const { x, y } = viewCenter(); onUpdate(id, { x, y }); };
   const handleListMove = (id: string, dx: number, dy: number) => {
     const loc = locations.find(l => l.id === id);
@@ -552,11 +587,13 @@ export function WorldMap({
       setDragPinPos({ id, x: loc.x, y: loc.y });
     } else {
       e.currentTarget.setPointerCapture(e.pointerId);
+      // Только то, что видно: у неразмещённого места на компьютере карточки нет, а удалённая связь могла остаться выбранной.
+      const closing = (mode === 'place' && !!selected && (isMobile || selected.x != null)) || !!selectedConn || !!selectedStamp;
       setSelectedId(null);
       setSelectedConnId(null);
       setSelectedStampId(null);
       const connId = target.closest('[data-conn-id]')?.getAttribute('data-conn-id') ?? null;
-      panRef.current = { px: e.clientX, py: e.clientY, ox: panValRef.current.x, oy: panValRef.current.y, connId };
+      panRef.current = { px: e.clientX, py: e.clientY, ox: panValRef.current.x, oy: panValRef.current.y, connId, closing };
     }
   };
 
@@ -599,7 +636,10 @@ export function WorldMap({
         // Keep showing at final position until React Query propagates the optimistic update
         setPendingPinPos({ id, x: dragPinPos.x, y: dragPinPos.y });
       } else if (mode === 'place') {
-        setSelectedId(prev => prev === id ? null : id);
+        // Второй щелчок двойного попадает уже в новый пин: карточку, которая только что открылась, он не закрывает.
+        const justOpened = openedNewRef.current.id === id && Date.now() - openedNewRef.current.at < 500;
+        setSelectedId(prev => prev === id && !justOpened ? null : id);
+        if (justOpened) setNewPlaceId(id); // щелчок забрал курсор из названия
         setSelectedConnId(null);
       }
       pinDragRef.current = null;
@@ -622,7 +662,7 @@ export function WorldMap({
           setSelectedId(null);
         } else if (mode === 'stamp') {
           const { x, y } = getLogical(e.clientX, e.clientY);
-          if (x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+          if (!panRef.current.closing && x >= 0 && x <= 1 && y >= 0 && y <= 1) {
             onCreateStamp(x, y);
           }
         } else if (mode === 'connect') {
@@ -633,8 +673,8 @@ export function WorldMap({
             if (pendingPlaceId) {
               onUpdate(pendingPlaceId, { x, y });
               setPendingPlaceId(null);
-            } else {
-              onCreate(x, y);
+            } else if (!panRef.current.closing) {
+              createPlace(x, y);
             }
           }
         }
@@ -1007,9 +1047,8 @@ export function WorldMap({
         )}
 
         {/* ── Connection mini-popup ── */}
-        {selectedConnId && (() => {
-          const conn = connections.find(c => c.id === selectedConnId);
-          if (!conn) return null;
+        {selectedConn && (() => {
+          const conn = selectedConn;
           const from = locations.find(l => l.id === conn.from_id);
           const to   = locations.find(l => l.id === conn.to_id);
           if (!from || !to || from.x == null || from.y == null || to.x == null || to.y == null) return null;

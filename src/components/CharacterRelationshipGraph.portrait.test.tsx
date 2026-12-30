@@ -45,3 +45,15 @@ describe('граф отношений на узком экране', () => {
     expect(viewBoxOn(358, true).portrait).toBe(true);
   });
 });
+
+describe('подсказка о связи', () => {
+  it.each([['с клавиатуры — появляется', true], ['касанием — нет: она закрыла бы героя', false]])('фокус %s', (_name, keyboard) => {
+    viewBoxOn(358);
+    const edge = document.querySelector<SVGGElement>('[data-relationship-id="ab"]')!;
+    const matches = edge.matches.bind(edge);
+    edge.matches = (selector: string) => (selector === ':focus-visible' ? keyboard : matches(selector));
+    act(() => edge.focus());
+    expect(!!document.querySelector('.rel-atlas__inspector')).toBe(keyboard);
+    expect(!!document.querySelector('.rel-atlas--focused')).toBe(keyboard);
+  });
+});

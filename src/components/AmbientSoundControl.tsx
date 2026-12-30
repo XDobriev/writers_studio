@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SOUNDS, selectSound, setAmbientVolume, stopAmbientSound, useAmbientSound } from '../lib/ambientSound';
 import { useDropdownPosition } from '../lib/useDropdownPosition';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
+import { typingCursor } from '../lib/useModalFocus';
 
 // Кнопка «Фоновые звуки» с попапом: выбор звука, громкость, стоп. Состояние плеера — в
 // lib/ambientSound (переживает смену страницы); здесь только UI — иконка в StatusBar.
@@ -25,7 +26,7 @@ export function AmbientSoundControl() {
 
   useEscapeToClose(popupOpen, () => {
     setPopupOpen(false);
-    wrapperRef.current?.querySelector('button')?.focus();
+    if (!typingCursor(null)) wrapperRef.current?.querySelector('button')?.focus();
   });
 
   const isActive = popupOpen || isPlaying;

@@ -36,7 +36,8 @@ import { useOutlineMutations } from '../lib/useOutlineMutations';
 import { plural } from '../lib/i18n';
 import { toUserMessage } from '../lib/errors';
 import { deleteChapterQuestion } from '../lib/deletedChapters';
-import { useFocusAfterDelete } from '../lib/useModalFocus';
+import { isFocusLost, returnToText, useFocusAfterDelete } from '../lib/useModalFocus';
+import { useAutoResize } from '../lib/useAutoResize';
 
 type Filter = 'all' | ChapterStatus;
 
@@ -95,20 +96,69 @@ function SortableCorkCard({
     setEditingSynopsis(true);
   };
 
+  const synopsisTextRef = useRef<HTMLDivElement>(null);
+  /** Правку закончили клавишей или нажали «Повторить»: поле или кнопка исчезнут, фокус вернуть на синопсис. */
+  const backToTextRef = useRef(false);
+  const focusRetryRef = useRef(false);
+  const showsText = !editingSynopsis && unsaved.text === null;
+  useEffect(() => {
+    if (!showsText || !backToTextRef.current) return;
+    backToTextRef.current = false;
+    if (synopsisTextRef.current && isFocusLost(synopsisTextRef.current)) returnToText(synopsisTextRef.current);
+  }, [showsText]);
+
   const saveSynopsis = async (text: string) => {
     forgetUnsaved();
-    if (!await onSynopsisChange(c.id, text)) keepUnsaved({ text });
+    if (await onSynopsisChange(c.id, text)) return;
+    focusRetryRef.current = !!synopsisTextRef.current && document.activeElement === synopsisTextRef.current;
+    keepUnsaved({ text });
   };
 
+  const synopsisRef = useAutoResize(editingSynopsis ? synopsisValue : unsaved.text ?? '');
+  // Поле выше закрытой карточки. До конца щелчка, который закрыл правку, оно остаётся: иначе строка карточек
+  // сжалась бы, и щелчок попал бы мимо цели. На сенсорном экране фокус уходит уже после отпускания пальца.
+  const pressRef = useRef({ down: false, close: false });
+  useEffect(() => {
+    if (!editingSynopsis) return;
+    const press = pressRef.current;
+    let timer = 0;
+    const finish = (delay: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        press.down = false;
+        if (press.close) { press.close = false; setEditingSynopsis(false); }
+      }, delay);
+    };
+    const onDown = () => { window.clearTimeout(timer); press.down = true; };
+    const onUp = () => finish(300); // щелчка может и не быть: выделяли текст, тянули карточку
+    const onClick = () => finish(0);
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('pointerup', onUp, true);
+    document.addEventListener('pointercancel', onUp, true);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      window.clearTimeout(timer);
+      press.down = false;
+      press.close = false;
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('pointerup', onUp, true);
+      document.removeEventListener('pointercancel', onUp, true);
+    };
+  }, [editingSynopsis]);
+
   const commitSynopsis = () => {
-    setEditingSynopsis(false);
+    if (pressRef.current.down) pressRef.current.close = true;
+    else setEditingSynopsis(false);
     void saveSynopsis(synopsisValue.trim());
   };
 
   const handleSynopsisKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitSynopsis(); }
-    // Как щелчок мимо поля: набранный синопсис не пропадает.
-    if (e.key === 'Escape') { e.preventDefault(); commitSynopsis(); }
+    // Escape — как щелчок мимо поля: набранный синопсис не пропадает.
+    if (e.key !== 'Escape' && !(e.key === 'Enter' && (e.ctrlKey || e.metaKey))) return;
+    e.preventDefault();
+    backToTextRef.current = true;
+    commitSynopsis();
   };
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id, attributes: sortableRoleDescription, data: { label: c.title || 'Без названия' } });
@@ -180,6 +230,7 @@ function SortableCorkCard({
       <div style={{ padding: '0 16px 40px' }}>
         {editingSynopsis || unsaved.text !== null ? (
           <textarea
+            ref={synopsisRef}
             // Несохранённое возвращается без фокуса: автор мог уже писать в другой карточке.
             autoFocus={editingSynopsis}
             value={editingSynopsis ? synopsisValue : unsaved.text ?? ''}
@@ -194,7 +245,9 @@ function SortableCorkCard({
               width: '100%',
               margin: '8px 0',
               minHeight: 80,
-              resize: 'vertical',
+              maxHeight: 240,
+              resize: 'none',
+              overflowY: 'auto',
               background: 'var(--bg-deep)',
               border: '1px solid var(--border-input)',
               borderRadius: 'var(--r-1)',
@@ -207,6 +260,7 @@ function SortableCorkCard({
           />
         ) : (
           <div
+            ref={synopsisTextRef}
             role="button"
             tabIndex={0}
             className="cork-card__synopsis"
@@ -235,7 +289,8 @@ function SortableCorkCard({
         {!editingSynopsis && unsaved.text !== null && (
           <div role="alert" className="cork-card__unsaved">
             Не сохранено
-            <button type="button" className="btn btn--ghost" onClick={() => void saveSynopsis(unsaved.text ?? '')}>Повторить</button>
+            <button type="button" className="btn btn--ghost" autoFocus={focusRetryRef.current}
+              onClick={() => { backToTextRef.current = true; void saveSynopsis(unsaved.text ?? ''); }}>Повторить</button>
           </div>
         )}
       </div>
@@ -331,7 +386,7 @@ export default function Corkboard() {
 
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError, refetch: refetchChapters } = useChapters(bookId);
-  const { error, setError } = useErrorState();
+  const { error, setError, clearError, clearFailure } = useErrorState();
   const { isMobile } = useResponsive();
   const [sbOpen, setSbOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
@@ -364,7 +419,7 @@ export default function Corkboard() {
 
   // Мутации глав — общие со «Структурой» (useOutlineMutations), без копии здесь.
   const { onCreate, onDelete, onPatch, onDragEnd } = useOutlineMutations({
-    bookId, userId: user?.id, chapters, navigate, setError,
+    bookId, userId: user?.id, chapters, navigate, setError, clearFailure,
   });
   const createBtnRef = useRef<HTMLButtonElement>(null);
   const focusAfterDelete = useFocusAfterDelete(chapters, createBtnRef);
@@ -496,7 +551,7 @@ export default function Corkboard() {
               <button className="btn btn--primary" onClick={() => void refetchChapters()}>Повторить</button>
             </SectionEmptyState>
           )}
-          {error && <ErrorBanner message={error} style={{ margin: '8px 24px 0', flexShrink: 0 }} />}
+          {error && <ErrorBanner message={error} onDismiss={clearError} style={{ margin: '8px 24px 0', flexShrink: 0 }} />}
 
           {chapters?.length === 0 ? (
             <SectionEmptyState

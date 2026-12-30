@@ -168,6 +168,26 @@ describe('OnboardingForkModal', () => {
     expect(document.querySelector('.cover-picker [role=alert]')?.textContent).toContain('Нет соединения с сервером');
   });
 
+  it('обложка ещё загружается: книга не создаётся без неё ни кнопкой, ни Enter', async () => {
+    mockUploadCover.mockReturnValueOnce(new Promise(() => {}));
+    const el = mount();
+    act(() => { [...el.querySelectorAll<HTMLElement>('[role="button"], button')].find((b) => b.textContent?.includes('Начать новую книгу'))!.click(); });
+    const title = el.querySelector<HTMLInputElement>('input:not([type="file"])')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, 'Книга с обложкой');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const create = el.querySelector<HTMLButtonElement>('.fork-modal-footer-actions .btn--primary')!;
+    expect(create.disabled).toBe(false);
+    const file = el.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(file, 'files', { value: [new File(['x'], 'cover.png', { type: 'image/png' })] });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(create.disabled).toBe(true);
+    expect(create.textContent).toBe('Загружаем обложку…');
+    await act(async () => { title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(onboardingLib.createBookFromLiteraryForm).not.toHaveBeenCalled();
+  });
+
   it('при клике на форму «Повесть» цель по словам обновляется на 30 000', () => {
     mount();
     const cards = document.querySelectorAll('.fork-card');

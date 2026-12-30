@@ -9,6 +9,7 @@ import {
 import type { ChapterMeta } from '../lib/chapters';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
 import type { SeenText } from '../lib/longText';
+import { useAutoResize } from '../lib/useAutoResize';
 import { Icon } from './Icon';
 
 export function TimelineEventCard({
@@ -40,6 +41,7 @@ export function TimelineEventCard({
   );
   const containerRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const descRef = useAutoResize(description);
 
   useEffect(() => { setEra(event.era); }, [event.id, event.era]);
   useEffect(() => { setTitle(event.title); }, [event.id, event.title]);
@@ -158,6 +160,7 @@ export function TimelineEventCard({
         />
 
         <textarea
+          ref={descRef}
           className="tl-event-desc inline-field inline-field--bare"
           value={description}
           onChange={onDescChange}
@@ -169,7 +172,6 @@ export function TimelineEventCard({
             font: '400 var(--fs-ui)/1.55 var(--font-serif)',
             color: 'var(--ink-2)',
             background: 'transparent',
-            resize: 'vertical',
             padding: 0,
             marginBottom: 12,
           }}

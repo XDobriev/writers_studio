@@ -71,7 +71,7 @@ export default function Dashboard() {
   // Паспорт книги и соавторов меняет только владелец; редактор работает с содержимым.
   const isOwner = isBookOwner(book, user?.id);
   const [weeklyToast, setWeeklyToast] = useState<string | null>(null);
-  const { error: mutationError, setError: setMutationError, clearError: clearMutationError } = useErrorState();
+  const { error: mutationError, setError: setMutationError, clearError: clearMutationError, clearFailure } = useErrorState();
 
   const navigate = useNavigate();
 
@@ -80,6 +80,7 @@ export default function Dashboard() {
     userId: book?.user_id,
     chapters,
     setError: setMutationError,
+    clearFailure,
   });
 
   const chapterActions = useMemo<ChapterActions>(() => ({

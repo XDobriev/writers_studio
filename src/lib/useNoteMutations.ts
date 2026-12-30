@@ -13,13 +13,16 @@ import type { SeenText } from './longText';
 interface UseNoteMutationsOptions {
   bookId: string | undefined;
   userId?: string;
-  setError: (msg: string) => void;
+  setError: (msg: string, source: string) => void;
+  /** Новая попытка снимает прошлый сбой заметок: рядом с сохранённой заметкой «не сохранилась» читалось бы как потеря. */
+  clearFailure: (source: string) => void;
 }
 
+const SOURCE = 'note';
 const NOT_SAVED = 'Заметка не сохранилась. Попробуйте ещё раз.';
 
 /** Мутации заметок: правило «сеть или outbox» — в offlineMutations, здесь только намерения. */
-export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsOptions) {
+export function useNoteMutations({ bookId, userId, setError, clearFailure }: UseNoteMutationsOptions) {
   const queryClient = useQueryClient();
   const env = useMutationEnv(bookId);
   const addingRef = useRef(false);
@@ -36,6 +39,7 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
     const trimmed = text.trim();
     if (addingRef.current || !env || !trimmed) return;
     addingRef.current = true;
+    clearFailure(SOURCE);
     setIsSaving(true);
     try {
       const { row } = await notesMutations.create(env, {
@@ -52,12 +56,12 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
       });
       return row;
     } catch (e) {
-      setError(toUserMessage(e, NOT_SAVED));
+      setError(toUserMessage(e, NOT_SAVED), SOURCE);
     } finally {
       addingRef.current = false;
       setIsSaving(false);
     }
-  }, [env, userId, setError]);
+  }, [env, userId, setError, clearFailure]);
 
   const onUpdate = useCallback(async (
     id: string,
@@ -70,6 +74,7 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
     const trimmed = text.trim();
     if (updatingRef.current.has(id) || !env || !trimmed) return;
     updatingRef.current.add(id);
+    clearFailure(SOURCE);
     setIsSaving(true);
     try {
       const { row } = await notesMutations.update(env, id, {
@@ -80,33 +85,35 @@ export function useNoteMutations({ bookId, userId, setError }: UseNoteMutationsO
       }, { seen });
       return row ?? queryClient.getQueryData<Note[]>(QUERY_KEYS.notes(env.bookId))?.find((n) => n.id === id);
     } catch (e) {
-      setError(toUserMessage(e, NOT_SAVED));
+      setError(toUserMessage(e, NOT_SAVED), SOURCE);
     } finally {
       updatingRef.current.delete(id);
       setIsSaving(false);
     }
-  }, [env, queryClient, setError]);
+  }, [env, queryClient, setError, clearFailure]);
 
   const onDelete = useCallback((id: string) => {
     if (!env) return;
+    clearFailure(SOURCE);
     notesMutations.remove(env, id).catch((e: unknown) => {
-      setError(toUserMessage(e, 'Не удалось удалить заметку. Попробуйте ещё раз.'));
+      setError(toUserMessage(e, 'Не удалось удалить заметку. Попробуйте ещё раз.'), SOURCE);
     });
-  }, [env, setError]);
+  }, [env, setError, clearFailure]);
 
   const onReorder = useCallback(async (notes: Note[], event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || !env || active.id === over.id) return;
 
+    clearFailure(SOURCE);
     const oldIndex = notes.findIndex((n) => n.id === active.id);
     const newIndex = notes.findIndex((n) => n.id === over.id);
     const reordered = arrayMove(notes, oldIndex, newIndex).map((n, i) => ({ ...n, position: i }));
     try {
       await notesMutations.reorder(env, reordered, notes);
     } catch (e) {
-      setError(toUserMessage(e));
+      setError(toUserMessage(e), SOURCE);
     }
-  }, [env, setError]);
+  }, [env, setError, clearFailure]);
 
   return { isSaving, onAdd, onUpdate, onDelete, onReorder };
 }

@@ -55,6 +55,17 @@ describe('BookCard: автор', () => {
   });
 });
 
+describe('BookCard: своя обложка', () => {
+  it('жанр, название и автор лежат на общем затемнении; у стандартной обложки его нет', () => {
+    mount(undefined, { ...BOOK, author: 'Анна Лаврова', genre: 'Фэнтези', cover: 'https://example.com/white.webp' });
+    expect(host.querySelector('.book-card__caption--image')?.textContent).toBe('ФэнтезиТихий домАнна Лаврова');
+    act(() => root.unmount()); host.remove();
+    mount(undefined, { ...BOOK, cover: '#7c1d1d' });
+    expect(host.querySelector('.book-card__caption')).not.toBeNull();
+    expect(host.querySelector('.book-card__caption--image')).toBeNull();
+  });
+});
+
 describe('BookCard: дата правки', () => {
   it('правка другого года называет год', () => {
     const year = new Date().getFullYear() - 1;

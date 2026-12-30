@@ -11,6 +11,7 @@ import { WithMode, Sidebar } from '../components/Chrome';
 import { Icon, type IconName } from '../components/Icon';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { deleteQuestion } from '../lib/displayQuote';
 import { MapStyleModal } from '../components/MapStyleModal';
 import { WorldMap } from '../components/WorldMap';
 import { useAuth } from '../lib/auth';
@@ -47,13 +48,14 @@ export default function MapScreen() {
   const { byLocation: chaptersByLocation } = useLocationChapters(bookId, locations ?? NO_LOCATIONS);
   const [selectedStampType, setSelectedStampType] = useState<StampType>('mountain');
 
-  const { error: mutationError, setError, clearError } = useErrorState();
+  const { error: mutationError, setError, clearError, clearFailure } = useErrorState();
   const [bgModalOpen, setBgModalOpen] = useState(false);
   // Сбой фонового обновления не прячет карту: описание места в этот момент могут править
   const queryError = ((book ? null : bookError) ?? (locations ? null : locErr) ?? (connections ? null : connErr));
 
   const [mode, setMode] = useState<MapMode>('place');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // Имя запоминаем вместе с id: на время запроса место уже убрано из списка, а вопрос ещё на экране.
+  const [locToDelete, setLocToDelete] = useState<{ id: string; name: string } | null>(null);
   const [connToDelete, setConnToDelete] = useState<{ id: string; label: string } | null>(null);
 
   const tbRef = useRef<HTMLDivElement>(null);
@@ -85,9 +87,11 @@ export default function MapScreen() {
     onCreateStamp, onUpdateStamp, onDeleteStamp,
     onCreateConnection, onUpdateConnection, onDeleteConnection,
     onFileChange, onTemplateChange, onRemoveBg,
-  } = useMapMutations({ bookId, userId: user?.id, locations, selectedStampType, setError });
+  } = useMapMutations({ bookId, userId: user?.id, locations, selectedStampType, setError, clearFailure });
 
-  const onDelete = useCallback((id: string) => { setConfirmDeleteId(id); }, []);
+  const onDelete = useCallback((id: string) => {
+    setLocToDelete({ id, name: locations?.find((l) => l.id === id)?.name ?? '' });
+  }, [locations]);
 
   // ── Export PNG ───────────────────────────────────────────────────────────
 
@@ -262,7 +266,7 @@ export default function MapScreen() {
               onModeChange={setMode}
               onUpdate={onUpdate}
               onPatchLocal={onPatchLocal}
-              onCreate={(x, y) => { void onCreate(x, y); }}
+              onCreate={onCreate}
               onDelete={onDelete}
               onCreateConnection={onCreateConnection}
               onDeleteConnection={(id) => setConnToDelete({ id, label: connections.find((c) => c.id === id)?.label.trim() ?? '' })}
@@ -336,10 +340,10 @@ export default function MapScreen() {
       />
 
       <ConfirmDialog
-        open={!!confirmDeleteId}
-        message="Удалить локацию? Действие нельзя отменить."
-        onConfirm={async () => { await onDeleteConfirmed(confirmDeleteId!); setConfirmDeleteId(null); }}
-        onCancel={() => setConfirmDeleteId(null)}
+        open={!!locToDelete}
+        message={deleteQuestion('локацию', locToDelete?.name)}
+        onConfirm={async () => { await onDeleteConfirmed(locToDelete!.id); setLocToDelete(null); }}
+        onCancel={() => setLocToDelete(null)}
       />
 
       <ConfirmDialog

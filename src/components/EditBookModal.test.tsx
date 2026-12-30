@@ -82,6 +82,22 @@ describe('EditBookModal', () => {
     expect(goalInput.value).toBe('60000');
   });
 
+  it('своя обложка ещё загружается: сохранить нельзя ни кнопкой, ни Enter, потом сохраняется с ней', async () => {
+    let uploaded!: (url: string) => void;
+    const container = mount({ onUploadCover: () => new Promise((resolve) => { uploaded = resolve; }) });
+    const save = () => container.querySelector<HTMLButtonElement>('.fork-modal-footer-actions .btn--primary')!;
+    const file = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(file, 'files', { value: [new File(['x'], 'cover.png', { type: 'image/png' })] });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(save().disabled).toBe(true);
+    expect(save().textContent).toBe('Загружаем обложку…');
+    await act(async () => { container.querySelector('#edit-book-title')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(mockOnSave).not.toHaveBeenCalled();
+    await act(async () => { uploaded('https://example.com/cover.webp'); });
+    await act(async () => { save().click(); });
+    expect(mockOnSave).toHaveBeenCalledWith(expect.objectContaining({ cover: 'https://example.com/cover.webp' }));
+  });
+
   it('сохраняет обновлённые поля при нажатии «Сохранить»', async () => {
     const container = mount();
 

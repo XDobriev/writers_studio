@@ -275,13 +275,14 @@ export default function Notes() {
   const { data: book, error: bookError } = useBook(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
   const { data: notes, error: notesError } = useNotes(bookId);
-  const { error, setError, clearError } = useErrorState();
-  const { isSaving, onAdd, onUpdate, onDelete, onReorder } = useNoteMutations({ bookId, userId: user?.id, setError });
+  const { error, setError, clearError, clearFailure } = useErrorState();
+  const { isSaving, onAdd, onUpdate, onDelete, onReorder } = useNoteMutations({ bookId, userId: user?.id, setError, clearFailure });
   const { patchChapter, changeChapterType, deleteChapter } = useOutlineMutations({
     bookId,
     userId: book?.user_id,
     chapters,
     setError,
+    clearFailure,
   });
   // Сбой фонового обновления не прячет страницу: вместе с ней пропала бы набираемая заметка.
   // Исключение — книгу удалили или закрыли доступ: кэш больше не показываем.
@@ -313,6 +314,18 @@ export default function Notes() {
   const formTextRef = useAutoResize(formText);
   const modalEditTextRef = useAutoResize(modalEditText);
   useModalFocus(modalNote !== null, modalPanelRef);
+  // Поле правки исчезло вместе с фокусом, а окно осталось: без фокуса оно не закрывалось по Escape.
+  // Фокус на окне, а не на «Изменить»: удержанный на «Сохранить» Enter открыл бы правку снова.
+  const wasModalEditing = useRef(false);
+  useEffect(() => {
+    const ended = wasModalEditing.current && !modalEditing;
+    wasModalEditing.current = modalEditing;
+    if (!ended) return;
+    const active = document.activeElement;
+    // Окно вопроса «Закрыть без сохранения?» ещё держит фокус, пока гаснет.
+    if (active && active !== document.body && !active.closest('[role="alertdialog"]')) return;
+    modalPanelRef.current?.focus();
+  }, [modalEditing]);
   const addBtnRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
   // Кнопки сброса исчезают вместе с фокусом: он переходит на фильтр «Все» или в поле поиска.
@@ -626,6 +639,7 @@ export default function Notes() {
                         aria-label="Название своего типа заметки"
                         placeholder="Название типа…"
                         value={formCustomLabel}
+                        readOnly={isSaving}
                         onChange={(e) => setFormCustomLabel(e.target.value)}
                         style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                         maxLength={32}
@@ -640,6 +654,7 @@ export default function Notes() {
                     aria-label="Текст заметки"
                     placeholder="Текст заметки…"
                     value={formText}
+                    readOnly={isSaving} // дописанное во время записи в заметку уже не попало бы
                     onChange={(e) => setFormText(e.target.value)}
                     onKeyDown={(e) => {
                       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void handleAdd(); }
@@ -756,6 +771,7 @@ export default function Notes() {
                         aria-label="Название своего типа заметки"
                         placeholder="Название типа…"
                         value={modalEditCustomLabel}
+                        readOnly={isSaving}
                         onChange={(e) => setModalEditCustomLabel(e.target.value)}
                         style={{ fontSize: 'var(--fs-sm)', padding: '5px 10px' }}
                         maxLength={32}
@@ -768,6 +784,7 @@ export default function Notes() {
                     className="input input--textarea"
                     rows={6}
                     value={modalEditText}
+                    readOnly={isSaving}
                     onChange={(e) => setModalEditText(e.target.value)}
                     onKeyDown={(e) => {
                       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void handleModalSave(); }

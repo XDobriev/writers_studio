@@ -322,6 +322,47 @@ describe('переименование категории', () => {
     expect(rows()).toEqual(['Билет до Вятки', 'Синяя папка']);
   });
 
+  // Клик в jsdom фокус не ставит, а в браузере он на нажатой кнопке, которая тут же исчезает.
+  const press = async (target: Element | null) => { act(() => (target as HTMLElement).focus()); await click(target); };
+
+  it.each(['Отмена', 'Escape', 'Готово'])('%s: фокус возвращается на «Переименовать»', async (way) => {
+    api.onRenameCategory.mockImplementation(async (from: string, to: string) => {
+      articles = articles!.map((x) => (x.category === from ? { ...x, category: to } : x));
+      return to;
+    });
+    await open();
+    await click(button('Улики'));
+    await press(labelled('Переименовать категорию'));
+    const field = labelled<HTMLInputElement>('Новое название категории')!;
+    await type(field, 'Находки');
+    if (way === 'Escape') await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    else await press(button(way) ?? null);
+    expect(labelled('Новое название категории')).toBeNull();
+    expect(document.activeElement).toBe(labelled('Переименовать категорию'));
+  });
+
+  it('сервер отказал: фокус в поле с набранным', async () => {
+    // Как настоящая запись: категория сменилась в списке сразу, а после отказа вернулась.
+    const before = articles!;
+    let refuse = () => {};
+    api.onRenameCategory.mockImplementationOnce((from: string, to: string) => {
+      articles = before.map((x) => (x.category === from ? { ...x, category: to } : x));
+      return new Promise((_, reject) => { refuse = () => { articles = before; reject(new Error('сбой')); }; });
+    });
+    await open();
+    await click(button('Улики'));
+    await press(labelled('Переименовать категорию'));
+    await type(labelled<HTMLInputElement>('Новое название категории'), 'Находки');
+    const done = button('Готово') as HTMLButtonElement;
+    act(() => done.focus());
+    await act(async () => { done.click(); });
+    await type(labelled<HTMLInputElement>('Найти статью'), 'п'); // список перерисован с новой категорией
+    act(() => (document.activeElement as HTMLElement).blur()); // отключённая кнопка теряет фокус
+    await act(async () => { refuse(); });
+    expect(labelled<HTMLInputElement>('Новое название категории')!.value).toBe('Находки');
+    expect(document.activeElement).toBe(labelled('Новое название категории'));
+  });
+
   it('незаписанная правка с прежней категорией не возвращает её', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     api.onUpdate.mockRejectedValue(new Error('сбой'));
@@ -332,6 +373,15 @@ describe('переименование категории', () => {
     await type(labelled<HTMLInputElement>('Новое название категории'), 'Находки');
     await click(button('Готово'));
     expect(api.patchLocal).toHaveBeenLastCalledWith('4', { category: 'Находки' });
+  });
+
+  it('последнюю статью категории перенесли в другую: форма закрывается, переименовывать нечего', async () => {
+    await open();
+    await click(button('Улики'));
+    await click(labelled('Переименовать категорию'));
+    articles = articles!.map((x) => (x.category === 'Улики' ? { ...x, category: 'Архив' } : x));
+    await type(labelled<HTMLInputElement>('Найти статью'), 'п');
+    expect(labelled('Новое название категории')).toBeNull();
   });
 
   it('предупреждает, что статьи объединятся с существующей категорией', async () => {

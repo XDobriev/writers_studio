@@ -16,6 +16,7 @@ import { SectionEmptyState } from '../components/SectionEmptyState';
 import { Sidebar, WithMode } from '../components/Chrome';
 import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { deleteQuestion } from '../lib/displayQuote';
 import { UpgradePrompt } from '../components/UpgradePrompt';
 import { useAuth } from '../lib/auth';
 import { isPlanLimitError } from '../lib/profiles';
@@ -26,7 +27,7 @@ import {
   type TypeFilter,
 } from '../lib/timeline';
 import type { SeenText } from '../lib/longText';
-import { useTimelineMutations } from '../lib/useTimelineMutations';
+import { TIMELINE_FAILURE, useTimelineMutations } from '../lib/useTimelineMutations';
 import { TimelineEventCard } from '../components/TimelineEventCard';
 import { TimelineEventSummary } from '../components/TimelineEventSummary';
 import { TimelineFilters } from '../components/TimelineFilters';
@@ -46,7 +47,7 @@ export default function Timeline() {
   const { data: book, error: bookError } = useBook(bookId);
   const { data: events, error: eventsQueryError } = useTimelineEvents(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
-  const { error: mutationError, setError, clearError } = useErrorState();
+  const { error: mutationError, setError, clearError, clearFailure } = useErrorState();
   // Сбой фонового обновления не прячет страницу: в карточке в этот момент могут писать
   const queryError = ((book ? null : bookError) ?? (events ? null : eventsQueryError)
     ?? (chapters ? null : chaptersError));
@@ -59,6 +60,8 @@ export default function Timeline() {
   );
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
+
+  const toDelete = events?.find((e) => e.id === confirmDeleteId);
 
   const { isMobile } = useResponsive();
   const inlineMode = !isMobile && view === 'list';
@@ -86,6 +89,7 @@ export default function Timeline() {
     bookId,
     userId: user?.id,
     setError,
+    clearFailure,
   });
 
   const { markDraft } = useDiscardEmptyDraft({
@@ -126,7 +130,7 @@ export default function Timeline() {
         setShowUpgrade(true);
         return;
       }
-      setError(e);
+      setError(e, TIMELINE_FAILURE.create);
     } finally {
       creatingRef.current = false;
     }
@@ -164,7 +168,7 @@ export default function Timeline() {
     try {
       await removeEvent(id);
     } catch (e) {
-      setError(e);
+      setError(e, TIMELINE_FAILURE.remove(id));
     }
   }, [bookId, confirmDeleteId, activeEventId, removeEvent, setError]);
 
@@ -354,7 +358,7 @@ export default function Timeline() {
 
       <ConfirmDialog
         open={!!confirmDeleteId}
-        message="Удалить это событие? Действие нельзя отменить."
+        message={deleteQuestion('событие', toDelete?.title.trim() || toDelete?.description)}
         onConfirm={() => {
           if (confirmDeleteId) focusAfterDelete(confirmDeleteId, filtered);
           return handleDeleteConfirmed();

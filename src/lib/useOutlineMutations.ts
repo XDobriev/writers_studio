@@ -50,13 +50,17 @@ import { useMutationEnv } from './useMutationEnv';
 import { toUserMessage } from './errors';
 import { NEW_CHAPTER_STATE } from './newChapterFocus';
 
+const SOURCE = 'structure';
+
 export interface UseOutlineMutationsOptions {
   bookId: string | undefined;
   userId: string | undefined;
   chapters: ChapterMeta[] | undefined;
   draftScenes?: DraftScene[];
   navigate?: NavigateFunction;
-  setError?: (msg: string) => void;
+  setError?: (msg: string, source?: string) => void;
+  /** Снять прошлое сообщение о сбое, когда автор пробует снова. */
+  clearFailure?: (source: string) => void;
   /** Возвращает «вернуть неотправленное» на случай, если удаление не состоится. */
   onCancelChapterSave?: (id: string, opts?: { clearOutbox?: boolean }) => (() => void) | void;
   onCancelDraftSave?: (id: string, opts?: { clearOutbox?: boolean }) => void;
@@ -75,6 +79,7 @@ export function useOutlineMutations({
   draftScenes,
   navigate,
   setError = () => {},
+  clearFailure,
   onCancelChapterSave,
   onCancelDraftSave,
   onRebaseChapter,
@@ -87,9 +92,17 @@ export function useOutlineMutations({
   const creatingRef = useRef(false);
   const creatingDraftRef = useRef(false);
 
+  // Новая попытка (`null`) снимает прошлое «не получилось». Уведомление о сохранённой копии — нет: в нём сказано,
+  // где искать текст, и закрывает его автор.
+  const reportFailure = useCallback((message: string | null) => {
+    if (message !== null) setError(message, SOURCE);
+    else clearFailure?.(SOURCE);
+  }, [setError, clearFailure]);
+
   const createChapterAction = useCallback(async (navigateOnCreate = true): Promise<Chapter | null> => {
     if (!env || !bookId || !userId || creatingRef.current) return null;
     creatingRef.current = true;
+    reportFailure(null);
     try {
       // Список ещё не загружен — без него новая глава стала бы «Главой 1» на позиции 0.
       // Офлайн дозагрузить нечем, остаётся пустой список.
@@ -119,12 +132,12 @@ export function useOutlineMutations({
       }
       return row as Chapter;
     } catch (e) {
-      setError(toUserMessage(e, 'Глава не создана. Попробуйте ещё раз.'));
+      reportFailure(toUserMessage(e, 'Глава не создана. Попробуйте ещё раз.'));
       return null;
     } finally {
       creatingRef.current = false;
     }
-  }, [env, bookId, userId, chapters, queryClient, navigate, setError]);
+  }, [env, bookId, userId, chapters, queryClient, navigate, reportFailure]);
 
   const showKeptCopy = useCallback((copy: DraftScene, notice: string) => {
     if (!bookId) return;
@@ -137,6 +150,7 @@ export function useOutlineMutations({
 
   const deleteChapterAction = useCallback(async (id: string): Promise<boolean> => {
     if (!env || !bookId) return false;
+    reportFailure(null);
     const wiped = watchOfflineWipe();
     // До отмены сохранения: она забывает, что показывал редактор.
     const seen = chapterSeenTexts?.(id) ?? [];
@@ -195,7 +209,7 @@ export function useOutlineMutations({
           return true;
         }
         forgetKeptDelete('chapter_delete', id);
-        setError(toUserMessage(e));
+        reportFailure(toUserMessage(e));
         if (removedChapter) {
           queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), (prev) => {
             if (!prev) return prev;
@@ -216,21 +230,22 @@ export function useOutlineMutations({
     } finally {
       releaseDelete();
     }
-  }, [env, bookId, chapterSeenTexts, showKeptCopy, onCancelChapterSave, queryClient, setError]);
+  }, [env, bookId, chapterSeenTexts, showKeptCopy, onCancelChapterSave, queryClient, reportFailure]);
 
   // Правка метаданных главы (название, статус, синопсис) с оптимистичным кэшем.
   // Сеть недоступна или глава ещё в очереди — правка уходит в outbox, настоящая ошибка попадает в setError.
   // Ответ false — правка не принята и откатилась: набранное должна сохранить форма.
   const onPatch = useCallback(async (id: string, patch: Omit<ChapterPatch, 'content' | 'words'>): Promise<boolean> => {
     if (!env) return false;
+    reportFailure(null);
     try {
       await chaptersMutations.update(env, id, patch);
       return true;
     } catch (e) {
-      setError(toUserMessage(e));
+      reportFailure(toUserMessage(e));
       return false;
     }
-  }, [env, setError]);
+  }, [env, reportFailure]);
 
   const onRename = useCallback((id: string, title: string) => onPatch(id, { title }), [onPatch]);
 
@@ -238,24 +253,26 @@ export function useOutlineMutations({
     const { active, over } = event;
     if (!over || !env || !chapters || active.id === over.id) return;
 
+    reportFailure(null);
     const oldIndex = chapters.findIndex((c) => c.id === active.id);
     const newIndex = chapters.findIndex((c) => c.id === over.id);
     const reordered = arrayMove(chapters, oldIndex, newIndex).map((c, i) => ({ ...c, position: i }));
     try {
       await chaptersMutations.reorder(env, reordered, chapters);
     } catch (e) {
-      setError(toUserMessage(e));
+      reportFailure(toUserMessage(e));
     }
-  }, [env, chapters, setError]);
+  }, [env, chapters, reportFailure]);
 
-  const onPovChanged = useCallback(() => {
-    if (bookId) void invalidateChapterCharacterLinks(queryClient, bookId);
+  const onPovChanged = useCallback(async () => {
+    if (bookId) await invalidateChapterCharacterLinks(queryClient, bookId);
   }, [queryClient, bookId]);
 
   const onRenumber = useCallback(async () => {
     if (!env || !chapters) return;
     const toUpdate = getChaptersNeedingRenumber(chapters);
     if (toUpdate.length === 0) return;
+    reportFailure(null);
     try {
       await chaptersMutations.batch(
         env,
@@ -263,14 +280,15 @@ export function useOutlineMutations({
         { send: () => renumberChapters(toUpdate) },
       );
     } catch (e) {
-      setError(toUserMessage(e));
+      reportFailure(toUserMessage(e));
     }
-  }, [env, chapters, setError]);
+  }, [env, chapters, reportFailure]);
 
   const onTypeChange = useCallback(async (chapterId: string, type: ChapterType) => {
     if (!env || !chapters) return;
     const { updates, nextChapters } = recalculateBookChapterTitles(chapters, chapterId, type);
     if (updates.length === 0) return;
+    reportFailure(null);
     try {
       await chaptersMutations.batch(
         env,
@@ -278,13 +296,14 @@ export function useOutlineMutations({
         { nextRows: nextChapters, send: () => renumberChapters(updates) },
       );
     } catch (e) {
-      setError(toUserMessage(e));
+      reportFailure(toUserMessage(e));
     }
-  }, [env, chapters, setError]);
+  }, [env, chapters, reportFailure]);
 
   const createDraft = useCallback(async (title?: string): Promise<DraftScene | null> => {
     if (!env || !userId || creatingDraftRef.current) return null;
     creatingDraftRef.current = true;
+    reportFailure(null);
     try {
       const position = draftScenes?.length ?? 0;
       const defaultTitle = title || `Сцена ${position + 1}`;
@@ -294,12 +313,12 @@ export function useOutlineMutations({
       });
       return row;
     } catch (e) {
-      setError(toUserMessage(e, 'Не удалось создать черновик. Попробуйте ещё раз.'));
+      reportFailure(toUserMessage(e, 'Не удалось создать черновик. Попробуйте ещё раз.'));
       return null;
     } finally {
       creatingDraftRef.current = false;
     }
-  }, [env, userId, draftScenes?.length, setError]);
+  }, [env, userId, draftScenes?.length, reportFailure]);
 
   const keptDuringMove = useCallback((copy: DraftScene) => {
     showKeptCopy(copy, `Пока шёл перенос, сцену дописали. Этот текст сохранён отдельной сценой «${copy.title}».`);
@@ -307,6 +326,7 @@ export function useOutlineMutations({
 
   const deleteDraft = useCallback(async (id: string): Promise<boolean> => {
     if (!env || !bookId) return false;
+    reportFailure(null);
     const useOfflinePath = isOfflineNow(env) || offlineDrafts.isQueuedSync(id);
     // До отмены сохранения: она забывает, что показывал редактор.
     const seen = draftSeenTexts?.(id) ?? [];
@@ -323,11 +343,11 @@ export function useOutlineMutations({
       await draftsMutations.remove(env, id, { guard });
       return true;
     } catch (e) {
-      setError(toUserMessage(e, 'Не удалось удалить черновик. Попробуйте ещё раз.'));
+      reportFailure(toUserMessage(e, 'Не удалось удалить черновик. Попробуйте ещё раз.'));
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return false;
     }
-  }, [env, bookId, userId, draftSeenTexts, showKeptCopy, onCancelDraftSave, queryClient, setError]);
+  }, [env, bookId, userId, draftSeenTexts, showKeptCopy, onCancelDraftSave, queryClient, reportFailure]);
 
   const convertDraftToChapter = useCallback(async (
     sceneId: string,
@@ -336,6 +356,7 @@ export function useOutlineMutations({
     if (!bookId || !chapters) return null;
     const scene = draftScenes?.find((d) => d.id === sceneId);
     if (!scene) return null;
+    reportFailure(null);
     try {
       const fresh = await readSceneForMove(scene);
       const { chapter, nextChapters } = await convertDraftSceneToChapter(fresh, chapters, placement, keptDuringMove);
@@ -353,12 +374,12 @@ export function useOutlineMutations({
       void invalidateBookStats(queryClient, bookId);
       return { chapter, nextChapters };
     } catch (e) {
-      setError(toUserMessage(e, 'Не удалось преобразовать черновик. Попробуйте ещё раз.'));
+      reportFailure(toUserMessage(e, 'Не удалось преобразовать черновик. Попробуйте ещё раз.'));
       invalidateChaptersCache(queryClient, bookId);
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return null;
     }
-  }, [bookId, chapters, draftScenes, keptDuringMove, queryClient, setError]);
+  }, [bookId, chapters, draftScenes, keptDuringMove, queryClient, reportFailure]);
 
   const insertDraftToChapter = useCallback(async (
     sceneId: string,
@@ -368,6 +389,7 @@ export function useOutlineMutations({
     if (!bookId) return null;
     const scene = draftScenes?.find((d) => d.id === sceneId);
     if (!scene) return null;
+    reportFailure(null);
     try {
       const fresh = await readSceneForMove(scene);
       const updated = await insertDraftSceneIntoChapter(fresh, targetChapterId, position, keptDuringMove);
@@ -392,12 +414,12 @@ export function useOutlineMutations({
       void invalidateBookStats(queryClient, bookId);
       return updated;
     } catch (e) {
-      setError(toUserMessage(e, 'Не удалось вставить черновик в главу. Попробуйте ещё раз.'));
+      reportFailure(toUserMessage(e, 'Не удалось вставить черновик в главу. Попробуйте ещё раз.'));
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chapterContent(targetChapterId) });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return null;
     }
-  }, [bookId, draftScenes, keptDuringMove, onRebaseChapter, queryClient, setError]);
+  }, [bookId, draftScenes, keptDuringMove, onRebaseChapter, queryClient, reportFailure]);
 
   return {
     // Канонические методы структуры
@@ -421,6 +443,7 @@ export function useOutlineMutations({
     onPovChanged,
     onRenumber,
     onTypeChange,
+    reportFailure,
   };
 }
 
