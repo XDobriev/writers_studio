@@ -114,8 +114,11 @@ async function withCreateInFlight<T>(id: string, fn: () => Promise<T>): Promise<
   }
 }
 
-/** `sent` — запись завершена (в т.ч. отброшена как безнадёжная); `skip` — оставить в очереди. */
-type ReplayOutcome = 'sent' | 'skip';
+/**
+ * `sent` — запись завершена (в т.ч. отброшена как безнадёжная); `skip` — оставить до следующего изменения очереди;
+ * `retry` — текст на сервере успели изменить, пока он отправлялся: повторить самим, события об этом не будет.
+ */
+type ReplayOutcome = 'sent' | 'skip' | 'retry';
 
 interface ReplayContext {
   userId: string;
@@ -262,7 +265,8 @@ const REPLAY: ReplayTable = {
       return 'sent';
     }
     // Повторная запись после конфликта не отменяется на полпути и может ответить уже после выхода.
-    if (result.status !== 'saved' || wiped()) return 'skip';
+    if (wiped()) return 'skip';
+    if (result.status !== 'saved') return result.status === 'unsaved' ? 'retry' : 'skip';
     if (item.patch.content !== undefined) {
       clearDraft(item.entityId);
       await putCachedChapterContent({
@@ -364,7 +368,7 @@ const REPLAY: ReplayTable = {
           title: queryClient.getQueryData<DraftScene[]>(QUERY_KEYS.draftScenes(item.bookId))
             ?.find((d) => d.id === item.entityId)?.title,
         });
-        if (result.status === 'unsaved') outcome = 'skip';
+        if (result.status === 'unsaved') outcome = 'retry';
       },
       'PGRST116',
       null,
@@ -512,14 +516,15 @@ export function isSentByOpenEditor(item: OutboxItem): boolean {
 
 /**
  * Отправляет одну запись outbox. Возвращает сущность, кэши которой надо освежить,
- * или null, если запись осталась в очереди. Ошибка сети или сервера пробрасывается.
+ * или null, если запись осталась в очереди ('retry' — и её пора повторить). Ошибка сети или сервера пробрасывается.
  */
-export async function replayOutboxItem(item: OutboxItem, ctx: ReplayContext): Promise<SyncedName | null> {
+export async function replayOutboxItem(item: OutboxItem, ctx: ReplayContext): Promise<SyncedName | 'retry' | null> {
   if (isSentByOpenEditor(item)) return null;
   if (isOutboxKeyHeld(item.id)) return null;
   const replay = REPLAY[item.kind] as (it: OutboxItem, c: ReplayContext) => Promise<ReplayOutcome>;
   const resyncMentions = await prepareMentionsResync(item, ctx);
-  if (await replay(item, ctx) === 'skip') return null;
+  const outcome = await replay(item, ctx);
+  if (outcome !== 'sent') return outcome === 'retry' ? 'retry' : null;
   await completeOutboxItem(item);
   await resyncMentions?.();
   return entityOf(item);
@@ -576,7 +581,7 @@ async function readNamesOrNull(characterId: string): Promise<Pick<Character, 'na
   }
 }
 
-/** Пауза перед повтором, если сервер не успел ответить или запрос упал из-за сети, а события `online` не будет (navigator.onLine и так true). */
+/** Пауза перед повтором, если сервер не успел ответить, запись опередили или запрос упал из-за сети, а события `online` не будет (navigator.onLine и так true). */
 export const NETWORK_RETRY_MIN_MS = 5_000;
 const NETWORK_RETRY_MAX_MS = 60_000;
 
@@ -613,6 +618,7 @@ export function useGlobalOfflineSync(): void {
       runningRef.current = true;
       rerunPending = false;
       let retryLater = false;
+      let lostRace = false;
       try {
         const rawItems = await listOutboxItems();
         if (rawItems.length === 0) return;
@@ -632,6 +638,7 @@ export function useGlobalOfflineSync(): void {
           if (cancelled || isNavigatorOffline()) break;
           try {
             const entity = await replayOutboxItem(item, { userId, pendingChapterCreateIds, queryClient });
+            if (entity === 'retry') { lostRace = true; continue; }
             if (entity) trackPlanLimit(item);
             if (entity === 'chapter' && item.kind === 'chapter_create') {
               pendingChapterCreateIds.delete(item.entityId);
@@ -660,8 +667,10 @@ export function useGlobalOfflineSync(): void {
         runningRef.current = false;
         if (retryTimer) clearTimeout(retryTimer);
         retryTimer = null;
-        if (retryLater && !cancelled) {
-          retryTimer = setTimeout(scheduleRun, retryDelay);
+        if ((retryLater || lostRace) && !cancelled) {
+          // Сервер отвечает, просто запись опередили: первый повтор сразу, дальше с паузами — вдруг он не примет её никогда.
+          const atOnce = !retryLater && retryDelay === NETWORK_RETRY_MIN_MS;
+          retryTimer = setTimeout(scheduleRun, atOnce ? 0 : retryDelay);
           retryDelay = Math.min(retryDelay * 2, NETWORK_RETRY_MAX_MS);
         } else {
           retryDelay = NETWORK_RETRY_MIN_MS;
