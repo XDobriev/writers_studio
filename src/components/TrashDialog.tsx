@@ -1,5 +1,5 @@
 // Корзина удалённых глав (F-17, B-51): вернуть на прежнее место (или выбранное) либо удалить навсегда. Описание: docs/features/trash.md.
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Dialog } from './Dialog';
 import { describeLastEdit } from '../lib/continueWriting';
@@ -13,6 +13,7 @@ import {
 } from '../lib/deletedChapters';
 import { plural } from '../lib/i18n';
 import { QUERY_KEYS } from '../lib/queries';
+import { isFocusLost, returnToText } from '../lib/useModalFocus';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 
 type RowAction = { kind: 'confirm' | 'pick'; id: string };
@@ -45,6 +46,26 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
 
+  // Кнопки строки сменяют друг друга и уходят вместе с главой: фокус остаётся в строке, а без неё — на соседней.
+  const listRef = useRef<HTMLUListElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const focusRowRef = useRef<{ id: string; neighbourId?: string; on?: 'purge' } | null>(null);
+  const keepFocusIn = (id: string, on?: 'purge') => {
+    const at = items?.findIndex((x) => x.id === id) ?? -1;
+    focusRowRef.current = { id, on, neighbourId: at < 0 ? undefined : (items?.[at + 1] ?? items?.[at - 1])?.id };
+  };
+  useEffect(() => {
+    const next = focusRowRef.current;
+    if (!open || busy !== null || !next) return;
+    focusRowRef.current = null;
+    const row = (id?: string) => (id ? listRef.current?.querySelector(`[data-trash-id="${id}"]`) : null);
+    const own = row(next.id);
+    const target = (own && next.on && own.querySelector<HTMLElement>(`[data-row-focus="${next.on}"]`))
+      ?? (own ?? row(next.neighbourId))?.querySelector<HTMLElement>('[data-row-focus="first"]')
+      ?? closeRef.current;
+    if (target && isFocusLost(target)) returnToText(target); // зажатый Enter не должен удалить следующую
+  }, [open, busy, rowAction, items]);
+
   // Итог действия теряет смысл, только когда окно закрыли или открыли для другой книги, но не от мигнувшей сети.
   useEffect(() => {
     sessionRef.current += 1;
@@ -71,6 +92,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
     const session = sessionRef.current;
     const isActive = () => openRef.current && sessionRef.current === session;
     busyRef.current = itemId;
+    keepFocusIn(itemId);
     setBusy(itemId);
     setRowAction(null);
     setNotice('');
@@ -99,6 +121,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
     if (!hasRestorableAnchor(item, list)) {
       setNotice('');
       setFailure('');
+      keepFocusIn(item.id);
       setRowAction({ kind: 'pick', id: item.id });
       setTargetPos(list.length);
       return;
@@ -173,9 +196,9 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
       ) : items.length === 0 ? (
         <p className="dialog__desc">Корзина пуста.</p>
       ) : (
-        <ul className="trash-list">
+        <ul className="trash-list" ref={listRef}>
           {items.map((item) => (
-            <li key={item.id} className="trash-item">
+            <li key={item.id} className="trash-item" data-trash-id={item.id}>
               <div className="trash-item__text">
                 <div className="trash-item__title">{item.title}</div>
                 <div className="trash-item__meta">
@@ -190,6 +213,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
                   <div className="field-row">
                     <select
                       id={`trash-pos-${item.id}`}
+                      data-row-focus="first"
                       className="input"
                       value={clampedTargetPos}
                       disabled={busy !== null}
@@ -209,7 +233,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
                     >
                       {busy === item.id ? 'Возвращаем…' : 'Поставить'}
                     </button>
-                    <button type="button" className="btn" disabled={busy !== null} onClick={() => setRowAction(null)}>
+                    <button type="button" className="btn" disabled={busy !== null} onClick={() => { keepFocusIn(item.id); setRowAction(null); }}>
                       Отмена
                     </button>
                   </div>
@@ -217,7 +241,8 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
               ) : (
                 <div className="trash-item__actions">
                   {rowAction?.kind === 'confirm' && rowAction.id === item.id ? (
-                    <>
+                    // Разные key: иначе React превратит нажатую «Удалить навсегда» в «Да, удалить», и зажатый Enter удалит главу.
+                    <Fragment key="confirm">
                       <span className="trash-item__ask">Без возможности вернуть?</span>
                       <button
                         type="button"
@@ -227,13 +252,14 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
                       >
                         Да, удалить
                       </button>
-                      <button type="button" className="btn" disabled={busy !== null} onClick={() => setRowAction(null)}>Отмена</button>
-                    </>
+                      <button type="button" className="btn" data-row-focus="first" disabled={busy !== null} onClick={() => { keepFocusIn(item.id, 'purge'); setRowAction(null); }}>Отмена</button>
+                    </Fragment>
                   ) : (
-                    <>
+                    <Fragment key="actions">
                       <button
                         type="button"
                         className="btn"
+                        data-row-focus="first"
                         disabled={busy !== null}
                         aria-label={`Вернуть главу «${item.title}»`}
                         onClick={() => handleRestoreClick(item)}
@@ -244,14 +270,15 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
                         <button
                           type="button"
                           className="btn btn--danger-ghost"
+                          data-row-focus="purge"
                           disabled={busy !== null}
                           aria-label={`Удалить навсегда главу «${item.title}»`}
-                          onClick={() => setRowAction({ kind: 'confirm', id: item.id })}
+                          onClick={() => { keepFocusIn(item.id); setRowAction({ kind: 'confirm', id: item.id }); }}
                         >
                           Удалить навсегда
                         </button>
                       )}
-                    </>
+                    </Fragment>
                   )}
                 </div>
               )}
@@ -264,7 +291,7 @@ export function TrashDialog({ bookId, open, onClose, canPurge, chapters, chapter
       {failure && <p className="trash-error" role="alert">{failure}</p>}
 
       <div className="dialog__actions">
-        <button type="button" className="btn" onClick={onClose}>Закрыть</button>
+        <button ref={closeRef} type="button" className="btn" onClick={onClose}>Закрыть</button>
       </div>
     </Dialog>
   );

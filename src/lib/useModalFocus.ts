@@ -41,12 +41,28 @@ export function returnFocus(to: HTMLElement | null, panel: HTMLElement | null) {
 }
 
 /**
- * Фокус никем не занят: пропал вместе с кнопкой или осел на блоке вокруг `near`. Второе — Safari: нажатая мышью
- * кнопка фокус там не получает, он уходит ближайшему блоку с `tabIndex` (вкладке, окну).
+ * Фокус никем не занят: пропал вместе с кнопкой, остался на отключённой или осел на блоке вокруг `near`. Последнее —
+ * Safari: нажатая мышью кнопка фокус там не получает, он уходит ближайшему блоку с `tabIndex` (вкладке, окну).
  */
 export function isFocusLost(near: Element | null | undefined): boolean {
   const active = document.activeElement;
-  return !active || active === document.body || (!!near && active !== near && active.contains(near));
+  return !active || active === document.body || active.matches(':disabled') || (!!near && active !== near && active.contains(near));
+}
+
+/**
+ * Действие убрало или отключило нажатую кнопку. Когда меняется `key`, потерянный фокус встаёт на `target()`.
+ * Автор уже в другом месте — не отбираем.
+ */
+export function useFocusIfLost(key: unknown, target: () => HTMLElement | null | undefined) {
+  const seen = useRef(key);
+  const targetRef = useRef(target);
+  useEffect(() => { targetRef.current = target; });
+  useEffect(() => {
+    if (seen.current === key) return;
+    seen.current = key;
+    const el = targetRef.current();
+    if (el && isFocusLost(el)) returnToText(el); // зажатый Enter не должен нажать и новую кнопку
+  }, [key]);
 }
 
 /** Где автор пишет: текст главы или свободной сцены и её название. */
@@ -149,7 +165,8 @@ export function useFocusAfterDelete(
 
 /**
  * Кнопка или поле, отключённые на время запроса, теряют фокус: следующий Tab уходил за окно. Пока ответа нет, фокус
- * держит само окно, потом возвращает на прежнее место — если автор не перешёл на другое сам.
+ * держит само окно, потом возвращает на прежнее место — если автор не перешёл на другое сам. Кнопка исчезла совсем —
+ * фокус тоже остаётся у окна: иначе следующий Tab ушёл бы на страницу под ним.
  * Годится и блоку страницы: держать фокус ему нечем (нет tabIndex), но на место он вернётся.
  */
 export function useHoldFocusWhileDisabled(open: boolean, panelRef: RefObject<HTMLElement | null>) {
@@ -172,6 +189,9 @@ export function useHoldFocusWhileDisabled(open: boolean, panelRef: RefObject<HTM
       } else if (!held && last instanceof HTMLElement && last.isConnected && last.matches(':disabled') && (active === last || active === document.body)) {
         held = last;
         panel?.focus({ preventScroll: true });
+      } else if (last && !last.isConnected) {
+        last = held = null;
+        if (active === document.body) panel?.focus({ preventScroll: true });
       }
     });
     // Панель может смонтироваться кадром позже (анимация появления).
@@ -180,7 +200,7 @@ export function useHoldFocusWhileDisabled(open: boolean, panelRef: RefObject<HTM
       if (!panel) return;
       if (panel.contains(document.activeElement) && document.activeElement !== panel) last = document.activeElement;
       panel.addEventListener('focusin', remember);
-      observer.observe(panel, { subtree: true, attributes: true, attributeFilter: ['disabled'] });
+      observer.observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] });
     });
     return () => {
       cancelAnimationFrame(raf);
@@ -200,6 +220,8 @@ export function useModalFocus(
     if (!open) return;
     const prev = document.activeElement;
     returnToRef.current = prev instanceof HTMLElement && prev !== document.body ? prev : null;
+    const opener = prev?.closest<HTMLElement>('[aria-modal="true"]');
+    const own = panelRef.current;
     // Панель может смонтироваться кадром позже (анимация появления).
     const raf = requestAnimationFrame(() => {
       const panel = panelRef.current;
@@ -210,7 +232,12 @@ export function useModalFocus(
     return () => {
       cancelAnimationFrame(raf);
       const back = returnToRef.current;
-      if (!back?.isConnected) return;
+      if (!back?.isConnected) {
+        // Действие убрало и саму кнопку: фокус остаётся в окне, из которого открывали это.
+        const active = document.activeElement;
+        if (opener?.isConnected && (!active || active === document.body || own?.contains(active))) opener.focus();
+        return;
+      }
       if (back.closest(MANUSCRIPT)) returnToText(back);
       else back.focus();
     };

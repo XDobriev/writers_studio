@@ -3,7 +3,7 @@ import { createElement, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isFocusLost, returnToText, typingCursor, useModalFocus } from './useModalFocus';
+import { isFocusLost, returnToText, typingCursor, useFocusIfLost, useHoldFocusWhileDisabled, useModalFocus } from './useModalFocus';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -127,5 +127,59 @@ describe('курсор возвращается в текст рукописи',
     press('Backspace');
     press('Backspace', true);
     expect(reached).toEqual(['Backspace', 'Backspace…']);
+  });
+});
+
+describe('кнопка исчезла от своего же нажатия', () => {
+  const frame = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+
+  it('фокус остаётся у окна, а не уходит на страницу под ним', async () => {
+    function Panel({ step }: { step: number }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useHoldFocusWhileDisabled(true, ref);
+      return createElement('div', { ref, tabIndex: -1 }, step === 0 && createElement('button', null, 'Убрать'), createElement('i'));
+    }
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    act(() => root!.render(createElement(Panel, { step: 0 })));
+    await frame();
+    host.querySelector('button')!.focus();
+    act(() => root!.render(createElement(Panel, { step: 1 })));
+    await frame();
+    expect(document.activeElement).toBe(host.firstElementChild);
+  });
+
+  it('вопрос закрылся, а кнопки, что его открыла, уже нет: фокус у окна под ним', () => {
+    host = document.body.appendChild(document.createElement('div'));
+    const below = host.appendChild(document.createElement('div'));
+    below.setAttribute('aria-modal', 'true');
+    below.tabIndex = -1;
+    const opener = below.appendChild(document.createElement('button'));
+    const mountPoint = host.appendChild(document.createElement('div'));
+    root = createRoot(mountPoint);
+    opener.focus();
+    act(() => { root!.render(createElement(Modal, { open: true })); });
+    mountPoint.querySelector('button')!.focus();
+    opener.remove();
+    act(() => { root!.render(createElement(Modal, { open: false })); });
+    expect(document.activeElement).toBe(below);
+  });
+
+  it('useFocusIfLost: ставит потерянный фокус, занятый не отбирает', () => {
+    function Row({ saved }: { saved: number }) {
+      const ref = useRef<HTMLInputElement>(null);
+      useFocusIfLost(saved, () => ref.current);
+      return createElement('div', null, createElement('input', { ref }), createElement('button', { disabled: saved === 1 }, 'Сохранить'), createElement('a', { href: '#' }, 'Другое'));
+    }
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    act(() => root!.render(createElement(Row, { saved: 0 })));
+    expect(document.activeElement).toBe(document.body);
+    host.querySelector('button')!.focus();
+    act(() => root!.render(createElement(Row, { saved: 1 })));
+    expect(document.activeElement).toBe(host.querySelector('input'));
+    host.querySelector('a')!.focus();
+    act(() => root!.render(createElement(Row, { saved: 2 })));
+    expect(document.activeElement).toBe(host.querySelector('a'));
   });
 });
