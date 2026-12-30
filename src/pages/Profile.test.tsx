@@ -534,3 +534,30 @@ describe('BookCard — отображение имени автора из пр�
     expect(container!.textContent).not.toContain('Иван Бунин');
   });
 });
+
+describe('профиль с клавиатуры: фокус не пропадает вместе с кнопкой (B-70)', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+
+  it('имя сохранили кнопкой: она отключена, фокус в поле', async () => {
+    renderWithProviders(<ProfilePage />, makeProfile());
+    await settle();
+    const input = container!.querySelector<HTMLInputElement>('#profile-name')!;
+    act(() => setNativeInputValue(input, 'Другое'));
+    const save = container!.querySelector<HTMLButtonElement>('.profile-save-btn')!;
+    await act(async () => { save.focus(); save.click(); });
+    await settle();
+    expect(save.disabled).toBe(true);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('аватар удалили: фокус на «Сменить фото»', async () => {
+    renderWithProviders(<ProfilePage />, makeProfile({ avatar_url: 'https://cdn.example.com/a.webp' }));
+    await settle();
+    const remove = [...container!.querySelectorAll('button')].find((b) => b.textContent === 'Удалить аватар')!;
+    act(() => { remove.focus(); remove.click(); });
+    await settle();
+    await pressInDialog('Удалить');
+    await settle();
+    expect(document.activeElement?.textContent).toBe('Сменить фото');
+  });
+});

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSubscription, type AnnualRenewalTerms, type Plan } from '../lib/useSubscription';
 import { UpgradeModal } from './UpgradeModal';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -7,6 +7,7 @@ import { plural } from '../lib/i18n';
 import { formatRub, proPrice } from '../lib/pricing';
 import { RecurringConsent } from './RecurringConsent';
 import { planLimits } from '../lib/profiles';
+import { useFocusIfLost } from '../lib/useModalFocus';
 
 const PLAN_META: Record<Plan, { name: string; desc: string }> = {
   free:     { name: 'Бесплатный план', desc: '1 книга · базовый редактор · экспорт в TXT, HTML и Markdown' },
@@ -76,6 +77,10 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
     ? annualConsent
     : null;
   if (annualConsent && !confirmedAnnualTerms) setAnnualConsent(null);
+
+  // Кнопки годового Pro сменяют друг друга: фокус переходит на первую из появившихся.
+  const annualRef = useRef<HTMLDivElement>(null);
+  useFocusIfLost(`${annualConfirmOpen} ${annualRenewalAmount !== null}`, () => annualRef.current?.querySelector<HTMLElement>('input, button'));
 
   const closeAnnualForm = () => {
     setAnnualConfirmOpen(false);
@@ -223,7 +228,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                 )}
 
                 {(canScheduleAnnual || canUndoAnnual) && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div ref={annualRef} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {annualRenewalAmount !== null ? (
                       <>
                         <p role="status" style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>

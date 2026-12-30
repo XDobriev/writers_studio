@@ -117,7 +117,8 @@ export function RelationshipHistory({ relationship, characters, chapters, events
         </label>}
         <RelationshipStateFields value={value} onChange={(state) => setValue({ ...value, ...state })} nameA={nameA} nameB={nameB} symmetricDefault={editing === 'new'} />
         {editing !== 'baseline' && <label className="rel-field">Что изменилось и почему <span className="rel-hint">(необязательно)</span>
-          <textarea ref={noteRef} className="input input--textarea" rows={3} maxLength={4000} value={value.note} onChange={(e) => setValue({ ...value, note: e.target.value })} />
+          <textarea ref={noteRef} className="input input--textarea" rows={3} maxLength={4000} value={value.note} onChange={(e) => setValue({ ...value, note: e.target.value })}
+            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
         </label>}
         <div className="rel-form__actions"><button className="btn btn--primary btn--sm" type="submit">{busy ? 'Сохранение…' : 'Сохранить'}</button>
           <button className="btn btn--ghost btn--sm" type="button" onClick={() => { onDraftChange(null); setError(''); }}>Отмена</button></div>

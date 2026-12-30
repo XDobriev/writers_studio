@@ -23,7 +23,8 @@ export function TimelineEventCard({
   event: TimelineEvent;
   chapters: ChapterMeta[];
   onUpdate: (patch: TimelineEventPatch, seen?: SeenText) => Promise<void> | void;
-  onDelete: () => void;
+  /** Показанное на экране: набранное меньше секунды назад в кэш ещё не попало. */
+  onDelete: (shown: { title: string; description: string }) => void;
   onEdit?: () => void;
   focusOnMount?: boolean;
 }) {
@@ -129,7 +130,7 @@ export function TimelineEventCard({
           </div>
           <button
             type="button"
-            onClick={onDelete}
+            onClick={() => onDelete({ title, description })}
             data-focus-id={event.id}
             title="Удалить событие"
             aria-label="Удалить событие"

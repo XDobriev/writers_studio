@@ -263,6 +263,7 @@ export function RightPanel({
   const panelRef = useRef<HTMLElement>(null);
   useHoldFocusWhileDisabled(true, panelRef);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const addNoteRef = useRef<HTMLButtonElement>(null);
   const editReturnRef = useRef<HTMLElement | null>(null);
   const openForm = () => {
     // Окно, а не уход на регистрацию: там пропал бы текст, набранный в демо.
@@ -293,14 +294,16 @@ export function RightPanel({
     // Только нажатие Alt+N: смена главы форму не открывает.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showNoteForm]);
-  const formWasOpen = useRef(false);
+  const formWasOpen = useRef<string | null>(null);
   useEffect(() => {
-    const closed = formWasOpen.current && !showForm;
-    formWasOpen.current = showForm;
+    const closed = formWasOpen.current === draftKey && !showForm; // сменилась глава — форму закрыл не автор
+    formWasOpen.current = showForm ? draftKey : null;
     if (!closed) return;
-    if (returnFocusRef.current?.isConnected) returnToText(returnFocusRef.current);
+    const back = returnFocusRef.current;
     returnFocusRef.current = null;
-  }, [showForm]);
+    if (back?.isConnected) returnToText(back);
+    else if (addNoteRef.current && isFocusLost(addNoteRef.current)) returnToText(addNoteRef.current);
+  }, [showForm, draftKey]);
   // Правка заметки: курсор возвращается в текст, а начатая с клавиатуры — на карандаш той же заметки.
   const lastEdit = useRef<{ id: string; draftKey: string } | null>(null);
   useEffect(() => {
@@ -327,7 +330,6 @@ export function RightPanel({
     onNoteFormClose?.();
   };
 
-  const addNoteRef = useRef<HTMLButtonElement>(null);
   const focusAfterDelete = useFocusAfterDelete(allNotes, addNoteRef);
   const requestDelete = (note: Note) => {
     setConfirmDelete({ id: note.id, text: note.text });
@@ -395,7 +397,7 @@ export function RightPanel({
       </div>
       <div className="rp-body">
         {noteError && (
-          <ErrorBanner message={noteError} onDismiss={clearNoteError} size="sm" style={{ margin: '8px 10px 0' }} />
+          <ErrorBanner message={noteError} onDismiss={clearNoteError} size="sm" style={{ marginBottom: 8 }} />
         )}
         {shownTab === 'versions' && (
           <div id="rp-panel-versions" role="tabpanel" aria-labelledby="rp-tab-versions" tabIndex={0}>

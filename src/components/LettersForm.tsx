@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth';
 import { answerLetters, markLettersAnswered, needsContactEmail, requestContactEmail } from '../lib/marketingConsent';
 import type { Profile } from '../lib/profiles';
 import { QUERY_KEYS } from '../lib/queries';
+import { useFocusIfLost, useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 
 /** Согласие на письма о книге: пустая галочка, а вошедшим через Telegram и VK ещё и почта с подтверждением. */
 export function LettersForm({ initialEmail = '', submitLabel = 'Присылать', onDone, onEdit, children }: {
@@ -28,6 +29,11 @@ export function LettersForm({ initialEmail = '', submitLabel = 'Присылат
 
   // Нажатая кнопка исчезает вместе с формой: фокус переходит на ответ, его же прочитает программа чтения с экрана.
   useEffect(() => { if (sentTo !== null) done.current?.focus(); }, [sentTo]);
+
+  // «Исправить адрес» возвращает форму вместо себя, а «Присылать» отключена, пока ответа нет.
+  useFocusIfLost(sentTo === null, () => (sentTo === null ? document.getElementById(`${id}-email`) : null));
+  const formRef = useRef<HTMLFormElement>(null);
+  useHoldFocusWhileDisabled(sentTo === null, formRef);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -79,7 +85,7 @@ export function LettersForm({ initialEmail = '', submitLabel = 'Присылат
 
   const errorId = `${id}-error`;
   return (
-    <form className="letters-form" noValidate onSubmit={(e) => void submit(e)}>
+    <form ref={formRef} className="letters-form" noValidate onSubmit={(e) => void submit(e)}>
       {withEmail && (
         <div>
           <label className="label" htmlFor={`${id}-email`}>Почта</label>

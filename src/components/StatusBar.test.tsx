@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StatusBar } from './StatusBar';
 
 let root: Root;
-const mount = async (width: number, onGoalChange?: (goal: number) => void) => {
+const mount = async (width: number, onGoalChange?: (goal: number) => void, saveState?: 'error' | 'offline') => {
   vi.stubGlobal('matchMedia', (query: string) => {
     const max = Number(/max-width: (\d+)px/.exec(query)?.[1] ?? Infinity);
     const min = Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0);
@@ -14,7 +14,7 @@ const mount = async (width: number, onGoalChange?: (goal: number) => void) => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   const host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
-  await act(async () => root.render(<StatusBar statusLabel="Сохранено · 16:16" todayWords={123} goalWords={1000} streak={12} onGoalChange={onGoalChange} />));
+  await act(async () => root.render(<StatusBar statusLabel="Сохранено · 16:16" todayWords={123} goalWords={1000} streak={12} saveState={saveState} onGoalChange={onGoalChange} />));
   return host.querySelector('.status')!.textContent!.replace(/\s/g, ' ');
 };
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
@@ -56,6 +56,12 @@ describe('строка состояния редактора', () => {
     const text = await mount(440);
     expect(text).toContain('сегодня 123/1 000');
     expect(text).not.toContain('слов');
+  });
+
+  it.each(['error', 'offline'] as const)('на телефоне цель уступает место подписи о несохранённом тексте (%s), на компьютере — нет (B-72)', async (state) => {
+    expect(await mount(440, undefined, state)).not.toContain('123');
+    act(() => root.unmount());
+    expect(await mount(1440, undefined, state)).toContain('123/1 000');
   });
 
   it('на телефоне правка цели тоже короткая', async () => {

@@ -113,3 +113,14 @@ it('пустой слой: после «Сбросить фильтр» фоку
   expect(trash()).toHaveLength(3);
   expect(document.activeElement).toBe(button('все'));
 });
+
+it('вопрос называет событие так, как оно набрано на экране, а не как записано (B-73)', async () => {
+  mount(false);
+  const title = host.querySelector<HTMLInputElement>('[aria-label="Название события"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, 'Пожар в порту');
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click(trash()[0]);
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Удалить событие «Пожар в порту»?');
+});

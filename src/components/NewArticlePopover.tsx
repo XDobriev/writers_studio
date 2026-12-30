@@ -203,6 +203,9 @@ export function NewArticlePopover({ bookId, articles, title: selected, anchor, o
                 rows={3}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+                }}
               />
               {error && <ErrorBanner size="sm" message={error} />}
               <div className="na-act">

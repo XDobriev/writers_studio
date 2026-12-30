@@ -47,3 +47,32 @@ export function useKeyboardInset(active: boolean, ref: RefObject<HTMLElement | n
     };
   }, [active, ref]);
 }
+
+/**
+ * С клавиатурой телефон сдвигает страницу вверх к курсору, и верхние плашки уходят за край. Пока это так,
+ * элемент стоит у верхнего края видимой части экрана. Место в потоке не меняется: лист под ним не прыгает.
+ */
+export function usePinnedToScreen(ref: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const pinned = ref.current;
+    if (!viewport) return;
+    let shift = 0;
+    const update = () => {
+      const el = ref.current;
+      if (!el) return;
+      const ownTop = el.getBoundingClientRect().top - shift;
+      // Страницу увеличили пальцами: автор сам выбрал, на что смотрит.
+      shift = viewport.scale < 1.05 ? Math.max(0, viewport.offsetTop - ownTop) : 0;
+      el.style.transform = shift ? `translateY(${shift}px)` : '';
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      if (pinned) pinned.style.transform = ''; // иначе следующий запуск примет сдвинутое место за своё
+    };
+  }, [ref]);
+}

@@ -195,3 +195,19 @@ describe('CollaboratorsModal: ссылка для чтения при удале
     expect(document.body.textContent).not.toContain('Ссылка для чтения');
   });
 });
+
+it('после «Убрать» фокус на соседней строке, после последней — в поле почты (B-70)', async () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+  await mount([MEMBER, PENDING]);
+  const remove = async (name: RegExp, rest: CollaboratorEntry[]) => {
+    await act(async () => { const b = buttonByText(name)!; b.focus(); b.click(); });
+    await settle();
+    listCollaborators.mockResolvedValue(rest);
+    await act(async () => { [...document.body.querySelectorAll<HTMLElement>('.confirm-dialog button')].at(-1)!.click(); });
+    await settle();
+  };
+  await remove(/^Убрать$/, [PENDING]);
+  expect(document.activeElement?.textContent).toBe('Отозвать');
+  await remove(/^Отозвать$/, []);
+  expect(document.activeElement?.id).toBe('collab-email');
+});

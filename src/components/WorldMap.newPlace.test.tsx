@@ -112,6 +112,28 @@ it.each([
   rect.mockRestore();
 });
 
+it('место сняли с карты: фокус у его строки, даже когда она переехала в «Не размещены» не сразу', async () => {
+  screen.isMobile = false;
+  const noop = () => {};
+  let apply = noop;
+  function Page() {
+    const [locations, setLocations] = useState([place('a', 'Маяк'), place('b', 'Порт')]);
+    return <WorldMap
+      locations={locations} connections={[]} bgUrl={null} mode="place" stamps={[]}
+      onUpdate={(id, patch) => { apply = () => setLocations((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } as Location : l))); }}
+      onCreate={noop} onDelete={noop} onCreateConnection={async () => undefined} onDeleteConnection={noop}
+      onUpdateConnection={noop} onCreateStamp={noop} onUpdateStamp={noop} onDeleteStamp={noop}
+    />;
+  }
+  act(() => root.render(<Page />));
+  act(() => host.querySelector<HTMLElement>('[data-loc-list-id="a"]')!.click());
+  const off = [...host.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Снять с карты')!;
+  act(() => { off.focus(); off.click(); });
+  expect((document.activeElement as HTMLElement).dataset.locListId).toBe('a');
+  act(() => apply());
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Разместить на карте кликом: Маяк');
+});
+
 it('повтор того же щелчка отброшен: первое место всё равно открывается', async () => {
   mount();
   add();
@@ -174,4 +196,31 @@ it('место не создалось: карточки нет', async () => {
   add();
   await answers[0](undefined);
   expect(name()).toBeNull();
+});
+
+it('второе касание двойного не забирает курсор из названия нового места (B-72)', async () => {
+  mount();
+  add();
+  await answers[0](place('b'));
+  const canvas = host.querySelector('svg[viewBox="0 0 1600 900"]')!.parentElement!;
+  const touchEnd = () => act(() => { canvas.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true })); });
+  touchEnd();
+  expect(document.activeElement).toBe(name());
+  const now = Date.now();
+  const later = vi.spyOn(Date, 'now').mockReturnValue(now + 1000);
+  touchEnd(); // позже касание карты, как и раньше, убирает клавиатуру
+  expect(document.activeElement).not.toBe(name());
+  later.mockRestore();
+});
+
+it('карточку закрыли, фокус в ней пропал: он на карте, а не в начале страницы (B-70)', () => {
+  mount(true);
+  const canvas = host.querySelector<HTMLElement>('svg[viewBox="0 0 1600 900"]')!.parentElement!;
+  HTMLElement.prototype.setPointerCapture ??= () => {};
+  const pin = host.querySelector('[data-loc-id="a"]')!;
+  for (const type of ['pointerdown', 'pointerup']) act(() => { (type === 'pointerdown' ? pin : canvas).dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 })); });
+  const close = host.querySelector<HTMLButtonElement>('[aria-label="Закрыть"]')!;
+  act(() => { close.focus(); close.click(); });
+  expect(name()).toBeNull();
+  expect(document.activeElement).toBe(canvas);
 });

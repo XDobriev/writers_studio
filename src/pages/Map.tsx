@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { deleteQuestion } from '../lib/displayQuote';
 import { MapStyleModal } from '../components/MapStyleModal';
 import { WorldMap } from '../components/WorldMap';
+import { useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 import { useAuth } from '../lib/auth';
 import { isBookOwner } from '../lib/collaborators';
 import { getMapTemplate } from '../lib/mapTemplates';
@@ -97,6 +98,7 @@ export default function MapScreen() {
 
   const [exportBusy, setExportBusy] = useState(false);
   const [sbOpen, setSbOpen] = useState(false);
+  useHoldFocusWhileDisabled(!!book && !!locations && !!connections, tbRef); // «Скачать PNG» отключена, пока карта рисуется
 
   const onExportPng = useCallback(async () => {
     if (!book || !locations || !connections) return;
@@ -155,8 +157,8 @@ export default function MapScreen() {
               рендерится условно по tbOverflowing (см. ниже) — не blend-трюк, т.к. кнопка
               «Скачать PNG» стоит впритык к правому краю на десктопе. */}
           <div style={{ position: 'relative', flexShrink: 0 }}>
-          <div className="tb" ref={tbRef} style={{ justifyContent: 'space-between', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="tb map-tb" ref={tbRef}>
+            <div className="map-tb__grp">
               {isMobile && (
                 <button type="button" className="tb-btn" onClick={() => setSbOpen(true)} title="Навигация" aria-label="Навигация" style={{ flexShrink: 0 }}>
                   <Icon name="panel" size={16} />
@@ -185,13 +187,13 @@ export default function MapScreen() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <div className="map-tb__grp">
               {isOwner && (
                 <button
                   className="btn btn--ghost"
                   onClick={() => setBgModalOpen(true)}
                   aria-label="Стиль карты"
-                  style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
+                  style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, flexShrink: 0 }}
                 >
                   <Icon name="image" size={14} />
                   {!isMobile && <span>Фон</span>}
@@ -202,7 +204,7 @@ export default function MapScreen() {
                 onClick={() => { void onExportPng(); }}
                 disabled={exportBusy}
                 aria-label="Скачать PNG"
-                style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}
+                style={{ fontSize: 'var(--fs-sm)', padding: '3px 10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, flexShrink: 0 }}
               >
                 {exportBusy ? <span className="btn-spinner" /> : <Icon name="download" size={14} />}
                 {!isMobile && <span>{exportBusy ? 'Генерация…' : 'PNG'}</span>}

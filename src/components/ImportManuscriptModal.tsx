@@ -4,6 +4,7 @@ import { isArchiveFileName } from '../lib/bookArchive';
 import { IMPORT_ACCEPT } from '../lib/importManuscript';
 import { getChapterParagraphPreviews, type SplitMode } from '../lib/importSplit';
 import { plural } from '../lib/i18n';
+import { isFocusLost, returnToText } from '../lib/useModalFocus';
 import type { PlanLimits } from '../lib/profiles';
 import { ArchiveRestore } from './ArchiveRestore';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -74,8 +75,24 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
   }, [isOpen, initialFile]);
 
   useEffect(() => {
-    if (isOpen) panelRef.current?.focus();
+    const panel = panelRef.current;
+    // Книга не создалась — фокус уже вернулся на «Создать книгу»: не отбираем.
+    if (isOpen && panel && !panel.contains(document.activeElement)) panel.focus();
   }, [isOpen, state.kind, archiveFile]);
+
+  // Склейка, разрезка и сброс убирают нажатую кнопку: фокус остаётся у той главы, с которой работали.
+  const listRef = useRef<HTMLOListElement>(null);
+  const modesRef = useRef<HTMLDivElement>(null);
+  const focusAfterRef = useRef<number | 'mode' | null>(null);
+  useEffect(() => {
+    const at = focusAfterRef.current;
+    if (at === null) return;
+    focusAfterRef.current = null;
+    const target = at === 'mode'
+      ? modesRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')
+      : listRef.current?.children[at]?.querySelector<HTMLElement>('button');
+    if (target && isFocusLost(target)) returnToText(target); // зажатый Enter не должен склеить и следующие
+  });
 
   const onDrop = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
@@ -154,7 +171,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
 
           <div>
             <div className="label" id="import-mode-label">Разбивка на главы</div>
-            <div className="import-modes" role="radiogroup" aria-labelledby="import-mode-label">
+            <div className="import-modes" role="radiogroup" aria-labelledby="import-mode-label" ref={modesRef}>
               {state.options.map((o) => (
                 <button
                   key={o.mode}
@@ -191,6 +208,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
                   className="import-chapter-row__act"
                   disabled={state.kind === 'creating'}
                   onClick={() => {
+                    focusAfterRef.current = 'mode';
                     setExpandedSplitIndex(null);
                     imp.resetSplits();
                   }}
@@ -200,7 +218,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
                 </button>
               )}
             </div>
-            <ol className="import-chapters" aria-label="Найденные главы">
+            <ol className="import-chapters" aria-label="Найденные главы" ref={listRef}>
               {imp.chapters.map((c, i) => {
                 const isExpanded = expandedSplitIndex === i;
                 const previews = isExpanded ? getChapterParagraphPreviews(c.html) : [];
@@ -222,6 +240,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
                             aria-label={`Объединить главу «${c.title}» с предыдущей`}
                             title="Объединить с предыдущей главой"
                             onClick={() => {
+                              focusAfterRef.current = i - 1;
                               setExpandedSplitIndex(null);
                               imp.mergeWithPrevious(i);
                             }}
@@ -270,6 +289,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
                                       disabled={state.kind === 'creating'}
                                       aria-label={`Разрезать главу «${c.title}» перед абзацем ${pIdx + 2}`}
                                       onClick={() => {
+                                        focusAfterRef.current = i + 1;
                                         imp.splitChapterAtParagraph(i, pIdx + 1);
                                         setExpandedSplitIndex(null);
                                       }}
@@ -299,6 +319,7 @@ export function ImportManuscriptModal({ isOpen, onClose, userId, limits, trialAh
                                 onClick={() => {
                                   const textLen = (previews[0]?.text ?? '').length;
                                   const half = Math.max(1, Math.floor(textLen / 2));
+                                  focusAfterRef.current = i + 1;
                                   imp.splitChapterAtOffset(i, half);
                                   setExpandedSplitIndex(null);
                                 }}

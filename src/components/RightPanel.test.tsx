@@ -861,3 +861,12 @@ describe('noteDeleteQuestion', () => {
     expect(noteDeleteQuestion(' ')).toBe('Удалить заметку?\nЭто действие нельзя отменить.');
   });
 });
+
+it('форма заметки открыта с клавиатуры: после «Отмена» фокус на кнопке «Добавить заметку» (B-70)', () => {
+  const el = mount({ chapterId: 'chap-9' });
+  const add = el.querySelector<HTMLButtonElement>('[aria-label="Добавить заметку"]')!;
+  act(() => { add.focus(); add.click(); });
+  const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
+  act(() => { cancel.focus(); cancel.click(); });
+  expect(document.activeElement).toBe(add);
+});

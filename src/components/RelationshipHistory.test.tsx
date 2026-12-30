@@ -37,3 +37,20 @@ it('сбой удаления записи: окно остаётся откры
   expect(onDelete.mock.calls).toEqual([['e1'], ['e1']]);
   await vi.waitFor(() => expect(document.body.querySelector('[role=alertdialog]')).toBeNull(), 4000);
 });
+
+it('Ctrl+Enter в пояснении сохраняет изменение (B-73)', async () => {
+  type Props = ComponentProps<typeof RelationshipHistory>;
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  const props = {
+    relationship: { id: 'r1', char_a_id: 'a', char_b_id: 'b', label_a: 'друг', label_b: 'друг', is_secret: false },
+    characters: [{ id: 'a', name: 'Алиса' }, { id: 'b', name: 'Борис' }],
+    chapters: [{ id: 'c1', title: 'Глава 1', position: 0 }], events: [], chapterId: 'c1',
+    draft: { relationshipId: 'r1', editing: 'new', value: { label_a: 'враг', label_b: 'враг', is_secret: false, chapter_id: 'c1', note: 'Ссора' } },
+    onDraftChange: vi.fn(), onClose: vi.fn(), onBaselineSave: vi.fn(), onSave, onDelete: vi.fn(), onNavigateChapter: vi.fn(),
+  } as unknown as Props;
+  const el = document.body.appendChild(document.createElement('div'));
+  root = createRoot(el);
+  act(() => root!.render(<RelationshipHistory {...props} />));
+  await act(async () => { el.querySelector('textarea')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })); });
+  expect(onSave).toHaveBeenCalledWith('r1', expect.objectContaining({ note: 'Ссора', label_a: 'враг' }), undefined);
+});

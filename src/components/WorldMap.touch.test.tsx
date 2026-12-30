@@ -16,5 +16,5 @@ it.each([['рабочая карта', false], ['карта в демо', true]]
     onDeleteConnection: noop, onUpdateConnection: noop, stamps: [], onCreateStamp: noop, onUpdateStamp: noop, onDeleteStamp: noop,
   }));
   // Холст — ближайший родитель SVG.
-  expect(html).toMatch(/<div style="[^"]*touch-action:none[^"]*"><svg/);
+  expect(html).toMatch(/<div [^>]*style="[^"]*touch-action:none[^"]*"[^>]*><svg/);
 });

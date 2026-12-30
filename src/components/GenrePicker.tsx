@@ -24,15 +24,24 @@ export function GenrePicker({
   const [customInput, setCustomInput] = useState(customVal);
   const [showCustom, setShowCustom] = useState(customVal !== '');
   const inputRef = useRef<HTMLInputElement>(null);
+  const openedByAuthor = useRef(false);
   const labelId = useId();
 
+  // Паспорт книги заполняет поля уже после открытия: без этого свой жанр книги в нём не был виден.
   useEffect(() => {
-    if (showCustom) inputRef.current?.focus();
+    setCustomInput(customVal);
+    if (customVal) setShowCustom(true);
+  }, [customVal]);
+
+  useEffect(() => {
+    if (showCustom && openedByAuthor.current) inputRef.current?.focus();
+    openedByAuthor.current = false;
   }, [showCustom]);
 
   const toggle = (genre: string) => {
     if (genre === OTHER) {
       const next = !showCustom;
+      openedByAuthor.current = next;
       setShowCustom(next);
       if (!next) {
         setCustomInput('');
@@ -49,13 +58,12 @@ export function GenrePicker({
 
   const handleCustomBlur = () => {
     const trimmed = customInput.trim();
-    const without = value.filter((g) => !isCustom(g));
-    if (trimmed) {
-      onChange([...without, trimmed]);
-    } else {
-      onChange(without);
-      setShowCustom(false);
-    }
+    if (!trimmed) setShowCustom(false);
+    // Прошли через поле, ничего не поменяв: порядок жанров и остальные свои остаются как были.
+    if (trimmed === customVal) return;
+    if (!trimmed) onChange(value.filter((g) => g !== customVal));
+    else if (customVal) onChange(value.map((g) => (g === customVal ? trimmed : g)));
+    else onChange([...value, trimmed]);
   };
 
   const otherActive = showCustom;

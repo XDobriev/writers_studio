@@ -521,6 +521,10 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   border-bottom: 1px solid var(--border-soft);
 }
 .editor-toolbar__formatting { grid-column: 2; grid-row: 1; min-width: 0; position: relative; }
+.map-tb { justify-content: space-between; gap: 8px; }
+.map-tb__grp { display: flex; align-items: center; gap: 8px; }
+/* Фокус сюда ставит только программа, когда закрылась карточка: рамка вокруг всей карты ничего не говорит. */
+.map-canvas:focus { outline: none; }
 .editor-toolbar__formatting > .tb { height: auto; border-bottom: 0; }
 .editor-toolbar__formatting::after {
   content: '';
@@ -737,7 +741,13 @@ a.sb-book-title:hover { color: var(--accent); transition: color 0.15s; }
   .collection-toolbar__action, .workspace-toolbar .btn { min-width: 44px; min-height: 44px; }
   .tb-btn { min-height: 44px; min-width: 44px; }
   .btn    { min-height: 44px; }
+  .map-tb .btn { min-width: 44px; }
   .input:not(.input--sm) { min-height: 44px; }
+}
+/* Семь кнопок по 44 px на экране 320 px встают впритык: иначе «Скачать PNG» уходила за край. */
+@media (max-width: 374px) {
+  .map-tb { padding: 0 2px; gap: 2px; }
+  .map-tb__grp { gap: 0; }
 }
 
 .corkboard-body {
@@ -2352,7 +2362,8 @@ select.input {
   font-size: var(--fs-sm); line-height: 1.4;
   border-bottom: 1px solid var(--border-soft);
 }
-.save-banner--error { background: color-mix(in oklch, var(--danger) 12%, var(--bg)); color: var(--ink); }
+/* Над листом и тулбаром: с клавиатурой телефона плашка съезжает на них (usePinnedToScreen). */
+.save-banner--error { position: relative; z-index: calc(var(--z-drawer) - 1); background: color-mix(in oklch, var(--danger) 12%, var(--bg)); color: var(--ink); }
 .save-banner--info { background: var(--surface-2); color: var(--ink); }
 .save-banner__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .save-banner__btn {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Dialog } from './Dialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -10,8 +10,11 @@ import {
   type CollaboratorEntry,
 } from '../lib/collaborators';
 import { toUserMessage } from '../lib/errors';
+import { useFocusAfterDelete } from '../lib/useModalFocus';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+const entryId = (e: CollaboratorEntry) => (e.kind === 'member' ? e.userId : e.id) ?? '';
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
@@ -87,8 +90,14 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
     }
   };
 
+  const members = (entries ?? []).filter((e) => e.kind === 'member');
+  const pending = (entries ?? []).filter((e) => e.kind === 'invitation');
+  const rows = useMemo(() => entries?.map((e) => ({ id: entryId(e) })), [entries]);
+  const focusAfterDelete = useFocusAfterDelete(rows, emailRef);
+
   const confirmRemove = async () => {
     if (!removing) return;
+    focusAfterDelete(entryId(removing), [...members, ...pending].map((e) => ({ id: entryId(e) })));
     try {
       if (removing.kind === 'member' && removing.userId) {
         await removeCollaborator(bookId, removing.userId);
@@ -105,9 +114,6 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
       setError(toUserMessage(e));
     }
   };
-
-  const members = (entries ?? []).filter((e) => e.kind === 'member');
-  const pending = (entries ?? []).filter((e) => e.kind === 'invitation');
 
   return (
     <>
@@ -197,6 +203,7 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
             {members.map((m) => (
               <Row
                 key={m.userId}
+                focusId={entryId(m)}
                 title={collaboratorLabel(m.email)}
                 meta={`${ROLE_LABELS[m.role]} · с ${fmtDate(m.createdAt)}`}
                 actionLabel="Убрать"
@@ -206,6 +213,7 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
             {pending.map((p) => (
               <Row
                 key={p.id}
+                focusId={entryId(p)}
                 title={p.email ?? 'По ссылке'}
                 meta={`${ROLE_LABELS[p.role]} · ждёт принятия${p.expiresAt ? ` до ${fmtDate(p.expiresAt)}` : ''}`}
                 actionLabel="Отозвать"
@@ -233,14 +241,14 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
   );
 }
 
-function Row({ title, meta, actionLabel, onAction }: { title: string; meta: string; actionLabel: string; onAction: () => void }) {
+function Row({ focusId, title, meta, actionLabel, onAction }: { focusId: string; title: string; meta: string; actionLabel: string; onAction: () => void }) {
   return (
     <li style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--border-soft)' }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ font: '500 var(--fs-ui) var(--font-ui)', color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
         <div style={{ font: '400 var(--fs-sm) var(--font-ui)', color: 'var(--ink-3)' }}>{meta}</div>
       </div>
-      <button type="button" className="btn btn--ghost" onClick={onAction}>{actionLabel}</button>
+      <button type="button" className="btn btn--ghost" data-focus-id={focusId} onClick={onAction}>{actionLabel}</button>
     </li>
   );
 }
