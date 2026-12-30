@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useContext, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { arrayMove } from '@dnd-kit/sortable';
 import type { DragEndEvent } from '@dnd-kit/core';
 import type { Note, NoteKind } from './notes';
+import { DemoCastContext } from './demoCast';
 import { QUERY_KEYS } from './queries';
 import { toUserMessage } from './errors';
 import { newClientUuid } from './offlineStore';
@@ -24,6 +25,8 @@ const NOT_SAVED = 'Заметка не сохранилась. Попробуй�
 /** Мутации заметок: правило «сеть или outbox» — в offlineMutations, здесь только намерения. */
 export function useNoteMutations({ bookId, userId, setError, clearFailure }: UseNoteMutationsOptions) {
   const queryClient = useQueryClient();
+  // Демо: заметка остаётся на странице, в базу и в очередь не уходит.
+  const demo = useContext(DemoCastContext)?.noteActions;
   const env = useMutationEnv(bookId);
   const addingRef = useRef(false);
   const updatingRef = useRef<Set<string>>(new Set());
@@ -37,6 +40,7 @@ export function useNoteMutations({ bookId, userId, setError, clearFailure }: Use
     chapterId?: string,
   ): Promise<Note | undefined> => {
     const trimmed = text.trim();
+    if (demo) return trimmed ? demo.add({ kind, text: trimmed, label: customLabel, chapterId }) : undefined;
     if (addingRef.current || !env || !trimmed) return;
     addingRef.current = true;
     clearFailure(SOURCE);
@@ -61,7 +65,7 @@ export function useNoteMutations({ bookId, userId, setError, clearFailure }: Use
       addingRef.current = false;
       setIsSaving(false);
     }
-  }, [env, userId, setError, clearFailure]);
+  }, [demo, env, userId, setError, clearFailure]);
 
   const onUpdate = useCallback(async (
     id: string,
@@ -72,6 +76,7 @@ export function useNoteMutations({ bookId, userId, setError, clearFailure }: Use
     seen?: SeenText,
   ): Promise<Note | undefined> => {
     const trimmed = text.trim();
+    if (demo) return trimmed ? demo.update(id, { kind, text: trimmed, label: customLabel }) : undefined;
     if (updatingRef.current.has(id) || !env || !trimmed) return;
     updatingRef.current.add(id);
     clearFailure(SOURCE);
@@ -90,15 +95,16 @@ export function useNoteMutations({ bookId, userId, setError, clearFailure }: Use
       updatingRef.current.delete(id);
       setIsSaving(false);
     }
-  }, [env, queryClient, setError, clearFailure]);
+  }, [demo, env, queryClient, setError, clearFailure]);
 
   const onDelete = useCallback((id: string) => {
+    if (demo) { demo.remove(id); return; }
     if (!env) return;
     clearFailure(SOURCE);
     notesMutations.remove(env, id).catch((e: unknown) => {
       setError(toUserMessage(e, 'Не удалось удалить заметку. Попробуйте ещё раз.'), SOURCE);
     });
-  }, [env, setError, clearFailure]);
+  }, [demo, env, setError, clearFailure]);
 
   const onReorder = useCallback(async (notes: Note[], event: DragEndEvent) => {
     const { active, over } = event;

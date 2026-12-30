@@ -5,6 +5,9 @@ import type { ChapterMemberRow } from './crossrefs';
 import type { CharacterRelationship, RelationshipEvent } from './relationships';
 import type { Location } from './locations';
 import type { LocationConnection } from './connections';
+import type { Note } from './notes';
+import type { TimelineEvent } from './timeline';
+import type { Article } from './encyclopedia';
 import type { Book } from './supabase';
 import { findMentionedCharacters } from './characterMatching';
 import { htmlToText } from './htmlUtils';
@@ -12,6 +15,7 @@ import { NOVEL, SAMPLE_PROSE } from '../data/sample';
 import { SAMPLE_CHARACTERS } from '../data/sampleCharacters';
 import { SAMPLE_CHAPTERS, SAMPLE_POV_NAME } from '../data/sampleChapters';
 import { relationLabels, SAMPLE_RELATIONSHIPS } from '../data/sampleRelations';
+import { SAMPLE_ARTICLES, SAMPLE_NOTES, SAMPLE_TIMELINE } from '../data/sampleWorld';
 
 export const DEMO_TS = '2026-05-08T14:32:00Z';
 
@@ -203,8 +207,42 @@ export function demoMembers(characters: Character[], html: string): ChapterMembe
     }));
 }
 
+const OWNED = { book_id: DEMO_BOOK_ID, user_id: DEMO_USER_ID, created_at: DEMO_TS, updated_at: DEMO_TS };
+
+export const demoNote = (id: string, patch: Pick<Note, 'kind' | 'text' | 'chapter_id' | 'custom_label' | 'position'>): Note =>
+  ({ ...OWNED, id, custom_color: null, ...patch });
+
+export const DEMO_NOTES: Note[] = SAMPLE_NOTES.map((n, i) => demoNote(demoId(7000 + i), {
+  kind: n.kind, text: n.text, chapter_id: demoChapterId(n.chapter), custom_label: n.label ?? null, position: i,
+}));
+
+export const DEMO_TIMELINE: TimelineEvent[] = SAMPLE_TIMELINE.map((e, i) => ({
+  ...OWNED,
+  id: demoId(8000 + i),
+  era: e.era, title: e.title, type: e.type, description: e.description, position: i,
+  chapter_id: e.chapter ? demoChapterId(e.chapter) : null,
+}));
+
+export const DEMO_ARTICLES: Article[] = SAMPLE_ARTICLES.map((a, i) => ({
+  ...OWNED,
+  id: demoId(9000 + i),
+  title: a.title, aliases: [...a.aliases], category: a.category, body: a.body, match_lowercase: true,
+}));
+
 export const DEMO_CHARACTERS = demoCharacters(DEMO_BOOK_ID, DEMO_USER_ID);
 export const DEMO_RELATIONSHIPS = demoRelationships(DEMO_BOOK_ID, DEMO_USER_ID, DEMO_CHARACTERS);
 export const DEMO_RELATIONSHIP_EVENTS = demoRelationshipEvents(DEMO_RELATIONSHIPS, DEMO_CHARACTERS);
 export const DEMO_LOCATIONS = demoLocations(DEMO_BOOK_ID, DEMO_USER_ID);
 export const DEMO_CONNECTIONS = demoConnections(DEMO_BOOK_ID, DEMO_USER_ID, DEMO_LOCATIONS);
+
+/** Порядок, названия, статусы и синопсисы — как в начале. Главы посетителя остаются в конце. */
+export function restoredChapters(chapters: ChapterMeta[]): ChapterMeta[] {
+  const own = chapters.filter((c) => !DEMO_CHAPTERS.some((d) => d.id === c.id));
+  return [...DEMO_CHAPTERS.map((d) => ({ ...d, words: chapters.find((c) => c.id === d.id)?.words ?? d.words })), ...own]
+    .map((c, position) => ({ ...c, position }));
+}
+
+export function sameOutline(a: ChapterMeta[], b: ChapterMeta[]): boolean {
+  return a.length === b.length && a.every((c, i) =>
+    c.id === b[i].id && c.title === b[i].title && c.status === b[i].status && c.synopsis === b[i].synopsis);
+}

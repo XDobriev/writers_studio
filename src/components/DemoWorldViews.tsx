@@ -1,5 +1,4 @@
 // Режим чтения карточки героя с отношениями и карты мира в /demo (G-21).
-import { Link } from 'react-router-dom';
 import {
   initialsFromName,
   ROLE_COLOR,
@@ -16,60 +15,9 @@ import type { ChapterRef } from '../lib/locationMentions';
 import { displayQuote } from '../lib/displayQuote';
 import { plural } from '../lib/i18n';
 import { onTablistKeyDown } from '../lib/tablistKeys';
-import { useResponsive } from '../lib/useResponsive';
 import { CharacterRelationsBlock } from './CharacterRelationsBlock';
-import { Icon } from './Icon';
+import { OwnBookHint } from './OwnBookLinks';
 import { WorldMap } from './WorldMap';
-
-interface DemoTopBarProps {
-  active: 'characters' | 'map';
-  onBackToEditor: () => void;
-  onOpenCharacters: () => void;
-  onOpenMap: () => void;
-}
-
-/** На телефоне бокового меню в этих разделах нет, на экране шире разделы переключает оно. */
-function DemoSectionBar({ active, onBackToEditor, onOpenCharacters, onOpenMap }: DemoTopBarProps) {
-  const { isMobile } = useResponsive();
-  if (!isMobile) return null;
-  return (
-    // Не .tb: у панели инструментов жёсткая высота 44px, на телефоне вторая строка пряталась под разделом.
-    <header
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '8px 16px',
-        borderBottom: '1px solid var(--border-soft)',
-        background: 'var(--bg-void)',
-        flexWrap: 'wrap',
-        flexShrink: 0,
-      }}
-    >
-      <button type="button" className="btn btn--sm" onClick={onBackToEditor}>
-        ← К тексту
-      </button>
-      <nav aria-label="Разделы демо" style={{ display: 'flex', gap: 4 }}>
-        <button
-          type="button"
-          className={`btn btn--sm${active === 'characters' ? ' btn--primary' : ''}`}
-          aria-current={active === 'characters' ? 'page' : undefined}
-          onClick={onOpenCharacters}
-        >
-          <Icon name="char" size={14} /> Персонажи
-        </button>
-        <button
-          type="button"
-          className={`btn btn--sm${active === 'map' ? ' btn--primary' : ''}`}
-          aria-current={active === 'map' ? 'page' : undefined}
-          onClick={onOpenMap}
-        >
-          <Icon name="map" size={14} /> Карта мира
-        </button>
-      </nav>
-    </header>
-  );
-}
 
 const noop = () => {};
 const noopAsync = async () => undefined;
@@ -84,11 +32,10 @@ interface DemoCharactersViewProps {
   target: DemoTarget;
   onOpen: (target: DemoTarget, replace?: boolean) => void;
   onOpenChapter: (chapterId: string) => void;
-  onBackToEditor: () => void;
 }
 
 export function DemoCharactersView({
-  characters, relationships, events, chapters, chaptersByCharacter, target, onOpen, onOpenChapter, onBackToEditor,
+  characters, relationships, events, chapters, chaptersByCharacter, target, onOpen, onOpenChapter,
 }: DemoCharactersViewProps) {
   const active = characters.find((c) => c.id === target.charId) ?? characters[0];
   const activeTab = target.tab ?? 'info';
@@ -100,14 +47,8 @@ export function DemoCharactersView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg)' }}>
-      <DemoSectionBar
-        active="characters"
-        onBackToEditor={onBackToEditor}
-        onOpenCharacters={noop}
-        onOpenMap={() => onOpen({ view: 'map' })}
-      />
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 20px 40px' }}>
-        <div style={{ maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div className="demo-char" style={{ maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Переключатель героев демо */}
           <div role="navigation" aria-label="Персонажи демо-книги" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {characters.map((c) => {
@@ -327,27 +268,11 @@ export function DemoCharactersView({
             </div>
           )}
 
-          {/* Приглашение создать свою книгу */}
-          <footer
-            style={{
-              background: 'var(--surface)',
-              border: '1px solid var(--border-soft)',
-              borderRadius: 10,
-              padding: '14px 18px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexWrap: 'wrap',
-            }}
-          >
-            <span style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)' }}>
-              В студии можно добавлять своих героев, редактировать досье и вести историю отношений по главам.
-            </span>
-            <Link className="btn btn--primary btn--sm" to="/login?tab=signup">
-              Начать свою книгу бесплатно
-            </Link>
-          </footer>
+          <OwnBookHint>
+            {activeTab === 'info'
+              ? 'Загрузите рукопись, и студия сама предложит список героев из её текста.'
+              : 'В своей книге вы отмечаете, в какой главе отношения изменились и почему.'}
+          </OwnBookHint>
         </div>
       </div>
     </div>
@@ -361,7 +286,6 @@ interface DemoMapViewProps {
   target: DemoTarget;
   onOpen: (target: DemoTarget, replace?: boolean) => void;
   onOpenChapter: (chapterId: string) => void;
-  onBackToEditor: () => void;
 }
 
 export function DemoMapView({
@@ -371,16 +295,9 @@ export function DemoMapView({
   target,
   onOpen,
   onOpenChapter,
-  onBackToEditor,
 }: DemoMapViewProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg-void)' }}>
-      <DemoSectionBar
-        active="map"
-        onBackToEditor={onBackToEditor}
-        onOpenCharacters={() => onOpen({ view: 'characters' })}
-        onOpenMap={noop}
-      />
       <WorldMap
         readOnly
         locations={locations}
@@ -392,6 +309,7 @@ export function DemoMapView({
         chaptersByLocation={chaptersByLocation}
         onOpenChapter={onOpenChapter}
         initialSelectedId={target.locId ?? null}
+        onSelectionChange={(locId) => { if (locId !== (target.locId ?? null)) onOpen({ view: 'map', locId }, true); }}
         onUpdate={noop}
         onCreate={noop}
         onDelete={noop}

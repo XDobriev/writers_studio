@@ -35,12 +35,15 @@ vi.mock('./locations', async (importOriginal) => ({
 
 import { DemoCastContext, type DemoCast } from './demoCast';
 import {
-  DEMO_CHAPTERS, DEMO_RELATIONSHIPS, demoCharacters, demoChapterId, demoConnections, demoLocations, demoMembers,
+  DEMO_ARTICLES, DEMO_CHAPTERS, DEMO_NOTES, DEMO_RELATIONSHIPS, DEMO_TIMELINE, demoCharacters, demoChapterId, demoConnections, demoLocations, demoMembers,
   demoRelationshipEvents, demoRelationships,
 } from './demoBook';
 import { chapterRelationPairs } from './chapterRelations';
 import { useRelationshipHistory } from './useRelationshipHistory';
-import { useChapterContent, useChapterMembers, useChapters, useCharacters, useLocations, useRelationships } from './queries';
+import { useNoteMutations } from './useNoteMutations';
+import {
+  useArticles, useChapterContent, useChapterMembers, useChapters, useCharacters, useLocations, useNotes, useRelationships, useTimelineEvents,
+} from './queries';
 import { CharacterHoverCard } from '../components/CharacterHoverCard';
 import { LocationHoverCard } from '../components/LocationHoverCard';
 import { DemoCharactersView, DemoMapView } from '../components/DemoWorldViews';
@@ -91,8 +94,13 @@ const cast = (patch: Partial<DemoCast> = {}): DemoCast => ({
   relationshipEvents,
   chapters: DEMO_CHAPTERS,
   locations,
+  notes: DEMO_NOTES,
+  noteActions: { add: vi.fn(), update: vi.fn(), remove: vi.fn() },
+  timelineEvents: DEMO_TIMELINE,
+  articles: DEMO_ARTICLES,
   membersOf: () => [],
   textOf: (id) => `<p>${id}</p>`,
+  onCharacterOpen: vi.fn(),
   openSection: vi.fn(),
   ...patch,
 });
@@ -157,6 +165,26 @@ describe('хуки внутри демо', () => {
     expect(seenLocs!.data).toBe(locations);
     expect(listRelationships).not.toHaveBeenCalled();
     expect(listLocations).not.toHaveBeenCalled();
+  });
+
+  it('заметки, хронология и статьи — из учебной книги; заметка посетителя уходит только в демо', async () => {
+    let seen: { notes: unknown; events: unknown; articles: unknown } | null = null;
+    let edit: ReturnType<typeof useNoteMutations> | null = null;
+    function Probe() {
+      seen = { notes: useNotes('book-1').data, events: useTimelineEvents('book-1').data, articles: useArticles('book-1').data };
+      edit = useNoteMutations({ bookId: 'book-1', userId: undefined, setError: vi.fn(), clearFailure: vi.fn() });
+      return null;
+    }
+    const demo = cast();
+    await render(createElement(Probe), demo);
+    expect(seen).toEqual({ notes: DEMO_NOTES, events: DEMO_TIMELINE, articles: DEMO_ARTICLES });
+
+    await act(async () => { await edit!.onAdd('question', '  Проверить печать  ', undefined, undefined, 'chapter-1'); });
+    expect(demo.noteActions.add).toHaveBeenCalledWith({ kind: 'question', text: 'Проверить печать', label: undefined, chapterId: 'chapter-1' });
+    await act(async () => { await edit!.onAdd('question', '   '); });
+    expect(demo.noteActions.add).toHaveBeenCalledOnce();
+    act(() => edit!.onDelete('n1'));
+    expect(demo.noteActions.remove).toHaveBeenCalledWith('n1');
   });
 });
 
@@ -223,7 +251,6 @@ describe('карточка героя в демо', () => {
     target: { view: 'characters', charId: characters[0].id, tab: 'info' },
     onOpen: vi.fn(),
     onOpenChapter: vi.fn(),
-    onBackToEditor: vi.fn(),
     ...patch,
   });
 
@@ -270,7 +297,6 @@ describe('карточка героя в демо', () => {
         target: { view: 'map', locId: locations[0].id },
         onOpen: vi.fn(),
         onOpenChapter: vi.fn(),
-        onBackToEditor: vi.fn(),
       }),
       cast(),
     );

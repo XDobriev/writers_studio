@@ -224,6 +224,11 @@ export function RightPanel({
     });
   }, [focusedCharacterId, focusedCharacterTs]);
 
+  const reportCharacter = demoCast?.onCharacterOpen;
+  useEffect(() => {
+    if (selectedCharId) reportCharacter?.();
+  }, [selectedCharId, reportCharacter]);
+
   const charById = useMemo(() => {
     const map = new Map<string, Character>();
     for (const c of bookCharacters) map.set(c.id, c);
@@ -266,8 +271,6 @@ export function RightPanel({
   const addNoteRef = useRef<HTMLButtonElement>(null);
   const editReturnRef = useRef<HTMLElement | null>(null);
   const openForm = () => {
-    // Окно, а не уход на регистрацию: там пропал бы текст, набранный в демо.
-    if (demo) { openSection(`/books/${bookId}/notes`); return; }
     returnFocusRef.current = typingCursor(panelRef.current);
     openedHere.current = true;
     patchForm({ open: true });
@@ -281,12 +284,6 @@ export function RightPanel({
   }, [draftKey]);
   useEffect(() => {
     if (!showNoteForm) return;
-    // Alt+N в демо: форма отправила бы заметку в базу. Флаг сбрасываем, чтобы клавиши сработали снова.
-    if (demo) {
-      openSection(`/books/${bookId}/notes`);
-      onNoteFormClose?.();
-      return;
-    }
     setActiveTab('notes');
     returnFocusRef.current = typingCursor(panelRef.current);
     openedHere.current = true;

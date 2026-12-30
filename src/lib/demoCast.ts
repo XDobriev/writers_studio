@@ -9,6 +9,16 @@ import type { Character } from './characters';
 import type { ChapterMemberRow } from './crossrefs';
 import type { CharacterRelationship, RelationshipEvent } from './relationships';
 import type { Location } from './locations';
+import type { Note, NoteKind } from './notes';
+import type { TimelineEvent } from './timeline';
+import type { Article } from './encyclopedia';
+
+/** Заметки демо живут в памяти страницы: добавить, исправить и удалить можно, в базу ничего не уходит. */
+export interface DemoNoteActions {
+  add: (note: { kind: NoteKind; text: string; label?: string; chapterId?: string }) => Note;
+  update: (id: string, patch: { kind: NoteKind; text: string; label?: string }) => Note | undefined;
+  remove: (id: string) => void;
+}
 
 export interface DemoCast {
   characters: Character[];
@@ -16,9 +26,15 @@ export interface DemoCast {
   relationshipEvents: RelationshipEvent[];
   chapters: ChapterMeta[];
   locations: Location[];
+  notes: Note[];
+  noteActions: DemoNoteActions;
+  timelineEvents: TimelineEvent[];
+  articles: Article[];
   membersOf: (chapterId: string) => ChapterMemberRow[];
   /** Текст главы вместе с тем, что посетитель успел в неё вписать. */
   textOf: (chapterId: string) => string;
+  /** Посетитель открыл досье героя рядом с текстом. */
+  onCharacterOpen: () => void;
   /** Переходит в открытый раздел демо или открывает окно о закрытом. Путь — как в настоящей книге. */
   openSection: (path?: string) => void;
 }

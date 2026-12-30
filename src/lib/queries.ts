@@ -268,7 +268,7 @@ export function useChapterContent(chapterId: string | undefined, bookId?: string
 }
 
 /** В демо запрос выключен, а данные уже есть: статус должен говорить то же самое. */
-const DEMO_QUERY_DONE = { isPending: false, isSuccess: true, status: 'success', error: null } as const;
+export const DEMO_QUERY_DONE = { isPending: false, isSuccess: true, status: 'success', error: null } as const;
 
 /**
  * Обёртка всего постраничного запроса (опция `persister`), а не одной страницы. Прежние страницы React Query
@@ -347,6 +347,7 @@ async function fetchNotesWithOfflineOverlay(bookId: string): Promise<Note[]> {
 }
 
 export function useNotes(bookId: string | undefined) {
+  const demo = useContext(DemoCastContext);
   // Быстрый reload может восстановить кэш до последней записи persister.
   // Накладываем pending-заметки из outbox и при fetch, и поверх кэша.
   const client = useQueryClient();
@@ -354,12 +355,13 @@ export function useNotes(bookId: string | undefined) {
     bookId ? QUERY_KEYS.notes(bookId) : ['notes', null],
     () => readKeepingEdits(() => client.getQueryData<Note[]>(QUERY_KEYS.notes(bookId!)), () => fetchNotesWithOfflineOverlay(bookId!)),
     2 * 60_000,
-  ), refetchOnMount: 'always' });
-  const outbox = useOutboxBookItems(bookId);
+  ), refetchOnMount: 'always', ...(demo ? { enabled: false } : null) });
+  const outbox = useOutboxBookItems(demo ? undefined : bookId);
   const data = useMemo(() => {
     if (!query.data || !bookId) return query.data;
     return offlineNotes.overlay(bookId, query.data, outbox);
   }, [query.data, bookId, outbox]);
+  if (demo) return { ...query, ...DEMO_QUERY_DONE, data: demo.notes };
   return { ...query, data };
 }
 
@@ -412,6 +414,7 @@ export async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Pro
 }
 
 export function useTimelineEvents(bookId: string | undefined) {
+  const demo = useContext(DemoCastContext);
   // Быстрый reload может восстановить кэш до последней записи persister.
   // Накладываем pending-события из outbox и при fetch, и поверх кэша в офлайне.
   const client = useQueryClient();
@@ -419,12 +422,13 @@ export function useTimelineEvents(bookId: string | undefined) {
     bookId ? QUERY_KEYS.timelineEvents(bookId) : ['timeline-events', null],
     () => readKeepingEdits(() => client.getQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId!)), () => fetchTimelineEventsWithOfflineOverlay(bookId!)),
     2 * 60_000,
-  ), refetchOnMount: 'always' });
-  const outbox = useOutboxBookItems(bookId);
+  ), refetchOnMount: 'always', ...(demo ? { enabled: false } : null) });
+  const outbox = useOutboxBookItems(demo ? undefined : bookId);
   const data = useMemo(() => {
     if (!query.data || !bookId) return query.data;
     return offlineTimeline.overlay(bookId, query.data, outbox);
   }, [query.data, bookId, outbox]);
+  if (demo) return { ...query, ...DEMO_QUERY_DONE, data: demo.timelineEvents };
   return { ...query, data };
 }
 
@@ -435,17 +439,19 @@ async function fetchArticlesWithOfflineOverlay(bookId: string): Promise<Article[
 
 /** Статьи энциклопедии; неотправленные правки наложены так же, как у хронологии. */
 export function useArticles(bookId: string | undefined) {
+  const demo = useContext(DemoCastContext);
   const client = useQueryClient();
   const query = useQuery<Article[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.articles(bookId) : ['encyclopedia-articles', null],
     () => readKeepingEdits(() => client.getQueryData<Article[]>(QUERY_KEYS.articles(bookId!)), () => fetchArticlesWithOfflineOverlay(bookId!)),
     2 * 60_000,
-  ), refetchOnMount: 'always' });
-  const outbox = useOutboxBookItems(bookId);
+  ), refetchOnMount: 'always', ...(demo ? { enabled: false } : null) });
+  const outbox = useOutboxBookItems(demo ? undefined : bookId);
   const data = useMemo(() => {
     if (!query.data || !bookId) return query.data;
     return offlineArticles.overlay(bookId, query.data, outbox);
   }, [query.data, bookId, outbox]);
+  if (demo) return { ...query, ...DEMO_QUERY_DONE, data: demo.articles };
   return { ...query, data };
 }
 

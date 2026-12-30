@@ -89,6 +89,20 @@ describe('Метрика: просмотры страниц в SPA', async () =>
     expect(calls[calls.length - 1][2]).toBe('https://avtorstudio.com/?utm_source=vk&utm_campaign=links&yclid=42#pricing');
   });
 
+  it('адрес внутри демо виден отчётам, а те же параметры на других страницах — нет', () => {
+    history.pushState({}, '', '/demo?view=map&loc=korna&utm_source=dzen&other=1');
+    trackPageView();
+    expect(lastSentUrl()).toBe('https://avtorstudio.com/demo?view=map&loc=korna&utm_source=dzen');
+    history.pushState({}, '', '/import-docx?chapter=1&char=2&at=3');
+    trackPageView();
+    expect(lastSentUrl()).toBe('https://avtorstudio.com/import-docx');
+  });
+
+  it('цель с параметрами', () => {
+    expect(trackGoal('demo_signup_click', { demo: { place: 'banner' } })).toBe(true);
+    expect(calls[calls.length - 1]).toEqual([109723861, 'reachGoal', 'demo_signup_click', { demo: { place: 'banner' } }]);
+  });
+
   it('вкладка регистрации: hit с tab=signup, хотя адрес не меняется', () => {
     history.pushState({}, '', '/login?plan=pro&tg_state=secret-tab-state');
     trackPageView();

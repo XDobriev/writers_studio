@@ -1,26 +1,44 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { EditorHybrid } from '../components/EditorHybrid';
 import { DemoBanner } from '../components/DemoBanner';
+import { DemoGuide } from '../components/DemoGuide';
+import { DemoNav } from '../components/DemoNav';
 import { Dialog } from '../components/Dialog';
+import { OwnBookLinks } from '../components/OwnBookLinks';
 import { Sidebar } from '../components/Sidebar/Sidebar';
 import { usePageMeta } from '../lib/usePageMeta';
 import { useResponsive } from '../lib/useResponsive';
 import { countWords, type ChapterMeta, type ChapterActions, type ChapterStatus } from '../lib/chapters';
-import { getNextChapterTitle, recalculateBookChapterTitles } from '../lib/chapterNumbering';
+import { recalculateBookChapterTitles } from '../lib/chapterNumbering';
 import {
-  DEMO_BOOK, DEMO_BOOK_ID, DEMO_CHAPTERS, DEMO_CHARACTERS, DEMO_CONNECTIONS, DEMO_CONTENT, DEMO_LOCATIONS,
-  DEMO_RELATIONSHIP_EVENTS, DEMO_RELATIONSHIPS, demoChapter, demoMembers,
+  DEMO_ARTICLES, DEMO_BOOK, DEMO_BOOK_ID, DEMO_CHAPTERS, DEMO_CHARACTERS, DEMO_CONNECTIONS, DEMO_CONTENT, DEMO_LOCATIONS,
+  DEMO_NOTES, DEMO_RELATIONSHIP_EVENTS, DEMO_RELATIONSHIPS, DEMO_TIMELINE, demoChapter, demoChapterId, demoMembers, demoNote,
+  restoredChapters, sameOutline,
 } from '../lib/demoBook';
-import { DemoCastContext, type DemoCast } from '../lib/demoCast';
+import { featuresOf, startDemoVisit, trackDemoAction, trackDemoFeature, trackDemoGuide, trackDemoGuideStep } from '../lib/demoAnalytics';
+import { useDemoGuide, type GuideStep } from '../lib/demoGuide';
+import { DemoCastContext, type DemoCast, type DemoNoteActions } from '../lib/demoCast';
 import { demoTargetFromBookLink, readDemoTarget, writeDemoTarget, type DemoTarget } from '../lib/demoLinks';
 import { htmlToText } from '../lib/htmlUtils';
 import { locationChapters } from '../lib/locationMentions';
+import type { Note } from '../lib/notes';
+import { useFocusIfLost } from '../lib/useModalFocus';
 
 // Граф и карта тяжёлые: первый экран демо — текст, и ждать их он не должен.
 const loadWorldViews = () => import('../components/DemoWorldViews');
 const DemoCharactersView = lazy(() => loadWorldViews().then((m) => ({ default: m.DemoCharactersView })));
 const DemoMapView = lazy(() => loadWorldViews().then((m) => ({ default: m.DemoMapView })));
+const loadBookViews = () => import('../components/DemoBookViews');
+const DemoTimelineView = lazy(() => loadBookViews().then((m) => ({ default: m.DemoTimelineView })));
+const DemoEncyclopediaView = lazy(() => loadBookViews().then((m) => ({ default: m.DemoEncyclopediaView })));
+const DemoStructureView = lazy(() => loadBookViews().then((m) => ({ default: m.DemoStructureView })));
+
+// Шаги знакомства: Иней, её связь с Лето и Корна.
+const INEY = DEMO_CHARACTERS.find((c) => c.name === 'Иней Ворон')!.id;
+const LETO = DEMO_CHARACTERS.find((c) => c.name === 'Лето Маркис')!.id;
+const INEY_AND_LETO = DEMO_RELATIONSHIPS.find((r) => [r.char_a_id, r.char_b_id].sort().join() === [INEY, LETO].sort().join())!.id;
+const KORNA = DEMO_LOCATIONS.find((l) => l.name === 'Корна')!.id;
 
 // Защищённые ссылки демо открывают объяснение, пока посетитель сам не выберет вход.
 const GUARDED_PREFIXES = ['/books', '/dictionary', '/admin'];
@@ -28,12 +46,9 @@ const GUARDED_PREFIXES = ['/books', '/dictionary', '/admin'];
 // Что показать вместо закрытого раздела: ключ — часть адреса после книги.
 const CLOSED_SECTIONS: Record<string, { title: string; text: string }> = {
   '': { title: 'Дэшборд', text: 'Обзор книги: сколько написано, цель и глава, с которой продолжить.' },
-  outline: { title: 'Структура', text: 'Все главы с синопсисами и статусами. Порядок меняется перетаскиванием.' },
-  timeline: { title: 'Хронология', text: 'События истории по порядку, списком или лентой. Событие можно привязать к главе.' },
-  encyclopedia: { title: 'Энциклопедия', text: 'Статьи о том, что важно помнить. Название статьи подсвечивается в тексте главы, описание открывается по наведению.' },
-  notes: { title: 'Заметки', text: 'Идеи, вопросы и задачи по всей книге или по отдельной главе, с поиском.' },
+  notes: { title: 'Заметки', text: 'Все заметки книги в одном списке, с поиском. Заметки главы видны в демо рядом с её текстом.' },
 };
-const OTHER_SECTION = { title: 'Раздел доступен в студии', text: 'В демо открыты рукопись, персонажи и карта мира. Остальное — в своей книге, после бесплатной регистрации.' };
+const OTHER_SECTION = { title: 'Раздел доступен в студии', text: 'Он откроется в вашей книге после бесплатной регистрации.' };
 
 function closedSection(href: string) {
   const path = href.split(/[?#]/)[0].replace(/\/$/, '');
@@ -41,7 +56,7 @@ function closedSection(href: string) {
   if (path !== book && !path.startsWith(`${book}/`)) return OTHER_SECTION;
   const known = CLOSED_SECTIONS[path.slice(book.length + 1)];
   return known
-    ? { ...known, text: `${known.text} В демо раздел закрыт, он откроется в вашей книге после бесплатной регистрации.` }
+    ? { ...known, text: `${known.text} Раздел откроется в вашей книге после бесплатной регистрации.` }
     : OTHER_SECTION;
 }
 
@@ -64,6 +79,7 @@ export default function Demo() {
   const blockedElement = useRef<HTMLElement | null>(null);
   const [chapters, setChapters] = useState<ChapterMeta[]>(DEMO_CHAPTERS);
   const [contentMap, setContentMap] = useState<Record<string, string>>(DEMO_CONTENT);
+  const [notes, setNotes] = useState<Note[]>(DEMO_NOTES);
   const [openedByKeyboard, setOpenedByKeyboard] = useState<string | null>(null);
 
   // Открытая глава живёт в адресе: её можно прислать ссылкой, а «Назад» возвращает к прежней.
@@ -76,9 +92,66 @@ export default function Demo() {
 
   const openTarget = useCallback((next: DemoTarget, replace = false) => {
     setOpenedByKeyboard(null);
-    setSearchParams((current) => writeDemoTarget(current, next), { replace });
-  }, [setSearchParams]);
+    const params = writeDemoTarget(searchParams, next);
+    // Тот же адрес не добавляет шаг в историю: «Назад» иначе не сработала бы с первого раза.
+    if (params.toString() !== searchParams.toString()) setSearchParams(params, { replace });
+  }, [searchParams, setSearchParams]);
   const openChapter = useCallback((chapterId?: string) => openTarget({ view: 'editor', chapterId }), [openTarget]);
+
+  const guide = useDemoGuide(activeView === 'editor' && !target.chapterId);
+  const { complete: completeStep } = guide;
+  useFocusIfLost(guide.open, () => (guide.open
+    // Часть кнопок полосы скрыта: какая видна, зависит от ширины экрана.
+    ? [...document.querySelectorAll<HTMLElement>('.demo-guide button')].find((b) => b.getClientRects().length > 0) ?? null
+    : document.querySelector<HTMLElement>('.demo-banner__guide')));
+  // Первый шаг: имя в тексте подсвечено и стоит на виду, пока на него не нажали.
+  const [spot, setSpot] = useState<'mouse' | 'keyboard' | null>(null);
+  const characterOpened = useCallback(() => {
+    setSpot(null);
+    completeStep('character');
+    trackDemoAction();
+    trackDemoFeature('character');
+  }, [completeStep]);
+  // Первый показ — точка входа, каждая смена раздела после него — уже действие посетителя.
+  const entered = useRef<DemoTarget | null>(null);
+  useEffect(() => {
+    if (entered.current && entered.current !== target) trackDemoAction();
+    startDemoVisit(target);
+    entered.current = target;
+    featuresOf(target).forEach(trackDemoFeature);
+    if (target.relationId) completeStep('relations');
+    if (target.locId === KORNA) completeStep('map');
+  }, [target, completeStep]);
+  // Пройденное до этого посещения событием не считается.
+  const doneBefore = useRef(guide.done);
+  useEffect(() => {
+    const fresh = guide.done.filter((step) => !doneBefore.current.includes(step));
+    fresh.forEach(trackDemoGuideStep);
+    if (fresh.length && guide.finished) trackDemoGuide('complete');
+  }, [guide.done, guide.finished]);
+
+  const spotOn = spot !== null && activeView === 'editor';
+  useEffect(() => {
+    if (!spotOn) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const name = document.querySelector(`.demo-shell .tiptap [data-char-id="${INEY}"]`);
+      if (!name && ++tries < 30) return; // редактор ещё открывается
+      window.clearInterval(timer);
+      name?.scrollIntoView({ block: 'center' });
+      // На имя в тексте с клавиатуры не нажать: то же досье открывает герой в списке справа.
+      if (spot === 'keyboard') document.querySelector<HTMLElement>(`[data-member-id="${INEY}"]`)?.focus();
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [spotOn, spot]);
+  const runStep = (step: GuideStep, byKeyboard: boolean) => {
+    trackDemoGuide('start');
+    setSpot(step === 'character' ? (byKeyboard ? 'keyboard' : 'mouse') : null);
+    if (step === 'character') openTarget({ view: 'editor' });
+    else if (step === 'map') openTarget({ view: 'map' });
+    // С третьей главы: здесь отношения меняются в первый раз.
+    else openTarget({ view: 'characters', charId: INEY, tab: 'relationships', relationId: INEY_AND_LETO, at: demoChapterId(3) });
+  };
 
   // У редактора и у разделов рядом с ним разные экземпляры меню: фокус с клавиатуры переносим сами.
   // Признак не сбрасывается после переноса: при двух быстрых нажатиях раздел сменится дважды.
@@ -92,7 +165,7 @@ export default function Demo() {
     onSelectChapter: openChapter,
     onCreateChapter: () => {
       const id = crypto.randomUUID();
-      setChapters((prev) => [...prev, demoChapter(id, { title: getNextChapterTitle(prev), position: prev.length })]);
+      setChapters((prev) => [...prev, demoChapter(id, { title: `Глава ${prev.length + 1}`, position: prev.length })]);
       openChapter(id);
       return id;
     },
@@ -103,7 +176,7 @@ export default function Demo() {
     onDeleteChapter: (id) => {
       const next = chapters.filter((c) => c.id !== id);
       setChapters(next);
-      if (id === activeId) openTarget({ view: 'editor', chapterId: next[0]?.id }, true);
+      if (id === activeId && activeView === 'editor') openTarget({ view: 'editor', chapterId: next[0]?.id }, true);
     },
   };
 
@@ -123,6 +196,8 @@ export default function Demo() {
   }, []);
 
   const handleCaptureClick = (e: MouseEvent<HTMLDivElement>) => {
+    // Нажатие на имя в тексте показывает карточку героя.
+    if ((e.target as HTMLElement).closest('.tiptap [data-char-id]')) characterOpened();
     const anchor = (e.target as HTMLElement).closest('a');
     if (!anchor) return;
     const href = anchor.getAttribute('href') ?? '';
@@ -158,6 +233,7 @@ export default function Demo() {
   const openSection = useCallback((path?: string) => {
     const next = path ? bookLink(path) : null;
     if (next) {
+      if (next.view === 'characters' && next.tab === 'info') completeStep('character');
       keepMenuFocus.current = false;
       openTarget(next);
       return;
@@ -165,7 +241,23 @@ export default function Demo() {
     blockedElement.current = document.activeElement as HTMLElement | null;
     setSection(closedSection(path ?? ''));
     setShowSectionAccess(true);
-  }, [bookLink, openTarget]);
+  }, [bookLink, openTarget, completeStep]);
+
+  const noteActions = useMemo<DemoNoteActions>(() => ({
+    add: ({ kind, text, label, chapterId }) => {
+      const note = demoNote(crypto.randomUUID(), { kind, text, chapter_id: chapterId ?? null, custom_label: label ?? null, position: 0 });
+      setNotes((prev) => [note, ...prev]);
+      trackDemoAction();
+      return note;
+    },
+    update: (id, { kind, text, label }) => {
+      const next = (n: Note): Note => ({ ...n, kind, text, custom_label: label ?? null });
+      setNotes((prev) => prev.map((n) => (n.id === id ? next(n) : n)));
+      const note = notes.find((n) => n.id === id);
+      return note && next(note);
+    },
+    remove: (id) => setNotes((prev) => prev.filter((n) => n.id !== id)),
+  }), [notes]);
 
   // Состав главы считается по текущему тексту: стёрли имя — героя в панели нет.
   const cast = useMemo<DemoCast>(() => ({
@@ -174,10 +266,15 @@ export default function Demo() {
     relationshipEvents: DEMO_RELATIONSHIP_EVENTS,
     chapters,
     locations: DEMO_LOCATIONS,
+    notes,
+    noteActions,
+    timelineEvents: DEMO_TIMELINE,
+    articles: DEMO_ARTICLES,
     membersOf: (chapterId) => demoMembers(DEMO_CHARACTERS, contentMap[chapterId] ?? ''),
     textOf: (chapterId) => contentMap[chapterId] ?? '',
+    onCharacterOpen: characterOpened,
     openSection,
-  }), [chapters, contentMap, openSection]);
+  }), [chapters, contentMap, notes, noteActions, characterOpened, openSection]);
 
   // Упоминания по всем главам нужны только разделам: в редакторе не пересчитывать их на каждое нажатие.
   const worldChapters = useMemo(() => (activeView === 'editor' ? [] : chapters), [activeView, chapters]);
@@ -212,7 +309,7 @@ export default function Demo() {
     openChapter(chapterId);
   }, [openChapter]);
 
-  // В «Персонажах» и на карте то же меню, что и у редактора, но главы там только открываются: это режим чтения.
+  // Рядом с разделами то же меню, что и у редактора, но главы там только открываются.
   // На телефоне разделы переключает полоса сверху.
   const worldSidebar = activeView !== 'editor' && !isMobile && (
     <div style={{ width: 260, flexShrink: 0, minHeight: 0 }}>
@@ -226,12 +323,27 @@ export default function Demo() {
     </div>
   );
 
+  const outlineChanged = activeView === 'structure' && !sameOutline(chapters, restoredChapters(chapters));
+
   return (
     <div
       className="as demo-shell"
       onClickCapture={handleCaptureClick}
+      onInputCapture={trackDemoAction}
+      data-spot={spotOn || undefined}
     >
-      <DemoBanner readOnly={activeView !== 'editor'} />
+      <DemoBanner onOpenGuide={guide.open ? undefined : () => guide.setOpen(true)} />
+      {isMobile && <DemoNav active={activeView} lastChapterId={lastChapterId.current} />}
+      {guide.open && (
+        <DemoGuide
+          done={guide.done}
+          onStep={runStep}
+          onClose={() => {
+            if (!guide.finished) trackDemoGuide('dismiss');
+            guide.setOpen(false);
+          }}
+        />
+      )}
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <DemoCastContext.Provider value={cast}>
           {worldSidebar}
@@ -247,7 +359,6 @@ export default function Demo() {
               target={target}
               onOpen={openTarget}
               onOpenChapter={openChapterFromWorld}
-              onBackToEditor={() => openChapter(lastChapterId.current)}
             />
           ) : activeView === 'map' ? (
             <DemoMapView
@@ -257,7 +368,19 @@ export default function Demo() {
               target={target}
               onOpen={openTarget}
               onOpenChapter={openChapterFromWorld}
-              onBackToEditor={() => openChapter(lastChapterId.current)}
+            />
+          ) : activeView === 'timeline' ? (
+            <DemoTimelineView events={DEMO_TIMELINE} chapters={chapters} />
+          ) : activeView === 'encyclopedia' ? (
+            <DemoEncyclopediaView articles={DEMO_ARTICLES} target={target} onOpen={openTarget} />
+          ) : activeView === 'structure' ? (
+            <DemoStructureView
+              chapters={chapters}
+              onReorder={(next) => { trackDemoAction(); setChapters(next); }}
+              onStatusChange={chapterActions.onStatusChange!}
+              onSynopsisChange={(id, synopsis) => setChapters((prev) => prev.map((c) => (c.id === id ? { ...c, synopsis } : c)))}
+              onDeleteChapter={chapterActions.onDeleteChapter!}
+              onReset={outlineChanged ? () => setChapters(restoredChapters) : undefined}
             />
           ) : (
             <EditorHybrid
@@ -289,8 +412,8 @@ export default function Demo() {
           </p>
         </div>
         <div className="dialog__actions" style={{ flexWrap: 'wrap' }}>
-          <button type="button" className="btn" onClick={closeSectionAccess}>Продолжить в демо</button>
-          <Link className="btn btn--primary" to="/login?tab=signup">Начать свою книгу бесплатно</Link>
+          <button type="button" className="btn btn--ghost" onClick={closeSectionAccess}>Продолжить в демо</button>
+          <OwnBookLinks place="closed_section" />
         </div>
       </Dialog>
     </div>

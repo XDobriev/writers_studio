@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./supabase', () => ({ supabase: {} }));
 
-import { DEMO_BOOK_ID, DEMO_CHARACTERS, DEMO_LOCATIONS, DEMO_RELATIONSHIPS, demoChapterId } from './demoBook';
+import { DEMO_ARTICLES, DEMO_BOOK_ID, DEMO_CHARACTERS, DEMO_LOCATIONS, DEMO_RELATIONSHIPS, demoChapterId } from './demoBook';
 import { demoTargetFromBookLink, readDemoTarget, writeDemoTarget } from './demoLinks';
 
 const [iney, , leto] = DEMO_CHARACTERS;
@@ -22,6 +22,10 @@ describe('ссылки демо', () => {
     'view=map',
     'view=map&loc=korna',
     'view=map&loc=seraya-tsaplya',
+    'view=timeline',
+    'view=encyclopedia',
+    'view=encyclopedia&article=kolokolnyy-yazyk',
+    'view=structure',
   ])('«%s» открывает раздел и остаётся тем же адресом', (query) => {
     expect(roundtrip(query)).toBe(query);
   });
@@ -29,6 +33,12 @@ describe('ссылки демо', () => {
   it('у каждого места есть имя для ссылки', () => {
     for (const { id } of DEMO_LOCATIONS) {
       expect(writeDemoTarget(new URLSearchParams(), { view: 'map', locId: id }).get('loc')).toMatch(/^[a-z-]+$/);
+    }
+  });
+
+  it('у каждой статьи тоже', () => {
+    for (const { id } of DEMO_ARTICLES) {
+      expect(writeDemoTarget(new URLSearchParams(), { view: 'encyclopedia', articleId: id }).get('article')).toMatch(/^[a-z-]+$/);
     }
   });
 
@@ -68,6 +78,10 @@ describe('ссылки настоящей книги внутри демо', () 
     expect(link(`characters?character=${iney.id}&view=relationships&chapter=${demoChapterId(3)}&relation=r1`))
       .toEqual({ view: 'characters', charId: iney.id, tab: 'relationships', relationId: 'r1', at: demoChapterId(3) });
     expect(link('map?loc=p1')).toEqual({ view: 'map', locId: 'p1' });
+    expect(link('timeline')).toEqual({ view: 'timeline' });
+    expect(link('encyclopedia?article=a1')).toEqual({ view: 'encyclopedia', articleId: 'a1' });
+    expect(link('outline')).toEqual({ view: 'structure' });
+    expect(link('corkboard')).toEqual({ view: 'structure' });
   });
 
   it('закрытый раздел и чужая ссылка — null', () => {

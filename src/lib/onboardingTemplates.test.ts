@@ -10,6 +10,7 @@ import {
   SAMPLE_BOOK_TAG,
 } from './onboardingTemplates';
 import type { Book } from './supabase';
+import { SAMPLE_ARTICLES, SAMPLE_TIMELINE } from '../data/sampleWorld';
 
 const { inserted } = vi.hoisted(() => ({ inserted: {} as Record<string, unknown> }));
 
@@ -344,5 +345,14 @@ describe('cloneSampleBook', () => {
       expect(note.text).toBeTruthy();
       expect(note.chapter_id).toMatch(/^chapter-\d$/);
     }
+  });
+
+  it('хронология с привязкой к главам и статьи энциклопедии — те же, что в демо', async () => {
+    await cloned();
+    const events = inserted.timeline_events as { title: string; chapter_id: string | null }[];
+    expect(events.map((e) => e.title)).toEqual(SAMPLE_TIMELINE.map((e) => e.title));
+    expect(events.filter((e) => e.chapter_id).length).toBeGreaterThan(0);
+    const articles = inserted.encyclopedia_articles as { title: string }[];
+    expect(articles.map((a) => a.title)).toEqual(SAMPLE_ARTICLES.map((a) => a.title));
   });
 });

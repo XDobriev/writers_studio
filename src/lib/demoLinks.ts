@@ -1,12 +1,13 @@
 // Адреса /demo. По ним приходят из статей и постов, поэтому имена в них понятные и постоянные:
 // переименовать можно только с сохранением старого. Таблица готовых ссылок — marketing/metrics/tracking.md.
 import {
-  DEMO_BOOK_ID, DEMO_CHAPTERS, DEMO_CHARACTERS, DEMO_LOCATIONS, DEMO_RELATIONSHIPS,
+  DEMO_ARTICLES, DEMO_BOOK_ID, DEMO_CHAPTERS, DEMO_CHARACTERS, DEMO_LOCATIONS, DEMO_RELATIONSHIPS,
 } from './demoBook';
 import { NOVEL } from '../data/sample';
+import { SAMPLE_ARTICLES } from '../data/sampleWorld';
 
 /** Разделы, открытые в демо. */
-export type DemoSection = 'editor' | 'characters' | 'map';
+export type DemoSection = 'editor' | 'characters' | 'map' | 'timeline' | 'encyclopedia' | 'structure';
 export type DemoCharTab = 'info' | 'relationships';
 
 export interface DemoTarget {
@@ -21,14 +22,17 @@ export interface DemoTarget {
   /** Момент истории: глава, 'baseline' или пусто — конец книги. */
   at?: string;
   locId?: string | null;
+  articleId?: string | null;
 }
 
-const VIEWS: readonly DemoSection[] = ['editor', 'characters', 'map'];
+const VIEWS: readonly DemoSection[] = ['editor', 'characters', 'map', 'timeline', 'encyclopedia', 'structure'];
 
 const HEROES: Record<string, string> = { iney: 'Иней Ворон', sten: 'Стен Кальм', leto: 'Лето Маркис' };
 const PLACES: Record<string, string> = {
   tereya: 'Терея', korna: 'Корна', solva: 'Сольва', 'seraya-tsaplya': 'Серая Цапля', 'les-tikhoy': 'Лес Тихой',
 };
+const ARTICLES: Record<string, string> = Object.fromEntries(SAMPLE_ARTICLES.map((a) => [a.slug, a.title]));
+const ARTICLE_ROWS = DEMO_ARTICLES.map((a) => ({ id: a.id, name: a.title }));
 
 interface Named { id: string; name: string }
 /** Id по имени из адреса; прежние ссылки несли сам id. Незнакомое значение — undefined. */
@@ -61,6 +65,8 @@ export function readDemoTarget(params: URLSearchParams): DemoTarget {
   const view = VIEWS.find((v) => v === params.get('view')) ?? 'editor';
   if (view === 'editor') return { view, chapterId: chapterId(params.get('chapter')) };
   if (view === 'map') return { view, locId: byName(PLACES, DEMO_LOCATIONS, params.get('loc')) ?? null };
+  if (view === 'encyclopedia') return { view, articleId: byName(ARTICLES, ARTICLE_ROWS, params.get('article')) ?? null };
+  if (view !== 'characters') return { view };
   const pairId = byName(HEROES, DEMO_CHARACTERS, params.get('pair'));
   const charId = byName(HEROES, DEMO_CHARACTERS, params.get('char')) ?? DEMO_CHARACTERS.find((c) => c.id !== pairId)!.id;
   const relationId = DEMO_RELATIONSHIPS.find((r) =>
@@ -75,7 +81,7 @@ export function readDemoTarget(params: URLSearchParams): DemoTarget {
   };
 }
 
-const OWN_PARAMS = ['view', 'chapter', 'char', 'tab', 'pair', 'at', 'loc'];
+const OWN_PARAMS = ['view', 'chapter', 'char', 'tab', 'pair', 'at', 'loc', 'article'];
 
 /** Адрес для `target`. Метки рекламы из прежнего адреса остаются. */
 export function writeDemoTarget(current: URLSearchParams, target: DemoTarget): URLSearchParams {
@@ -98,6 +104,9 @@ export function writeDemoTarget(current: URLSearchParams, target: DemoTarget): U
     case 'map':
       put('loc', nameFor(PLACES, DEMO_LOCATIONS, target.locId));
       break;
+    case 'encyclopedia':
+      put('article', nameFor(ARTICLES, ARTICLE_ROWS, target.articleId));
+      break;
   }
   return next;
 }
@@ -119,6 +128,13 @@ export function demoTargetFromBookLink(href: string): DemoTarget | null {
       };
     case 'map':
       return { view: 'map', locId: q.get('loc') };
+    case 'timeline':
+      return { view: 'timeline' };
+    case 'encyclopedia':
+      return { view: 'encyclopedia', articleId: q.get('article') };
+    case 'outline':
+    case 'corkboard':
+      return { view: 'structure' };
     default:
       return null;
   }
