@@ -165,6 +165,27 @@ describe('кнопка исчезла от своего же нажатия', ()
     expect(document.activeElement).toBe(below);
   });
 
+  it('Safari: запомнился блок вокруг кнопки, а фокус уже на соседней записи — блок его не забирает', () => {
+    host = document.body.appendChild(document.createElement('div'));
+    const list = document.body.appendChild(document.createElement('div'));
+    list.innerHTML = '<div aria-modal="true" tabindex="-1"><button>Отозвать</button></div>';
+    const panel = list.querySelector<HTMLElement>('div')!;
+    const neighbour = list.querySelector('button')!;
+    root = createRoot(host);
+    panel.focus();
+    act(() => { root!.render(createElement(Modal, { open: true })); });
+    neighbour.focus();
+    act(() => { root!.render(createElement(Modal, { open: false })); });
+    expect(document.activeElement).toBe(neighbour);
+    // «Отмена»: соседа никто не выбирал, фокус возвращается блоку.
+    panel.focus();
+    act(() => { root!.render(createElement(Modal, { open: true })); });
+    host.querySelector('button')!.focus();
+    act(() => { root!.render(createElement(Modal, { open: false })); });
+    expect(document.activeElement).toBe(panel);
+    list.remove();
+  });
+
   it('useFocusIfLost: ставит потерянный фокус, занятый не отбирает', () => {
     function Row({ saved }: { saved: number }) {
       const ref = useRef<HTMLInputElement>(null);

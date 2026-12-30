@@ -243,12 +243,14 @@ export function useModalFocus(
     return () => {
       cancelAnimationFrame(raf);
       const back = returnToRef.current;
+      const active = document.activeElement;
       if (!back?.isConnected) {
         // Действие убрало и саму кнопку: фокус остаётся в окне, из которого открывали это.
-        const active = document.activeElement;
         if (opener?.isConnected && (!active || active === document.body || own?.contains(active))) opener.focus();
         return;
       }
+      // Safari: открыли кнопкой, а запомнился блок вокруг неё. Внутри него фокус уже поставили на соседнюю запись.
+      if (active && active !== back && back.contains(active) && active.closest('[aria-modal="true"]') === opener) return;
       if (back.closest(MANUSCRIPT)) returnToText(back);
       else back.focus();
     };
