@@ -6,7 +6,7 @@ import { toastVariants } from '../lib/motion';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon';
 import { Sidebar, WithMode } from '../components/Chrome';
-import { EditBookModal } from '../components/EditBookModal';
+import { EditBookModal, type BookPassportPatch } from '../components/EditBookModal';
 import { CollaboratorsModal } from '../components/CollaboratorsModal';
 import { useAuth } from '../lib/auth';
 import { isBookOwner } from '../lib/collaborators';
@@ -115,13 +115,7 @@ export default function Dashboard() {
     setEditOpen(true);
   };
 
-  const handleSaveEditBook = async (patch: {
-    title: string;
-    author: string | null;
-    genres: string[];
-    goal: number;
-    cover: string;
-  }) => {
+  const handleSaveEditBook = async (patch: BookPassportPatch) => {
     if (!id) return;
     await bookMutations.update(id, patch);
     setEditOpen(false);

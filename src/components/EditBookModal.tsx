@@ -4,23 +4,27 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { ErrorBanner } from './ErrorBanner';
 import { GenrePicker } from './GenrePicker';
-import { CoverPicker, COVERS } from './CoverPicker';
+import { CoverPicker } from './CoverPicker';
 import { parseBookGoal } from '../lib/continueWriting';
 import { toUserMessage } from '../lib/errors';
 import type { Book } from '../lib/supabase';
+
+/** Только то, что автор поменял: пустая обложка или автор книги не должны стать значением по умолчанию (B-71). */
+export type BookPassportPatch = Partial<Pick<Book, 'title' | 'author' | 'goal' | 'cover'> & { genres: string[] }>;
+
+interface PassportFields {
+  title: string;
+  author: string;
+  genres: string[];
+  goal: number;
+  cover: string;
+}
 
 export interface EditBookModalProps {
   isOpen: boolean;
   onClose: () => void;
   book: Book | null;
-  defaultAuthor?: string | null;
-  onSave: (patch: {
-    title: string;
-    author: string | null;
-    genres: string[];
-    goal: number;
-    cover: string;
-  }) => Promise<void>;
+  onSave: (patch: BookPassportPatch) => Promise<void>;
   onDelete?: () => void;
   onUploadCover?: (file: File) => Promise<string | null>;
 }
@@ -29,7 +33,6 @@ export function EditBookModal({
   isOpen,
   onClose,
   book,
-  defaultAuthor,
   onSave,
   onDelete,
   onUploadCover,
@@ -40,14 +43,14 @@ export function EditBookModal({
   const [author, setAuthor] = useState('');
   const [genres, setGenres] = useState<string[]>([]);
   const [goal, setGoal] = useState<number>(0);
-  const [cover, setCover] = useState<string>(COVERS[0]);
+  const [cover, setCover] = useState('');
   const [uploadingCover, setUploadingCover] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  // Поля в том виде, в каком окно открылось: с ними сравниваем, есть ли что терять.
-  const initialRef = useRef<string | null>(null);
+  // Поля в том виде, в каком окно открылось: с ними сравниваем, есть ли что терять и что записывать.
+  const initialRef = useRef<PassportFields | null>(null);
 
   const prevIsOpenRef = useRef(false);
   const lastBookIdRef = useRef<string | null>(null);
@@ -63,14 +66,14 @@ export function EditBookModal({
 
     if (book && (!wasOpen || lastBookIdRef.current !== book.id)) {
       lastBookIdRef.current = book.id;
-      const fields = {
+      const fields: PassportFields = {
         title: book.title || '',
-        author: book.author || defaultAuthor || '',
+        author: book.author || '',
         genres: book.genres ?? (book.genre ? [book.genre] : []),
         goal: book.goal || 0,
-        cover: book.cover || COVERS[0],
+        cover: book.cover || '',
       };
-      initialRef.current = JSON.stringify(fields);
+      initialRef.current = fields;
       setTitle(fields.title);
       setAuthor(fields.author);
       setGenres(fields.genres);
@@ -82,12 +85,12 @@ export function EditBookModal({
       setUploadingCover(false);
       setCoverError(null);
     }
-  }, [isOpen, book, defaultAuthor]);
+  }, [isOpen, book]);
 
   // Esc, касание мимо окна и крестик легко задеть случайно; «Отмена» — осознанное решение, она не спрашивает.
   const requestClose = () => {
     if (saving) return;
-    const changed = uploadingCover || JSON.stringify({ title, author, genres, goal, cover }) !== initialRef.current;
+    const changed = uploadingCover || JSON.stringify({ title, author, genres, goal, cover }) !== JSON.stringify(initialRef.current);
     if (changed) setConfirmDiscard(true);
     else onClose();
   };
@@ -117,17 +120,21 @@ export function EditBookModal({
       return;
     }
 
+    const was = initialRef.current;
+    const patch: BookPassportPatch = {
+      ...(title !== was?.title && { title: trimmedTitle }),
+      ...(author !== was?.author && { author: author.trim() || null }),
+      ...(JSON.stringify(genres) !== JSON.stringify(was?.genres) && { genres }),
+      ...(goal !== was?.goal && { goal }),
+      ...(cover !== was?.cover && { cover }),
+    };
+    if (Object.keys(patch).length === 0) { onClose(); return; }
+
     setSaving(true);
     setError(null);
 
     try {
-      await onSave({
-        title: trimmedTitle,
-        author: author.trim() || null,
-        genres,
-        goal: Math.max(0, goal),
-        cover,
-      });
+      await onSave(patch);
     } catch (e) {
       setError(toUserMessage(e, 'Не удалось сохранить изменения. Попробуйте ещё раз.'));
     } finally {
