@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { createRepository } from './repository';
 import type { Tables } from './database.types';
-import { quoteStart } from './displayQuote';
+import { deleteQuestion } from './displayQuote';
 import { updateKeepingForeignText } from './foreignText';
 import type { SeenText } from './longText';
 
@@ -86,6 +86,5 @@ export async function reorderNotes(updates: { id: string; position: number }[]):
 
 /** Вопрос перед удалением показывает саму заметку: карточек рядом много, а вернуть её нельзя. */
 export function noteDeleteQuestion(text: string): string {
-  const shown = quoteStart(text, 120);
-  return `Удалить заметку${shown ? ` «${shown}»` : ''}?\nЭто действие нельзя отменить.`;
+  return deleteQuestion('заметку', text);
 }

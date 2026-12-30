@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { overlayVariants, modalPanelVariants } from '../lib/motion';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
-import { trapTab, useModalFocus } from '../lib/useModalFocus';
+import { trapTab, useHoldFocusWhileDisabled, useModalFocus } from '../lib/useModalFocus';
 
 // Общая оболочка диалога: подложка, панель, анимация, Esc, ловушка фокуса
 // и возврат фокуса. Внешний вид задают классы .dialog-scrim / .dialog
@@ -45,6 +45,7 @@ export function Dialog({
   openRef.current = open;
   useEscapeToClose(open, onClose);
   useModalFocus(open, panelRef, initialFocusRef);
+  useHoldFocusWhileDisabled(open, panelRef);
   useKeyboardInset(open, scrimRef);
 
   return (
