@@ -217,6 +217,28 @@ describe('OnboardingForkModal', () => {
     expect(wordsInput.value).toBe('70000');
   });
 
+  it('вписанную автором цель выбор формы не меняет, а стёртую подставляет заново', () => {
+    mount();
+    act(() => { (document.querySelectorAll('.fork-card')[1] as HTMLElement).click(); });
+    const goal = () => document.querySelector('#fork-target-words') as HTMLInputElement;
+    const type = (text: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(goal(), text);
+      goal().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const card = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((c) => c.textContent?.includes(name))!;
+
+    type('45000');
+    act(() => { card('Повесть').click(); });
+    expect(goal().value).toBe('45000');
+    expect(card('Повесть').getAttribute('aria-checked')).toBe('true');
+    act(() => { card('Рассказ').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(goal().value).toBe('45000');
+
+    type('');
+    act(() => { card('Повесть').click(); });
+    expect(goal().value).toBe('30000');
+  });
+
   it('отображает секцию переноса серии только при наличии books', () => {
     // 1. Без books секция отсутствует
     mount({ books: [] });
