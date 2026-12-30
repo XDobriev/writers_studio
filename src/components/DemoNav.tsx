@@ -19,7 +19,10 @@ export function DemoNav({ active, lastChapterId }: { active: DemoSection; lastCh
   useEffect(() => {
     const nav = ref.current;
     const on = nav?.querySelector<HTMLElement>('[aria-current]');
-    if (nav && on) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
+    if (!nav || !on) return;
+    // Раздел виден с начала строки — не сдвигать: иначе срезается «Текст», путь назад к рукописи.
+    const fits = on.offsetLeft + on.offsetWidth <= nav.clientWidth;
+    nav.scrollLeft = fits ? 0 : on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
   }, [active]);
   return (
     <nav ref={ref} className="demo-nav" aria-label="Разделы демо">
