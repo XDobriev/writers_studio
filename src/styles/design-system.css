@@ -2362,7 +2362,8 @@ select.input {
   font-size: var(--fs-sm); line-height: 1.4;
   border-bottom: 1px solid var(--border-soft);
 }
-.save-banner--error { background: color-mix(in oklch, var(--danger) 12%, var(--bg)); color: var(--ink); }
+/* Над листом и тулбаром: с клавиатурой телефона плашка съезжает на них (usePinnedToScreen). */
+.save-banner--error { position: relative; z-index: calc(var(--z-drawer) - 1); background: color-mix(in oklch, var(--danger) 12%, var(--bg)); color: var(--ink); }
 .save-banner--info { background: var(--surface-2); color: var(--ink); }
 .save-banner__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .save-banner__btn {

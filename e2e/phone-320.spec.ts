@@ -54,3 +54,39 @@ for (const state of ['сбой сохранения', 'офлайн'] as const) 
     expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
+
+test('редактор: клавиатура сдвинула страницу — плашка о сбое остаётся на виду, «Повторить» нажимается', async ({ page, context, baseURL }) => {
+  // Клавиатуры в эмуляции нет. Она закрывает низ экрана и сдвигает видимую часть: это и подставляем.
+  await page.addInitScript(() => {
+    const view = Object.assign(new EventTarget(), { offsetTop: 0, offsetLeft: 0, width: 320, height: 568, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { value: view });
+    Object.assign(window, { keyboard: (height: number, offsetTop: number) => {
+      Object.assign(view, { height, offsetTop });
+      view.dispatchEvent(new Event('resize'));
+    } });
+  });
+  const keyboard = (height: number, top: number) => page.evaluate(
+    ([h, t]) => (window as unknown as { keyboard: (h: number, t: number) => void }).keyboard(h, t), [height, top]);
+  await useFakeSupabase(context, baseURL!, sampleBook());
+  let sent = 0;
+  await context.route(/\/rest\/v1\/chapters/, (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    sent++;
+    return route.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"code":"22000","message":"no"}' });
+  });
+  await page.goto(`/books/${BOOK_ID}/editor?chapter=${CHAPTER_ID}`);
+  const text = page.locator('.ProseMirror[contenteditable="true"]').first();
+  await expect(text).toContainText('Первая строка.', { timeout: 30_000 });
+  await keyboard(315, 220);
+  await text.tap();
+  await page.keyboard.type('Дождь');
+  const banner = page.locator('.save-banner--error');
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  expect((await banner.boundingBox())!.y).toBeCloseTo(220, 0);
+  const before = sent;
+  await banner.getByRole('button', { name: 'Повторить' }).tap();
+  await expect.poll(() => sent).toBeGreaterThan(before);
+
+  await keyboard(568, 0);
+  expect((await banner.boundingBox())!.y).toBeLessThan(150);
+});
