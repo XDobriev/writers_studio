@@ -16,6 +16,7 @@ import { OldNameNotice } from './OldNameNotice';
 import { hasAlias } from '../lib/characterNames';
 import { cleanAge } from '../lib/characterSheet';
 import { useTypedValue } from '../lib/useTypedValue';
+import { returnToText } from '../lib/useModalFocus';
 
 const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -94,10 +95,16 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
     previousAliasPropsRef.current = { id: character.id, aliases: incoming };
   }, [character.id, character.aliases]);
   useEffect(() => { setAvatarLoadFailed(false); }, [character.id, character.avatar_url]);
+  const quoteTextRef = useRef<HTMLDivElement>(null);
+  /** Правку цитаты закончили клавишей: поле исчезнет, фокус вернуть на саму цитату. */
+  const backToQuoteRef = useRef(false);
   useEffect(() => {
     if (editingQuote && quoteRef.current) {
       autoResize(quoteRef.current);
       quoteRef.current.focus();
+    } else if (backToQuoteRef.current) {
+      backToQuoteRef.current = false;
+      if (quoteTextRef.current) returnToText(quoteTextRef.current);
     }
   }, [editingQuote]);
 
@@ -384,7 +391,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
             value={quote}
             onChange={onQuoteChange}
             onBlur={() => setEditingQuote(false)}
-            onKeyDown={(e) => { if (e.key === 'Escape') setEditingQuote(false); }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { backToQuoteRef.current = true; setEditingQuote(false); } }}
             aria-label="Цитата или девиз персонажа"
             placeholder="Цитата или девиз персонажа"
             rows={1}
@@ -393,6 +400,7 @@ export function CharacterHeroBlock({ character, bookId, onChange, onError, isMob
           />
         ) : (
           <div
+            ref={quoteTextRef}
             role="button"
             tabIndex={0}
             className="char-quote"

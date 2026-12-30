@@ -9,6 +9,8 @@ import { Icon } from './Icon';
 import { useCharacterRelationships } from '../lib/useCharacterRelationships';
 import { NOT_LOADED_OFFLINE } from '../lib/useOnlineStatus';
 import { toUserMessage } from '../lib/errors';
+import { characterLabel } from '../lib/characterNames';
+import { returnToText, useFocusAfterDelete, useInlineFormFocus } from '../lib/useModalFocus';
 import '../styles/character-relationships.css';
 
 export interface ChapterMomentDropdownProps {
@@ -269,6 +271,9 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
   previousCharacter?: string; onBack?: () => void; readOnly?: boolean; onCreateCharacter?: () => void;
 }) {
   const charMap = useMemo(() => new Map(characters.map((c) => [c.id, c])), [characters]);
+  // Тёзки — с пометкой роли: иначе связать, исправить или удалить можно не с тем героем.
+  const names = useMemo(() => new Map(characters.map((c) => [c.id, characterLabel(c, characters)])), [characters]);
+  const nameOf = (id = '') => names.get(id) ?? 'Без имени';
   const states = useMemo(() => relationships.map((r) => resolveRelationship(r, events, chapters, chapterId)), [relationships, events, chapters, chapterId]);
   const myRels = states.filter((r) => r.char_a_id === activeId || r.char_b_id === activeId);
   const [localDraft, setLocalDraft] = useState<RelationshipWorkspaceDraft>({ creation: null, history: null });
@@ -296,17 +301,30 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
     setError('');
   }, [activeId, draftRelationshipId]);
   const selected = relationships.find((r) => r.id === selectedId);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusAfterDelete = useFocusAfterDelete(relationships, addBtnRef);
+  useInlineFormFocus(activeId, adding, !!error && !busy, formRef, () => addBtnRef.current);
+  // Историю открывают из списка или с графа: закрытая возвращает фокус туда же.
+  const historyOpener = useRef<Element | null>(null);
+  const openHistory = (id: string) => { historyOpener.current = document.activeElement; setSelectedId(id); };
+  const closeHistory = () => {
+    setSelectedId(null);
+    const opener = historyOpener.current;
+    const target = (opener instanceof HTMLElement || opener instanceof SVGElement) && opener !== document.body && opener.isConnected ? opener : addBtnRef.current;
+    if (target) returnToText(target);
+  };
   const errorBox = error && <div className="rel-error" role="alert">{error}</div>;
   // Корзин в списке много: в вопросе видно, ту ли нажали.
   const deletingRel = relationships.find((r) => r.id === deleting);
-  const deletingNames = [deletingRel?.char_a_id, deletingRel?.char_b_id].map((id) => charMap.get(id ?? '')?.name || 'Без имени').join(' — ');
+  const deletingNames = [deletingRel?.char_a_id, deletingRel?.char_b_id].map(nameOf).join(' — ');
 
   return <div className="rel-block rel-workspace">
     <div className="rel-block__head">
       {onBack && <button type="button" className="btn btn--ghost btn--sm rel-back" onClick={onBack}>← {previousCharacter || 'Предыдущий персонаж'}</button>}
       <div className="rel-block__title-group">
         <h3>Связи персонажа</h3>
-        {!readOnly && <button className="btn btn--ghost btn--sm rel-add-btn" disabled={adding || !!draft.history} onClick={() => {
+        {!readOnly && <button ref={addBtnRef} className="btn btn--ghost btn--sm rel-add-btn" disabled={adding || !!draft.history} onClick={() => {
           if (candidates.length === 0) { setNoPartner(true); return; }
           setSelectedId(null); setDraft((prev) => ({ ...prev, creation: { sourceId: activeId, toId: candidates[0]?.id ?? '', value: { label_a: '', label_b: '', is_secret: false } } })); setError('');
         }}><Icon name="plus" size={12} /> Добавить связь</button>}
@@ -343,7 +361,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
       <p className="rel-history__note">{draft.history.value.note}</p>
       <button className="btn btn--ghost btn--sm" onClick={() => setDraft((prev) => ({ ...prev, history: null }))}>Отменить черновик</button>
     </div>}
-    {adding && <form className="rel-form" onSubmit={async (e) => {
+    {adding && <form ref={formRef} className="rel-form" onSubmit={async (e) => {
       e.preventDefault(); if (busy || !toId) return;
       setBusy(true); setError('');
       try {
@@ -353,7 +371,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
       finally { setBusy(false); }
     }}><fieldset disabled={busy}>
       <label className="rel-field">Персонаж<select className="input input--sm rel-form__select" aria-label="Персонаж для связи" value={toId} onChange={(e) => { const toId = e.target.value; setDraft((prev) => prev.creation ? { ...prev, creation: { ...prev.creation, toId } } : prev); }}>
-        {candidates.map((c) => <option key={c.id} value={c.id}>{c.name || 'Без имени'}</option>)}
+        {candidates.map((c) => <option key={c.id} value={c.id}>{nameOf(c.id)}</option>)}
       </select></label>
       <div className="rel-presets" role="group" aria-label="Быстрый выбор роли">
         {PRESET_RELATIONSHIP_ROLES.map((label) => {
@@ -364,18 +382,14 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
               className={`chip${isSelected ? ' chip--accent' : ''}`}
               key={label}
               aria-pressed={isSelected}
-              onClick={() => setValue({
-                ...value,
-                label_a: isSelected ? '' : label,
-                label_b: '',
-              })}
+              onClick={() => setValue({ ...value, label_a: isSelected ? '' : label })}
             >
               {label}
             </button>
           );
         })}
       </div>
-      <RelationshipStateFields value={value} onChange={setValue} symmetricDefault nameA={charMap.get(sourceId)?.name || 'Без имени'} nameB={charMap.get(toId)?.name || 'Без имени'} />
+      <RelationshipStateFields value={value} onChange={setValue} symmetricDefault nameA={nameOf(sourceId)} nameB={nameOf(toId)} />
       <p className="rel-hint">Создаётся исходное состояние. Повороты сюжета добавляются в историю связи.</p>
       {/* У самой кнопки: над длинной формой сообщение оставалось за краем экрана */}
       {errorBox}
@@ -384,7 +398,7 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
     </fieldset></form>}
     {myRels.length === 0 ? !(noPartner && candidates.length === 0) && <div className="rel-empty">{readOnly ? 'Связей пока нет.' : characters.length < 2 ? 'Создайте ещё одного персонажа, чтобы добавить связь.' : 'Связей пока нет. Добавьте первую — она появится в списке и на графе.'}</div>
       : view === 'graph' ? <>
-        <CharacterRelationshipGraph key={activeId} activeId={activeId} characters={characters} relationships={states} disabled={!!draft.history || adding} onSelectCharacter={onSelectCharacter} onSelectRelationship={setSelectedId} />
+        <CharacterRelationshipGraph key={activeId} activeId={activeId} characters={characters} relationships={states} disabled={!!draft.history || adding} onSelectCharacter={onSelectCharacter} onSelectRelationship={openHistory} />
       </> : <div className="rel-list">{myRels.map((rel) => {
         const iAmA = rel.char_a_id === activeId;
         const partner = charMap.get(iAmA ? rel.char_b_id : rel.char_a_id);
@@ -392,25 +406,26 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
         const mine = iAmA ? rel.label_a : rel.label_b;
         const theirs = iAmA ? rel.label_b : rel.label_a;
         return <div key={rel.id} className="rel-row">
-          <button className="rel-row__avatar" aria-label={`Связи: ${partner.name || 'Без имени'}`} onClick={() => onSelectCharacter(partner.id)}>{initialsFromName(partner.name)}</button>
-          <div className="rel-row__body"><button className="rel-person-link" onClick={() => onSelectCharacter(partner.id)}>{partner.name || 'Без имени'}</button>
-            <p>{charMap.get(activeId)?.name || 'Без имени'} → {partner.name || 'Без имени'}: {mine || 'Без подписи'}</p>
-            <p>{partner.name || 'Без имени'} → {charMap.get(activeId)?.name || 'Без имени'}: {theirs || 'Без подписи'}</p>
+          <button className="rel-row__avatar" aria-label={`Связи: ${nameOf(partner.id)}`} onClick={() => onSelectCharacter(partner.id)}>{initialsFromName(partner.name)}</button>
+          <div className="rel-row__body"><button className="rel-person-link" onClick={() => onSelectCharacter(partner.id)}>{nameOf(partner.id)}</button>
+            <p>{nameOf(activeId)} → {nameOf(partner.id)}: {mine || 'Без подписи'}</p>
+            <p>{nameOf(partner.id)} → {nameOf(activeId)}: {theirs || 'Без подписи'}</p>
             {rel.is_secret && <span className="rel-secret"><Icon name="lock" size={12} /> Секретная связь</span>}
           </div>
           <div className="rel-row__actions">
-            <button className="btn btn--ghost btn--sm" disabled={!!draft.history || adding} onClick={() => setSelectedId(rel.id)}>История</button>
-            {!readOnly && <button className="rel-del-btn" disabled={!!draft.history || adding} onClick={() => setDeleting(rel.id)} aria-label={`Удалить связь с ${partner.name || 'персонажем'}`} title="Удалить связь"><Icon name="trash" size={14} /></button>}
+            <button className="btn btn--ghost btn--sm" disabled={!!draft.history || adding} onClick={() => openHistory(rel.id)}>История</button>
+            {!readOnly && <button className="rel-del-btn" data-focus-id={rel.id} disabled={!!draft.history || adding} onClick={() => setDeleting(rel.id)} aria-label={`Удалить связь с ${partner.name ? nameOf(partner.id) : 'персонажем'}`} title="Удалить связь"><Icon name="trash" size={14} /></button>}
           </div>
         </div>;
       })}</div>}
     {selected && <RelationshipHistory key={selected.id} relationship={selected} readOnly={readOnly}
       draft={draft.history} onDraftChange={(history) => setDraft((prev) => ({ ...prev, history }))}
-      characters={characters} chapters={chapters} events={events} chapterId={chapterId} onClose={() => setSelectedId(null)}
+      characters={characters} chapters={chapters} events={events} chapterId={chapterId} onClose={closeHistory}
       onBaselineSave={onLabelChange} onSave={onSaveEvent} onDelete={onDeleteEvent} onNavigateChapter={onNavigateChapter} />}
     <ConfirmDialog open={!!deleting} message={`Удалить связь «${deletingNames}»? Вместе с ней сотрётся вся история её изменений. Это действие нельзя отменить.`} onCancel={() => setDeleting(null)} onConfirm={async () => {
       if (!deleting) return;
       // Сбой показывает само окно подтверждения.
+      focusAfterDelete(deleting, myRels);
       if (await onDelete(deleting)) setSelectedId(null);
       setDeleting(null);
     }} />

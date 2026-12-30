@@ -4,12 +4,12 @@ import 'fake-indexeddb/auto';
 import { act, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Hero = { id: string; name: string };
-const store = vi.hoisted(() => ({ heroes: [] as { id: string; name: string }[], notify: () => {}, answer: () => {} }));
+const store = vi.hoisted(() => ({ heroes: [] as { id: string; name: string }[], relations: [] as { id: string; char_a_id: string; char_b_id: string }[], notify: () => {}, answer: () => {} }));
 vi.mock('../lib/supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn(), storagePathFromPublicUrl: vi.fn() }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' }, isOfflineSession: false }), useIsOfflineSession: () => false }));
 vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
@@ -19,7 +19,7 @@ vi.mock('../lib/queries', () => ({
     data: useSyncExternalStore((cb) => { store.notify = cb; return () => {}; }, () => store.heroes),
     error: null, fetchNextPage: vi.fn(), hasNextPage: false, isFetching: false, isFetchNextPageError: false, refetch: vi.fn(),
   }),
-  useRelationships: () => ({ data: [], error: null }),
+  useRelationships: () => ({ data: store.relations, error: null }),
   useCharacterSearch: () => ({ data: undefined }),
   useMyCollaborations: () => ({ data: {} }),
 }));
@@ -58,6 +58,7 @@ beforeAll(() => {
   vi.stubGlobal('IntersectionObserver', Observer);
 });
 beforeEach(() => {
+  store.relations = [];
   store.heroes = ['Анна', 'Марк'].map((name, position) => ({
     id: `c${position}`, book_id: 'b1', user_id: 'me', name, role: 'minor', position, avatar_url: null, aliases: [], quote: '', age: null,
     appearance: '', personality: '', interior_life: '', exterior_life: '', gap: '', backstory: '', notes: '', created_at: '', updated_at: '',
@@ -113,4 +114,27 @@ it('никого не нашлось: после «Сбросить фильтр
   await click(button('Сбросить фильтры'));
   expect(host.querySelectorAll('.char-card')).toHaveLength(2);
   expect(focused()).toBe(button('все'));
+});
+
+describe('вопрос об удалении героя', () => {
+  const ask = async (n: number) => {
+    await click(host.querySelectorAll<HTMLElement>('[aria-label="Удалить персонажа"]')[n]);
+    return dialog()!.querySelector('p')!.textContent!;
+  };
+
+  it('тёзки с одной ролью: номер в вопросе тот же, что на карточке', async () => {
+    store.heroes = store.heroes.map((h) => ({ ...h, name: 'Мира' }));
+    await mount();
+    const roles = [...host.querySelectorAll('.char-card__role')].map((n) => n.textContent);
+    expect(roles[0]).not.toBe(roles[1]);
+    expect(await ask(1)).toContain(`«Мира · ${roles[1]}»`);
+  });
+
+  it('предупреждает о связях, которые сотрутся вместе с героем, и молчит, если их нет', async () => {
+    store.relations = [{ id: 'r', char_a_id: 'c1', char_b_id: 'x' }, { id: 'q', char_a_id: 'x', char_b_id: 'c1' }];
+    await mount();
+    expect(await ask(1)).toContain('Связи с другими героями (2)');
+    await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!);
+    expect(await ask(0)).not.toContain('Связи');
+  });
 });

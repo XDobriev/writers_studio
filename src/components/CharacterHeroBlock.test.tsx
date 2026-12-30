@@ -416,3 +416,18 @@ describe('CharacterHeroBlock — удаление портрета', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+it('цитату закончили клавишей Escape: фокус на ней же', async () => {
+  await mount({ quote: 'Дойду.' });
+  const shown = () => el!.querySelector<HTMLElement>('div.char-quote');
+  act(() => shown()!.click());
+  const field = el!.querySelector<HTMLTextAreaElement>('textarea.char-quote')!;
+  expect(document.activeElement).toBe(field);
+  act(() => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+  expect(shown()).not.toBeNull();
+  expect(document.activeElement).toBe(shown());
+
+  act(() => shown()!.click());
+  act(() => el!.querySelector<HTMLTextAreaElement>('textarea.char-quote')!.blur()); // щелчок мимо
+  expect(document.activeElement).toBe(document.body);
+});

@@ -20,11 +20,12 @@ const noopRefetch = vi.fn();
 let collaborations: Record<string, InviteRole> = {};
 let bookOwner = 'someone-else';
 let characters: Character[] = [];
+let isMobile = false;
 
 vi.mock('../lib/supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn(), storagePathFromPublicUrl: vi.fn() }));
 vi.mock('../lib/crossrefs', () => ({ listMatchableCharacters: vi.fn().mockResolvedValue([]), loadChapterTexts }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' }, isOfflineSession: false }), useIsOfflineSession: () => false }));
-vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile: false }) }));
+vi.mock('../lib/useResponsive', () => ({ useResponsive: () => ({ isMobile }) }));
 vi.mock('../lib/queries', () => ({
   useBook: () => ({ data: { id: 'book-1', user_id: bookOwner, title: 'Книга' } }),
   useCharacters: () => ({ data: characters, error: null, fetchNextPage: vi.fn(), hasNextPage: false, isFetching: false, isFetchNextPageError: false, refetch: vi.fn() }),
@@ -91,6 +92,7 @@ beforeEach(() => {
   collaborations = { 'book-1': 'viewer' };
   bookOwner = 'someone-else';
   characters = [mira];
+  isMobile = false;
   vi.clearAllMocks();
 });
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ''; });
@@ -159,6 +161,24 @@ describe('персонажи у того, кто может править', () 
 });
 
 describe('статус сохранения персонажа', () => {
+  // Рядом с названием раздела подписи не хватало места: шапка становилась двухэтажной, текст уезжал из-под пальцев.
+  it('на телефоне встаёт на место названия раздела', async () => {
+    isMobile = true;
+    bookOwner = 'me';
+    collaborations = {};
+    onUpdate.mockResolvedValue({ offline: false });
+    await open('?character=c1');
+    const title = () => el.querySelector('.collection-toolbar__title')!.textContent;
+    expect(title()).toBe('Персонажи');
+    const input = labelled('Имя персонажа') as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Мира');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(title()).toBe('Сохранение…');
+    expect(el.querySelector('.tb')!.textContent).toBe('Сохранение…');
+  });
+
   it('«Сохранено локально» сменяется на «Сохранено», когда очередь отправлена', async () => {
     bookOwner = 'me';
     collaborations = {};
