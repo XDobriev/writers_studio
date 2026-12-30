@@ -19,11 +19,38 @@ test('production preflight rejects absent or incompatible schemas', async () => 
     Response.json({ code: 'PGRST202' }, { status: 404 }),
     Response.json({ code: '42501' }, { status: 403 }),
     Response.json(false),
-    new Response('<html>'),
   ]) {
+    let requests = 0;
     await assert.rejects(
-      checkChapterCharacterLinks('https://studio.invalid', 'public-test-key', async () => response),
+      checkChapterCharacterLinks('https://studio.invalid', 'public-test-key', async () => { requests++; return response; }, 0),
       /20261204211627/,
     );
+    assert.equal(requests, 1); // база ответила «нет»: повторять незачем
+  }
+});
+
+const silent = [
+  async () => { throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } }); },
+  async () => new Response('Bad Gateway', { status: 502 }),
+  async () => new Response('<html>'),
+];
+
+test('production preflight survives a brief network failure', async () => {
+  for (const fail of silent) {
+    let requests = 0;
+    await checkChapterCharacterLinks('https://studio.invalid', 'public-test-key',
+      async () => (++requests < 3 ? fail() : Response.json(true)), 0);
+    assert.equal(requests, 3);
+  }
+});
+
+test('production preflight stays closed when the database keeps silent and does not blame the migration', async () => {
+  for (const fail of silent) {
+    let requests = 0;
+    await assert.rejects(
+      checkChapterCharacterLinks('https://studio.invalid', 'public-test-key', async () => { requests++; return fail(); }, 0),
+      (error) => /не ответил за 3 попытки/.test(error.message) && !/20261204211627/.test(error.message),
+    );
+    assert.equal(requests, 3);
   }
 });
