@@ -6,7 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const { listCharactersPage, listChapterMembers, listRelationships, listLocations } = vi.hoisted(() => ({
+const { listCharactersPage, listChapterMembers, listRelationships, listRelationshipEvents, listLocations } = vi.hoisted(() => ({
+  listRelationshipEvents: vi.fn(async () => []),
   listCharactersPage: vi.fn(async () => []),
   listChapterMembers: vi.fn(async () => []),
   listRelationships: vi.fn(async () => []),
@@ -25,22 +26,21 @@ vi.mock('./crossrefs', async (importOriginal) => ({
 vi.mock('./relationships', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./relationships')>()),
   listRelationships,
+  listRelationshipEvents,
 }));
 vi.mock('./locations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./locations')>()),
   listLocations,
 }));
 
+import { DemoCastContext, type DemoCast } from './demoCast';
 import {
-  DemoCastContext,
-  demoCharacters,
-  demoConnections,
-  demoLocations,
-  demoMembers,
-  demoRelationships,
-  type DemoCast,
-} from './demoCast';
-import { useChapterMembers, useCharacters, useLocations, useRelationships } from './queries';
+  DEMO_CHAPTERS, DEMO_RELATIONSHIPS, demoCharacters, demoChapterId, demoConnections, demoLocations, demoMembers,
+  demoRelationshipEvents, demoRelationships,
+} from './demoBook';
+import { chapterRelationPairs } from './chapterRelations';
+import { useRelationshipHistory } from './useRelationshipHistory';
+import { useChapterContent, useChapterMembers, useChapters, useCharacters, useLocations, useRelationships } from './queries';
 import { CharacterHoverCard } from '../components/CharacterHoverCard';
 import { LocationHoverCard } from '../components/LocationHoverCard';
 import { DemoCharactersView, DemoMapView } from '../components/DemoWorldViews';
@@ -60,6 +60,7 @@ if (!window.matchMedia) {
 
 const characters = demoCharacters('book-1', 'user-1');
 const relationships = demoRelationships('book-1', 'user-1', characters);
+const relationshipEvents = demoRelationshipEvents(relationships, characters);
 const locations = demoLocations('book-1', 'user-1');
 const connections = demoConnections('book-1', 'user-1', locations);
 
@@ -87,8 +88,11 @@ afterEach(() => {
 const cast = (patch: Partial<DemoCast> = {}): DemoCast => ({
   characters,
   relationships,
+  relationshipEvents,
+  chapters: DEMO_CHAPTERS,
   locations,
   membersOf: () => [],
+  textOf: (id) => `<p>${id}</p>`,
   openSection: vi.fn(),
   ...patch,
 });
@@ -156,6 +160,36 @@ describe('хуки внутри демо', () => {
   });
 });
 
+describe('история отношений в демо', () => {
+  const inChapter = (num: number) => chapterRelationPairs(
+    characters.map((c) => c.id), relationships, relationshipEvents, DEMO_CHAPTERS, demoChapterId(num),
+  ).map((p) => [p.labelFirst, p.labelSecond, p.isSecret]);
+
+  it('состояние Иней и Лето в каждой главе — как на лендинге', () => {
+    const lettersOf = (num: number) => inChapter(num)[1];
+    expect(lettersOf(1)).toEqual(['Незнакомец', 'Незнакомка', false]);
+    expect(lettersOf(3)).toEqual(['Проводник', 'Заказчица', false]);
+    expect(lettersOf(4)).toEqual(['Проводник', 'Заказчица', false]);
+    expect(lettersOf(5)).toEqual(['Спутник', 'Попутчица', true]);
+    expect(lettersOf(6)).toEqual(['Единственный свидетель', 'Попутчица', false]);
+  });
+
+  it('хуки отдают историю, главы и текст без запросов', async () => {
+    let history: unknown; let chapters: unknown; let text: unknown;
+    function Probe() {
+      history = useRelationshipHistory('book-1', 'user-1', true).data;
+      chapters = useChapters('book-1').data;
+      text = useChapterContent('chapter-1', 'book-1').data?.content;
+      return null;
+    }
+    await render(createElement(Probe), cast());
+    expect(history).toBe(relationshipEvents);
+    expect(chapters).toBe(DEMO_CHAPTERS);
+    expect(text).toBe('<p>chapter-1</p>');
+    expect(listRelationshipEvents).not.toHaveBeenCalled();
+  });
+});
+
 describe('карточка героя в демо', () => {
   it('сначала закрывается, потом передаёт путь к карточке героя и не меняет адрес напрямую', async () => {
     const order: string[] = [];
@@ -180,54 +214,50 @@ describe('карточка героя в демо', () => {
     expect(path).toBe('/demo');
   });
 
-  it('DemoCharactersView показывает заполненный профиль и отношения в режиме чтения', async () => {
-    const onSelectTab = vi.fn();
-    const onSelectChar = vi.fn();
-    await render(
-      createElement(DemoCharactersView, {
-        characters,
-        relationships,
-        chaptersByCharacter: new Map(),
-        activeCharId: characters[0].id,
-        activeTab: 'info',
-        onSelectChar,
-        onSelectTab,
-        onOpenChapter: vi.fn(),
-        onBackToEditor: vi.fn(),
-        onOpenMap: vi.fn(),
-      }),
-      cast(),
-    );
+  const charactersView = (patch: Partial<Parameters<typeof DemoCharactersView>[0]>) => createElement(DemoCharactersView, {
+    characters,
+    relationships,
+    events: relationshipEvents,
+    chapters: DEMO_CHAPTERS,
+    chaptersByCharacter: new Map(),
+    target: { view: 'characters', charId: characters[0].id, tab: 'info' },
+    onOpen: vi.fn(),
+    onOpenChapter: vi.fn(),
+    onBackToEditor: vi.fn(),
+    ...patch,
+  });
+
+  it('DemoCharactersView показывает заполненный профиль и переходит к отношениям', async () => {
+    const onOpen = vi.fn();
+    await render(charactersView({ onOpen }), cast());
 
     expect(host.textContent).toContain('Иней Ворон');
     expect(host.textContent).toContain('Картограф ордена Тереи');
     expect(host.querySelector('a[href="/login?tab=signup"]')).not.toBeNull();
 
-    const relTab = host.querySelector<HTMLButtonElement>('#demo-char-tab-relationships')!;
-    act(() => { relTab.click(); });
-    expect(onSelectTab).toHaveBeenCalledWith('relationships');
+    act(() => { host.querySelector<HTMLButtonElement>('#demo-char-tab-relationships')!.click(); });
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ view: 'characters', tab: 'relationships', charId: characters[0].id }));
   });
 
-  it('DemoCharactersView на вкладке отношений показывает связи героя и граф', async () => {
-    await render(
-      createElement(DemoCharactersView, {
-        characters,
-        relationships,
-        chaptersByCharacter: new Map(),
-        activeCharId: characters[0].id,
-        activeTab: 'relationships',
-        onSelectChar: vi.fn(),
-        onSelectTab: vi.fn(),
-        onOpenChapter: vi.fn(),
-        onBackToEditor: vi.fn(),
-        onOpenMap: vi.fn(),
-      }),
-      cast(),
-    );
+  it('история пары открыта по ссылке: главы, причины и переход в главу, правок нет', async () => {
+    const onOpen = vi.fn();
+    const onOpenChapter = vi.fn();
+    const target = {
+      view: 'characters' as const, charId: characters[0].id, tab: 'relationships' as const,
+      relationId: DEMO_RELATIONSHIPS[1].id, at: demoChapterId(5),
+    };
+    await render(charactersView({ target, onOpen, onOpenChapter }), cast());
 
-    expect(host.textContent).toContain('Наставник');
-    expect(host.textContent).toContain('Проводник');
     expect(host.querySelector('svg[aria-label="Связи персонажа"]')).not.toBeNull();
+    const history = host.querySelector<HTMLElement>('[aria-label="История отношений"]')!;
+    expect(history.querySelectorAll('.rel-timeline > li')).toHaveLength(3);
+    expect(history.textContent).toContain('Она скрывает от него приписку на третьей карте.');
+    expect(host.textContent).not.toMatch(/Добавить изменение|Исправить|Добавить связь/);
+
+    act(() => { history.querySelectorAll<HTMLButtonElement>('.rel-chapter-link')[2].click(); });
+    expect(onOpenChapter).toHaveBeenCalledWith(demoChapterId(6));
+    act(() => { history.querySelector<HTMLButtonElement>('[aria-label="Закрыть историю"]')!.click(); });
+    expect(onOpen).toHaveBeenCalledWith({ ...target, relationId: null });
   });
 
   it('DemoMapView показывает карту в режиме чтения без кнопок редактирования', async () => {
@@ -237,10 +267,10 @@ describe('карточка героя в демо', () => {
         locations,
         connections,
         chaptersByLocation: new Map(),
-        initialLocationId: locations[0].id,
+        target: { view: 'map', locId: locations[0].id },
+        onOpen: vi.fn(),
         onOpenChapter: vi.fn(),
         onBackToEditor: vi.fn(),
-        onOpenCharacters: vi.fn(),
       }),
       cast(),
     );

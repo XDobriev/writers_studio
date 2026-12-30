@@ -50,6 +50,24 @@ describe('связи только для чтения', () => {
   });
 });
 
+describe('история, открытая по ссылке', () => {
+  const history = () => el.querySelector('[aria-label="История отношений"]');
+
+  it('видна сразу и сообщает о закрытии', async () => {
+    const onOpenChange = vi.fn();
+    await mount({ readOnly: true, openId: 'r', onOpenChange });
+    expect(history()!.textContent).toContain('Спасение');
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Закрыть историю"]')!.click());
+    expect(history()).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(null);
+  });
+
+  it('связь другой пары не открывается', async () => {
+    await mount({ readOnly: true, openId: 'nope' });
+    expect(history()).toBeNull();
+  });
+});
+
 describe('тёзки в связях', () => {
   const cast = [
     { id: 'a', name: 'Анна', position: 0, role: 'protagonist' },

@@ -1,5 +1,6 @@
 import type { MeasuredManuscript } from '../lib/manuscriptVolume';
 import { SAMPLE_CHAPTERS } from './sampleChapters';
+import { INEY_LETO_HISTORY } from './sampleRelations';
 
 // Пример для калькулятора авторских листов. Текст глав — из учебной книги, объёмы показательные:
 // отрывки короткие, а на примере должен быть виден целый роман. На странице это названо примером.
@@ -56,8 +57,5 @@ export const EXAMPLE_CAST: readonly (readonly ExampleHero[])[] = [
 ];
 
 /** Кем Лето приходится Иней: с какой главы и что изменилось. */
-export const EXAMPLE_HISTORY: readonly { chapter: number; label: string }[] = [
-  { chapter: 3, label: 'проводник, которого она наняла' },
-  { chapter: 5, label: 'спутник, от которого скрывает приписку' },
-  { chapter: 6, label: 'единственный, кто помнит ворота Корны' },
-];
+export const EXAMPLE_HISTORY: readonly { chapter: number; label: string }[] =
+  INEY_LETO_HISTORY.map(({ chapter, short }) => ({ chapter, label: short }));

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 
-import { demoCharacters, demoLocations, demoMembers } from '../lib/demoCast';
+import { demoCharacters, demoLocations, demoMembers } from '../lib/demoBook';
 import { htmlToText } from '../lib/htmlUtils';
 import { locationChapters } from '../lib/locationMentions';
 import { TYPE_GLYPHS } from '../lib/locations';

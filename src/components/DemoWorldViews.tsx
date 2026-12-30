@@ -1,5 +1,4 @@
 // Режим чтения карточки героя с отношениями и карты мира в /demo (G-21).
-import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   initialsFromName,
@@ -8,7 +7,8 @@ import {
   ROLE_PORTRAIT_BG,
   type Character,
 } from '../lib/characters';
-import type { CharacterRelationship } from '../lib/relationships';
+import type { CharacterRelationship, RelationshipEvent } from '../lib/relationships';
+import type { DemoTarget } from '../lib/demoLinks';
 import type { Location } from '../lib/locations';
 import type { LocationConnection } from '../lib/connections';
 import type { ChapterMeta } from '../lib/chapters';
@@ -17,12 +17,9 @@ import { displayQuote } from '../lib/displayQuote';
 import { plural } from '../lib/i18n';
 import { onTablistKeyDown } from '../lib/tablistKeys';
 import { useResponsive } from '../lib/useResponsive';
-import { CharacterRelationshipGraph } from './CharacterRelationshipGraph';
+import { CharacterRelationsBlock } from './CharacterRelationsBlock';
 import { Icon } from './Icon';
 import { WorldMap } from './WorldMap';
-import '../styles/character-relationships.css';
-
-export type DemoCharTab = 'info' | 'relationships';
 
 interface DemoTopBarProps {
   active: 'characters' | 'map';
@@ -74,46 +71,40 @@ function DemoSectionBar({ active, onBackToEditor, onOpenCharacters, onOpenMap }:
   );
 }
 
+const noop = () => {};
+const noopAsync = async () => undefined;
+const refuse = async () => false;
+
 interface DemoCharactersViewProps {
   characters: Character[];
   relationships: CharacterRelationship[];
+  events: RelationshipEvent[];
+  chapters: ChapterMeta[];
   chaptersByCharacter: Map<string, ChapterMeta[]>;
-  activeCharId: string;
-  activeTab: DemoCharTab;
-  onSelectChar: (id: string) => void;
-  onSelectTab: (tab: DemoCharTab) => void;
+  target: DemoTarget;
+  onOpen: (target: DemoTarget, replace?: boolean) => void;
   onOpenChapter: (chapterId: string) => void;
   onBackToEditor: () => void;
-  onOpenMap: () => void;
 }
 
 export function DemoCharactersView({
-  characters,
-  relationships,
-  chaptersByCharacter,
-  activeCharId,
-  activeTab,
-  onSelectChar,
-  onSelectTab,
-  onOpenChapter,
-  onBackToEditor,
-  onOpenMap,
+  characters, relationships, events, chapters, chaptersByCharacter, target, onOpen, onOpenChapter, onBackToEditor,
 }: DemoCharactersViewProps) {
-  const active = characters.find((c) => c.id === activeCharId) ?? characters[0];
-  const charById = useMemo(() => new Map(characters.map((c) => [c.id, c])), [characters]);
-  const activeRels = useMemo(
-    () => relationships.filter((r) => r.char_a_id === active.id || r.char_b_id === active.id),
-    [relationships, active.id],
-  );
+  const active = characters.find((c) => c.id === target.charId) ?? characters[0];
+  const activeTab = target.tab ?? 'info';
+  const relationsCount = relationships.filter((r) => r.char_a_id === active.id || r.char_b_id === active.id).length;
   const mentionedChapters = chaptersByCharacter.get(active.id) ?? [];
+  // Момент истории остаётся прежним, а открытая история относится к паре, поэтому у другого героя закрыта.
+  const onSelectChar = (charId: string) => onOpen({ view: 'characters', charId, tab: activeTab, at: target.at });
+  const onSelectTab = (tab: 'info' | 'relationships') => onOpen({ view: 'characters', charId: active.id, tab, at: target.at });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg)' }}>
       <DemoSectionBar
         active="characters"
         onBackToEditor={onBackToEditor}
-        onOpenCharacters={() => {}}
-        onOpenMap={onOpenMap}
+        onOpenCharacters={noop}
+        onOpenMap={() => onOpen({ view: 'map' })}
       />
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 20px 40px' }}>
         <div style={{ maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -249,7 +240,7 @@ export function DemoCharactersView({
                 className={`btn btn--sm${activeTab === 'relationships' ? ' btn--primary' : ''}`}
                 onClick={() => onSelectTab('relationships')}
               >
-                Отношения ({activeRels.length})
+                Отношения ({relationsCount})
               </button>
             </div>
           </section>
@@ -314,69 +305,25 @@ export function DemoCharactersView({
               aria-labelledby="demo-char-tab-relationships"
               style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
             >
-              <CharacterRelationshipGraph
+              <CharacterRelationsBlock
+                readOnly
                 activeId={active.id}
                 characters={characters}
                 relationships={relationships}
-                onSelectCharacter={(id) => onSelectChar(id)}
-                onSelectRelationship={() => {}}
+                events={events}
+                chapters={chapters}
+                chapterId={target.at ?? ''}
+                onChapterChange={(at) => onOpen({ ...target, at }, true)}
+                openId={target.relationId}
+                onOpenChange={(relationId) => onOpen({ ...target, relationId })}
+                onSelectCharacter={onSelectChar}
+                onNavigateChapter={onOpenChapter}
+                onCreate={refuse}
+                onDelete={refuse}
+                onLabelChange={refuse}
+                onSaveEvent={noopAsync}
+                onDeleteEvent={noopAsync}
               />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {activeRels.map((rel) => {
-                  const isA = rel.char_a_id === active.id;
-                  const partner = charById.get(isA ? rel.char_b_id : rel.char_a_id);
-                  if (!partner) return null;
-                  const myView = isA ? rel.label_a : rel.label_b;
-                  const theirView = isA ? rel.label_b : rel.label_a;
-                  return (
-                    <div
-                      key={rel.id}
-                      style={{
-                        background: 'var(--surface)',
-                        border: '1px solid var(--border-soft)',
-                        borderRadius: 10,
-                        padding: '12px 16px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <button
-                            type="button"
-                            onClick={() => onSelectChar(partner.id)}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: 0,
-                              color: 'var(--ink)',
-                              font: '500 15px var(--font-serif)',
-                              cursor: 'pointer',
-                              textDecoration: 'underline',
-                              textUnderlineOffset: 3,
-                            }}
-                          >
-                            {partner.name}
-                          </button>
-                          {rel.is_secret && (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, font: '400 11px var(--font-ui)', color: 'var(--accent-2)' }}>
-                              <Icon name="lock" size={11} /> секретная связь
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ font: '400 13px var(--font-ui)', color: 'var(--ink-3)' }}>
-                          {active.name} видит: <strong style={{ color: 'var(--ink-2)' }}>{myView || '—'}</strong>
-                          {' · '}
-                          {partner.name} видит: <strong style={{ color: 'var(--ink-2)' }}>{theirView || '—'}</strong>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           )}
 
@@ -407,35 +354,32 @@ export function DemoCharactersView({
   );
 }
 
-const noop = () => {};
-const noopAsync = async () => undefined;
-
 interface DemoMapViewProps {
   locations: Location[];
   connections: LocationConnection[];
   chaptersByLocation: Map<string, ChapterRef[]>;
-  initialLocationId: string | null;
+  target: DemoTarget;
+  onOpen: (target: DemoTarget, replace?: boolean) => void;
   onOpenChapter: (chapterId: string) => void;
   onBackToEditor: () => void;
-  onOpenCharacters: () => void;
 }
 
 export function DemoMapView({
   locations,
   connections,
   chaptersByLocation,
-  initialLocationId,
+  target,
+  onOpen,
   onOpenChapter,
   onBackToEditor,
-  onOpenCharacters,
 }: DemoMapViewProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--bg-void)' }}>
       <DemoSectionBar
         active="map"
         onBackToEditor={onBackToEditor}
-        onOpenCharacters={onOpenCharacters}
-        onOpenMap={() => {}}
+        onOpenCharacters={() => onOpen({ view: 'characters' })}
+        onOpenMap={noop}
       />
       <WorldMap
         readOnly
@@ -447,7 +391,7 @@ export function DemoMapView({
         stamps={[]}
         chaptersByLocation={chaptersByLocation}
         onOpenChapter={onOpenChapter}
-        initialSelectedId={initialLocationId}
+        initialSelectedId={target.locId ?? null}
         onUpdate={noop}
         onCreate={noop}
         onDelete={noop}

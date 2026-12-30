@@ -232,13 +232,14 @@ export async function fetchChapterList(bookId: string, client?: QueryClient): Pr
 }
 
 export function useChapters(bookId: string | undefined) {
+  const demo = useContext(DemoCastContext);
   const client = useQueryClient();
-  const query = useQuery<ChapterMeta[]>(makeQuery(
+  const query = useQuery<ChapterMeta[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.chapters(bookId) : ['chapters', null],
     () => fetchChapterList(bookId!, client),
     60_000,
-  ));
-  const outbox = useOutboxBookItems(bookId);
+  ), ...(demo ? { enabled: false } : null) });
+  const outbox = useOutboxBookItems(demo ? undefined : bookId);
   const data = useMemo(() => {
     if (!query.data || !bookId) return query.data;
     const deleted = new Set(
@@ -246,11 +247,13 @@ export function useChapters(bookId: string | undefined) {
     );
     return deleted.size === 0 ? query.data : query.data.filter((c) => !deleted.has(c.id));
   }, [query.data, bookId, outbox]);
+  if (demo) return { ...query, ...DEMO_QUERY_DONE, data: demo.chapters };
   return { ...query, data };
 }
 
 export function useChapterContent(chapterId: string | undefined, bookId?: string) {
-  return useQuery<ChapterText>({
+  const demo = useContext(DemoCastContext);
+  const result = useQuery<ChapterText>({
     ...makeQuery(
       chapterId ? QUERY_KEYS.chapterContent(chapterId) : ['chapter-content', null],
       () => getChapterContentOfflineAware(chapterId!, bookId),
@@ -258,7 +261,10 @@ export function useChapterContent(chapterId: string | undefined, bookId?: string
     ),
     // offlineFirst: в офлайне queryFn всё равно выполняется и читает текст главы из IndexedDB.
     networkMode: 'offlineFirst',
+    ...(demo ? { enabled: false } : null),
   });
+  if (!demo) return result;
+  return { ...result, ...DEMO_QUERY_DONE, data: { id: chapterId ?? '', content: chapterId ? demo.textOf(chapterId) : '' } };
 }
 
 /** В демо запрос выключен, а данные уже есть: статус должен говорить то же самое. */

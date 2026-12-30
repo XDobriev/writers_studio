@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Character } from '../lib/characters';
 import { orderedRelationshipChapters, resolveRelationship, type CharacterRelationship, type RelationshipChapter, type RelationshipEvent, type RelationshipEventInput } from '../lib/relationships';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -60,6 +60,8 @@ export function RelationshipHistory({ relationship, characters, chapters, events
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<RelationshipEvent | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
+  // История стоит под графом: нажатие на линию иначе выглядело бы так, будто ничего не произошло.
+  useEffect(() => { sectionRef.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
   const formRef = useRef<HTMLFormElement>(null);
   const addBtnRef = useRef<HTMLButtonElement>(null);
   const focusAfterDelete = useFocusAfterDelete(events, addBtnRef);

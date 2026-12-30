@@ -260,7 +260,7 @@ export type RelationshipWorkspaceDraft = {
   history: RelationshipHistoryDraft | null;
 };
 
-export function CharacterRelationsBlock({ activeId, characters, relationships, events, chapters, chapterId, draft: externalDraft, onDraftChange, onChapterChange, onCreate, onDelete, onLabelChange, onSaveEvent, onDeleteEvent, onSelectCharacter, onNavigateChapter, previousCharacter, onBack, readOnly = false, onCreateCharacter }: {
+export function CharacterRelationsBlock({ activeId, characters, relationships, events, chapters, chapterId, draft: externalDraft, onDraftChange, onChapterChange, onCreate, onDelete, onLabelChange, onSaveEvent, onDeleteEvent, onSelectCharacter, onNavigateChapter, previousCharacter, onBack, readOnly = false, onCreateCharacter, openId = null, onOpenChange }: {
   activeId: string; characters: Character[]; relationships: CharacterRelationship[];
   events: RelationshipEvent[]; chapters: RelationshipChapter[]; chapterId: string; onChapterChange: (id: string) => void;
   draft?: RelationshipWorkspaceDraft; onDraftChange?: Dispatch<SetStateAction<RelationshipWorkspaceDraft>>;
@@ -269,6 +269,8 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
   onSaveEvent: (relationshipId: string, input: RelationshipEventInput, id?: string) => Promise<void>;
   onDeleteEvent: (id: string) => Promise<void>; onSelectCharacter: (id: string) => void; onNavigateChapter: (id: string) => void;
   previousCharacter?: string; onBack?: () => void; readOnly?: boolean; onCreateCharacter?: () => void;
+  /** Связь из адреса: её история открыта сразу. */
+  openId?: string | null; onOpenChange?: (relationshipId: string | null) => void;
 }) {
   const charMap = useMemo(() => new Map(characters.map((c) => [c.id, c])), [characters]);
   // Тёзки — с пометкой роли: иначе связать, исправить или удалить можно не с тем героем.
@@ -294,7 +296,9 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
   const [noPartner, setNoPartner] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const draftRelationshipId = draft.history?.relationshipId;
-  useEffect(() => { setSelectedId(null); setNoPartner(false); }, [activeId]);
+  // История чужой пары из старого адреса не открывается.
+  const requestedId = myRels.some((r) => r.id === openId) ? openId : null;
+  useEffect(() => { setSelectedId(requestedId); setNoPartner(false); }, [activeId, requestedId]);
   // Сохранение и отмена очищают черновик — открытая история при этом не закрывается.
   useEffect(() => {
     if (draftRelationshipId) setSelectedId(draftRelationshipId);
@@ -307,9 +311,10 @@ export function CharacterRelationsBlock({ activeId, characters, relationships, e
   useInlineFormFocus(activeId, adding, !!error && !busy, formRef, () => addBtnRef.current);
   // Историю открывают из списка или с графа: закрытая возвращает фокус туда же.
   const historyOpener = useRef<Element | null>(null);
-  const openHistory = (id: string) => { historyOpener.current = document.activeElement; setSelectedId(id); };
+  const openHistory = (id: string) => { historyOpener.current = document.activeElement; setSelectedId(id); onOpenChange?.(id); };
   const closeHistory = () => {
     setSelectedId(null);
+    onOpenChange?.(null);
     const opener = historyOpener.current;
     const target = (opener instanceof HTMLElement || opener instanceof SVGElement) && opener !== document.body && opener.isConnected ? opener : addBtnRef.current;
     if (target) returnToText(target);
@@ -451,7 +456,7 @@ export function CharacterRelationshipsSection({
   onNavigateChapter: (chapterId: string) => void;
   onCreateCharacter?: () => void;
 }) {
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const rels = useCharacterRelationships({
     bookId,
     userId,
@@ -520,6 +525,14 @@ export function CharacterRelationshipsSection({
           previousCharacter={rels.previousCharacter}
           onBack={onBack}
           onCreateCharacter={onCreateCharacter}
+          openId={search.get('relation')}
+          onOpenChange={(id) => {
+            // Закрыли историю, открытую по ссылке: при возврате к герою она не должна открыться снова.
+            if (id || !search.has('relation')) return;
+            const next = new URLSearchParams(search);
+            next.delete('relation');
+            setSearch(next, { replace: true });
+          }}
         />
       )}
     </>

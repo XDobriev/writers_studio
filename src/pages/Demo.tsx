@@ -1,86 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EditorHybrid } from '../components/EditorHybrid';
 import { DemoBanner } from '../components/DemoBanner';
-import { DemoCharactersView, DemoMapView, type DemoCharTab } from '../components/DemoWorldViews';
 import { Dialog } from '../components/Dialog';
 import { Sidebar } from '../components/Sidebar/Sidebar';
-import type { DemoSection } from '../components/Sidebar/SidebarNav';
-import { NOVEL, SAMPLE_PROSE } from '../data/sample';
-import { SAMPLE_CHAPTERS } from '../data/sampleChapters';
 import { usePageMeta } from '../lib/usePageMeta';
 import { useResponsive } from '../lib/useResponsive';
 import { countWords, type ChapterMeta, type ChapterActions, type ChapterStatus } from '../lib/chapters';
 import { getNextChapterTitle, recalculateBookChapterTitles } from '../lib/chapterNumbering';
 import {
-  DemoCastContext,
-  demoCharacters,
-  demoConnections,
-  demoLocations,
-  demoMembers,
-  demoRelationships,
-  type DemoCast,
-} from '../lib/demoCast';
+  DEMO_BOOK, DEMO_BOOK_ID, DEMO_CHAPTERS, DEMO_CHARACTERS, DEMO_CONNECTIONS, DEMO_CONTENT, DEMO_LOCATIONS,
+  DEMO_RELATIONSHIP_EVENTS, DEMO_RELATIONSHIPS, demoChapter, demoMembers,
+} from '../lib/demoBook';
+import { DemoCastContext, type DemoCast } from '../lib/demoCast';
+import { demoTargetFromBookLink, readDemoTarget, writeDemoTarget, type DemoTarget } from '../lib/demoLinks';
 import { htmlToText } from '../lib/htmlUtils';
 import { locationChapters } from '../lib/locationMentions';
-import type { Book } from '../lib/supabase';
 
-const DEMO_TS = '2026-05-08T14:32:00Z';
-
-// UUID-формат (не существующий в базе), а не 'demo' — иначе Postgrest отвечает 400
-// (invalid input syntax for type uuid) на каждый запрос notes/characters/snapshots
-// вместо пустого результата, и демо-страница шлёт постоянные ошибки в прод-БД.
-const DEMO_BOOK_ID = '00000000-0000-0000-0000-000000000001';
-const DEMO_USER_ID = '00000000-0000-0000-0000-000000000002';
-const demoChapterId = (num: number) => `00000000-0000-0000-0000-${String(1000 + num).padStart(12, '0')}`;
-
-// Первая глава — с оформлением витрины (пометки на полях, правки), остальные — как в демо-книге.
-const DEMO_TEXTS = [SAMPLE_PROSE, ...SAMPLE_CHAPTERS.slice(1).map((c) => c.content)];
-
-const DEMO_BOOK: Book = {
-  id: DEMO_BOOK_ID,
-  user_id: DEMO_USER_ID,
-  imported_words: 0, is_sample: false,
-  title: NOVEL.title,
-  author: NOVEL.author,
-  genre: NOVEL.genre,
-  genres: [NOVEL.genre],
-  cover: null,
-  daily_goal: 500,
-  goal: 90000,
-  words: DEMO_TEXTS.reduce((sum, text) => sum + countWords(text), 0),
-  share_token: null,
-  map_bg_url: null,
-  map_template: null,
-  series_id: null,
-  series_order: null,
-  created_at: '2026-05-01T00:00:00Z',
-  updated_at: DEMO_TS,
-};
-
-const INITIAL_CHAPTERS: ChapterMeta[] = NOVEL.chapters.map((c, i) => ({
-  id: demoChapterId(c.num),
-  book_id: DEMO_BOOK_ID,
-  user_id: DEMO_USER_ID,
-  title: c.title,
-  position: i,
-  synopsis: SAMPLE_CHAPTERS[i].synopsis,
-  words: countWords(DEMO_TEXTS[i]),
-  status: c.status,
-  created_at: DEMO_TS,
-  updated_at: DEMO_TS,
-}));
-
-const INITIAL_CONTENT: Record<string, string> = Object.fromEntries(
-  NOVEL.chapters.map((c, i) => [demoChapterId(c.num), DEMO_TEXTS[i]]),
-);
-
-const DEMO_CHARACTERS = demoCharacters(DEMO_BOOK_ID, DEMO_USER_ID);
-const DEMO_RELATIONSHIPS = demoRelationships(DEMO_BOOK_ID, DEMO_USER_ID, DEMO_CHARACTERS);
-const DEMO_LOCATIONS = demoLocations(DEMO_BOOK_ID, DEMO_USER_ID);
-const DEMO_CONNECTIONS = demoConnections(DEMO_BOOK_ID, DEMO_USER_ID, DEMO_LOCATIONS);
-
-type DemoView = DemoSection;
+// Граф и карта тяжёлые: первый экран демо — текст, и ждать их он не должен.
+const loadWorldViews = () => import('../components/DemoWorldViews');
+const DemoCharactersView = lazy(() => loadWorldViews().then((m) => ({ default: m.DemoCharactersView })));
+const DemoMapView = lazy(() => loadWorldViews().then((m) => ({ default: m.DemoMapView })));
 
 // Защищённые ссылки демо открывают объяснение, пока посетитель сам не выберет вход.
 const GUARDED_PREFIXES = ['/books', '/dictionary', '/admin'];
@@ -105,32 +45,6 @@ function closedSection(href: string) {
     : OTHER_SECTION;
 }
 
-function parseDemoTarget(href: string): {
-  view: DemoView;
-  charId?: string;
-  tab?: DemoCharTab;
-  locId?: string | null;
-} | null {
-  try {
-    const url = new URL(href, 'https://demo.local');
-    const path = url.pathname.replace(/\/$/, '');
-    if (path === `/books/${DEMO_BOOK_ID}/editor`) {
-      return { view: 'editor' };
-    }
-    if (path === `/books/${DEMO_BOOK_ID}/characters`) {
-      const charId = url.searchParams.get('char') ?? url.searchParams.get('character') ?? undefined;
-      const tab: DemoCharTab = url.searchParams.get('view') === 'relationships' ? 'relationships' : 'info';
-      return { view: 'characters', charId, tab };
-    }
-    if (path === `/books/${DEMO_BOOK_ID}/map`) {
-      return { view: 'map', locId: url.searchParams.get('loc') };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 export default function Demo() {
   usePageMeta({
     title: 'Демо — Авторская студия',
@@ -140,37 +54,31 @@ export default function Demo() {
   });
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const viewParam = searchParams.get('view');
-  const activeView: DemoView = viewParam === 'characters' || viewParam === 'map' ? viewParam : 'editor';
-  const activeCharId = searchParams.get('char') ?? DEMO_CHARACTERS[0]?.id ?? '';
-  const activeCharTab: DemoCharTab = searchParams.get('tab') === 'relationships' ? 'relationships' : 'info';
-  const activeLocId = searchParams.get('loc');
+  const target = useMemo(() => readDemoTarget(searchParams), [searchParams]);
+  const activeView = target.view;
 
   const { isMobile } = useResponsive();
   const [showSectionAccess, setShowSectionAccess] = useState(false);
   // Отдельно от showSectionAccess: текст не должен меняться, пока окно закрывается.
   const [section, setSection] = useState(OTHER_SECTION);
   const blockedElement = useRef<HTMLElement | null>(null);
-  const [chapters, setChapters] = useState<ChapterMeta[]>(INITIAL_CHAPTERS);
-  const [contentMap, setContentMap] = useState<Record<string, string>>(INITIAL_CONTENT);
-  const [activeId, setActiveId] = useState<string>(demoChapterId(1));
+  const [chapters, setChapters] = useState<ChapterMeta[]>(DEMO_CHAPTERS);
+  const [contentMap, setContentMap] = useState<Record<string, string>>(DEMO_CONTENT);
   const [openedByKeyboard, setOpenedByKeyboard] = useState<string | null>(null);
 
-  const setDemoView = useCallback((
-    view: DemoView,
-    opts?: { charId?: string; tab?: DemoCharTab; locId?: string | null },
-  ) => {
-    const next = new URLSearchParams();
-    if (view !== 'editor') next.set('view', view);
-    if (view === 'characters') {
-      if (opts?.charId) next.set('char', opts.charId);
-      if (opts?.tab === 'relationships') next.set('tab', 'relationships');
-    } else if (view === 'map' && opts?.locId) {
-      next.set('loc', opts.locId);
-    }
+  // Открытая глава живёт в адресе: её можно прислать ссылкой, а «Назад» возвращает к прежней.
+  // Из других разделов возвращаемся к той, что была открыта последней.
+  const lastChapterId = useRef<string | undefined>(undefined);
+  if (activeView === 'editor') lastChapterId.current = target.chapterId;
+  const activeChapter = chapters.find((c) => c.id === lastChapterId.current) ?? chapters[0] ?? null;
+  const activeId = activeChapter?.id ?? '';
+  const activeContent = contentMap[activeId] ?? '';
+
+  const openTarget = useCallback((next: DemoTarget, replace = false) => {
     setOpenedByKeyboard(null);
-    setSearchParams(next, { replace: false });
+    setSearchParams((current) => writeDemoTarget(current, next), { replace });
   }, [setSearchParams]);
+  const openChapter = useCallback((chapterId?: string) => openTarget({ view: 'editor', chapterId }), [openTarget]);
 
   // У редактора и у разделов рядом с ним разные экземпляры меню: фокус с клавиатуры переносим сами.
   // Признак не сбрасывается после переноса: при двух быстрых нажатиях раздел сменится дважды.
@@ -180,41 +88,23 @@ export default function Demo() {
     document.querySelector<HTMLElement>('.demo-shell nav [aria-current="page"]')?.focus();
   }, [activeView]);
 
-  const activeChapter = chapters.find((c) => c.id === activeId) ?? null;
-  const activeContent = contentMap[activeId] ?? '';
-
   const chapterActions: ChapterActions = {
-    onSelectChapter: (id) => setActiveId(id),
+    onSelectChapter: openChapter,
     onCreateChapter: () => {
       const id = crypto.randomUUID();
-      setChapters((prev) => [
-        ...prev,
-        {
-          id,
-          book_id: DEMO_BOOK_ID,
-          user_id: DEMO_USER_ID,
-          title: getNextChapterTitle(prev),
-          position: prev.length,
-          synopsis: '',
-          words: 0,
-          status: 'draft',
-          created_at: DEMO_TS,
-          updated_at: DEMO_TS,
-        },
-      ]);
-      setActiveId(id);
+      setChapters((prev) => [...prev, demoChapter(id, { title: getNextChapterTitle(prev), position: prev.length })]);
+      openChapter(id);
       return id;
     },
     onStatusChange: (id, status: ChapterStatus) =>
       setChapters((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c))),
     onTypeChange: (id, type) =>
       setChapters((prev) => recalculateBookChapterTitles(prev, id, type).nextChapters),
-    onDeleteChapter: (id) =>
-      setChapters((prev) => {
-        const next = prev.filter((c) => c.id !== id);
-        if (id === activeId) setActiveId(next[0]?.id ?? '');
-        return next;
-      }),
+    onDeleteChapter: (id) => {
+      const next = chapters.filter((c) => c.id !== id);
+      setChapters(next);
+      if (id === activeId) openTarget({ view: 'editor', chapterId: next[0]?.id }, true);
+    },
   };
 
   const handleContentChange = (html: string) => {
@@ -226,17 +116,23 @@ export default function Demo() {
   const handleTitleChange = (title: string) =>
     setChapters((prev) => prev.map((c) => (c.id === activeId ? { ...c, title } : c)));
 
+  // «Манускрипт» в меню и «К тексту» возвращают к той же главе.
+  const bookLink = useCallback((href: string) => {
+    const next = demoTargetFromBookLink(href);
+    return next?.view === 'editor' && !next.chapterId ? { ...next, chapterId: lastChapterId.current } : next;
+  }, []);
+
   const handleCaptureClick = (e: MouseEvent<HTMLDivElement>) => {
     const anchor = (e.target as HTMLElement).closest('a');
     if (!anchor) return;
     const href = anchor.getAttribute('href') ?? '';
-    const target = parseDemoTarget(href);
-    if (target) {
+    const next = bookLink(href);
+    if (next) {
       e.preventDefault();
       e.stopPropagation();
       // Enter даёт click без счётчика (detail 0), мышь и касание — с ним.
       keepMenuFocus.current = e.detail === 0;
-      setDemoView(target.view, target);
+      openTarget(next);
       return;
     }
     if (GUARDED_PREFIXES.some((p) => href.startsWith(p))) {
@@ -260,27 +156,28 @@ export default function Demo() {
   };
 
   const openSection = useCallback((path?: string) => {
-    if (path) {
-      const target = parseDemoTarget(path);
-      if (target) {
-        keepMenuFocus.current = false;
-        setDemoView(target.view, target);
-        return;
-      }
+    const next = path ? bookLink(path) : null;
+    if (next) {
+      keepMenuFocus.current = false;
+      openTarget(next);
+      return;
     }
     blockedElement.current = document.activeElement as HTMLElement | null;
     setSection(closedSection(path ?? ''));
     setShowSectionAccess(true);
-  }, [setDemoView]);
+  }, [bookLink, openTarget]);
 
   // Состав главы считается по текущему тексту: стёрли имя — героя в панели нет.
   const cast = useMemo<DemoCast>(() => ({
     characters: DEMO_CHARACTERS,
     relationships: DEMO_RELATIONSHIPS,
+    relationshipEvents: DEMO_RELATIONSHIP_EVENTS,
+    chapters,
     locations: DEMO_LOCATIONS,
     membersOf: (chapterId) => demoMembers(DEMO_CHARACTERS, contentMap[chapterId] ?? ''),
+    textOf: (chapterId) => contentMap[chapterId] ?? '',
     openSection,
-  }), [contentMap, openSection]);
+  }), [chapters, contentMap, openSection]);
 
   // Упоминания по всем главам нужны только разделам: в редакторе не пересчитывать их на каждое нажатие.
   const worldChapters = useMemo(() => (activeView === 'editor' ? [] : chapters), [activeView, chapters]);
@@ -311,10 +208,9 @@ export default function Demo() {
   );
 
   const openChapterFromWorld = useCallback((chapterId: string) => {
-    setActiveId(chapterId);
     keepMenuFocus.current = false;
-    setDemoView('editor');
-  }, [setDemoView]);
+    openChapter(chapterId);
+  }, [openChapter]);
 
   // В «Персонажах» и на карте то же меню, что и у редактора, но главы там только открываются: это режим чтения.
   // На телефоне разделы переключает полоса сверху.
@@ -340,28 +236,28 @@ export default function Demo() {
         <DemoCastContext.Provider value={cast}>
           {worldSidebar}
           <div style={{ flex: 1, minWidth: 0 }}>
+          <Suspense fallback={<div className="page-fill--center"><div className="page-spinner" /></div>}>
           {activeView === 'characters' ? (
             <DemoCharactersView
               characters={DEMO_CHARACTERS}
               relationships={DEMO_RELATIONSHIPS}
+              events={DEMO_RELATIONSHIP_EVENTS}
+              chapters={chapters}
               chaptersByCharacter={chaptersByCharacter}
-              activeCharId={activeCharId}
-              activeTab={activeCharTab}
-              onSelectChar={(charId) => setDemoView('characters', { charId, tab: activeCharTab })}
-              onSelectTab={(tab) => setDemoView('characters', { charId: activeCharId, tab })}
+              target={target}
+              onOpen={openTarget}
               onOpenChapter={openChapterFromWorld}
-              onBackToEditor={() => setDemoView('editor')}
-              onOpenMap={() => setDemoView('map')}
+              onBackToEditor={() => openChapter(lastChapterId.current)}
             />
           ) : activeView === 'map' ? (
             <DemoMapView
               locations={DEMO_LOCATIONS}
               connections={DEMO_CONNECTIONS}
               chaptersByLocation={chaptersByLocation}
-              initialLocationId={activeLocId}
+              target={target}
+              onOpen={openTarget}
               onOpenChapter={openChapterFromWorld}
-              onBackToEditor={() => setDemoView('editor')}
-              onOpenCharacters={() => setDemoView('characters', { charId: activeCharId })}
+              onBackToEditor={() => openChapter(lastChapterId.current)}
             />
           ) : (
             <EditorHybrid
@@ -376,6 +272,7 @@ export default function Demo() {
               onTitleChange={handleTitleChange}
             />
           )}
+          </Suspense>
           </div>
         </DemoCastContext.Provider>
       </div>

@@ -234,7 +234,8 @@ describe('cloneSampleBook', () => {
       chapters: vi.mocked(createChaptersBulk).mock.calls[0][2] as ChapterBulkItem[],
       characters: inserted.characters as { id: string; name: string; aliases?: string[] }[],
       links: inserted.chapter_characters as { chapter_id: string; character_id: string; is_pov: boolean; auto_detected: boolean }[],
-      relationships: inserted.character_relationships as { char_a_id: string; char_b_id: string; label_a: string; label_b: string }[],
+      history: inserted.character_relationship_events as { relationship_id: string; chapter_id: string; label_a: string; label_b: string; note: string; is_secret: boolean }[],
+      relationships: inserted.character_relationships as { id: string; char_a_id: string; char_b_id: string; label_a: string; label_b: string }[],
       notes: inserted.notes as { chapter_id: string; text: string; kind: string }[],
     };
   }
@@ -285,7 +286,7 @@ describe('cloneSampleBook', () => {
     const { characters, relationships } = await cloned();
 
     const ids = new Set(characters.map((c) => c.id));
-    expect(relationships).toHaveLength(3);
+    expect(relationships).toHaveLength(2);
     for (const r of relationships) {
       expect(ids.has(r.char_a_id) && ids.has(r.char_b_id)).toBe(true);
       expect(r.char_a_id < r.char_b_id).toBe(true);
@@ -302,6 +303,23 @@ describe('cloneSampleBook', () => {
     const pair = relationships.find((r) => [r.char_a_id, r.char_b_id].sort().join() === [ineya, sten].sort().join())!;
     expect(pair.char_a_id === ineya ? pair.label_a : pair.label_b).toBe('Наставник');
     expect(pair.char_a_id === sten ? pair.label_a : pair.label_b).toBe('Ученица');
+  });
+
+  it('история отношений Иней и Лето — та же, что в демо и на лендинге', async () => {
+    const { characters, relationships, history } = await cloned();
+
+    const id = (name: string) => characters.find((c) => c.name === name)!.id;
+    const [ineya, leto] = [id('Иней Ворон'), id('Лето Маркис')];
+    const pair = relationships.find((r) => [r.char_a_id, r.char_b_id].sort().join() === [ineya, leto].sort().join())!;
+    const straight = pair.char_a_id === ineya;
+    expect(history.filter((e) => e.relationship_id === pair.id).map((e) => [
+      e.chapter_id, straight ? e.label_a : e.label_b, straight ? e.label_b : e.label_a, e.is_secret,
+    ])).toEqual([
+      ['chapter-2', 'Проводник', 'Заказчица', false],
+      ['chapter-4', 'Спутник', 'Попутчица', true],
+      ['chapter-5', 'Единственный свидетель', 'Попутчица', false],
+    ]);
+    for (const e of history) expect(e.note).toBeTruthy();
   });
 
   it('персонажи привязаны к тем главам, где названы по имени; повествование — от лица Иней', async () => {

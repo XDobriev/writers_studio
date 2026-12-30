@@ -1,14 +1,13 @@
 import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icon } from '../Icon';
+import type { DemoSection } from '../../lib/demoLinks';
 
-/** Разделы, открытые в /demo. Адрес страницы там один, поэтому текущий раздел приходит пропом. */
-export type DemoSection = 'editor' | 'characters' | 'map';
 const DEMO_OPEN = ['Манускрипт', 'Персонажи', 'Карта мира'];
 
 interface SidebarNavProps {
   bookId: string;
-  /** Только в демо: открытые разделы стоят первыми, остальные — под подписью и с замком. */
+  /** Только в демо, где адрес страницы один на все разделы: открытые разделы стоят первыми, остальные — под подписью и с замком. */
   demoSection?: DemoSection;
 }
 

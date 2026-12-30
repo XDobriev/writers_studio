@@ -7,7 +7,8 @@ import type { SeriesTransferState } from '../components/SeriesTransferPicker';
 import { COVERS } from '../components/CoverPicker';
 import { NOVEL } from '../data/sample';
 import { SAMPLE_CHARACTERS } from '../data/sampleCharacters';
-import { SAMPLE_CHAPTERS, SAMPLE_NOTE_CHAPTERS, SAMPLE_POV_NAME, SAMPLE_RELATIONSHIPS } from '../data/sampleChapters';
+import { SAMPLE_CHAPTERS, SAMPLE_NOTE_CHAPTERS, SAMPLE_POV_NAME } from '../data/sampleChapters';
+import { relationLabels, SAMPLE_RELATIONSHIPS } from '../data/sampleRelations';
 
 export type LiteraryFormId = 'novel' | 'novella' | 'short_story' | 'free';
 
@@ -192,22 +193,33 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
     const { error: linkErr } = await supabase.from('chapter_characters').insert(links);
     if (linkErr) throw linkErr;
 
-    const relationships = SAMPLE_RELATIONSHIPS.map(({ from, to, fromSees, toSees }) => {
-      const a = characterId.get(from)!;
-      const b = characterId.get(to)!;
-      // В базе пара хранится с char_a_id < char_b_id, подписи переезжают вместе с id.
+    const chapterByNumber = new Map(chapters.map((c) => [c.position + 1, c.id]));
+    const relations = SAMPLE_RELATIONSHIPS.map((sample) => {
+      const a = characterId.get(sample.from)!;
+      const b = characterId.get(sample.to)!;
       const swap = a > b;
-      return {
+      const row = {
+        id: crypto.randomUUID(),
         book_id: book.id,
         user_id: userId,
         char_a_id: swap ? b : a,
         char_b_id: swap ? a : b,
-        label_a: swap ? toSees : fromSees,
-        label_b: swap ? fromSees : toSees,
+        ...relationLabels(sample, swap),
       };
+      const events = sample.history.map((change) => ({
+        book_id: book.id,
+        user_id: userId,
+        relationship_id: row.id,
+        chapter_id: chapterByNumber.get(change.chapter)!,
+        ...relationLabels(change, swap),
+        note: change.note,
+      }));
+      return { row, events };
     });
-    const { error: relErr } = await supabase.from('character_relationships').insert(relationships);
+    const { error: relErr } = await supabase.from('character_relationships').insert(relations.map((r) => r.row));
     if (relErr) throw relErr;
+    const { error: historyErr } = await supabase.from('character_relationship_events').insert(relations.flatMap((r) => r.events));
+    if (historyErr) throw historyErr;
 
     const notes = NOVEL.margins.map((note, position) => ({
       book_id: book.id,

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { SidebarNav, type DemoSection } from './SidebarNav';
+import { SidebarNav } from './SidebarNav';
+import type { DemoSection } from '../../lib/demoLinks';
 
 const STUDIO_ORDER = ['Дэшборд', 'Манускрипт', 'Персонажи', 'Хронология', 'Энциклопедия', 'Заметки', 'Структура', 'Карта мира'];
 

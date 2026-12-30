@@ -73,10 +73,10 @@ describe('Поисковые страницы и метаданные (G-22)', (
     for (const list of lists) expect(list.getAttribute('style')).toContain('list-style: disc');
   });
 
-  it('/svyazi-personazhey ведёт в демо на героев и не обещает там историю по главам', () => {
+  it('/svyazi-personazhey ведёт в демо сразу на историю отношений Иней и Лето', () => {
     mount(createElement(CharacterLinksPage));
-    expect(host!.querySelector('a[href="/demo?view=characters"]')).not.toBeNull();
-    expect(host!.textContent).toContain('Историю по главам вы ведёте уже в своей книге');
+    const links = [...host!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(links).toContain('/demo?view=characters&char=iney&tab=relationships&pair=leto');
   });
 
   it('/svyazi-personazhey даёт сравнить главы: выбор главы меняет роли обоих героев', () => {
