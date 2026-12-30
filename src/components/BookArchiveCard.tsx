@@ -1,4 +1,5 @@
 // «Полный архив» на странице экспорта. Описание: docs/features/book-archive.md.
+import { planLimits } from '../lib/profiles';
 import { useState } from 'react';
 import { trackGoal } from '../lib/analytics';
 import { todayLocalISODate } from '../lib/dates';
@@ -7,6 +8,8 @@ import type { Book } from '../lib/supabase';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from './ErrorBanner';
 import { Icon } from './Icon';
+
+const free = planLimits(false);
 
 export function BookArchiveCard({ book }: { book: Book }) {
   const [busy, setBusy] = useState(false);
@@ -42,6 +45,10 @@ export function BookArchiveCard({ book }: { book: Book }) {
         <p>
           Вся книга одним ZIP: главы, сцены, герои с отношениями, карта, хронология, энциклопедия, заметки и картинки.
           Из него можно восстановить книгу через «Импорт» на полке: создастся новая, поэтому на бесплатном тарифе нужно свободное место.
+        </p>
+        <p>
+          Сам архив всегда полный. При восстановлении на бесплатном тарифе в книгу войдут не больше {free.maxCharacters} героев,{' '}
+          {free.maxTimelineEvents} событий и {free.maxArticles} статей энциклопедии.
         </p>
         <p>Не входят прежние версии глав, корзина, статистика по дням, серия, соавторы и ссылка для чтения.</p>
       </div>

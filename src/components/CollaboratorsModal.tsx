@@ -32,7 +32,10 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
   const emailRef = useRef<HTMLInputElement>(null);
   const { data: entries, error: listError } = useBookCollaborators(bookId, open);
   // Ссылку для чтения сервер заменяет сам, когда владелец убирает соавтора.
-  const hasShareLink = Boolean(useBook(open ? bookId : undefined).data?.share_token);
+  const book = useBook(open ? bookId : undefined);
+  const hasShareLink = Boolean(book.data?.share_token);
+  // «Видна только вам» — обещание: даём его, только когда сервер ответил после открытия окна (B-76).
+  const noShareLink = book.isSuccess && book.isFetchedAfterMount && !hasShareLink;
   // Ссылку могли создать на другом устройстве: кэшу книги для предупреждения не верим.
   useEffect(() => {
     if (open) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.book(bookId) });
@@ -197,7 +200,12 @@ export function CollaboratorsModal({ open, onClose, bookId }: Props) {
           <div className="label" style={{ margin: 0 }}>Участники</div>
           {entries === undefined && !listError && <p className="dialog__desc">Загрузка…</p>}
           {entries && members.length === 0 && pending.length === 0 && (
-            <p className="dialog__desc">Пока никого. Книга видна только вам.</p>
+            <p className="dialog__desc">Пока никого.{noShareLink && ' Книга видна только вам.'}</p>
+          )}
+          {hasShareLink && (
+            <p className="dialog__desc">
+              Книгу может прочитать любой, у кого есть ссылка для чтения. Отозвать её можно в боковой панели книги.
+            </p>
           )}
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
             {members.map((m) => (

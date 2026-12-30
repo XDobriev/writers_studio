@@ -180,7 +180,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                         {free.maxTimelineEvents} {plural(free.maxTimelineEvents, 'событие', 'события', 'событий')} и{' '}
                         {free.maxArticles} {plural(free.maxArticles, 'статья', 'статьи', 'статей')} энциклопедии) новое не создаётся.
                       </li>
-                      <li>У главы хранятся 10 последних автокопий, более старые удаляются. DOCX, EPUB, FB2 и PDF — только на Pro.</li>
+                      <li>У главы хранятся 10 последних автокопий, более старые удаляются. Версии с вашими названиями сохранятся и снова откроются на Pro. DOCX, EPUB, FB2 и PDF — только на Pro.</li>
                     </ul>
                   </div>
                 )}

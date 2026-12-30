@@ -149,6 +149,52 @@ describe('CollaboratorsModal', () => {
   });
 });
 
+describe('CollaboratorsModal: кому видна книга (B-76)', () => {
+  const PRIVATE = 'Книга видна только вам';
+  const BY_LINK = 'Книгу может прочитать любой, у кого есть ссылка для чтения';
+  const cachedClient = (share_token: string | null) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(QUERY_KEYS.book('book-1'), { id: 'book-1', share_token });
+    return client;
+  };
+
+  it('ссылка для чтения есть: о ней сказано, приватность не обещана', async () => {
+    await mount([], 'token-1');
+    expect(document.body.textContent).toContain('Пока никого.');
+    expect(document.body.textContent).toContain(BY_LINK);
+    expect(document.body.textContent).not.toContain(PRIVATE);
+  });
+
+  it('о ссылке сказано и тогда, когда соавторы есть', async () => {
+    await mount([MEMBER], 'token-1');
+    expect(document.body.textContent).toContain(BY_LINK);
+  });
+
+  it('ссылку отозвали на другом устройстве: после проверки её нет', async () => {
+    await mount([], null, cachedClient('token-1'));
+    expect(document.body.textContent).toContain(PRIVATE);
+    expect(document.body.textContent).not.toContain(BY_LINK);
+  });
+
+  it('пока сервер не ответил, сохранённому «ссылки нет» не верим', async () => {
+    let answer!: (book: object) => void;
+    getBook.mockReturnValueOnce(new Promise((ok) => { answer = ok; }));
+    await mount([], 'token-1', cachedClient(null));
+    expect(document.body.textContent).toContain('Пока никого.');
+    expect(document.body.textContent).not.toContain(PRIVATE);
+
+    await act(async () => { answer({ id: 'book-1', share_token: 'token-1' }); await new Promise((r) => setTimeout(r, 0)); });
+    expect(document.body.textContent).toContain(BY_LINK);
+  });
+
+  it('проверить не удалось: приватность не обещана', async () => {
+    getBook.mockRejectedValueOnce(new Error('сбой'));
+    await mount([], null, cachedClient(null));
+    expect(document.body.textContent).toContain('Пока никого.');
+    expect(document.body.textContent).not.toContain(PRIVATE);
+  });
+});
+
 describe('CollaboratorsModal: ссылка для чтения при удалении соавтора', () => {
   const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   const click = async (el: HTMLElement) => { await act(async () => { el.click(); }); await tick(); };
