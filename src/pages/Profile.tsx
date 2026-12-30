@@ -12,6 +12,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { UpgradeModal } from '../components/UpgradeModal';
 import { toUserMessage } from '../lib/errors';
+import { useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 
 const PLAN_LABEL: Record<string, string> = {
   free: 'Free',
@@ -38,6 +39,8 @@ export default function ProfilePage() {
 
   const profileLoaded = profile !== undefined;
   const savedDisplayName = profile?.display_name;
+  const pageRef = useRef<HTMLDivElement>(null);
+  useHoldFocusWhileDisabled(profileLoaded, pageRef);
 
   useEffect(() => {
     if (profileLoaded) {
@@ -170,7 +173,7 @@ export default function ProfilePage() {
 
   return (
     <div className="as profile-page">
-      <div className="profile-wrap">
+      <div ref={pageRef} className="profile-wrap">
         {top}
 
         {error && (

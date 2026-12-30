@@ -257,6 +257,26 @@ describe('Страница /profile (F-2)', () => {
     expect(container!.querySelector('.profile-header-name')!.textContent).toBe('Михаил Булгаков');
   });
 
+  it('сервер отказал: курсор снова в имени, исправлять и повторять можно с клавиатуры', async () => {
+    let refuse!: (e: Error) => void;
+    mockUpdateProfile.mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    renderWithProviders(<ProfilePage />, makeProfile({ display_name: 'Иван Бунин' }));
+    await act(async () => { await new Promise((done) => { setTimeout(done, 40); }); });
+    const input = container!.querySelector('#profile-name') as HTMLInputElement;
+    act(() => { setNativeInputValue(input, 'Михаил Булгаков'); });
+    input.focus();
+    await act(async () => { input.form!.requestSubmit(); });
+    expect(input.disabled).toBe(true);
+    // Браузер снимает фокус с отключённого сам, jsdom — нет.
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    elsewhere.remove();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => { refuse(new Error('internal error')); });
+    await vi.waitFor(() => expect(document.activeElement).toBe(input));
+    expect(input.value).toBe('Михаил Булгаков');
+  });
+
   it('сохранение пустого имени передаёт display_name: null (возврат к фолбэку)', async () => {
     renderWithProviders(<ProfilePage />, makeProfile({ display_name: 'Иван Бунин' }));
 

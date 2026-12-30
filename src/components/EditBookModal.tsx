@@ -109,6 +109,7 @@ export function EditBookModal({
   };
 
   const handleSave = async () => {
+    if (uploadingCover) return; // книга сохранилась бы с прежней обложкой, а новая пропала
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setError('Пожалуйста, укажите название книги');
@@ -318,11 +319,11 @@ export function EditBookModal({
             type="button"
             className="btn btn--primary"
             onClick={handleSave}
-            disabled={saving || !title.trim()}
+            disabled={saving || uploadingCover || !title.trim()}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            {saving && <span className="btn-spinner" />}
-            {saving ? 'Сохраняем…' : 'Сохранить'}
+            {(saving || uploadingCover) && <span className="btn-spinner" />}
+            {uploadingCover ? 'Загружаем обложку…' : saving ? 'Сохраняем…' : 'Сохранить'}
           </button>
         </div>
       </div>

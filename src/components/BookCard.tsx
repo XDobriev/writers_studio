@@ -95,16 +95,13 @@ export function BookCard({ book, defaultAuthor, onEdit, onCreateSequel, sharedRo
               style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: imgLoaded ? 1 : 0, transition: 'opacity 0.25s ease' }}
             />
           )}
-          {hasImage && (
-            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, oklch(0.08 0.01 50 / 0.85) 0%, transparent 55%)' }} />
-          )}
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: 'oklch(0.95 0.008 80 / 0.7)', marginBottom: 6, paddingRight: sharedRole ? 0 : 40 /* трёхстрочное название поднимает жанр к кнопке меню */, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div className={hasImage ? 'book-card__caption book-card__caption--image' : 'book-card__caption'}>
+            <div style={{ font: '500 var(--fs-label) var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', color: hasImage ? 'oklch(0.95 0.008 80 / 0.9)' : 'oklch(0.95 0.008 80 / 0.7)', marginBottom: 6, paddingRight: sharedRole ? 0 : 40 /* трёхстрочное название поднимает жанр к кнопке меню */, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {(b.genres?.length ? b.genres.join(', ') : null) ?? b.genre ?? 'Без жанра'}
             </div>
             <div style={{ font: '600 var(--fs-headline) var(--font-serif)', color: 'oklch(0.97 0.01 80)', letterSpacing: '-0.01em', lineHeight: 1.15, paddingBottom: 2, overflow: 'hidden', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }}>{b.title}</div>
             {authorLabel && (
-              <div style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'oklch(0.97 0.01 80 / 0.6)', marginTop: 6, letterSpacing: '0.06em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{authorLabel}</div>
+              <div style={{ font: '400 var(--fs-meta) var(--font-mono)', color: hasImage ? 'oklch(0.97 0.01 80 / 0.85)' : 'oklch(0.97 0.01 80 / 0.6)', marginTop: 6, letterSpacing: '0.06em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{authorLabel}</div>
             )}
           </div>
         </div>
