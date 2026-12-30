@@ -30,11 +30,24 @@ const SENTENCE_BREAK = /^[.!?…\n«„"“(]/;
 const PAST_VERB = /(?:[аяеиыоу]л(?:а|и|ся|ась|ись)?|[шс][её]л|шла)$/;
 const PATRONYMIC = /(?:[иы]ч|вна|ична|инична)$/;
 const ADJECTIVE = /(?:ный|ский|цкий)$/;
+/** «Симбирской» — прилагательное от «Симбирск», а не падеж слова «Симбирска». */
+const FROM_CITY = /[сц]ко[йю]$/;
 const BEFORE_PLACE = new Set('в во из на под до через близ около'.split(' '));
 const NOT_NAMES = new Set(
   ('бог бога богу боже господь господи господа христос христа христом русский русские россия россии я вы ты он она они мы ' +
     'ваш ваша ваше вашего вашему вас вам вами его ее их им ему ей но да нет и а что как это так ну вот ах эх ох ' +
     'мой моя мне меня глава часть пролог эпилог').split(' '),
+);
+
+/**
+ * Части света, страны и столицы: «спасёт Европу» по соседним словам не отличить от «спасёт Элен».
+ * Это подсказка «похоже на место», а не запрет: на экране есть «это герой». Слова, которые бывают именами и фамилиями, сюда не входят.
+ */
+const GEOGRAPHY = new Map(
+  ('европа азия африка америка австралия франция германия англия австрия италия испания португалия голландия бельгия ' +
+    'швейцария швеция норвегия финляндия польша пруссия турция греция румыния болгария венгрия чехия украина белоруссия ' +
+    'литва латвия эстония сибирь кавказ китай япония египет москва петербург париж')
+    .split(' ').flatMap((place) => nameWordForms(place).map((form) => [form, place] as const)),
 );
 
 interface WordStat {
@@ -44,6 +57,8 @@ interface WordStat {
   inside: number;
   perChapter: number[];
   nearVerb: number;
+  /** Следом слово со строчной, которое слово с заглавной описывает: «Придворный календарь». */
+  describes: number;
   afterPreposition: number;
   /** «На Москву» — место, «посмотрел на Ивана» — нет, поэтому «на» считается отдельно. */
   afterOn: number;
@@ -70,6 +85,8 @@ interface TextStats {
   pairs: Map<string, number>;
 }
 
+const isVerb = (word: string) => /^[а-яё]/.test(word) && PAST_VERB.test(word);
+const capitalized = (word: string) => word[0].toUpperCase() + word.slice(1);
 const bump = (map: Map<string, number>, key: string, by = 1) => map.set(key, (map.get(key) ?? 0) + by);
 const sum = (numbers: readonly number[]) => numbers.reduce((a, b) => a + b, 0);
 
@@ -97,19 +114,25 @@ async function readTexts(chapters: readonly string[], pause: () => Promise<void>
         if (CAPITALIZED.test(token)) {
           let stat = names.get(word);
           if (!stat) {
-            stat = { shown: token, total: 0, inside: 0, perChapter: chapters.map(() => 0), nearVerb: 0, afterPreposition: 0, afterOn: 0, snippet: '' };
+            stat = { shown: token, total: 0, inside: 0, perChapter: chapters.map(() => 0), nearVerb: 0, describes: 0, afterPreposition: 0, afterOn: 0, snippet: '' };
             names.set(word, stat);
           }
           stat.total++;
           stat.perChapter[chapter]++;
           if (!sentenceStart) stat.inside++;
           if (!stat.snippet && !sentenceStart) stat.snippet = snippetAt(text, index, token.length);
-          if ([previous, next].some((w) => /^[а-яё]/.test(w) && PAST_VERB.test(w))) stat.nearVerb++;
+          const verbNext = isVerb(next);
+          const described = !verbNext && /^[а-яё]{4}/.test(next);
+          if (described) stat.describes++;
+          // «Читал Придворный календарь»: действует не Придворный, глагол относится к тому, что он описывает.
+          if (verbNext || (isVerb(previous) && !(described && ADJECTIVE.test(word)))) stat.nearVerb++;
           if (BEFORE_PLACE.has(previous.toLowerCase())) stat.afterPreposition++;
           if (previous.toLowerCase() === 'на') stat.afterOn++;
           if (CAPITALIZED.test(next)) bump(pairs, `${word} ${normalizeName(next)}`);
         } else {
           bump(lowercase, word);
+          // «Серебряный князь вошёл»: действует тот, кого так называют.
+          if (CAPITALIZED.test(previous) && ADJECTIVE.test(previous) && isVerb(next)) names.get(normalizeName(previous))!.nearVerb++;
         }
         sentenceStart = false;
       }
@@ -133,9 +156,13 @@ async function groupForms({ names, lowercase }: TextStats, chapterCount: number,
 
   const queue: { word: string; forms: string[]; total: number }[] = [];
   const measure = (forms: string[]) => sum(forms.map((f) => names.get(f)!.total));
-  for (const word of left) {
+  // «В Москве», «в Москву» без «Москва» в тексте — всё равно одно слово.
+  const unseen = [...left].map((word) => GEOGRAPHY.get(word)).filter((place) => place !== undefined && !names.has(place)) as string[];
+  for (const word of new Set([...left, ...unseen])) {
     await pause();
-    const forms = [...new Set([...nameWordForms(word), ...nameWordForms(word, { surname: true })])].filter((f) => left.has(f));
+    const city = word.endsWith('а') && left.has(word.slice(0, -1));
+    const forms = [...new Set([...nameWordForms(word), ...nameWordForms(word, { surname: true })])]
+      .filter((f) => left.has(f) && !(city && FROM_CITY.test(f)));
     queue.push({ word, forms, total: measure(forms) });
   }
   const byWeight = (a: (typeof queue)[number], b: (typeof queue)[number]) => a.total - b.total || a.forms.length - b.forms.length;
@@ -145,7 +172,7 @@ async function groupForms({ names, lowercase }: TextStats, chapterCount: number,
   while (queue.length) {
     const best = queue.pop()!;
     if (best.total < MIN_COUNT) break;
-    if (!left.has(best.word)) continue;
+    if (names.has(best.word) && !left.has(best.word)) continue;
     const forms = best.forms.filter((f) => left.has(f));
     if (forms.length < best.forms.length) {
       // Часть форм уже забрало другое имя: вес меньше, место в очереди другое.
@@ -161,10 +188,10 @@ async function groupForms({ names, lowercase }: TextStats, chapterCount: number,
     const inside = sum(stats.map((s) => s.inside));
     const nearVerb = sum(stats.map((s) => s.nearVerb));
     if (inside === 0) continue;
-    // «Слушай» почти всегда открывает предложение, «Придворный календарь» — прилагательное: они не склоняются и ничего не делают.
-    if (forms.length === 1 && nearVerb === 0 && (inside / best.total < 0.3 || ADJECTIVE.test(best.word))) continue;
-    groups.push({
-      name: nominative(names.get(best.word)!.shown),
+    // «Слушай» почти всегда открывает предложение, не склоняется и ничего не делает.
+    if (forms.length === 1 && nearVerb === 0 && inside / best.total < 0.3) continue;
+    const group: Group = {
+      name: nominative(names.get(best.word)?.shown ?? capitalized(best.word)),
       also: [],
       forms,
       perChapter: Array.from({ length: chapterCount }, (_, i) => sum(stats.map((s) => s.perChapter[i]))),
@@ -174,7 +201,11 @@ async function groupForms({ names, lowercase }: TextStats, chapterCount: number,
       nearVerb: nearVerb / best.total,
       afterPreposition: sum(stats.map((s) => s.afterPreposition)) / best.total,
       afterOn: sum(stats.map((s) => s.afterOn)) / best.total,
-    });
+    };
+    // «Придворный календарь»: только описывает и ничего не делает.
+    const describes = sum(stats.map((s) => s.describes)) / best.total;
+    if (ADJECTIVE.test(best.word) && nearVerb === 0 && (forms.length === 1 || describes > 0.8) && !isPlace(group)) continue;
+    groups.push(group);
   }
   return groups;
 }
@@ -224,8 +255,19 @@ function joinNames(groups: Group[], pairs: Map<string, number>): Group[] {
   return [...groups.filter((g) => !merged.has(g)), ...extra];
 }
 
-const isPlace = ({ parts, nearVerb, afterPreposition, afterOn }: Group) =>
-  parts === 1 && nearVerb < 0.35 && (afterPreposition > 0.22 || afterPreposition + afterOn > 0.6);
+const isPlace = ({ name, parts, nearVerb, afterPreposition, afterOn }: Group) =>
+  parts === 1 && (GEOGRAPHY.has(normalizeName(name))
+    ? nearVerb < 0.5
+    : nearVerb < 0.35 && (afterPreposition > 0.22 || afterPreposition + afterOn > 0.6));
+
+/** Именительный падеж места, которого в тексте могло не быть: «в Москву» — «Москва», «из Симбирска» — «Симбирск». */
+function placeName({ name, forms }: Group): string {
+  const known = GEOGRAPHY.get(normalizeName(name));
+  if (known) return capitalized(known);
+  // У «Аляски» есть «Аляску» и «Аляски», у «Симбирска» их нет.
+  if (/[сц]ка$/.test(name) && !forms.some((f) => /[сц]к[иу]$/.test(f))) return name.slice(0, -1);
+  return name.replace(/([бвгджзклмнпрстфхцчшщ])у$/, '$1а');
+}
 
 /** Имена по убыванию числа упоминаний, места тоже в списке. Отменённый поиск бросает AbortError. */
 export async function findHeroes(
@@ -249,8 +291,7 @@ export async function findHeroes(
     .slice(0, MAX_FOUND)
     .map((group) => {
       const place = isPlace(group);
-      // После «в» и «на» с окончанием «-у» бывают только слова на «-а»: «Москву» — «Москва».
-      const name = place ? group.name.replace(/([бвгджзклмнпрстфхцчшщ])у$/, '$1а') : group.name;
+      const name = place ? placeName(group) : group.name;
       const { also, perChapter, count, snippet } = group;
       return { key: normalizeName(name), name, also, perChapter, count, snippet, place };
     });
