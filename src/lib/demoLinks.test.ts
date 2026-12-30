@@ -63,6 +63,17 @@ describe('ссылки демо', () => {
     });
   });
 
+  it('незнакомая глава — обычное демо, добавленная посетителем остаётся в адресе', () => {
+    expect(read('chapter=99').chapterId).toBeUndefined();
+    expect(read('chapter=<b>').chapterId).toBeUndefined();
+    const own = crypto.randomUUID();
+    expect(roundtrip(`chapter=${own}`)).toBe(`chapter=${own}`);
+  });
+
+  it('момент истории остаётся в адресе и на вкладке «Профиль»', () => {
+    expect(roundtrip('view=characters&char=iney&at=5')).toBe('view=characters&char=iney&at=5');
+  });
+
   it('метки рекламы переживают переходы между разделами', () => {
     const next = writeDemoTarget(new URLSearchParams('utm_source=dzen&utm_campaign=svyazi&view=map&loc=korna'), { view: 'editor' });
     expect(next.toString()).toBe('utm_source=dzen&utm_campaign=svyazi');

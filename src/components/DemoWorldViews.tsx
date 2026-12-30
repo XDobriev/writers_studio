@@ -31,18 +31,23 @@ interface DemoCharactersViewProps {
   chaptersByCharacter: Map<string, ChapterMeta[]>;
   target: DemoTarget;
   onOpen: (target: DemoTarget, replace?: boolean) => void;
+  /** Нажали на самого героя, а не на вкладку или момент его истории. */
+  onCharacterPress: (charId: string) => void;
   onOpenChapter: (chapterId: string) => void;
 }
 
 export function DemoCharactersView({
-  characters, relationships, events, chapters, chaptersByCharacter, target, onOpen, onOpenChapter,
+  characters, relationships, events, chapters, chaptersByCharacter, target, onOpen, onCharacterPress, onOpenChapter,
 }: DemoCharactersViewProps) {
   const active = characters.find((c) => c.id === target.charId) ?? characters[0];
   const activeTab = target.tab ?? 'info';
   const relationsCount = relationships.filter((r) => r.char_a_id === active.id || r.char_b_id === active.id).length;
   const mentionedChapters = chaptersByCharacter.get(active.id) ?? [];
   // Момент истории остаётся прежним, а открытая история относится к паре, поэтому у другого героя закрыта.
-  const onSelectChar = (charId: string) => onOpen({ view: 'characters', charId, tab: activeTab, at: target.at });
+  const onSelectChar = (charId: string) => {
+    onCharacterPress(charId);
+    onOpen({ view: 'characters', charId, tab: activeTab, at: target.at });
+  };
   const onSelectTab = (tab: 'info' | 'relationships') => onOpen({ view: 'characters', charId: active.id, tab, at: target.at });
 
   return (

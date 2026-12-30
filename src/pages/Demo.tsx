@@ -86,15 +86,21 @@ export default function Demo() {
   // Из других разделов возвращаемся к той, что была открыта последней.
   const lastChapterId = useRef<string | undefined>(undefined);
   if (activeView === 'editor') lastChapterId.current = target.chapterId;
-  const activeChapter = chapters.find((c) => c.id === lastChapterId.current) ?? chapters[0] ?? null;
+  // Без номера в адресе — первая глава учебной книги, даже если карточки на доске переставлены.
+  const activeChapter = chapters.find((c) => c.id === (lastChapterId.current ?? DEMO_CHAPTERS[0].id)) ?? chapters[0] ?? null;
   const activeId = activeChapter?.id ?? '';
   const activeContent = contentMap[activeId] ?? '';
 
+  // Куда уже идём: пока тяжёлый раздел рисуется, searchParams ещё прежние, и второе нажатие подряд терялось.
+  const asked = useRef(searchParams.toString());
+  useEffect(() => { asked.current = searchParams.toString(); }, [searchParams]);
   const openTarget = useCallback((next: DemoTarget, replace = false) => {
     setOpenedByKeyboard(null);
     const params = writeDemoTarget(searchParams, next);
     // Тот же адрес не добавляет шаг в историю: «Назад» иначе не сработала бы с первого раза.
-    if (params.toString() !== searchParams.toString()) setSearchParams(params, { replace });
+    if (params.toString() === asked.current) return;
+    asked.current = params.toString();
+    setSearchParams(params, { replace });
   }, [searchParams, setSearchParams]);
   const openChapter = useCallback((chapterId?: string) => openTarget({ view: 'editor', chapterId }), [openTarget]);
 
@@ -105,7 +111,8 @@ export default function Demo() {
     ? [...document.querySelectorAll<HTMLElement>('.demo-guide button')].find((b) => b.getClientRects().length > 0) ?? null
     : document.querySelector<HTMLElement>('.demo-banner__guide')));
   // Первый шаг: имя в тексте подсвечено и стоит на виду, пока на него не нажали.
-  const [spot, setSpot] = useState<'mouse' | 'keyboard' | null>(null);
+  // Объект, а не строка: повторное нажатие на подсказку снова подводит к имени.
+  const [spot, setSpot] = useState<{ byKeyboard: boolean } | null>(null);
   const characterOpened = useCallback(() => {
     setSpot(null);
     completeStep('character');
@@ -119,7 +126,7 @@ export default function Demo() {
     startDemoVisit(target);
     entered.current = target;
     featuresOf(target).forEach(trackDemoFeature);
-    if (target.relationId) completeStep('relations');
+    if (target.relationId === INEY_AND_LETO) completeStep('relations');
     if (target.locId === KORNA) completeStep('map');
   }, [target, completeStep]);
   // Пройденное до этого посещения событием не считается.
@@ -132,6 +139,7 @@ export default function Demo() {
 
   // Только первая глава: в остальных подсветились бы и другие герои.
   const spotOn = spot !== null && activeView === 'editor' && !target.chapterId;
+  const openSectionRef = useRef<(path: string) => void>(() => {});
   useEffect(() => {
     if (!spotOn) return;
     let tries = 0;
@@ -140,14 +148,19 @@ export default function Demo() {
       if (!name && ++tries < 30) return; // редактор ещё открывается
       window.clearInterval(timer);
       name?.scrollIntoView({ block: 'center' });
+      if (!spot?.byKeyboard) return;
       // На имя в тексте с клавиатуры не нажать: то же досье открывает герой в списке справа.
-      if (spot === 'keyboard') document.querySelector<HTMLElement>(`[data-member-id="${INEY}"]`)?.focus();
+      const member = document.querySelector<HTMLElement>(`[data-member-id="${INEY}"]`);
+      if (member) { member.focus(); return; }
+      // Списка рядом с текстом нет (узкий экран, панель скрыта): открываем само досье, и только один раз.
+      setSpot(null);
+      openSectionRef.current(`/books/${DEMO_BOOK_ID}/characters?char=${INEY}`);
     }, 100);
     return () => window.clearInterval(timer);
   }, [spotOn, spot]);
   const runStep = (step: GuideStep, byKeyboard: boolean) => {
     trackDemoGuide('start');
-    setSpot(step === 'character' ? (byKeyboard ? 'keyboard' : 'mouse') : null);
+    setSpot(step === 'character' ? { byKeyboard } : null);
     if (step === 'character') openTarget({ view: 'editor' });
     else if (step === 'map') openTarget({ view: 'map' });
     // С третьей главы: здесь отношения меняются в первый раз.
@@ -243,6 +256,7 @@ export default function Demo() {
     setSection(closedSection(path ?? ''));
     setShowSectionAccess(true);
   }, [bookLink, openTarget, completeStep]);
+  useEffect(() => { openSectionRef.current = openSection; }, [openSection]);
 
   const noteActions = useMemo<DemoNoteActions>(() => ({
     add: ({ kind, text, label, chapterId }) => {
@@ -330,7 +344,7 @@ export default function Demo() {
 
   // Вебвизор не видит того, что посетитель набрал: сюда вставляют отрывки своих рукописей. Открыты ему только
   // разделы без полей ввода и пока ничего не изменено: набранное попадает и в них (названия глав, «Где встречается»).
-  const recordable = !['editor', 'structure'].includes(activeView)
+  const recordable = !['editor', 'structure', 'encyclopedia'].includes(activeView)
     && chapters === DEMO_CHAPTERS && contentMap === DEMO_CONTENT && notes === DEMO_NOTES;
   const outlineChanged = activeView === 'structure' && !sameOutline(chapters, restoredChapters(chapters));
 
@@ -366,11 +380,9 @@ export default function Demo() {
               chapters={chapters}
               chaptersByCharacter={chaptersByCharacter}
               target={target}
-              onOpen={(next) => {
-                // Та же «Иней Ворон», что в подсказке, только кнопкой в этом разделе.
-                if (next.charId === INEY) completeStep('character');
-                openTarget(next);
-              }}
+              onOpen={openTarget}
+              // Та же «Иней Ворон», что в подсказке, только кнопкой в этом разделе.
+              onCharacterPress={(id) => { if (id === INEY) completeStep('character'); }}
               onOpenChapter={openChapterFromWorld}
             />
           ) : activeView === 'map' ? (

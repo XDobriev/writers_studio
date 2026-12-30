@@ -250,6 +250,7 @@ describe('карточка героя в демо', () => {
     chaptersByCharacter: new Map(),
     target: { view: 'characters', charId: characters[0].id, tab: 'info' },
     onOpen: vi.fn(),
+    onCharacterPress: vi.fn(),
     onOpenChapter: vi.fn(),
     ...patch,
   });

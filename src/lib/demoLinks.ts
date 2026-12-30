@@ -49,7 +49,8 @@ const partnerOf = (relationId: string | null | undefined, charId: string | undef
   return rel.char_a_id === charId ? rel.char_b_id : rel.char_a_id;
 };
 
-/** Учебная глава — номером, добавленная посетителем — своим id: после перезагрузки её всё равно нет. */
+/** Учебная глава — номером, добавленная посетителем — своим id: после перезагрузки её всё равно нет. Прочее — не глава. */
+const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 function chapterParam(id: string): string {
   const i = DEMO_CHAPTERS.findIndex((c) => c.id === id);
   return i < 0 ? id : String(NOVEL.chapters[i].num);
@@ -57,7 +58,8 @@ function chapterParam(id: string): string {
 const chapterId = (value: string | null): string | undefined => {
   if (!value) return undefined;
   const i = NOVEL.chapters.findIndex((c) => String(c.num) === value);
-  return i < 0 ? value : DEMO_CHAPTERS[i].id;
+  if (i >= 0) return DEMO_CHAPTERS[i].id;
+  return UUID.test(value) || DEMO_CHAPTERS.some((c) => c.id === value) ? value : undefined;
 };
 
 /** Что открыть по адресу. Незнакомый раздел — обычный редактор, незнакомый герой или место — раздел без них. */
@@ -95,9 +97,10 @@ export function writeDemoTarget(current: URLSearchParams, target: DemoTarget): U
       break;
     case 'characters': {
       put('char', nameFor(HEROES, DEMO_CHARACTERS, target.charId));
-      if (target.tab !== 'relationships') break;
-      next.set('tab', 'relationships');
-      put('pair', nameFor(HEROES, DEMO_CHARACTERS, partnerOf(target.relationId, target.charId)));
+      if (target.tab === 'relationships') {
+        next.set('tab', 'relationships');
+        put('pair', nameFor(HEROES, DEMO_CHARACTERS, partnerOf(target.relationId, target.charId)));
+      }
       put('at', target.at && (target.at === 'baseline' ? target.at : chapterParam(target.at)));
       break;
     }

@@ -30,6 +30,13 @@ vi.mock('../components/EditorHybrid', async () => {
     },
   };
 });
+// Перетаскивание проверяет e2e: здесь нужен только новый порядок глав.
+vi.mock('../components/DemoBookViews', async (original) => ({
+  ...(await original<typeof import('../components/DemoBookViews')>()),
+  DemoStructureView: ({ chapters, onReorder }: { chapters: unknown[]; onReorder: (next: unknown[]) => void }) => (
+    <button id="reverse" onClick={() => onReorder([...chapters].reverse())}>Порядок</button>
+  ),
+}));
 
 import Demo from './Demo';
 
@@ -90,6 +97,28 @@ describe('знакомство с демо', () => {
     await eventually(() => expect(count()).toBe('1 из 3'));
   });
 
+  it('шаг засчитан только за своё действие: вкладка, глава и чужая пара его не закрывают', async () => {
+    sessionStorage.setItem('demo_guide_visit', 'open');
+    await open('/demo?view=characters&char=iney');
+    await eventually(() => expect($('#demo-char-tab-relationships')).not.toBeNull());
+    await click($('#demo-char-tab-relationships'));
+    await act(() => router.navigate('/demo?view=characters&char=iney&pair=sten'));
+    expect(count()).toBe('0 из 3');
+    await click([...host.querySelectorAll<HTMLElement>('nav button, [role="navigation"] button')].find((b) => b.textContent?.includes('Иней Ворон'))!);
+    expect(count()).toBe('1 из 3');
+  });
+
+  it('с клавиатуры без списка героев открывает карточку, а возврат к тексту остаётся в тексте', async () => {
+    await open();
+    await click($('.demo-guide__step')); // click() без счётчика, как Enter
+    await eventually(() => expect(router.state.location.search).toBe('?view=characters&char=iney'));
+    expect(count()).toBe('1 из 3');
+    await act(() => router.navigate(-1));
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    expect(router.state.location.search).toBe('');
+    expect($('.tiptap')).not.toBeNull();
+  });
+
   it('после трёх шагов предлагает свою книгу двумя путями', async () => {
     localStorage.setItem('demo_guide_done', '["character","map"]');
     sessionStorage.setItem('demo_guide_visit', 'open');
@@ -137,6 +166,51 @@ describe('адрес и данные демо', () => {
     await eventually(() => expect($('.tiptap')).not.toBeNull());
   });
 
+  it('первая глава открывается и после перестановки', async () => {
+    await open('/demo?view=structure');
+    await eventually(() => expect($('#reverse')).not.toBeNull());
+    await click($('#reverse'));
+    await act(() => router.navigate('/demo'));
+    await eventually(() => expect($('h1')?.textContent).toBe('Город, которого нет'));
+  });
+
+  it('два раздела нажаты подряд, пока первый ещё рисуется, — открыт второй', async () => {
+    await open('/demo?view=timeline');
+    const link = (name: string) => [...host.querySelectorAll('a')].find((a) => a.textContent?.includes(name))!;
+    await eventually(() => expect(link('Манускрипт')).toBeTruthy());
+    await act(async () => { link('Манускрипт').click(); link('Хронология').click(); });
+    expect(router.state.location.search).toBe('?view=timeline');
+    expect($('main')).not.toBeNull();
+  });
+
+  it('смена момента истории не добавляет шаг «Назад» и переживает вкладку «Профиль»', async () => {
+    await open('/demo?view=timeline');
+    await act(() => router.navigate('/demo?view=characters&char=iney&pair=leto&at=3'));
+    await eventually(() => expect($('#rel-moment-trigger')).not.toBeNull());
+    await click($('#rel-moment-trigger'));
+    await click([...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.includes('Снег и колокол'))!);
+    expect(router.state.location.search).toContain('at=6');
+    await click($('#demo-char-tab-info'));
+    await click($('#demo-char-tab-relationships'));
+    expect(router.state.location.search).toContain('at=6');
+    await act(() => router.navigate(-3));
+    expect(router.state.location.search).toBe('?view=timeline');
+  });
+
+  it('карта следует за адресом: «Назад» и «Вперёд» меняют выбранное место', async () => {
+    const card = () => host.querySelector('[data-loc-list-id][aria-pressed="true"], [data-loc-list-id][aria-current]')?.textContent ?? '';
+    await open('/demo?view=map&loc=korna');
+    await eventually(() => expect(card()).toContain('Корна'));
+    await act(() => router.navigate('/demo?view=map&loc=tereya'));
+    expect(card()).toContain('Терея');
+    await act(() => router.navigate(-1));
+    expect(card()).toContain('Корна');
+    expect(router.state.location.search).toBe('?view=map&loc=korna');
+    await act(() => router.navigate('/demo?view=map'));
+    expect(card()).toBe('');
+    expect(router.state.location.search).toBe('?view=map');
+  });
+
   it('заметка посетителя появляется в списке и живёт только в памяти страницы', async () => {
     await open();
     await click($('#add-note'));
@@ -159,6 +233,18 @@ describe('адрес и данные демо', () => {
     await act(() => router.navigate('/demo?view=timeline'));
     await eventually(() => expect($('main')).not.toBeNull());
     expect(hidden()).toBe(true);
+  });
+
+  it('раздел, где есть куда печатать, закрыт от Вебвизора и до правок', async () => {
+    const typing = 'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"])';
+    for (const view of ['characters', 'characters&char=iney&pair=leto', 'map&loc=korna', 'timeline', 'encyclopedia']) {
+      await open(`/demo?view=${view}`);
+      await eventually(() => expect($('main')).not.toBeNull());
+      for (const field of host.querySelectorAll(typing)) expect(field.closest('.ym-hide-content.ym-disable-keys'), view).not.toBeNull();
+      if (view === 'encyclopedia') expect($(typing)).not.toBeNull(); // поиск по статьям
+      await close();
+    }
+    await open();
   });
 
   it('закрытый раздел объясняет себя и не уводит со страницы', async () => {

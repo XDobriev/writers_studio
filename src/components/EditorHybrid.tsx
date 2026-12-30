@@ -946,7 +946,7 @@ export function EditorHybrid({
           <StatusBar
             words={activeDraft ? activeDraft.words : (shownWords ?? activeChapter?.words ?? 0)}
             chars={(activeDraft ? activeDraftReady : activeContentReady) ? countChars(activeDraft ? activeDraft.content : activeContent) : undefined}
-            statusLabel={saveStatusLabel(saveState, savedAt, undefined, online)}
+            statusLabel={demo ? 'Демо не сохраняется' : saveStatusLabel(saveState, savedAt, undefined, online)}
             saveState={isQuietOffline(saveState, online) ? 'offline' : saveState}
             todayWords={writingStats.pending ? null : writingStats.todayWords}
             goalWords={book?.daily_goal ?? 1000}

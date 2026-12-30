@@ -186,6 +186,8 @@ export function WorldMap({
   const onSelectionRef = useRef(onSelectionChange);
   onSelectionRef.current = onSelectionChange;
   useEffect(() => { onSelectionRef.current?.(selectedId); }, [selectedId]);
+  // В демо место живёт в адресе: «Назад» и повторный вход в раздел меняют его при открытой карте.
+  useEffect(() => { if (readOnly) setSelectedId(initialSelectedId ?? null); }, [readOnly, initialSelectedId]);
   const [selectedConnId, setSelectedConnId] = useState<string | null>(null);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
   const [dragPinPos, setDragPinPos] = useState<{ id: string; x: number; y: number } | null>(null);

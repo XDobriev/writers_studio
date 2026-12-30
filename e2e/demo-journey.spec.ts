@@ -67,6 +67,18 @@ test('the guide closes for good and reopens by keyboard', async ({ page }) => {
   await expect(guide(page)).toContainText('1 из 3');
 });
 
+test('phone: the editor says that nothing is saved, the keyboard step opens the hero', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/demo');
+  const note = page.locator('.status').getByText('Демо не сохраняется');
+  await expect(note).toBeInViewport({ ratio: 1 });
+  expect(await page.locator('.status').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  // Списка героев рядом с текстом на телефоне нет: шаг открывает само досье.
+  await guide(page).getByRole('button', { name: 'Нажмите на имя Иней Ворон' }).press('Enter');
+  await expect(page).toHaveURL(/view=characters&char=iney/);
+  await expect(guide(page)).toContainText('1 из 3');
+});
+
 test('phone: every section is one tap away and Back returns to the text', async ({ page }) => {
   await phone(page);
   await page.goto('/demo');
@@ -121,6 +133,11 @@ test('the board reorders by keyboard and goes back to its first state', async ({
   const reset = page.getByRole('button', { name: 'Вернуть исходный вид' });
   await expect(reset).toBeVisible();
   expect(await titles()).not.toEqual(before);
+  // Первая глава книги открывается, хотя на доске она уже не первая.
+  await page.locator('.demo-shell nav').getByText('Город, которого нет').first().click();
+  await expect(page.locator('.tiptap')).toContainText('Корн');
+  await expect(page.getByRole('textbox', { name: 'Название главы' }).or(page.locator('h1')).first()).toContainText('Город, которого нет');
+  await page.goBack();
   await reset.click();
   await expect(reset).toBeHidden();
   expect(await titles()).toEqual(before);
