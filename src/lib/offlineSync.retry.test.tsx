@@ -7,7 +7,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Повтор отправки outbox, когда fetch оборвался, а navigator.onLine === true:
 // события `online` не будет, поэтому повтор обязан прийти по таймеру.
-const { updateNote, reorderNotes } = vi.hoisted(() => ({ updateNote: vi.fn(), reorderNotes: vi.fn() }));
+const { updateNote, reorderNotes, sendChapterPatch, sendDraftPatch } = vi.hoisted(() => ({
+  updateNote: vi.fn(), reorderNotes: vi.fn(), sendChapterPatch: vi.fn(), sendDraftPatch: vi.fn(),
+}));
 vi.mock('./supabase', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } },
 }));
@@ -15,10 +17,11 @@ vi.mock('./auth', () => ({
   useAuth: () => ({ session: { user: { id: 'u1' }, access_token: 't' }, isOfflineSession: false }),
 }));
 vi.mock('./notes', () => ({ createNote: vi.fn(), updateNote, deleteNote: vi.fn(), reorderNotes }));
+vi.mock('./chapterSync', async (original) => ({ ...await original<object>(), sendChapterPatch, sendDraftPatch }));
 
 import { NETWORK_RETRY_MIN_MS, useGlobalOfflineSync } from './offlineSync';
 import { clearOfflineStore, listOutboxItems } from './offlineStore';
-import { offlineNotes } from './offlineEntities';
+import { offlineChapters, offlineDrafts, offlineNotes } from './offlineEntities';
 
 const fetchFailed = () => Object.assign(new Error('[notes] TypeError: Failed to fetch'), { code: '' });
 const rlsError = () => Object.assign(new Error('row-level security'), { code: '42501' });
@@ -42,6 +45,8 @@ beforeEach(async () => {
   await clearOfflineStore();
   updateNote.mockReset();
   reorderNotes.mockReset();
+  sendChapterPatch.mockReset();
+  sendDraftPatch.mockReset();
 });
 
 afterEach(() => {
@@ -102,5 +107,35 @@ describe('useGlobalOfflineSync: повтор после сбоя сети', () =
     expect(updateNote).toHaveBeenCalledTimes(2);
     await act(async () => { await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MIN_MS); });
     expect(updateNote).toHaveBeenCalledTimes(3);
+  });
+});
+
+// Между чтением и записью updated_at сдвинула чужая или прощальная (keepalive) запись: сервер ответил,
+// сбоя нет, а правка осталась в очереди. Без таймера она ждала бы следующей правки, и экспорт отказывал.
+describe('useGlobalOfflineSync: текст успели изменить, пока он отправлялся', () => {
+  const patch = { content: '<p>Правка</p>', words: 1 };
+  const row = { id: 'x1', updated_at: '2026-12-30T10:00:00Z' };
+
+  it.each([
+    ['глава', sendChapterPatch, () => offlineChapters.queueUpdate('b1', 'x1', { patch, baseUpdatedAt: 't0' }), { status: 'saved', meta: row, conflict: false }],
+    ['свободная сцена', sendDraftPatch, () => offlineDrafts.queueUpdate('b1', 'x1', { patch, baseUpdatedAt: 't0' }), { status: 'saved', scene: row, copy: null }],
+  ])('%s: первый повтор сразу', async (_name, send, queue, saved) => {
+    await queue();
+    send.mockResolvedValueOnce({ status: 'unsaved' }).mockResolvedValue(saved);
+    mountSync();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await listOutboxItems('b1')).toHaveLength(0);
+  });
+
+  it('сервер каждый раз отвечает «не записано» — дальше паузы растут, а не запросы подряд', async () => {
+    await offlineChapters.queueUpdate('b1', 'x1', { patch, baseUpdatedAt: 't0' });
+    sendChapterPatch.mockResolvedValue({ status: 'unsaved' });
+    mountSync();
+    await act(async () => { await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MIN_MS); });
+    expect(sendChapterPatch).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MIN_MS * 2 + 1_000); });
+    expect(sendChapterPatch).toHaveBeenCalledTimes(3);
+    expect(await listOutboxItems('b1')).toHaveLength(1);
   });
 });
