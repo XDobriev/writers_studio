@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { startStand } from './supabase-start.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const keep = process.argv.includes('--keep');
@@ -68,9 +69,15 @@ if (dup.length) fail(`повторяются номера миграций: ${[.
 
 supabase('stop', '--no-backup');
 const excluded = 'studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,realtime';
-let start = supabase('start', '-x', excluded);
-// Контейнер storage иногда не успевает стать healthy с первого раза.
-if (!start.ok && /unhealthy/.test(start.out)) start = supabase('start', '-x', excluded);
+const start = startStand({
+  start: (registry) => {
+    if (registry) process.env.SUPABASE_INTERNAL_IMAGE_REGISTRY = registry;
+    else delete process.env.SUPABASE_INTERNAL_IMAGE_REGISTRY;
+    return supabase('start', '-x', excluded);
+  },
+  stop: () => supabase('stop', '--no-backup'),
+  wait: () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60_000),
+});
 if (!start.ok) fail('миграции не применились с нуля', start.out);
 console.log(`✓ применено миграций: ${migrations.length}`);
 
