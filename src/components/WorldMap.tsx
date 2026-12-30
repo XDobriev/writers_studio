@@ -52,6 +52,8 @@ interface WorldMapProps {
   onOpenChapter?: (chapterId: string) => void;
   /** Локация, выбранная при открытии (из ссылки редактора). */
   initialSelectedId?: string | null;
+  /** Какое место открыто: демо держит его в адресе. */
+  onSelectionChange?: (locId: string | null) => void;
   /** Режим чтения (демо): панорамирование, масштаб и просмотр описаний без редактирования. */
   readOnly?: boolean;
   /** Слой поверх холста (без списка локаций). Свой интерактив обязан гасить pointerdown. */
@@ -162,7 +164,7 @@ export function WorldMap({
   onCreateConnection, onDeleteConnection, onUpdateConnection,
   stamps,
   onCreateStamp, onUpdateStamp, onDeleteStamp,
-  chaptersByLocation, onOpenChapter, initialSelectedId,
+  chaptersByLocation, onOpenChapter, initialSelectedId, onSelectionChange,
   readOnly = false,
   children,
 }: WorldMapProps) {
@@ -181,6 +183,9 @@ export function WorldMap({
 
   // ── Selection state ──────────────────────────────────────────────────────
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null);
+  const onSelectionRef = useRef(onSelectionChange);
+  onSelectionRef.current = onSelectionChange;
+  useEffect(() => { onSelectionRef.current?.(selectedId); }, [selectedId]);
   const [selectedConnId, setSelectedConnId] = useState<string | null>(null);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
   const [dragPinPos, setDragPinPos] = useState<{ id: string; x: number; y: number } | null>(null);

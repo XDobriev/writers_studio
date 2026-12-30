@@ -39,7 +39,7 @@ describe('ряды кнопок-меток на телефоне', () => {
 
   it('доска и заметки: синопсис нажимается всем полем, ссылка на главу 40 px (снизу начинается текст заметки)', () => {
     expect(css).toMatch(/\.cork-card__synopsis \{ min-height: 64px;/);
-    expect(readFileSync('src/pages/Corkboard.tsx', 'utf8')).toContain('className="cork-card__synopsis"');
+    expect(readFileSync('src/components/CorkCard.tsx', 'utf8')).toContain('className="cork-card__synopsis"');
     expect(css).toMatch(/@media \(hover: none\) \{[^@]*\.note-card__chapter \{ padding: 14px 0; margin: -14px 0; \}/);
     // Длинная подпись типа не вытесняет главу: обе колонки сжимаются, справа место под ручку.
     expect(css).toMatch(/\.note-card__head \{[^}]*grid-template-columns: minmax\(0, auto\) minmax\(0, auto\)/);
