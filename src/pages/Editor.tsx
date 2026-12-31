@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useParams, Navigate } from 'react-router-dom';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -14,6 +14,7 @@ import { useChaptersChecked } from '../lib/useAwaitedChapter';
 import { SaveNotice, UnsavedBanner } from '../components/SaveStatusBanners';
 import { SearchJumpContext } from '../lib/searchJump';
 import { useIncomingSearchJump } from '../lib/useIncomingSearchJump';
+import { createWritingSession, WritingPlaceContext } from '../lib/useWritingPlace';
 import { useIncomingNewChapter } from '../lib/newChapterFocus';
 import { clearImportNotice, readImportNotice } from '../lib/importNotice';
 import { failedToLoad, toUserMessage } from '../lib/errors';
@@ -29,6 +30,12 @@ export default function Editor() {
   const { data: book, error: bookError } = useBook(bookId);
   const chaptersQuery = useChapters(bookId);
   const { data: chapters, error: chaptersError } = chaptersQuery;
+  const chaptersRef = useRef(chapters);
+  chaptersRef.current = chapters;
+  const writingSession = useMemo(
+    () => (bookId ? createWritingSession(bookId, () => Object.fromEntries((chaptersRef.current ?? []).map((c) => [c.id, c.words]))) : null),
+    [bookId],
+  );
   const chaptersChecked = useChaptersChecked(chaptersQuery, bookId);
   const draftsQuery = useDraftScenes(bookId);
   const { data: draftScenes = [], isSuccess: draftsLoaded } = draftsQuery;
@@ -104,6 +111,7 @@ export default function Editor() {
   return (
     <div style={{ height: 'calc(100dvh - var(--cookie-banner-space, 0px))', overflow: 'hidden', position: 'relative' }}>
       <SearchJumpContext.Provider value={searchJump.value}>
+      <WritingPlaceContext.Provider value={writingSession}>
       <EditorHybrid
         defaultMode="studio"
         book={book}
@@ -155,6 +163,7 @@ export default function Editor() {
         versionToast={versionToast}
         openedByKeyboard={newChapterId}
       />
+      </WritingPlaceContext.Provider>
       </SearchJumpContext.Provider>
     </div>
   );

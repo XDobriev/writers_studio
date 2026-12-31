@@ -27,6 +27,7 @@ import { longTextOf, mergeSeen, type SeenText } from './longText';
 import { containsWhole } from './textContainment';
 import { countWords } from './textCount';
 import { newClientUuid } from './uuid';
+import { forgetAllWritingPlaces, forgetWritingPlace } from './writingPlace';
 
 const DB_NAME = 'avtorstudio-offline';
 const DB_VERSION = 1;
@@ -1781,6 +1782,7 @@ async function clearStoresRaw(): Promise<void> {
   memoryOnlyKeys.clear();
   setWriteFailed(false);
   clearAllDrafts();
+  forgetAllWritingPlaces();
   forgetSpellcheckChoice();
   try { localStorage.removeItem('REACT_QUERY_OFFLINE_CACHE'); } catch { /* noop */ }
   const db = await openDb();
@@ -2099,6 +2101,7 @@ export async function forgetBookOnDevice(bookId: string, chapterIds: readonly st
   for (const edit of listKeptEdits()) if (edit.bookId === bookId) forgetKeptEdit(edit.kind, edit.entityId);
   for (const del of listKeptDeletes()) if (del.bookId === bookId) forgetKeptDelete(del.kind, del.entityId);
   for (const text of listLostTexts()) if (text.bookId === bookId) forgetLostText(text.key);
+  forgetWritingPlace(bookId);
   await Promise.all([
     ...items.map((i) => removeOutboxItem(i.id)),
     ...cached.map((c) => deleteCachedChapterContent(c.id)),

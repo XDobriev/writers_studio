@@ -34,6 +34,8 @@ import { SearchHighlight } from '../extensions/SearchHighlight';
 import { SmartQuotes } from '../extensions/SmartQuotes';
 import { parseSceneText } from '../lib/pasteScenes';
 import { useSearchJump } from '../lib/useSearchJump';
+import { useWritingPlace } from '../lib/useWritingPlace';
+import { clickIntoText } from '../lib/clickIntoText';
 import { editorSchemaExtensions } from '../lib/editorSchema';
 import { stripSoftHyphensFromHtml, stripSoftHyphensFromText } from '../lib/softHyphens';
 import { keepSpaces, loosenSpaces } from '../lib/keepSpaces';
@@ -218,6 +220,7 @@ export function RichEditor({
       // ProseMirror помечает Escape обработанным, и страница не выходила из «Фокуса», пока курсор в тексте (B-55).
       handleDOMEvents: {
         keydown: (_view, event) => event.key === 'Escape' && !event.isComposing,
+        mousedown: clickIntoText,
       },
     },
     onUpdate: ({ editor, transaction }) => {
@@ -285,6 +288,7 @@ export function RichEditor({
   const [seededEditor, setSeededEditor] = useState<Editor | null>(null);
   useEffect(() => { seededRef.current = false; }, [editor]);
   useEffect(() => { if (!contentReady) seededRef.current = false; }, [contentReady]);
+  const restorePlace = useWritingPlace(editor, seededEditor);
   const onSeedRef = useRef(onSeed);
   onSeedRef.current = onSeed;
 
@@ -309,9 +313,10 @@ export function RichEditor({
       const decos = findCharacterDecorations(editor.state.doc, charsRef.current);
       editor.view.dispatch(editor.state.tr.setMeta(CHARACTER_HIGHLIGHT_KEY, decos));
     }
+    restorePlace(editor);
     onSeedRef.current?.();
     setSeededEditor(editor);
-  }, [editor, value, contentReady, highlightCharacters]);
+  }, [editor, value, contentReady, highlightCharacters, restorePlace]);
 
   useSearchJump(editor, seededEditor, contentKey);
 

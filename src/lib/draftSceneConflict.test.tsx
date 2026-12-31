@@ -32,6 +32,9 @@ const server = vi.hoisted(() => ({
   failDeletes: 0,
   /** Перенос сцены выполнен, а ответ до клиента не дошёл. */
   lostMoveResponses: 0,
+  /** Запрос на перенос не дошёл до сервера. */
+  droppedMoves: 0,
+  failSelects: 0,
   /** Что триггер положил бы в корзину: строки глав в момент удаления. */
   trash: [] as Record<string, unknown>[],
   /** Разовое событие «посреди запроса к таблице»: что происходит, пока он идёт. */
@@ -70,6 +73,10 @@ function query(table: 'draft_scenes' | 'chapters' | 'books', op: 'update' | 'sel
       const row: Row = { ...patch, id, created_at: now, updated_at: now };
       store.set(id, row);
       return Promise.resolve({ data: { ...row }, error: null });
+    }
+    if (op === 'select' && table === 'draft_scenes' && server.failSelects > 0) {
+      server.failSelects -= 1;
+      return Promise.resolve({ data: null, error: { code: '', message: 'TypeError: Failed to fetch' } });
     }
     const found = [...store.values()].filter((r) => filters.every(([c, v]) => r[c] === v));
     if (op === 'delete' && server.failDeletes > 0) {
@@ -115,6 +122,10 @@ function moveScene(name: string, args: Row): { data: Row | null; error: { code: 
   if (during?.table === 'rpc') {
     server.during = null;
     during.run();
+  }
+  if (server.droppedMoves > 0) {
+    server.droppedMoves -= 1;
+    return { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } };
   }
   const scene = rows().get(args.p_scene_id as string);
   if (!scene || scene.updated_at !== args.p_scene_updated_at) return { data: null, error: null };
@@ -252,6 +263,8 @@ beforeEach(async () => {
   server.trash.length = 0;
   server.lostDeleteResponses = 0;
   server.lostMoveResponses = 0;
+  server.droppedMoves = 0;
+  server.failSelects = 0;
   server.failDeletes = 0;
   server.slowUpdate = null;
   setError.mockClear();
@@ -549,26 +562,57 @@ describe('свободная сцена: правка во время перен
 });
 
 describe('свободная сцена: ответ о переносе потерялся (B-75)', () => {
-  beforeEach(() => { server.lostMoveResponses = 1; });
+  const addChapter = () => server.tables.chapters.set('c1', { id: 'c1', book_id: 'b1', content: '<p>Глава</p>', words: 1, updated_at: bump() });
+  const insert = () => act(async () => { await mutations.insertDraftToChapter('s1', 'c1', 'end'); });
+  const convert = () => act(async () => { await mutations.convertDraftToChapter('s1', { mode: 'end' }); });
+  /** Связь пропала вместе с ответом: проверить, на месте ли сцена, тоже не вышло. */
+  const linkStaysDown = () => { server.during = { table: 'rpc', op: '', run: () => { server.failSelects = 1; } }; };
 
-  it('повтор вставки не дублирует текст и говорит, что сцена уже перенесена', async () => {
-    server.tables.chapters.set('c1', { id: 'c1', book_id: 'b1', content: '<p>Глава</p>', words: 1, updated_at: bump() });
+  it.each([['вставка', insert], ['превращение', convert]])(
+    '%s: связь сразу вернулась — сказано, что сцена уже в книге, а не «повторите»', async (_name, move) => {
+      server.lostMoveResponses = 1;
+      addChapter();
+      loadScenes();
+      mount();
+      await move();
+
+      expect(scenes()).toEqual([]);
+      expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/скорее всего, она уже в книге/), 'structure');
+    });
+
+  it('запрос не дошёл: сцена на месте, автора просят повторить', async () => {
+    server.droppedMoves = 1;
+    addChapter();
     loadScenes();
     mount();
-    await act(async () => { await mutations.insertDraftToChapter('s1', 'c1', 'end'); });
+    await insert();
+
+    expect(contents()).toEqual([LAPTOP]);
+    expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/Нет соединения/), 'structure');
+  });
+
+  it('повтор вставки не дублирует текст и говорит, что сцена уже перенесена', async () => {
+    server.lostMoveResponses = 1;
+    linkStaysDown();
+    addChapter();
+    loadScenes();
+    mount();
+    await insert();
     expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/Нет соединения/), 'structure');
 
-    await act(async () => { await mutations.insertDraftToChapter('s1', 'c1', 'end'); });
+    await insert();
 
     expect(server.tables.chapters.get('c1')!.content).toBe(`<p>Глава</p>${LAPTOP}`);
     expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/уже нет в черновиках/), 'structure');
   });
 
   it('повтор превращения не создаёт вторую главу', async () => {
+    server.lostMoveResponses = 1;
+    linkStaysDown();
     loadScenes();
     mount();
-    await act(async () => { await mutations.convertDraftToChapter('s1', { mode: 'end' }); });
-    await act(async () => { await mutations.convertDraftToChapter('s1', { mode: 'end' }); });
+    await convert();
+    await convert();
 
     expect([...server.tables.chapters.values()].map((c) => c.content)).toEqual([LAPTOP]);
   });

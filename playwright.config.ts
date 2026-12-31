@@ -20,7 +20,8 @@ if (process.env.CI && (!process.env.E2E_TEST_EMAIL || !process.env.E2E_TEST_PASS
 // перезагрузка (локальное хранилище), смена глав, офлайн и очередь, выгрузка. Остальные спеки
 // (вёрстка лендинга, мобильные эмуляции, карта) идут только в Chromium: в них нет движко-зависимого кода,
 // а каждый прогон ходит в боевой Supabase одним аккаунтом и ставится в общую очередь (T-40).
-// cursor-focus — исключение: сервер подменён (e2e/fakeSupabase.ts), а курсор каждый движок возвращает по-своему (T-48).
+// cursor-focus и writing-place — исключение: сервер подменён (e2e/fakeSupabase.ts), а курсор и прокрутку
+// каждый движок возвращает по-своему (T-48, F-32).
 const CRITICAL_PATH = [
   /golden-path\.spec/,
   /offline-sync\.spec/,
@@ -28,6 +29,7 @@ const CRITICAL_PATH = [
   /sidebar-chapter-actions\.spec/,
   /books\.spec/,
   /cursor-focus\.spec/,
+  /writing-place\.spec/,
 ];
 
 /**
