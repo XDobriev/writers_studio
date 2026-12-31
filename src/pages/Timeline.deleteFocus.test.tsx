@@ -11,6 +11,8 @@ vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' }, isOfflineS
 vi.mock('../lib/queries', () => ({
   useBook: () => ({ data: { id: 'b1', user_id: 'me', title: 'Книга' } }),
   useChapters: () => ({ data: [] }),
+  useAllCharacters: () => ({ data: [] }),
+  useLocations: () => ({ data: [] }),
   useTimelineEvents: () => ({
     data: useSyncExternalStore((cb) => { store.notify = cb; return () => {}; }, () => store.events),
     error: null,
@@ -41,10 +43,10 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
-const mount = (isMobile: boolean) => {
+const mount = (isMobile: boolean, query = '') => {
   store.isMobile = isMobile;
   act(() => root.render(
-    <MemoryRouter initialEntries={['/books/b1/timeline']}>
+    <MemoryRouter initialEntries={[`/books/b1/timeline${query}`]}>
       <Routes><Route path="/books/:id/timeline" element={<Timeline />} /></Routes>
     </MemoryRouter>,
   ));
@@ -123,4 +125,14 @@ it('вопрос называет событие так, как оно набр�
   });
   await click(trash()[0]);
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Удалить событие «Пожар в порту»?');
+});
+
+it('ссылка из карточки героя или места открывает событие, а на удалённое — просто хронологию', () => {
+  mount(false, '?event=e1');
+  expect(document.querySelector<HTMLInputElement>('[role="dialog"] [aria-label="Название события"]')?.value).toBe('Шторм');
+  act(() => root.unmount());
+  root = createRoot(host);
+  mount(false, '?event=gone');
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(trash()).toHaveLength(3);
 });

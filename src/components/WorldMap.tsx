@@ -54,6 +54,8 @@ interface WorldMapProps {
   initialSelectedId?: string | null;
   /** Какое место открыто: демо держит его в адресе. */
   onSelectionChange?: (locId: string | null) => void;
+  /** Что ещё показать в карточке места: события хронологии. */
+  renderLinks?: (locId: string) => ReactNode;
   /** Режим чтения (демо): панорамирование, масштаб и просмотр описаний без редактирования. */
   readOnly?: boolean;
   /** Слой поверх холста (без списка локаций). Свой интерактив обязан гасить pointerdown. */
@@ -164,7 +166,7 @@ export function WorldMap({
   onCreateConnection, onDeleteConnection, onUpdateConnection,
   stamps,
   onCreateStamp, onUpdateStamp, onDeleteStamp,
-  chaptersByLocation, onOpenChapter, initialSelectedId, onSelectionChange,
+  chaptersByLocation, onOpenChapter, initialSelectedId, renderLinks, onSelectionChange,
   readOnly = false,
   children,
 }: WorldMapProps) {
@@ -1035,6 +1037,7 @@ export function WorldMap({
                 className="inline-field"
                 style={{ width: '100%', background: 'var(--surface-2)', borderRadius: 6, color: 'var(--ink-3)', padding: '6px 8px', font: '400 11px/1.55 var(--font-serif)', resize: 'none', minHeight: 32, overflowY: 'hidden', marginBottom: 10, scrollbarWidth: 'thin', scrollbarColor: 'var(--border) transparent' }}
               />
+              {renderLinks?.(selected.id)}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-soft)', paddingTop: 8 }}>
                 <button type="button" className="map-popup-btn" onClick={() => takeOffMap(selected.id)}>
                   Снять с карты
@@ -1267,6 +1270,7 @@ export function WorldMap({
             className="inline-field"
             style={{ width: '100%', background: 'var(--surface-2)', borderRadius: 6, color: 'var(--ink-3)', padding: '7px 9px', font: '400 12px/1.55 var(--font-serif)', resize: 'none', minHeight: 36, overflowY: 'hidden', marginBottom: 12 }}
           />
+          {renderLinks?.(selected.id)}
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="map-loc-btn" onClick={() => takeOffMap(selected.id)}>
               Снять с карты

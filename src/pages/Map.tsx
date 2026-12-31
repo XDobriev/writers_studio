@@ -13,6 +13,7 @@ import { MobileSidebarDrawer } from '../components/MobileSidebarDrawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { deleteQuestion } from '../lib/displayQuote';
 import { MapStyleModal } from '../components/MapStyleModal';
+import { LinkedEvents } from '../components/LinkedEvents';
 import { WorldMap } from '../components/WorldMap';
 import { useHoldFocusWhileDisabled } from '../lib/useModalFocus';
 import { useAuth } from '../lib/auth';
@@ -280,6 +281,7 @@ export default function MapScreen() {
               chaptersByLocation={chaptersByLocation}
               onOpenChapter={(chapterId) => navigate(`/books/${bookId}/editor?chapter=${chapterId}`)}
               initialSelectedId={initialLocationId}
+              renderLinks={(locationId) => <LinkedEvents bookId={bookId} locationId={locationId} />}
             >
               {/* Слой пропускает клики к холсту: тот сам переводит точку клика в доли 0–1.
                   Сама карточка клики ловит, поэтому при расстановке рельефа её нет. */}

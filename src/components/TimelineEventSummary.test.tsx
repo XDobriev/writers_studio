@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import type { ChapterMeta } from '../lib/chapters';
 import type { TimelineEvent } from '../lib/timeline';
 import { TimelineEventCard } from './TimelineEventCard';
@@ -46,7 +47,7 @@ describe('TimelineEventSummary', () => {
 
   const render = (ev: TimelineEvent) => {
     act(() => {
-      root.render(<TimelineEventSummary event={ev} chapters={chapters} onOpen={onOpen} />);
+      root.render(<TimelineEventSummary event={ev} chapters={chapters} people={[]} places={[]} onOpen={onOpen} />);
     });
   };
 
@@ -97,7 +98,7 @@ describe('TimelineEventCard: строка типов', () => {
   it('удаление — корзина вне списка типов: крестик под ними читался как «закрыть»', () => {
     const host = document.createElement('div');
     const root = createRoot(host);
-    act(() => root.render(<TimelineEventCard event={event()} chapters={chapters} onUpdate={() => {}} onDelete={() => {}} />));
+    act(() => root.render(<MemoryRouter><TimelineEventCard event={event()} chapters={chapters} people={[]} places={[]} onUpdate={() => {}} onDelete={() => {}} /></MemoryRouter>));
     const types = host.querySelector('[role="group"][aria-label="Тип события"]')!;
     expect([...types.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Сюжет', 'Персонаж', 'Мир', 'Другое']);
     const del = host.querySelector('[aria-label="Удалить событие"]')!;

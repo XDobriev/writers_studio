@@ -216,13 +216,6 @@ export const DEMO_NOTES: Note[] = SAMPLE_NOTES.map((n, i) => demoNote(demoId(700
   kind: n.kind, text: n.text, chapter_id: demoChapterId(n.chapter), custom_label: n.label ?? null, position: i,
 }));
 
-export const DEMO_TIMELINE: TimelineEvent[] = SAMPLE_TIMELINE.map((e, i) => ({
-  ...OWNED,
-  id: demoId(8000 + i),
-  era: e.era, title: e.title, type: e.type, description: e.description, position: i,
-  chapter_id: e.chapter ? demoChapterId(e.chapter) : null,
-}));
-
 export const DEMO_ARTICLES: Article[] = SAMPLE_ARTICLES.map((a, i) => ({
   ...OWNED,
   id: demoId(9000 + i),
@@ -233,6 +226,15 @@ export const DEMO_CHARACTERS = demoCharacters(DEMO_BOOK_ID, DEMO_USER_ID);
 export const DEMO_RELATIONSHIPS = demoRelationships(DEMO_BOOK_ID, DEMO_USER_ID, DEMO_CHARACTERS);
 export const DEMO_RELATIONSHIP_EVENTS = demoRelationshipEvents(DEMO_RELATIONSHIPS, DEMO_CHARACTERS);
 export const DEMO_LOCATIONS = demoLocations(DEMO_BOOK_ID, DEMO_USER_ID);
+
+export const DEMO_TIMELINE: TimelineEvent[] = SAMPLE_TIMELINE.map((e, i) => ({
+  ...OWNED,
+  id: demoId(8000 + i),
+  era: e.era, title: e.title, type: e.type, description: e.description, position: i,
+  chapter_id: e.chapter ? demoChapterId(e.chapter) : null,
+  character_ids: DEMO_CHARACTERS.filter((c) => e.people?.includes(c.name)).map((c) => c.id),
+  location_id: DEMO_LOCATIONS.find((l) => l.name === e.place)?.id ?? null,
+}));
 export const DEMO_CONNECTIONS = demoConnections(DEMO_BOOK_ID, DEMO_USER_ID, DEMO_LOCATIONS);
 
 /** Порядок, названия, статусы и синопсисы — как в начале. Главы посетителя остаются в конце. */

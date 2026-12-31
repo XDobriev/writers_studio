@@ -137,7 +137,7 @@ describe('запись и офлайн-очередь', () => {
   });
 
   it('дописали, пока шло создание: созданный текст не считается чужим', async () => {
-    await offlineTimeline.queueCreate('b1', { id: 'e1', era: '', title: 'T', description: 'Раз', type: 'plot', chapter_id: null, position: 0 });
+    await offlineTimeline.queueCreate('b1', { id: 'e1', era: '', title: 'T', description: 'Раз', type: 'plot', chapter_id: null, character_ids: [], location_id: null, position: 0 });
     const [sent] = await items();
     await offlineTimeline.queueUpdate('b1', 'e1', { patch: { description: 'Два' } });
 
@@ -166,9 +166,9 @@ describe('карточка события', () => {
     const onUpdate = vi.fn(async () => {});
     const box = document.createElement('div');
     const root = createRoot(box);
-    const event = { id: 'e1', book_id: 'b1', era: '', title: 'T', description: 'Было', type: 'plot' as const, chapter_id: null, position: 0, user_id: 'u1', created_at: '', updated_at: '' };
+    const event = { id: 'e1', book_id: 'b1', era: '', title: 'T', description: 'Было', type: 'plot' as const, chapter_id: null, character_ids: [], location_id: null, position: 0, user_id: 'u1', created_at: '', updated_at: '' };
     await act(async () => {
-      root.render(createElement(TimelineEventCard, { event, chapters: [], onUpdate, onDelete: () => {} }));
+      root.render(createElement(TimelineEventCard, { event, chapters: [], people: [], places: [], onUpdate, onDelete: () => {} }));
     });
     const area = box.querySelector('textarea')!;
     const type = (value: string) => act(() => {

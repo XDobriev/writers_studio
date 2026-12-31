@@ -140,7 +140,7 @@ beforeEach(() => {
     location_connections: [{ ...own, id: 'k1', from_id: 'p1', to_id: 'p2', label: 'Тракт', style: 'river' }],
     map_stamps: Array.from({ length: 1203 }, (_, i) => ({ ...own, id: `s${i}`, type: 'cave', size: 2, x: i / 1203, y: 0.5 })),
     notes: [{ ...own, id: 'n1', chapter_id: 'c1', kind: 'custom', text: 'Заметка', custom_color: '#fff', custom_label: 'Моя', position: 0, created_at: '2026-01-02T03:04:05Z' }],
-    timeline_events: [{ ...own, id: 't1', chapter_id: 'c1', title: 'Обвал', description: 'D', type: 'world', era: 'До', position: 0 }],
+    timeline_events: [{ ...own, id: 't1', chapter_id: 'c1', title: 'Обвал', description: 'D', type: 'world', era: 'До', position: 0, character_ids: ['h2', 'h1'], location_id: 'p2' }],
     encyclopedia_articles: [
       { ...own, id: 'a1', title: 'Синяя папка', aliases: ['папка Лунина', 'папка'], category: 'Улики', body: 'Картонная.\n\nЗавязки оторваны.', match_lowercase: true, created_at: '1' },
       { ...own, id: 'a2', title: 'Совет', aliases: [], category: null, body: '', match_lowercase: false, created_at: '2' },
@@ -167,7 +167,7 @@ function content(bookId: string) {
   const bytes = (url: string) => { const f = h.files.get(url.replaceAll('&amp;', '&').replace(/\?t=\d+$/, (m) => (h.files.has(url) ? m : ''))); return f ? `bytes:${new Uint8Array(f)[4]}` : url; };
   return Object.fromEntries(lists.map(([t, rows]) => [t, rows.map(({ id: _i, book_id: _b, user_id: _u, created_at, position: _p, ...rest }) => ({
     ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [k,
-      typeof v !== 'string' ? v : at.get(v) ?? (k === 'avatar_url' ? bytes(v) : v.replace(/src="([^"]+)"/g, (_m, u: string) => `src="${bytes(u)}"`))])),
+      Array.isArray(v) ? v.map((x) => at.get(x as string) ?? x) : typeof v !== 'string' ? v : at.get(v) ?? (k === 'avatar_url' ? bytes(v) : v.replace(/src="([^"]+)"/g, (_m, u: string) => `src="${bytes(u)}"`))])),
     ...(t === 'notes' && { created_at }),
   }))]));
 }

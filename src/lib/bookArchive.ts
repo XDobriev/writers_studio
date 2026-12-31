@@ -12,7 +12,8 @@ type Field =
   | { kind: 'textOrNull' | 'numberOrNull' | 'date' }
   | { kind: 'number'; fallback: number }
   | { kind: 'oneOf'; values: readonly string[] }
-  | { kind: 'ref'; table: string; optional?: boolean };
+  | { kind: 'ref'; table: string; optional?: boolean }
+  | { kind: 'refs'; table: string };
 
 const text: Field = { kind: 'text' };
 const textOrNull: Field = { kind: 'textOrNull' };
@@ -60,6 +61,7 @@ const SCHEMA = {
   },
   timeline_events: {
     chapter_id: refOrNull('chapters'), title: text, description: text, type: oneOf('plot', 'character', 'world', 'other'), era: text,
+    character_ids: { kind: 'refs', table: 'characters' }, location_id: refOrNull('locations'),
   },
   encyclopedia_articles: { title: text, aliases: { kind: 'strings' }, category: textOrNull, body: text, match_lowercase: flag },
 } as const satisfies Record<string, Record<string, Field>>;
@@ -112,7 +114,8 @@ function readField(field: Field, value: unknown): unknown {
     case 'image': return asText(value) || null;
     case 'words': return Math.max(0, Math.round(asNumber(value) ?? 0));
     case 'flag': return value === true;
-    case 'strings': return asStrings(value);
+    case 'strings':
+    case 'refs': return asStrings(value);
     case 'numberOrNull': return asNumber(value);
     case 'number': return asNumber(value) ?? field.fallback;
     case 'date': return Number.isNaN(Date.parse(asText(value))) ? new Date().toISOString() : asText(value);
@@ -152,6 +155,9 @@ function dropBroken(rows: ArchiveRows): ArchiveRows {
     out[table] = rows[table].flatMap((row) => {
       if (!row.id || seen.has(row.id)) return [];
       const next = { ...row };
+      for (const [name, field] of Object.entries(archiveFields(table))) {
+        if (field.kind === 'refs') next[name] = (next[name] as string[]).filter((id) => ids[field.table].has(id));
+      }
       for (const { name, field } of refs) {
         if (ids[field.table].has(next[name] as string)) continue;
         if (!field.optional) return [];
@@ -219,6 +225,7 @@ export function withNewIds(rows: ArchiveRows, newId: () => string): ArchiveRows 
     out[table] = rows[table].map((row) => {
       const next: ArchiveRow = { ...row, id: ids.get(key(table, row.id))! };
       for (const [name, field] of fields) {
+        if (field.kind === 'refs') next[name] = (row[name] as string[]).map((id) => ids.get(key(field.table, id))!);
         if (field.kind === 'ref' && row[name] !== null) next[name] = ids.get(key(field.table, row[name]))!;
       }
       return next;

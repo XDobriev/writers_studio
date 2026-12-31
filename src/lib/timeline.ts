@@ -12,7 +12,7 @@ export type TimelineEventType = 'plot' | 'character' | 'world' | 'other';
 export type TimelineEvent = Omit<Tables<'timeline_events'>, 'type'> & { type: TimelineEventType };
 
 export type TimelineEventPatch = Partial<
-  Pick<TimelineEvent, 'era' | 'title' | 'description' | 'type' | 'chapter_id' | 'position'>
+  Pick<TimelineEvent, 'era' | 'title' | 'description' | 'type' | 'chapter_id' | 'position' | 'character_ids' | 'location_id'>
 >;
 
 const repo = createRepository<TimelineEvent>(
@@ -32,7 +32,9 @@ export function isBlankTimelineEvent(e: TimelineEvent): boolean {
     e.era === '' &&
     e.description === '' &&
     e.type === 'plot' &&
-    e.chapter_id === null
+    e.chapter_id === null &&
+    !e.character_ids?.length &&
+    !e.location_id
   );
 }
 

@@ -1235,10 +1235,12 @@ export type Database = {
         Row: {
           book_id: string
           chapter_id: string | null
+          character_ids: string[]
           created_at: string
           description: string
           era: string
           id: string
+          location_id: string | null
           position: number
           title: string
           type: string
@@ -1248,10 +1250,12 @@ export type Database = {
         Insert: {
           book_id: string
           chapter_id?: string | null
+          character_ids?: string[]
           created_at?: string
           description?: string
           era?: string
           id?: string
+          location_id?: string | null
           position?: number
           title?: string
           type?: string
@@ -1261,10 +1265,12 @@ export type Database = {
         Update: {
           book_id?: string
           chapter_id?: string | null
+          character_ids?: string[]
           created_at?: string
           description?: string
           era?: string
           id?: string
+          location_id?: string | null
           position?: number
           title?: string
           type?: string
@@ -1284,6 +1290,13 @@ export type Database = {
             columns: ["chapter_id"]
             isOneToOne: false
             referencedRelation: "chapters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timeline_events_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
             referencedColumns: ["id"]
           },
         ]

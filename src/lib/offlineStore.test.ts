@@ -886,7 +886,7 @@ describe('offlineStore', () => {
         title: 'Событие',
         description: '',
         type: 'plot',
-        chapter_id: 'ch-del',
+        chapter_id: 'ch-del', character_ids: [], location_id: null,
         position: 0,
       },
       queuedAt: 100,
@@ -896,7 +896,7 @@ describe('offlineStore', () => {
       kind: 'timeline_update',
       entityId: 'tl-off-1',
       bookId: 'book-1',
-      patch: { title: 'Битва на мосту', era: 'Осень 824', type: 'world' },
+      patch: { title: 'Битва на мосту', era: 'Осень 824', type: 'world', character_ids: ['char-1'], location_id: 'loc-1' },
       queuedAt: 200,
     });
 
@@ -918,6 +918,8 @@ describe('offlineStore', () => {
       expect(detachedCreate.payload.title).toBe('Битва на мосту');
       expect(detachedCreate.payload.era).toBe('Осень 824');
       expect(detachedCreate.payload.type).toBe('world');
+      expect(detachedCreate.payload.character_ids).toEqual(['char-1']);
+      expect(detachedCreate.payload.location_id).toBe('loc-1');
       expect(detachedCreate.payload.chapter_id).toBeNull();
     }
 
@@ -1025,7 +1027,7 @@ describe('offlineStore', () => {
       id: 'x', name: 'И', role: 'protagonist', position: 1, age: 30, quote: 'ц', appearance: 'в', personality: 'х', interior_life: 'вн',
       exterior_life: 'вш', gap: 'р', backstory: 'п', notes: 'з', avatar_url: 'https://x/a.png', aliases: ['Иня'],
     },
-    timeline_create: { id: 'x', era: 'э', title: 'Т', description: 'о', type: 'plot', chapter_id: 'c1', position: 1 },
+    timeline_create: { id: 'x', era: 'э', title: 'Т', description: 'о', type: 'plot', chapter_id: 'c1', character_ids: [], location_id: null, position: 1 },
     article_create: { id: 'x', title: 'Т', category: 'К', body: 'т', aliases: ['д'], match_lowercase: true },
   };
 
@@ -1104,7 +1106,7 @@ describe('offlineStore', () => {
         title: 'Событие',
         description: '',
         type: 'plot',
-        chapter_id: null,
+        chapter_id: null, character_ids: [], location_id: null,
         position: 0,
       },
       queuedAt: 300,
@@ -1187,7 +1189,7 @@ describe('offlineStore', () => {
     ]);
 
     const serverEvents: TimelineEvent[] = [
-      { id: 'e1', book_id: 'b1', user_id: 'u1', era: '', title: 'А', description: '', type: 'plot', chapter_id: null, position: 1, created_at: '2026-01-01', updated_at: '2026-01-01' },
+      { id: 'e1', book_id: 'b1', user_id: 'u1', era: '', title: 'А', description: '', type: 'plot', chapter_id: null, character_ids: [], location_id: null, position: 1, created_at: '2026-01-01', updated_at: '2026-01-01' },
     ];
     await upsertOutboxItem({
       id: offlineTimeline.key('e2'),

@@ -8,6 +8,8 @@
 - `src/lib/timeline.ts` — CRUD событий через `createRepository`.
 - `src/components/TimelineEventCard.tsx` — карточка события: редактирование типа, названия, описания, эпохи, главы. Удаление — корзина в углу карточки: крестик рядом с крестиком панели читался как «закрыть». Описание растёт вместе с текстом (`useAutoResize`): в списке до 240px, в панели события — целиком.
 - `src/components/TimelineEventSummary.tsx` — компактная карточка для списка на телефоне (только чтение).
+- `src/components/EventLinks.tsx` — участники и место события, переходы к герою, на карту и в главу; `eventLinksLabel` — та же связь строкой для карточек, которые только показывают.
+- `src/components/LinkedEvents.tsx` — список событий героя (вкладка «Главы и события») и места (карточка на карте).
 - `src/components/TimelineFilters.tsx` — фильтры по слоям; `variant="sidebar"|"mobile"`.
 - `src/components/TimelineLane.tsx` — горизонтальная лента: LANE_* константы, SortableNode, DragCard, DnD-контекст.
 - `src/components/EventDetailPanel.tsx` — боковая панель деталей события: полный a11y (role/aria-modal/focus/Escape/Tab-trap).
@@ -15,8 +17,20 @@
 
 ## БД
 
-- Таблица `timeline_events`: поля `era`, `title`, `description`, `type` (plot/character/world/other), `chapter_id` (nullable, on delete set null), `pos`.
-- Миграция: `0006_timeline.sql`.
+- Таблица `timeline_events`: поля `era`, `title`, `description`, `type` (plot/character/world/other), `chapter_id` (nullable, on delete set null), `position`, `character_ids` (uuid[]), `location_id` (nullable, on delete set null).
+- Миграции: `0006_timeline.sql`, `20261231140000_event_links.sql`.
+
+<a id="links"></a>
+## Участники и место (F-18)
+
+Участники и место — поля самого события, а не отдельная таблица: событие вместе со связями остаётся одной записью для очереди без сети, повтора отправки и прав соавторов.
+
+- **Переходы.** Событие ведёт в карточку героя, на карту и в главу; карточка героя и место на карте ведут к событию: `/timeline?event=<id>` открывает его в панели.
+- **Целостность держит база.** Триггер `event_links_in_book` убирает героев и места другой книги и повторы, `forget_deleted_characters` вычёркивает удалённого героя; само событие остаётся. Героя, которого в базе ещё нет, триггер сохраняет: без сети событие может прийти раньше него.
+- **В интерфейсе** id без найденного героя не показывается, но и не стирается: список героев мог ещё не загрузиться.
+- **Копия книги** (`duplicate_book_content`) и [полный архив](book-archive.md) переводят связи на новых героев и новые места.
+- Новое поле события добавлять в `TimelineCreatePayload` (`offlineStore.ts`), `toRow` (`offlineEntities.ts`) и `SCHEMA` архива.
+- Тесты: `supabase/tests/event_links.sql`, `src/components/EventLinks.test.tsx`, `src/lib/offlineStore.test.ts`.
 
 ## Функции
 

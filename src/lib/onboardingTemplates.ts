@@ -238,6 +238,7 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
     const locationsToCreate = NOVEL.locations.map((loc, i) => {
       const [x, y] = SAMPLE_LOCATION_POINTS[i % SAMPLE_LOCATION_POINTS.length];
       return {
+        id: crypto.randomUUID(),
         book_id: book.id,
         user_id: userId,
         name: loc.name,
@@ -260,6 +261,8 @@ export async function cloneSampleBook(userId: string): Promise<Book> {
       type: t.type,
       description: t.description,
       chapter_id: t.chapter ? chapterByNumber.get(t.chapter)! : null,
+      character_ids: (t.people ?? []).map((name) => characterId.get(name)!),
+      location_id: locationsToCreate.find((l) => l.name === t.place)?.id ?? null,
       position: i,
     }));
     const { error: timeErr } = await supabase.from('timeline_events').insert(timelineToCreate);

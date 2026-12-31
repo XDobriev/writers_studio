@@ -10,11 +10,14 @@ import type { ChapterMeta } from '../lib/chapters';
 import { useDebouncedSave } from '../lib/useDebouncedSave';
 import type { SeenText } from '../lib/longText';
 import { useAutoResize } from '../lib/useAutoResize';
+import { EventLinks, type Named } from './EventLinks';
 import { Icon } from './Icon';
 
 export function TimelineEventCard({
   event,
   chapters,
+  people,
+  places,
   onUpdate,
   onDelete,
   onEdit,
@@ -22,6 +25,8 @@ export function TimelineEventCard({
 }: {
   event: TimelineEvent;
   chapters: ChapterMeta[];
+  people: readonly Named[];
+  places: readonly Named[];
   onUpdate: (patch: TimelineEventPatch, seen?: SeenText) => Promise<void> | void;
   /** Показанное на экране: набранное меньше секунды назад в кэш ещё не попало. */
   onDelete: (shown: { title: string; description: string }) => void;
@@ -219,6 +224,7 @@ export function TimelineEventCard({
             ))}
           </select>
         </div>
+        <EventLinks event={event} people={people} places={places} onChange={(patch) => { schedule(patch); void flush(); }} />
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../lib/supabase', () => ({ supabase: {}, storagePathFromPublicUrl: vi.fn() }));
 
-import { DEMO_ARTICLES, DEMO_CHAPTERS, DEMO_TIMELINE, demoChapter, restoredChapters, sameOutline } from '../lib/demoBook';
+import { DEMO_ARTICLES, DEMO_CHAPTERS, DEMO_CHARACTERS, DEMO_LOCATIONS, DEMO_TIMELINE, demoChapter, restoredChapters, sameOutline } from '../lib/demoBook';
 import { DemoEncyclopediaView, DemoStructureView, DemoTimelineView } from './DemoBookViews';
 import { DemoCastContext, type DemoCast } from '../lib/demoCast';
 
@@ -33,12 +33,13 @@ const render = (node: ReactNode) => act(async () => {
 
 describe('разделы учебной книги в демо', () => {
   it('хронология: все события, ссылка ведёт в главу события', async () => {
-    await render(<DemoTimelineView events={DEMO_TIMELINE} chapters={DEMO_CHAPTERS} />);
+    await render(<DemoTimelineView events={DEMO_TIMELINE} chapters={DEMO_CHAPTERS} people={DEMO_CHARACTERS} places={DEMO_LOCATIONS} />);
     expect(host.querySelectorAll('.demo-event')).toHaveLength(DEMO_TIMELINE.length);
     const linked = DEMO_TIMELINE.filter((e) => e.chapter_id);
     const hrefs = [...host.querySelectorAll('.demo-event__chapter')].map((a) => a.getAttribute('href'));
     expect(hrefs).toHaveLength(linked.length);
     linked.forEach((e, i) => expect(hrefs[i]).toContain(e.chapter_id!));
+    expect(host.textContent).toContain('Иней Ворон, Лето Маркис · Серая Цапля');
   });
 
   it('энциклопедия: ссылка из поста открывает нужную статью, правки закрыты', async () => {

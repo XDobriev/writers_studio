@@ -83,12 +83,15 @@ describe('формат архива', () => {
       character_relationships: [{ id: 'keep', char_a_id: '1', char_b_id: '2' }, { id: 'drop', char_a_id: '1', char_b_id: '4' }],
       character_relationship_events: [{ id: 'e1', relationship_id: 'keep', chapter_id: 'c' }, { id: 'e2', relationship_id: 'drop', chapter_id: 'c' }],
       chapter_characters: [{ id: 'l', chapter_id: 'c', character_id: '4' }],
-      timeline_events: Array.from({ length: 12 }, (_, i) => ({ id: `t${i}` })),
+      timeline_events: Array.from({ length: 12 }, (_, i) => ({ id: `t${i}`, ...(i === 1 && { character_ids: ['4', '1'], location_id: 'нет такого' }) })),
       notes: [{ id: 'n', text: 'цела' }],
     });
     const { rows } = fitToPlan(full, FREE);
     expect(rows.characters.map((c) => c.id)).toEqual(['1', '2', '3']);
     expect(rows.timeline_events).toHaveLength(10);
+    // Снятый герой уходит и из события; в архивах до F-18 этих полей нет.
+    expect(rows.timeline_events[1]).toMatchObject({ character_ids: ['1'], location_id: null });
+    expect(rows.timeline_events[0]).toMatchObject({ character_ids: [], location_id: null });
     expect(rows.character_relationships.map((r) => r.id)).toEqual(['keep']);
     expect(rows.character_relationship_events.map((r) => r.id)).toEqual(['e1']);
     expect(rows.chapter_characters).toEqual([]);

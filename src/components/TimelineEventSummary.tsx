@@ -1,4 +1,5 @@
 import { TYPE_COLORS, TYPE_LABELS, type TimelineEvent } from '../lib/timeline';
+import { eventLinksLabel, type Named } from './EventLinks';
 import type { ChapterMeta } from '../lib/chapters';
 
 /** «07 · Осада» — как в выпадающем списке глав карточки; null, если глава не привязана или удалена. */
@@ -16,15 +17,20 @@ export function chapterLabel(chapterId: string | null, chapters: ChapterMeta[]):
 export function TimelineEventSummary({
   event,
   chapters,
+  people,
+  places,
   onOpen,
 }: {
   event: TimelineEvent;
   chapters: ChapterMeta[];
+  people: readonly Named[];
+  places: readonly Named[];
   onOpen: () => void;
 }) {
   const color = TYPE_COLORS[event.type];
   const chapter = chapterLabel(event.chapter_id, chapters);
   const meta = [event.era.trim(), TYPE_LABELS[event.type]].filter(Boolean).join(' · ');
+  const links = eventLinksLabel(event, people, places);
   const title = event.title.trim();
   const description = event.description.trim();
 
@@ -44,6 +50,7 @@ export function TimelineEventSummary({
           {title || 'Без названия'}
         </span>
         {description && <span className="tl-summary__desc">{description}</span>}
+        {links && <span className="tl-summary__chapter">{links}</span>}
         {chapter && <span className="tl-summary__chapter">{chapter}</span>}
       </button>
     </div>

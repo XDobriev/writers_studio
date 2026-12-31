@@ -114,6 +114,9 @@ interface TimelineCreatePayload {
   type: TimelineEventType;
   chapter_id: string | null;
   position: number;
+  /** Нет в записях, созданных до F-18. */
+  character_ids?: string[];
+  location_id?: string | null;
 }
 
 export interface OfflineConflictRecord {
@@ -814,19 +817,7 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
 
   // Событие хронологии, созданное в офлайне + правки → один timeline_create!
   if (existing.kind === 'timeline_create' && next.kind === 'timeline_update') {
-    const p = next.patch;
-    return {
-      ...existing,
-      payload: {
-        ...existing.payload,
-        ...(p.era !== undefined && { era: p.era }),
-        ...(p.title !== undefined && { title: p.title }),
-        ...(p.description !== undefined && { description: p.description }),
-        ...(p.type !== undefined && { type: p.type }),
-        ...(p.chapter_id !== undefined && { chapter_id: p.chapter_id }),
-        ...(p.position !== undefined && { position: p.position }),
-      },
-    };
+    return { ...existing, payload: { ...existing.payload, ...next.patch } };
   }
 
   // Статья энциклопедии, созданная в офлайне + правки → один article_create!

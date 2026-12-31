@@ -39,6 +39,7 @@ import { useDiscardEmptyDraft } from '../lib/useDiscardEmptyDraft';
 import { useCharacterMutations } from '../lib/useCharacterMutations';
 import { CharacterHeroBlock } from '../components/CharacterHeroBlock';
 import { CharacterRelationshipsSection } from '../components/CharacterRelationsBlock';
+import { LinkedEvents } from '../components/LinkedEvents';
 import { CharacterChaptersTab } from '../components/CharacterChaptersTab';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { useFocusAfterDelete } from '../lib/useModalFocus';
@@ -424,7 +425,7 @@ export default function Characters() {
                     onClick={() => setDetailTab(tab)}
                     className={`char-tab${detailTab === tab ? ' char-tab--on' : ''}`}
                   >
-                    {tab === 'info' ? 'Сведения' : tab === 'chapters' ? 'Главы' : 'Связи'}
+                    {tab === 'info' ? 'Сведения' : tab === 'chapters' ? 'Главы и события' : 'Связи'}
                   </button>
                 ))}
               </div>
@@ -487,11 +488,14 @@ export default function Characters() {
 
                 </>
               ) : detailTab === 'chapters' ? (
-                <CharacterChaptersTab
-                  characterId={active.id}
-                  characterIndex={active.position}
-                  onNavigate={(chapterId) => navigate(`/books/${bookId}/editor?chapter=${chapterId}`)}
-                />
+                <>
+                  <CharacterChaptersTab
+                    characterId={active.id}
+                    characterIndex={active.position}
+                    onNavigate={(chapterId) => navigate(`/books/${bookId}/editor?chapter=${chapterId}`)}
+                  />
+                  <LinkedEvents bookId={bookId!} characterId={active.id} />
+                </>
               ) : null}
 
               <div hidden={detailTab !== 'relationships'}>

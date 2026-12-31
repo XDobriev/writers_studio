@@ -115,7 +115,7 @@ describe('isBlankCharacter', () => {
 });
 
 const event = (patch: Partial<TimelineEvent> = {}): TimelineEvent => ({
-  book_id: 'b', chapter_id: null, created_at: '', description: '', era: '', id: 'e',
+  book_id: 'b', chapter_id: null, character_ids: [], location_id: null, created_at: '', description: '', era: '', id: 'e',
   position: 0, title: '', type: 'plot', updated_at: '', user_id: 'u',
   ...patch,
 });
@@ -132,6 +132,8 @@ describe('isBlankTimelineEvent', () => {
     ['описание', { description: 'x' }],
     ['тип', { type: 'world' as const }],
     ['глава', { chapter_id: 'ch1' }],
+    ['участник', { character_ids: ['c1'] }],
+    ['место', { location_id: 'l1' }],
   ])('%s — событие не пусто', (_label, patch) => {
     expect(isBlankTimelineEvent(event(patch))).toBe(false);
   });
