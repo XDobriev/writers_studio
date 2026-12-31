@@ -1,10 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { BookLoadError } from '../components/BookLoadError';
 import { useResponsive } from '../lib/useResponsive';
-import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { BookNotFound } from '../components/BookNotFound';
 import { isBookNotFound } from '../lib/errors';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
@@ -62,9 +62,13 @@ export default function Timeline() {
   const [view, setView] = useState<View>(
     () => (localStorage.getItem('timeline-view') as View | null) ?? 'list'
   );
-  // `event` — ссылка из карточки героя или места: событие открывается сразу.
+  // `event` — ссылка из карточки героя, места или поиска по книге: событие открывается сразу.
   const [search] = useSearchParams();
-  const [activeEventId, setActiveEventId] = useState<string | null>(() => search.get('event'));
+  const linkedEventId = search.get('event');
+  const [activeEventId, setActiveEventId] = useState<string | null>(linkedEventId);
+  // Поиск открывают и здесь же: `key` меняется с каждым переходом, даже к тому же событию.
+  const { key: visit } = useLocation();
+  useEffect(() => { if (linkedEventId) setActiveEventId(linkedEventId); }, [visit, linkedEventId]);
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
 
   const { isMobile } = useResponsive();

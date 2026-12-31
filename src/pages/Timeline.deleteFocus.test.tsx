@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 
 const store = vi.hoisted(() => ({ events: [] as { id: string; title: string }[], notify: () => {}, isMobile: false }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' }, isOfflineSession: false }), useIsOfflineSession: () => false }));
@@ -135,4 +135,26 @@ it('ссылка из карточки героя или места открыв
   mount(false, '?event=gone');
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(trash()).toHaveLength(3);
+});
+
+it('переход к событию из поиска, когда хронология уже открыта: другое событие и снова то же после закрытия (F-33)', () => {
+  let go!: ReturnType<typeof useNavigate>;
+  const Probe = () => { go = useNavigate(); return null; };
+  act(() => root.render(
+    <MemoryRouter initialEntries={['/books/b1/timeline']}>
+      <Probe />
+      <Routes><Route path="/books/:id/timeline" element={<Timeline />} /></Routes>
+    </MemoryRouter>,
+  ));
+  const shown = () => document.querySelector<HTMLInputElement>('[role="dialog"] [aria-label="Название события"]')?.value;
+  const find = (id: string) => act(() => go(`/books/b1/timeline?event=${id}`, { replace: true }));
+  expect(shown()).toBeUndefined();
+  find('e1');
+  expect(shown()).toBe('Шторм');
+  find('e2');
+  expect(shown()).toBe('Письмо');
+  act(() => document.querySelector<HTMLElement>('[aria-label="Закрыть панель"]')!.click());
+  expect(shown()).toBeUndefined();
+  find('e2');
+  expect(shown()).toBe('Письмо');
 });

@@ -172,12 +172,9 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
     return () => { cancelled = true; };
   }, [open, attempt, bookId, queryClient]);
 
-  // Хронология подключается только в режиме замены, чтобы обычный поиск не делал лишний запрос.
+  // Хронология грузится отдельно: её сбой или медленный ответ не задерживает поиск по главам.
   useEffect(() => {
-    if (!open || !replaceOpen) {
-      setTimeline(null);
-      return;
-    }
+    if (!open) return;
     let cancelled = false;
     setTimeline(null);
     loadTimelineSources(queryClient, bookId).then(
@@ -185,7 +182,7 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
       () => { if (!cancelled) setTimeline({ sources: [], unchecked: true, reason: 'error' }); },
     );
     return () => { cancelled = true; };
-  }, [open, replaceOpen, attempt, bookId, queryClient]);
+  }, [open, attempt, bookId, queryClient]);
 
   useEffect(() => {
     if (!corpus) return;
@@ -217,13 +214,14 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
   }, [corpus]);
 
   const searchable = searchPattern(debounced) !== null;
+  // Замена ждёт хронологию: выбор показывают целиком. Обычный поиск показывает главы сразу.
   const ready = corpus !== null && parsed?.corpus === corpus && (!replaceOpen || timeline !== null);
   const groups = useMemo<HitGroup[] | null>(() => {
     if (!ready || !searchable) return null;
     const docGroups: HitGroup[] = parsed!.docs
       .map(({ source, doc }) => ({ source, doc, hits: findHits(doc, debounced) }))
       .filter((group) => group.hits.length > 0);
-    if (!replaceOpen || !timeline) return docGroups;
+    if (!timeline) return docGroups;
     const timelineGroups: HitGroup[] = timeline.sources
       .map((source) => {
         const ev = source.timelineEvent;
@@ -236,8 +234,9 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
       })
       .filter((group) => group.hits.length > 0);
     return [...docGroups, ...timelineGroups];
-  }, [ready, searchable, parsed, debounced, replaceOpen, timeline]);
+  }, [ready, searchable, parsed, debounced, timeline]);
   const total = groups?.reduce((sum, group) => sum + group.hits.length, 0) ?? 0;
+  const inTimeline = groups?.reduce((sum, group) => sum + (group.source.kind === 'timeline' ? group.hits.length : 0), 0) ?? 0;
 
   const selectedTargets = useMemo(() => {
     if (!groups || !replaceOpen) return [];
@@ -277,22 +276,24 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
     warnings.push(`${n} ${plural(n, 'глава не проверена', 'главы не проверены', 'глав не проверено')}: ${why}.`);
   }
   if (corpus?.draftsUnchecked) warnings.push(`Свободные сцены не проверены: ${why}.`);
-  if (replaceOpen && timeline?.unchecked) {
+  if (timeline?.unchecked) {
     warnings.push(`Хронология не проверена: ${timeline.reason === 'offline' ? 'нет сети' : 'ошибка загрузки'}.`);
   }
   if (corpus?.listStale) warnings.push(`Список глав не обновился: ${why}. В книге может быть больше, чем проверено.`);
 
-  let status = replaceOpen
-    ? 'Ищет по главам, свободным сценам и хронологии.'
-    : 'Ищет по тексту всех глав и свободных сцен.';
+  let status = 'Ищет по главам, свободным сценам и хронологии.';
   if (failed) status = 'Не удалось прочитать тексты книги.';
   else if (!searchable) {
     // Пока идёт задержка ввода, достаточный запрос ещё не стал искомым.
     if (searchPattern(query) !== null) status = 'Проверяю…';
     else if (query.trim()) status = 'Введите хотя бы 2 знака.';
-  } else if (!groups) status = 'Проверяю…';
-  else if (total > 0) status = `${total} ${plural(total, 'совпадение', 'совпадения', 'совпадений')}`;
-  else status = warnings.length ? 'В проверенном ничего не найдено.' : 'Ничего не найдено';
+  } else if (!groups || (total === 0 && !timeline)) status = 'Проверяю…';
+  else if (total > 0) {
+    status = `${total} ${plural(total, 'совпадение', 'совпадения', 'совпадений')}`;
+    if (!timeline) status += ', проверяю хронологию…';
+    // События стоят после глав: в длинном списке они за «Показать ещё».
+    else if (total > limit && inTimeline > 0) status += `, из них в хронологии: ${inTimeline}`;
+  } else status = warnings.length ? 'В проверенном ничего не найдено.' : 'Ничего не найдено';
 
   const change = (value: string) => {
     setQuery(value);
@@ -354,7 +355,8 @@ export default function BookSearchDialog({ bookId, open, onClose, openChapterId,
     if (replacing) return;
     if (source.kind === 'timeline') {
       onClose();
-      navigate(`/books/${bookId}/timeline`);
+      const pathname = `/books/${bookId}/timeline`;
+      navigate({ pathname, search: `?event=${source.id}` }, { replace: location.pathname === pathname });
       return;
     }
     const { kind, id } = source;
