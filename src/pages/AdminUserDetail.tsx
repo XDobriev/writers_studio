@@ -43,7 +43,7 @@ function formatHistoryDetail(action: string, payload: Record<string, string> | n
   if (!payload) return '—';
   if (action === 'extend_plan') return `+${payload.days}д → до ${payload.new_expires_at ? fmtDate(payload.new_expires_at) : '?'}`;
   if (action === 'payment_received') return `${payload.plan} — ${payload.amount} ${payload.currency}`;
-  if (payload.old_plan) return `${payload.old_plan} → ${payload.new_plan}`;
+  if (payload.old_plan) return `${payload.old_plan} → ${payload.new_plan}${payload.renewal_stopped ? ', автопродление снято' : ''}`;
   if (payload.email) return payload.email;
   return JSON.stringify(payload);
 }

@@ -4461,6 +4461,11 @@ body:has(.dialog[aria-modal="true"]) .lost-text-notice { z-index: calc(var(--z-m
   border-bottom: 1px solid var(--border);
   background: var(--bg-deep);
 }
+/* Кнопки в строках таблицы далеко внизу: отказ должен быть виден там, где нажали. */
+.admin-main > .error-banner {
+  position: sticky; top: 12px; z-index: 5;
+  background: color-mix(in oklch, var(--danger) 14%, var(--bg));
+}
 .admin-main {
   padding: 36px 40px;
   max-width: 1200px;

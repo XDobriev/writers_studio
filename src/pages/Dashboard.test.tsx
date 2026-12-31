@@ -387,7 +387,7 @@ describe('Dashboard — действия с главами в сайдбаре',
     expect(renumberChaptersMock).toHaveBeenCalledWith([
       expect.objectContaining({ id: 'ch-1', title: 'Пролог. Начало' }),
       expect.objectContaining({ id: 'ch-2', title: 'Глава 1. Продолжение' }),
-    ]);
+    ], expect.arrayContaining([expect.objectContaining({ id: 'ch-2', title: 'Глава 2. Продолжение' })]));
   });
 
   it('при ошибке удаления показывает неразрушающий ErrorBanner и позволяет его закрыть', async () => {
