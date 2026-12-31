@@ -286,15 +286,15 @@ export function AuthForm({ telegramAuth: tgAuth }: { telegramAuth: ReturnType<ty
                     Я даю{' '}
                     <a href="/consent" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
                       согласие на обработку персональных данных
-                    </a>{' '}
-                    и ознакомился с{' '}
-                    <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
-                      Политикой конфиденциальности
                     </a>.{' '}
                     <span style={{ color: 'var(--danger)', fontSize: 'var(--fs-label)' }}>обязательно</span>
                   </ConsentCheckbox>
+                  <p style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-3)', margin: 0 }}>
+                    Регистрируясь, вы принимаете <a href="/terms" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>пользовательское соглашение</a>.{' '}
+                    Как обрабатываются данные: <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>политика конфиденциальности</a>.
+                  </p>
                   <ConsentCheckbox checked={consentMarketing} onChange={setConsentMarketing}>
-                    Согласен получать письма с советами по работе со студией и напоминаниями о книге.{' '}
+                    Согласен получать письма с советами по работе со студией и напоминаниями о книге. Отписаться можно в любой момент.{' '}
                     <span style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-label)' }}>необязательно</span>
                   </ConsentCheckbox>
                 </div>

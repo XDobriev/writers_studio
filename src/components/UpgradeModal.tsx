@@ -279,7 +279,7 @@ export function UpgradeModal({ onClose, skipPro = false }: Props) {
             {paidPro && (
               <p style={{ ...TERMS_STYLE, margin: '0 0 10px', display: 'block' }}>
                 Остаток оплаченного Pro{paidPro.plan_expires_at ? ` (до ${formatDay(new Date(paidPro.plan_expires_at))})` : ''} не
-                возвращается и не засчитывается в стоимость Lifetime.
+                засчитывается автоматически в стоимость Lifetime. По вопросу возврата обратитесь в поддержку согласно оферте.
                 {paidPro.recurring_inv_id && !paidPro.cancel_at_period_end ? ' Автопродление Pro прекратится.' : ''}
               </p>
             )}

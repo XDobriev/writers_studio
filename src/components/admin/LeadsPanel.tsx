@@ -104,7 +104,7 @@ export function LeadsPanel({ data }: { data: AdminLead[] | null }) {
               {LEAD_STEPS.map((s) => <li key={s.key}>{s.label}: {s.hint}</li>)}
               {WORK_STEPS.map((s) => <li key={s.key}>{s.label}: {s.hint}</li>)}
               <li>«Ждём»: срок возврата ещё не вышел. Знаком ли автор владельцу и напоминали ли ему, отчёт не знает</li>
-              <li>Канал «Не определён»: аккаунт создан до учёта или человек отклонил куки</li>
+              <li>Канал «Не определён»: аккаунт создан до учёта или человек не принял куки</li>
             </ul>
           </details>
 

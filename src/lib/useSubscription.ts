@@ -59,7 +59,7 @@ export interface UseSubscriptionResult {
   cancelError: string | null;
   cancelConfirmOpen: boolean;
   setCancelConfirmOpen: (v: boolean) => void;
-  handleCancel: (reason: CancelReason, comment: string) => Promise<void>;
+  handleCancel: (reason: CancelReason | null, comment: string) => Promise<void>;
   handleResume: () => Promise<boolean>;
   pause: SubscriptionPause | null;
   /** Что сказать после отмены, когда оплаченного периода уже нет и экран просто стал бесплатным. */
@@ -168,8 +168,8 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
           if (hasCurrentRefund(state.pending, fresh ?? profile)) return;
           throw new Error('Доступный для возврата платёж изменился. Откройте подтверждение ещё раз.');
         }
-        if (errCode === 'refund_not_eligible') throw new Error('Срок для возврата истёк.');
-        if (errCode === 'lifetime_non_refundable') throw new Error('Lifetime-тариф не возвращается.');
+        if (errCode === 'refund_not_eligible') throw new Error('Автоматический возврат недоступен. Для рассмотрения заявления напишите в поддержку: support@avtorstudio.com.');
+        if (errCode === 'lifetime_non_refundable') throw new Error('Автоматический возврат Lifetime недоступен. Напишите в поддержку: support@avtorstudio.com.');
         if (errCode === 'refund_balance_insufficient') throw new Error('Сейчас оформить возврат не получилось по техническим причинам. Мы уже получили уведомление и всё исправим. Попробуйте ещё раз завтра или напишите в поддержку.');
         if (errCode === 'refund_already_processing') {
           setRefundStarted(true);
@@ -245,7 +245,7 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
   };
 
   /** true — сервер подтвердил переключение. Вызывающему нужен исход, а не только setState. */
-  const invokeCancelToggle = async (resume: boolean, body?: { reason: CancelReason; comment: string }): Promise<boolean> => {
+  const invokeCancelToggle = async (resume: boolean, body?: { reason: CancelReason | null; comment: string }): Promise<boolean> => {
     setCancelLoading(true);
     setCancelError(null);
     try {
@@ -280,7 +280,7 @@ export function useSubscription(userId: string | undefined, fetchPayments: boole
 
   // Причину отмены пишет cancel-subscription (service role) только после успешной отмены:
   // клиентский INSERT в cancellation_reasons отозван (20261022000100).
-  const handleCancel = async (reason: CancelReason, comment: string) => {
+  const handleCancel = async (reason: CancelReason | null, comment: string) => {
     const ended = !!ent.planExpiresAt && Date.parse(ent.planExpiresAt) <= Date.now();
     const done = await invokeCancelToggle(false, { reason, comment: comment.trim().slice(0, 2000) });
     if (done && ended) setCancelNotice('Подписка отменена, списаний не будет.');

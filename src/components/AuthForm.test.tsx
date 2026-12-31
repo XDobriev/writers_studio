@@ -186,14 +186,15 @@ describe('согласие на письма при регистрации', () 
 });
 
 describe('согласие на обработку ПДн', () => {
-  it('обязательная галочка ссылается на отдельный документ и на политику', () => {
+  it('обязательная галочка только на согласие, политика и условия отдельно', () => {
     renderForm('/login?tab=signup');
     const label = container.querySelector('input[type="checkbox"]')!.closest('label')!;
     const links = Array.from(label.querySelectorAll('a'), (a) => [a.getAttribute('href'), a.textContent]);
     expect(links).toEqual([
       ['/consent', 'согласие на обработку персональных данных'],
-      ['/privacy', 'Политикой конфиденциальности'],
     ]);
+    expect(container.querySelector('a[href="/privacy"]')?.closest('label')).toBeNull();
+    expect(container.querySelector('a[href="/terms"]')).not.toBeNull();
   });
 });
 

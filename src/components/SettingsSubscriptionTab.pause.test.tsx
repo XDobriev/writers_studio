@@ -93,6 +93,15 @@ it('рядом с датой следующего списания назван�
 });
 
 describe('диалог отмены', () => {
+  it('позволяет отменить автопродление без указания причины', async () => {
+    invoke.mockResolvedValue({ data: { success: true }, error: null });
+    await render();
+    await click('Отменить подписку');
+    const confirm = buttons().filter(node => node.textContent === 'Отменить подписку').at(-1)!;
+    expect(confirm.disabled).toBe(false);
+    await act(async () => confirm.click());
+    expect(invoke).toHaveBeenCalledWith('cancel-subscription', { body: { reason: null, comment: '' } });
+  });
   it('пауза предлагается после «Сейчас не пишу», отменить можно той же одной кнопкой', async () => {
     await render();
     await click('Отменить подписку');

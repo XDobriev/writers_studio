@@ -6,6 +6,8 @@ import { newUserMessage } from './newUserMessage';
 describe('hasPdConsent', () => {
   it.each([
     ['https://x.supabase.co/functions/v1/vk-auth?pd_consent=1', true],
+    [`https://x.supabase.co/functions/v1/vk-auth?pd_consent=1&pd_consent_revision=${PD_CONSENT_REVISION}`, true],
+    ['https://x.supabase.co/functions/v1/vk-auth?pd_consent=1&pd_consent_revision=2099-01-01', false],
     ['https://x.supabase.co/functions/v1/vk-auth', false],
     ['https://x.supabase.co/functions/v1/vk-auth?pd_consent=0', false],
   ])('%s → %s', (url, expected) => {

@@ -86,7 +86,7 @@ it('не обещает, что рукописи никуда не переда�
     'не передаёт их третьим лицам, кроме случаев, нужных для работы сервиса и описанных в Политике обработки персональных данных.',
   );
   expect(clause?.querySelector('a[href="/privacy"]')).not.toBeNull();
-  expect(host.textContent).toContain('Редакция от 26 декабря 2026 г.');
+  expect(host.textContent).toContain('Редакция от 31 декабря 2026 г.');
   expect(host.textContent).toContain('безлимит статей энциклопедии');
 });
 
@@ -104,8 +104,22 @@ it('описывает паузу подписки: сроки, списание
   await renderOffer();
   const text = host.textContent!.replace(/\s+/g, ' ');
   expect(text).toContain('на паузу на 1, 2 или 3 месяца');
-  expect(text).toContain('В день окончания паузы с той же карты автоматически списывается стоимость месяца Pro');
+  expect(text).toContain('в день окончания паузы с той же карты автоматически списывается стоимость месяца Pro');
   expect(text).toContain('Для годовой подписки пауза недоступна.');
+});
+
+it('сохраняет законные права на отказ от договора и возврат Lifetime', async () => {
+  getLifetimeSlotsRemaining.mockResolvedValue(null);
+  await renderOffer();
+  const text = host.textContent!.replace(/\s+/g, ' ');
+  expect(text).toContain('ст. 32 Закона РФ');
+  expect(text).toContain('ст. 782 ГК РФ');
+  expect(text).toContain('после 14 дней');
+  expect(text).toContain('права пользователя не исключаются фактом активации тарифа');
+  expect(text).not.toContain('26.1');
+  expect(text).not.toContain('возврат не производится');
+  expect(text).not.toContain('Максимальная ответственность');
+  expect(text).not.toContain('Продолжение использования сервиса после');
 });
 
 it('ссылки внизу оферты берутся пальцем на 44 px', async () => {

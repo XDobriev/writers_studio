@@ -30,13 +30,17 @@ let root: Root;
 beforeEach(async () => {
   vi.clearAllMocks();
   sessionStorage.clear();
+  localStorage.clear();
   const Probe = () => { api = useAuth(); return null; };
   root = createRoot(document.createElement('div'));
   await act(async () => root.render(createElement(AuthProvider, null, createElement(Probe))));
 });
 afterEach(() => { act(() => root.unmount()); });
 
-const rememberSource = () => sessionStorage.setItem('signup_source', JSON.stringify({ source: 'vk', landing: '/', at: Date.now() }));
+const rememberSource = (accepted = true) => {
+  sessionStorage.setItem('signup_source', JSON.stringify({ source: 'vk', landing: '/', at: Date.now() }));
+  if (accepted) localStorage.setItem('cookie_consent_v1', 'accepted');
+};
 
 describe('регистрация по почте', () => {
   it('передаёт редакцию согласия', async () => {
@@ -46,6 +50,17 @@ describe('регистрация по почте', () => {
       password: 'secret1',
       options: { data: { marketing_consent: false, pd_consent_revision: PD_CONSENT_REVISION } },
     });
+  });
+
+  it.each([null, 'rejected'])('не передаёт источник без принятия аналитики: %s', async (choice) => {
+    rememberSource(false);
+    if (choice) localStorage.setItem('cookie_consent_v1', choice);
+    await act(async () => { await api.signUp('a@example.test', 'secret1', false); });
+    expect(signUp).toHaveBeenCalledWith(expect.objectContaining({
+      options: { data: expect.not.objectContaining({ signup_source: expect.anything() }) },
+    }));
+    await act(async () => { await api.signInWithVk('token', 1); });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('передаёт источник, если он известен', async () => {

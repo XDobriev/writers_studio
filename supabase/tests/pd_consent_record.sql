@@ -9,6 +9,7 @@ declare
   c uuid := gen_random_uuid();
   d uuid := gen_random_uuid();
   e uuid := gen_random_uuid();
+  f uuid := gen_random_uuid();
   p record;
 begin
   insert into auth.users (id, email, raw_user_meta_data)
@@ -43,6 +44,13 @@ begin
   select * into p from public.profiles where user_id = e;
   if p.pd_consent_revision is distinct from '2026-12-08' or p.pd_consent_at is null then
     raise exception 'consent with the current revision was not recorded: %', p;
+  end if;
+
+  insert into auth.users (id, email, raw_user_meta_data)
+  values (f, 'f-' || f || '@example.test', '{"pd_consent_revision":"2026-12-31"}');
+  select * into p from public.profiles where user_id = f;
+  if p.pd_consent_revision is distinct from '2026-12-31' or p.pd_consent_at is null then
+    raise exception 'current consent revision was not recorded: %', p;
   end if;
 
   if has_column_privilege('authenticated', 'public.profiles', 'pd_consent_at', 'UPDATE')
