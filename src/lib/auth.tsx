@@ -19,7 +19,6 @@ import type { TelegramAuthData } from '../../supabase/functions/_shared/telegram
 import { isNavigatorOffline } from './useOnlineStatus';
 import { invokeSocialAuth } from './socialAuth';
 import { getSignupSource } from './signupSource';
-import { getConsent } from './analytics';
 import { PD_CONSENT_REVISION } from '../../supabase/functions/_shared/pdConsent';
 
 export { translateAuthError } from './authErrors';
@@ -124,7 +123,7 @@ function readLocalSession(): {
 async function finishSocialSignIn(token_hash: string): Promise<{ error: string | null }> {
   const { error } = await supabase.auth.verifyOtp({ token_hash, type: 'magiclink' });
   // Существующему аккаунту RPC ничего не меняет. Сбой учёта не должен мешать входу.
-  const source = error || getConsent() !== 'accepted' ? null : getSignupSource();
+  const source = error ? null : getSignupSource();
   if (source) {
     void supabase.rpc('record_signup_source', { p_source: source }).then(({ error: sourceErr }) => {
       if (sourceErr) console.warn('[auth] signup source not saved:', sourceErr.message);
@@ -313,7 +312,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp: AuthContextValue['signUp'] = async (email, password, marketingConsent) => {
     // Триггер handle_new_user_profile переносит оба согласия и источник в profiles. Кнопка без галочки неактивна.
-    const source = getConsent() === 'accepted' ? getSignupSource() : null;
+    const source = getSignupSource();
     const { error } = await supabase.auth.signUp({
       email,
       password,

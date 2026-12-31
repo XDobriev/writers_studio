@@ -52,8 +52,8 @@ export function CookieBanner() {
   return (
     <div ref={ref} role="region" aria-label="Согласие на аналитику" className={scrolled ? 'cookie-banner cookie-banner--scrolled' : 'cookie-banner'}>
       <span className="cookie-banner__text">
-        Для входа нужны технические куки. С вашего согласия подключим Яндекс.Метрику и запомним,
-        откуда вы о нас узнали. Текст ваших книг она не видит.{' '}
+        Для входа нужны технические куки. С вашего согласия подключим Яндекс.Метрику; текст ваших
+        книг она не видит. «Отклонить» отключит и учёт того, откуда вы пришли.{' '}
         <Link to="/privacy" className="cookie-banner__link">
           Политика&nbsp;конфиденциальности
         </Link>
