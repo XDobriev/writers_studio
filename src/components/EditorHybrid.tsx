@@ -32,6 +32,7 @@ import { roleInBook } from '../lib/collaborators';
 import { PlaceMentionsContext } from '../lib/placeMentions';
 import { useLocationHover } from '../lib/useLocationHover';
 import { isAuthorElsewhere, isTouchScreen } from '../lib/newChapterFocus';
+import { isCursorPlaced } from '../lib/useWritingPlace';
 import { AddArticleContext, ArticleMentionsContext, type TextAnchor } from '../lib/articleMentions';
 import { useMentionHover } from '../lib/useMentionHover';
 import { useCharacterHover } from '../lib/useCharacterHover';
@@ -504,7 +505,7 @@ export function EditorHybrid({
   const [focusMode, setFocusMode] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   // Новая глава или сцена открывается с начала: контейнер листа один на все и хранит прежнюю прокрутку.
-  // До отрисовки: переход к найденному слову и к вставленной сцене прокручивают позже и остаются в силе.
+  // До отрисовки: место, где автор остановился (F-32), найденное слово и вставленная сцена прокручивают позже и остаются в силе.
   const sheetWrapRef = useRef<HTMLDivElement>(null);
   const openSheetId = activeDraft?.id ?? activeChapter?.id;
   useLayoutEffect(() => {
@@ -555,6 +556,9 @@ export function EditorHybrid({
     firstOpenedBook.current = book.id;
     if (!isMobile && chapters?.length === 1 && editor.isEmpty && document.activeElement === document.body) {
       editor.commands.focus('start', { scrollIntoView: false });
+    } else if (isCursorPlaced(editor) && !isMobile && !isTouchScreen() && document.activeElement === document.body) {
+      // Книга открылась на прежнем месте (F-32): можно сразу писать дальше.
+      editor.commands.focus(null, { scrollIntoView: false });
     }
   }, [demo, book, activeChapter, activeDraft, activeContentReady, editor, isMobile, chapters]);
 

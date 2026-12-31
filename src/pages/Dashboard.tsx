@@ -30,6 +30,7 @@ import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { OfflineBookCard } from '../components/OfflineBookCard';
 import { ContinueWriting } from '../components/ContinueWriting';
 import { averagePace, forecastDays, goalPercent, lastWeekWriting, pagesLabel, pickContinueChapter } from '../lib/continueWriting';
+import { readWriting } from '../lib/writingPlace';
 import { returnFocus, trapTab } from '../lib/useModalFocus';
 import { useEscapeToClose } from '../lib/useEscapeToClose';
 
@@ -169,7 +170,7 @@ export default function Dashboard() {
     [chapters]
   );
 
-  const continueChapter = useMemo(() => (chapters ? pickContinueChapter(chapters) : null), [chapters]);
+  const continueChapter = useMemo(() => (chapters ? pickContinueChapter(chapters, id ? readWriting(id)?.typed : undefined) : null), [chapters, id]);
   const lastWeek = useMemo(() => (activityData ? lastWeekWriting(activityData.cells) : null), [activityData]);
 
   const draftWords = draftScenes?.reduce((total, scene) => total + scene.words, 0) ?? 0;
