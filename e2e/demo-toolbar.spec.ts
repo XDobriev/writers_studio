@@ -62,10 +62,11 @@ test('demo explains a closed section and keeps the draft until the visitor choos
   await expect(page).toHaveURL(/\/login\?tab=signup$/);
 });
 
-test('demo keeps a visitor note beside the text and never sends it anywhere', async ({ page }) => {
+// 1000 px: панель заметок выезжает поверх текста.
+for (const width of [1440, 1000]) test(`demo keeps a visitor note beside the text and never sends it anywhere (${width})`, async ({ page }) => {
   const outside: string[] = [];
   page.on('request', (r) => { if (/\/(rest|storage)\/v1\//.test(r.url())) outside.push(r.url()); });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width, height: 900 });
   await page.goto('/demo');
   const editor = page.locator('.tiptap');
   await editor.press('End');
@@ -75,6 +76,7 @@ test('demo keeps a visitor note beside the text and never sends it anywhere', as
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(page.getByText('Вернуться к печати')).toBeVisible();
   await expect(editor).toContainText('Локальный черновик');
+  await expect(editor).not.toContainText('Вернуться к печати');
   expect(outside).toEqual([]);
 });
 

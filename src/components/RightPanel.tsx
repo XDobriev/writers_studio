@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext, useDeferredValue, useMemo, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useContext, useDeferredValue, useMemo, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from './Icon';
@@ -282,7 +282,8 @@ export function RightPanel({
     returnFocusRef.current = null;
     closeNoteForm.current?.();
   }, [draftKey]);
-  useEffect(() => {
+  // До отрисовки, а не после: иначе буква, набранная сразу за Alt+N, попадала в рукопись, а не в заметку.
+  useLayoutEffect(() => {
     if (!showNoteForm) return;
     setActiveTab('notes');
     returnFocusRef.current = typingCursor(panelRef.current);

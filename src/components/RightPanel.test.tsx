@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { act, createElement } from 'react';
+import { act, createElement, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RightPanel } from './RightPanel';
@@ -673,6 +673,35 @@ describe('RightPanel: курсор возвращается в текст пос
     const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
     act(() => { cancel.click(); });
     expect(document.activeElement === editor).toBe(returns);
+  });
+});
+
+describe('RightPanel: Alt+N посреди набора', () => {
+  // Без act: он выполняет и отложенные отрисовки, а в браузере между ними успевает прийти следующая буква.
+  it('поле заметки забирает курсор до следующего нажатия', async () => {
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const editor = document.body.appendChild(document.createElement('div'));
+    editor.setAttribute('contenteditable', 'true');
+    editor.tabIndex = 0;
+    const el = document.body.appendChild(document.createElement('div'));
+    root = createRoot(el);
+    const Page = () => {
+      const [shown, setShown] = useState(false);
+      useEffect(() => {
+        const onKey = () => setShown(true);
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+      }, []);
+      return createElement(RightPanel, { bookId: 'book-1', chapterId: 'chap-1', userId: 'user-1', showNoteForm: shown });
+    };
+    act(() => root!.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Page))));
+    editor.focus();
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', altKey: true, bubbles: true }));
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Текст заметки');
+    } finally { env.IS_REACT_ACT_ENVIRONMENT = true; }
   });
 });
 
