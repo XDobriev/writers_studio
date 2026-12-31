@@ -183,7 +183,12 @@ describe('CollaboratorsModal: кому видна книга (B-76)', () => {
     expect(document.body.textContent).toContain('Пока никого.');
     expect(document.body.textContent).not.toContain(PRIVATE);
 
-    await act(async () => { answer({ id: 'book-1', share_token: 'token-1' }); await new Promise((r) => setTimeout(r, 0)); });
+    answer({ id: 'book-1', share_token: 'token-1' });
+    // React Query сообщает об ответе через таймер: на загруженной машине одного такта мало.
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      expect(document.body.textContent).toContain(BY_LINK);
+    });
     expect(document.body.textContent).toContain(BY_LINK);
   });
 
