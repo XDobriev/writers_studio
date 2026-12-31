@@ -6,7 +6,7 @@
  *   Строчные прозвища и слова из TITLE_WORDS — в любом регистре; звание от 5 букв — по своим падежам.
  *   Прямой, типографский и модифицирующий апострофы («Д'Артаньян») — один знак.
  * - Имя из одного слова и «другие имена»: до 4 букв — точно; от 5 — по основе (len-2, но не короче 4)
- *   плюс до 4 букв. Короткая основа цепляла бы посторонние слова («Мария» ≠ «март»).
+ *   плюс до 4 букв; латиница — целиком, допускается «s» и русское окончание. Короткая основа цепляла бы посторонние слова («Мария» ≠ «март»).
  * - Добавленная падежная форма («Мирой» при имени «Мира») — только точно, иначе цепляет «Мирона».
  *   То же для «другого имени», повторяющего слово из имени («Петрова» у Анны Петровой).
  * - Имя из нескольких слов находится целиком в любых падежах и по частям. Часть до 4 букв — только
@@ -127,6 +127,9 @@ function anyForm(forms: string[], capital: boolean): string {
 
 type WordRules = Pick<MatchSource, 'wordForms' | 'common'>;
 
+/** Латинское имя не склоняется: по основе «Marie» находила бы «Marius», а «Carol» — «Caroline». */
+const LATIN_WORD = /^[\p{Script=Latin}'’ʼ-]+$/u;
+
 const startsWithCapital = (word: string) => word[0] !== word[0].toLowerCase();
 
 function singleWord(word: string, onlyExact: boolean, { wordForms, common }: WordRules): Alternative | null {
@@ -139,6 +142,11 @@ function singleWord(word: string, onlyExact: boolean, { wordForms, common }: Wor
   // Звание ищется по своим падежам: основа «стар…» цепляла бы «старый», «стараясь», «старт» (B-41).
   if (isTitle(word)) {
     return { pattern: anyForm(titleForms(word), false), weight: word.length };
+  }
+  if (LATIN_WORD.test(word)) {
+    // «The Morrels»; русское окончание пишут и слитно: «Jacksonу». Другой повтор вместо {0,4} база отклонит.
+    const { pattern, weight } = exact(word);
+    return { pattern: `${pattern}[а-яёs]{0,4}`, weight };
   }
   const stem = normalizeName(word).slice(0, Math.max(word.length - 2, MIN_STEM));
   return { pattern: `${textPattern(stem, needsCapital(word))}${tailClass(word)}{0,4}`, weight: word.length };

@@ -155,3 +155,20 @@ describe('characterRegExp', () => {
     expect(performance.now() - started).toBeLessThan(200);
   });
 });
+
+describe('имя латиницей (F-31)', () => {
+  const found = (name: string, text: string) => findMentionedCharacters(text, [{ id: 'a', name }]).length > 0;
+
+  it('находится целиком, с притяжательным «s» и русским окончанием', () => {
+    for (const text of ['Dantès spoke', 'Dantès’s hand', "Dantès's hand", 'DANTÈS']) expect(found('Dantès', text), text).toBe(true);
+    expect(found('Morrel', 'the Morrels')).toBe(true);
+    expect(found('Jackson', 'позвал Jacksonа')).toBe(true);
+  });
+
+  it('не находит похожие имена с той же основой', () => {
+    expect(found('Marie', 'Marius spoke')).toBe(false);
+    expect(found('Louis', 'Louise spoke')).toBe(false);
+    expect(found('Carol', 'Caroline spoke')).toBe(false);
+    expect(found('Dantès', 'Dante spoke')).toBe(false);
+  });
+});

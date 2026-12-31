@@ -64,6 +64,26 @@ export const LABELS: Record<string, Labels> = {
       asks: { idle: ['Анатоль = Курагин'], left: ['Пьер = Безухов', 'Василий = Курагин'] },
     },
   },
-  montekristo: { queries: ['Dantès', 'Monte Cristo', 'Villefort', 'the count'] },
-  lie: { queries: ['Nemo', 'Ned Land', 'Conseil', 'Nautilus'] },
+  montekristo: {
+    queries: ['Dantès', 'Monte Cristo', 'Villefort', 'the count'],
+    cast: {
+      chapters: 8,
+      people: [
+        'Dantès|Edmond|Edmond Dantès', 'Danglars', 'Caderousse', 'Fernand', 'Mercédès', 'Villefort', 'Morrel', 'Renée', 'Leclere', 'Napoleon', 'Saint-Méran', 'Noirtier', '?Salvieux', '?Louis',
+      ],
+      places: ['Marseilles', 'Elba', 'Paris', 'Château d’If', 'La Réserve', '?Smyrna', '?Porto-Ferrajo', '?France', '?Naples', '?Canebière', '?Meilhan'],
+      known: { missed: [], wrong: ['Naples', 'Canebière', 'Meilhan'], twice: ['Dantès = Edmond'] },
+      asks: { idle: [], left: [] },
+    },
+  },
+  lie: {
+    queries: ['Nemo', 'Ned Land', 'Conseil', 'Nautilus'],
+    cast: {
+      chapters: 8,
+      people: ['Ned Land|Ned', 'Conseil', 'Farragut', 'Pierre Aronnax|Aronnax', '?Higginson', '?Anderson'],
+      places: ['France', 'Pacific', 'New York', 'Paris', 'Europe', '?America', '?Atlantic', '?Liverpool', '?Brooklyn', '?England', '?Australia'],
+      known: { missed: [], wrong: ['Babiroussa', 'Natural History'], twice: [] },
+      asks: { idle: [], left: [] },
+    },
+  },
 };

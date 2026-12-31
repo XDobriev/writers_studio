@@ -82,10 +82,9 @@ describe('findHeroes', () => {
     expect(hero?.count).toBe(4);
   });
 
-  it('без кириллицы и без текста искать нечего', async () => {
+  it('без текста искать нечего', async () => {
     expect(await findHeroes([])).toEqual([]);
     expect(await findHeroes(['', ''])).toEqual([]);
-    expect(await findHeroes(['Then John said to John that John was late.'])).toEqual([]);
   });
 
   it('отменённый поиск бросает AbortError', async () => {

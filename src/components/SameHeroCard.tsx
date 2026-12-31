@@ -5,7 +5,7 @@ import type { SameHeroQuestion } from '../lib/sameHero';
 /** Фраза из рукописи с выделенным именем героя. */
 export function HeroQuote({ hero }: { hero: FoundHero }) {
   const forms = nameWordForms(hero.name.split(' ')[0]);
-  const word = [...hero.snippet.matchAll(/[А-ЯЁа-яё-]+/g)].find((m) => forms.includes(normalizeName(m[0])));
+  const word = [...hero.snippet.matchAll(/\p{L}+(?:[-'’](?!s\b)\p{L}+)*/gu)].find((m) => forms.includes(normalizeName(m[0])));
   return <Marked text={hero.snippet} mark={word?.[0]} at={word?.index} />;
 }
 

@@ -1,6 +1,7 @@
 // Имена героев из текста рукописи: без словаря, по заглавным буквам, падежам и соседним словам.
 // Всё считается в браузере порциями, чтобы страница не замирала на длинном романе.
 import { isTitle } from './characterMatching';
+import { findLatinNames } from './latinNames';
 import { isEpithet, placePhrases, type Phrase } from './placePhrases';
 import { nameWordForms, normalizeName } from './nameForms';
 import { snippetAt } from './nameSuggestions';
@@ -380,13 +381,12 @@ export async function findHeroes(
   const stats = await readTexts(chapters, pause);
   const places = takePlaces(stats, chapters.length);
   const groups = [...places, ...joinNames(await groupForms(stats, chapters.length, pause), stats.pairs)];
-  return groups
-    .sort((a, b) => b.count - a.count)
-    .slice(0, MAX_FOUND)
-    .map((group) => {
-      const place = isPlace(group);
-      const name = place ? placeName(group) : group.name;
-      const { also, perChapter, count, snippet } = group;
-      return { key: normalizeName(name), name, also, perChapter, count, snippet, place };
-    });
+  const russian = groups.map((group) => {
+    const place = isPlace(group);
+    const name = place ? placeName(group) : group.name;
+    const { also, perChapter, count, snippet } = group;
+    return { key: normalizeName(name), name, also, perChapter, count, snippet, place };
+  });
+  const latin = (await findLatinNames(chapters, pause)).map((found) => ({ key: normalizeName(found.name), also: [], ...found }));
+  return [...russian, ...latin].sort((a, b) => b.count - a.count).slice(0, MAX_FOUND);
 }

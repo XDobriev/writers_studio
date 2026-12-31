@@ -56,6 +56,11 @@ describe('isChapterLine', () => {
 });
 
 describe('TXT', () => {
+  it('буквы из двух знаков (файлы с Mac) собираются в один', async () => {
+    const data = new TextEncoder().encode('Зимний вечер. Dantès вошёл.'.normalize('NFD')).buffer as ArrayBuffer;
+    expect((await parseManuscript(data, 'mac.txt')).units[0].html).toContain('Зимний вечер. Dantès вошёл.'.normalize('NFC'));
+  });
+
   const text = [
     'Моя книга', '', 'Глава 1', 'Первый абзац.', 'Второй абзац.', '', '***', '', 'После разрыва.',
     'Глава вторая. Дорога', 'Текст второй главы.', 'ЭПИЛОГ', 'Конец.',
