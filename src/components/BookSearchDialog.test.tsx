@@ -199,6 +199,65 @@ describe('окно поиска по книге', () => {
     expect(text()).not.toContain('Ничего не найдено');
   });
 
+  describe('хронология в обычном поиске (F-33)', () => {
+    const event = (id: string, title: string, description = ''): SearchSource => ({
+      kind: 'timeline', id, title, html: '',
+      timelineEvent: {
+        id, book_id: book, user_id: 'u1', era: '', title, description, type: 'plot', chapter_id: null,
+        character_ids: [], location_id: null, position: 0, created_at: '', updated_at: '',
+      },
+    });
+    const found = (...sources: SearchSource[]) => ({ sources, unchecked: false, reason: 'error' as const });
+
+    it('слово, которое есть только в событии, находится без «Заменить», и открывается это событие', async () => {
+      loadTimeline.mockResolvedValue(found(event('e1', 'Пожар'), event('e2', 'Шторм', 'Сорвало паром')));
+      await mount();
+      await open();
+      await type('паром');
+      await settled(() => expect(rows()).toHaveLength(1));
+      expect(text()).toContain('Хронология');
+      expect(text()).toContain('Шторм');
+      await act(async () => { rows()[0].click(); });
+      expect(location.pathname + location.search).toBe(`/books/${book}/timeline?event=e2`);
+    });
+
+    it('пока хронология грузится, главы уже видны, а «Ничего не найдено» не пишется', async () => {
+      let answer!: (value: ReturnType<typeof found>) => void;
+      loadTimeline.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      await mount();
+      await open();
+      await type('кот');
+      await settled(() => expect(rows()).toHaveLength(3));
+      expect(text()).toContain('3 совпадения, проверяю хронологию…');
+      await type('паром');
+      await settled(() => expect(rows()).toHaveLength(0));
+      expect(text()).toContain('Проверяю…');
+      expect(text()).not.toContain('Ничего не найдено');
+      await act(async () => { answer(found()); });
+      await settled(() => expect(text()).toContain('Ничего не найдено'));
+    });
+
+    it('сбой хронологии не мешает поиску по главам и назван', async () => {
+      loadTimeline.mockRejectedValue(new Error('сбой'));
+      await mount();
+      await open();
+      await type('кот');
+      await settled(() => expect(rows()).toHaveLength(3));
+      await settled(() => expect(text()).toContain('Хронология не проверена: ошибка загрузки.'));
+      expect(button('Повторить')).toBeTruthy();
+    });
+
+    it('совпадения в событиях, не поместившиеся в первую часть списка, названы', async () => {
+      load.mockResolvedValue(corpus([chapter('c1', 'Длинная', `<p>${'кот '.repeat(150)}</p>`)]));
+      loadTimeline.mockResolvedValue(found(event('e1', 'Кот пропал')));
+      await mount();
+      await open();
+      await type('кот');
+      await settled(() => expect(text()).toContain('151 совпадение, из них в хронологии: 1'));
+      expect(rows()).toHaveLength(100);
+    });
+  });
+
   it('сбой чтения показывает ошибку, а не пустой результат', async () => {
     load.mockRejectedValue(new Error('idb'));
     await mount();
@@ -277,14 +336,14 @@ describe('окно поиска по книге', () => {
 
     expect(press(textEl).defaultPrevented).toBe(true);
     await settled(() => expect(dialog()).not.toBeNull());
-    await settled(() => expect(text()).toContain('Ищет по тексту'));
+    await settled(() => expect(text()).toContain('Ищет по главам'));
   });
 
   it('в редакторе открывается по Ctrl+F, в любой раскладке', async () => {
     await mount(`/books/${book}/editor`);
     expect(press(document.body, { shiftKey: false }).defaultPrevented).toBe(true);
     await settled(() => expect(dialog()).not.toBeNull());
-    await settled(() => expect(text()).toContain('Ищет по тексту'));
+    await settled(() => expect(text()).toContain('Ищет по главам'));
     // Повторное нажатие тоже не отдаётся поиску браузера.
     expect(press(input(), { shiftKey: false }).defaultPrevented).toBe(true);
   });
