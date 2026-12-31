@@ -5,6 +5,7 @@ import {
   PLAN_COLOR, EXTEND_PLAN_DAYS, isExtendPlanDays,
   type AdminStats, type AdminUser, type Plan, type SortKey,
 } from '../../lib/admin';
+import { ConfirmDialog } from '../ConfirmDialog';
 
 interface Props {
   stats: AdminStats | null;
@@ -78,6 +79,7 @@ export function UsersPanel({
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [lifetimeSlots, setLifetimeSlots] = useState('');
   const [extendDays, setExtendDays] = useState<Record<string, number>>({});
+  const [newPlan, setNewPlan] = useState<{ user: AdminUser; plan: Plan } | null>(null);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -247,7 +249,7 @@ export function UsersPanel({
                       value={u.plan}
                       aria-label={`План пользователя ${u.email}`}
                       disabled={planChanging === u.id}
-                      onChange={(e) => onPlanChange(u, e.target.value as Plan)}
+                      onChange={(e) => setNewPlan({ user: u, plan: e.target.value as Plan })}
                       style={{
                         font: '500 var(--fs-meta) var(--font-mono)',
                         letterSpacing: '0.08em',
@@ -282,9 +284,9 @@ export function UsersPanel({
                       </select>
                       <button
                         onClick={() => onExtendPlan(u, extendDays[u.id] ?? 30)}
-                        disabled={extending === u.id}
-                        title="Выдать Pro на выбранный срок"
-                        style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--info)', background: 'none', border: '1px solid oklch(from var(--info) l c h / 0.4)', borderRadius: 'var(--r-1)', padding: '2px 7px', cursor: extending === u.id ? 'wait' : 'pointer', opacity: extending === u.id ? 0.5 : 1 }}
+                        disabled={extending === u.id || u.plan === 'lifetime'}
+                        title={u.plan === 'lifetime' ? 'Доступ бессрочный, добавлять дни не нужно' : 'Выдать Pro на выбранный срок'}
+                        style={{ font: '400 var(--fs-meta) var(--font-mono)', color: 'var(--info)', background: 'none', border: '1px solid oklch(from var(--info) l c h / 0.4)', borderRadius: 'var(--r-1)', padding: '2px 7px', cursor: extending === u.id ? 'wait' : u.plan === 'lifetime' ? 'not-allowed' : 'pointer', opacity: extending === u.id || u.plan === 'lifetime' ? 0.5 : 1 }}
                       >
                         + Pro
                       </button>
@@ -315,6 +317,17 @@ export function UsersPanel({
           </table>
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!newPlan}
+        message={newPlan ? `Сменить план ${displayEmail(newPlan.user.email)}: ${newPlan.user.plan} → ${newPlan.plan}? Автопродление, если оно включено, отключится. Вернуть его сможет только автор новой оплатой.` : ''}
+        confirmLabel="Сменить план"
+        onConfirm={() => {
+          if (newPlan) onPlanChange(newPlan.user, newPlan.plan);
+          setNewPlan(null);
+        }}
+        onCancel={() => setNewPlan(null)}
+      />
     </>
   );
 }

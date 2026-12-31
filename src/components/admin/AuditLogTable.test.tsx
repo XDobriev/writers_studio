@@ -26,6 +26,20 @@ it('показывает счёт и сумму для платежей, тре�
   expect(html).toContain('inv 73: получено 399 ₽ (pro), тариф не включён');
 });
 
+it('у смены плана видно, что автопродление снято', () => {
+  const html = renderToStaticMarkup(
+    <AuditLogTable
+      loading={false}
+      entries={[
+        entry('set_plan', { old_plan: 'pro', new_plan: 'free', renewal_stopped: true }),
+        entry('set_plan', { old_plan: 'free', new_plan: 'lifetime', renewal_stopped: false }),
+      ]}
+    />,
+  );
+  expect(html).toContain('pro → free, автопродление снято');
+  expect(html).toContain('free → lifetime<');
+});
+
 it('подписывает неизвестный исход списания', () => {
   const html = renderToStaticMarkup(
     <AuditLogTable loading={false} entries={[entry('recurring_charge_unknown', { inv_id: '81', attempt: 1, error: 'timeout' })]} />,

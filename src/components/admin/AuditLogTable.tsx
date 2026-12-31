@@ -38,7 +38,8 @@ function formatPayload(entry: AuditEntry): string {
         : `ошибка запроса${p.error ? `: ${p.error}` : ''}`;
     return `inv ${p.inv_id}: ${reason}`;
   }
-  return `${p.old_plan ?? p.email ?? '?'} → ${p.new_plan ?? p.days ?? '?'}`;
+  const renewal = p.renewal_stopped ? ', автопродление снято' : '';
+  return `${p.old_plan ?? p.email ?? '?'} → ${p.new_plan ?? p.days ?? '?'}${renewal}`;
 }
 
 export function AuditLogTable({ entries, loading }: Props) {
