@@ -70,7 +70,7 @@ export default function Admin() {
       </div>
 
       <div className="admin-main">
-        {error && <ErrorBanner message={error} style={{ marginBottom: 20 }} />}
+        {error && <ErrorBanner message={error} onDismiss={clearError} style={{ marginBottom: 20 }} />}
 
         <h1 style={{ font: '600 var(--fs-display-sm) var(--font-serif)', letterSpacing: '-0.01em', marginBottom: 20 }}>Панель администратора</h1>
 
