@@ -22,6 +22,13 @@ async function download() {
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.resetAllMocks(); });
 
 describe('карточка полного архива', () => {
+  it('до скачивания говорит, что на Free восстановится не всё, а сам архив полный (B-78)', () => {
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    act(() => root.render(<BookArchiveCard book={{ id: 'b', title: 'Роман' } as Book} />));
+    expect(document.body.textContent).toContain('Сам архив всегда полный');
+    expect(document.body.textContent).toContain('не больше 3 героев, 10 событий и 10 статей энциклопедии');
+  });
+
   it('скачивает ZIP с названием книги и датой', async () => {
     const blob = new Blob(['x']);
     m.build.mockResolvedValue({ blob, missing: 0, rejected: 0 });

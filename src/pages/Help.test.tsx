@@ -40,6 +40,16 @@ describe('/help', () => {
     expect(scrolled).toEqual(['export']);
   });
 
+  it('про офлайн называет те же статусы, что карточка книги (B-78)', () => {
+    const card = readFileSync(resolve('src/components/OfflineBookCard.tsx'), 'utf8');
+    const answer = document.getElementById('offline')!.textContent!;
+    for (const label of ['Скачать для офлайна', 'Доступна офлайн', 'Офлайн-доступ не работает']) {
+      expect(card).toContain(`'${label}'`);
+      expect(answer).toContain(label);
+    }
+    expect(answer).toContain('не закрывайте вкладку');
+  });
+
   it('даёт почту поддержки и личные сообщения канала, а не сам канал: в нём писать нельзя', () => {
     expect(host.querySelector('a[href="https://t.me/avtorstudio_app?direct"]')).not.toBeNull();
     expect(host.querySelector('a[href="mailto:support@avtorstudio.com"]')).not.toBeNull();

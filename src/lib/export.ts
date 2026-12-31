@@ -630,6 +630,3 @@ export function estimateSize(format: Format, chapters: { words: number; content?
   if (bytes < 1024 * 1024) return `~${Math.round(bytes / 1024)} КБ`;
   return `~${(bytes / 1024 / 1024).toFixed(1)} МБ`;
 }
-
-// buildFb2Doc re-exported (no heavy deps); buildDocxBlob/buildEpubBlob are dynamic-imported in Export.tsx
-export { buildFb2Doc, FB2_MIME } from './exportFb2';

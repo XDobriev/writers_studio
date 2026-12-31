@@ -56,8 +56,6 @@ import {
   slugify,
   triggerDownload,
   downloadText,
-  buildFb2Doc,
-  FB2_MIME,
   buildHtmlDoc,
   buildMarkdownDoc,
   buildMarkdownZip,
@@ -69,6 +67,7 @@ import {
   toEbookCover,
   estimateSize,
 } from '../lib/export';
+import { buildFb2Doc, FB2_MIME } from '../lib/exportFb2';
 import { type PdfPageSize } from '../lib/exportPdf';
 
 export default function Export() {

@@ -1,5 +1,5 @@
 import * as Sentry from './monitoring';
-import { translateAuthError } from './auth';
+import { translateAuthError } from './authErrors';
 
 // Текст ошибки для пользователя. Сырые сообщения Postgres/PostgREST/fetch
 // («[books] new row violates row-level security policy», «Failed to fetch»)

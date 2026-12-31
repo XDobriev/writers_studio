@@ -2,9 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 
 vi.mock('./monitoring', () => ({ captureMessage: vi.fn() }));
-vi.mock('./auth', () => ({
-  translateAuthError: (m: string) => (m === 'Invalid login credentials' ? 'Неверная почта или пароль.' : m),
-}));
 
 import { failedToLoad, toUserMessage } from './errors';
 import { captureMessage } from './monitoring';
@@ -55,7 +52,7 @@ describe('toUserMessage', () => {
   });
 
   it('ошибки авторизации переводятся словарём', () => {
-    expect(toUserMessage('Invalid login credentials')).toBe('Неверная почта или пароль.');
+    expect(toUserMessage('Invalid login credentials')).toBe('Неверная почта или пароль. Проверьте раскладку и регистр.');
   });
 
   it('русское сообщение без технического префикса — как есть', () => {
