@@ -5,12 +5,12 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const net = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), remove: vi.fn() }));
+const net = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), remove: vi.fn(), renameCategory: vi.fn() }));
 vi.mock('./supabase', () => ({ supabase: {}, ensureAuthReady: vi.fn() }));
 vi.mock('./auth', () => ({ useIsOfflineSession: () => false }));
 vi.mock('./encyclopedia', async (orig) => ({
   ...(await orig<typeof import('./encyclopedia')>()),
-  createArticle: net.create, updateArticle: net.update, deleteArticle: net.remove,
+  createArticle: net.create, updateArticle: net.update, deleteArticle: net.remove, renameCategory: net.renameCategory,
 }));
 
 import { useArticleMutations } from './useArticleMutations';
@@ -50,6 +50,7 @@ beforeEach(async () => {
   net.create.mockImplementation(async (bookId: string, userId: string, p: object) => ({ ...a('x', null), book_id: bookId, user_id: userId, ...p }));
   net.update.mockImplementation(async (id: string, patch: object) => ({ ...cached().find((x) => x.id === id), ...patch }));
   net.remove.mockResolvedValue(undefined);
+  net.renameCategory.mockResolvedValue(undefined);
 });
 afterEach(() => act(() => root.unmount()));
 
@@ -117,7 +118,9 @@ describe('переименование категории', () => {
     await mount(list());
     await act(async () => { await api.onRenameCategory('Улики', ' Находки '); });
     expect(categories()).toEqual({ папка: 'Находки', билет: 'Находки', фонд: 'Архив', понятой: null });
-    expect(net.update).toHaveBeenCalledTimes(2);
+    // Одним запросом: сбой посреди не разделит категорию надвое (B-77).
+    expect(net.renameCategory).toHaveBeenCalledExactlyOnceWith('b1', 'Улики', 'Находки');
+    expect(net.update).not.toHaveBeenCalled();
   });
   it('имя существующей категории — слияние с ней', async () => {
     await mount(list());
@@ -132,7 +135,7 @@ describe('переименование категории', () => {
   it('пустое имя ничего не меняет', async () => {
     await mount(list());
     await act(async () => { await api.onRenameCategory('Улики', '  '); });
-    expect(net.update).not.toHaveBeenCalled();
+    expect(net.renameCategory).not.toHaveBeenCalled();
   });
   it('без сети уходит в очередь', async () => {
     setOnline(false);

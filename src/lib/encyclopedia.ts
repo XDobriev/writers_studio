@@ -1,5 +1,6 @@
 import { createRepository, isAlreadyCreated } from './repository';
 import type { Tables } from './database.types';
+import { supabase } from './supabase';
 import { updateKeepingForeignText } from './foreignText';
 import type { SeenText } from './longText';
 
@@ -32,6 +33,16 @@ export async function createArticle(bookId: string, userId: string, payload: Art
 
 export function updateArticle(id: string, patch: ArticlePatch, seen?: SeenText): Promise<Article> {
   return updateKeepingForeignText(repo, 'encyclopedia_articles', id, patch, seen);
+}
+
+/** Категория сразу у всех её статей: сбой посреди отдельных запросов разделил бы её надвое (B-77). */
+export async function renameCategory(bookId: string, from: string, to: string): Promise<void> {
+  const { error } = await supabase
+    .from('encyclopedia_articles')
+    .update({ category: to })
+    .eq('book_id', bookId)
+    .eq('category', from);
+  if (error) throw error;
 }
 
 export function deleteArticle(id: string): Promise<void> {

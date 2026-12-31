@@ -277,7 +277,7 @@ export function useOutlineMutations({
       await chaptersMutations.batch(
         env,
         toUpdate.map((u) => ({ id: u.id, patch: { title: u.title } })),
-        { send: () => renumberChapters(toUpdate) },
+        { send: () => renumberChapters(toUpdate, chapters) },
       );
     } catch (e) {
       reportFailure(toUserMessage(e));
@@ -293,7 +293,7 @@ export function useOutlineMutations({
       await chaptersMutations.batch(
         env,
         updates.map((u) => ({ id: u.id, patch: { title: u.title } })),
-        { nextRows: nextChapters, send: () => renumberChapters(updates) },
+        { nextRows: nextChapters, send: () => renumberChapters(updates, chapters) },
       );
     } catch (e) {
       reportFailure(toUserMessage(e));
@@ -319,10 +319,6 @@ export function useOutlineMutations({
       creatingDraftRef.current = false;
     }
   }, [env, userId, draftScenes?.length, reportFailure]);
-
-  const keptDuringMove = useCallback((copy: DraftScene) => {
-    showKeptCopy(copy, `Пока шёл перенос, сцену дописали. Этот текст сохранён отдельной сценой «${copy.title}».`);
-  }, [showKeptCopy]);
 
   const deleteDraft = useCallback(async (id: string): Promise<boolean> => {
     if (!env || !bookId) return false;
@@ -359,7 +355,9 @@ export function useOutlineMutations({
     reportFailure(null);
     try {
       const fresh = await readSceneForMove(scene);
-      const { chapter, nextChapters } = await convertDraftSceneToChapter(fresh, chapters, placement, keptDuringMove);
+      // Место и номера считаются по свежему списку: соавтор мог добавить, переставить или переименовать главы.
+      const current = await fetchChapterList(bookId, queryClient);
+      const { chapter, nextChapters } = await convertDraftSceneToChapter(fresh, current, placement);
       // Загрузка списка, начатая до конвертации, затёрла бы новую главу.
       await queryClient.cancelQueries({ queryKey: QUERY_KEYS.chapters(bookId) });
       queryClient.setQueryData<ChapterMeta[]>(QUERY_KEYS.chapters(bookId), nextChapters);
@@ -379,7 +377,7 @@ export function useOutlineMutations({
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return null;
     }
-  }, [bookId, chapters, draftScenes, keptDuringMove, queryClient, reportFailure]);
+  }, [bookId, chapters, draftScenes, queryClient, reportFailure]);
 
   const insertDraftToChapter = useCallback(async (
     sceneId: string,
@@ -392,7 +390,7 @@ export function useOutlineMutations({
     reportFailure(null);
     try {
       const fresh = await readSceneForMove(scene);
-      const updated = await insertDraftSceneIntoChapter(fresh, targetChapterId, position, keptDuringMove);
+      const updated = await insertDraftSceneIntoChapter(fresh, targetChapterId, position);
       queryClient.setQueryData<DraftScene[]>(
         QUERY_KEYS.draftScenes(bookId),
         (prev) => (prev ? prev.filter((d) => d.id !== sceneId) : prev),
@@ -419,7 +417,7 @@ export function useOutlineMutations({
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.draftScenes(bookId) });
       return null;
     }
-  }, [bookId, draftScenes, keptDuringMove, onRebaseChapter, queryClient, reportFailure]);
+  }, [bookId, draftScenes, onRebaseChapter, queryClient, reportFailure]);
 
   return {
     // Канонические методы структуры

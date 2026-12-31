@@ -217,6 +217,7 @@ function read(c: EntityCase): any[] {
   const data = qc.getQueryData<any>(key(c));
   return c.infinite ? (data?.pages.flat() ?? []) : (data ?? []);
 }
+const patchOf = (c: EntityCase, i: number): any => ({ ...c.extra, [c.field]: c.values[i] });
 const find = (c: EntityCase, id: string) => read(c).find((r) => r.id === id);
 
 beforeEach(async () => {
@@ -643,5 +644,35 @@ describe('запрос, ответивший после выхода из акк
     fail(networkError());
     await pending;
     expect(await listOutboxItems()).toEqual([]);
+  });
+});
+
+describe.each(cases)('пакет правок (T-52): $name', (c) => {
+  const count = 300;
+  const rows = () => Array.from({ length: count }, (_, i) => c.row(`r${i}`, i));
+  const changes = () => rows().map((r, i) => ({ id: r.id as string, patch: { ...c.extra, [c.field]: `№ ${i}` } as any }));
+  const fill = () => {
+    // Две страницы: у персонажей правки должны дойти до обеих.
+    const all = rows();
+    qc.setQueryData(key(c), c.infinite ? { pages: [all.slice(0, 200), all.slice(200)], pageParams: [0, 1] } : all);
+  };
+
+  it('кэш обновляется один раз, а не по разу на строку', async () => {
+    fill();
+    let updates = 0;
+    const stop = qc.getQueryCache().subscribe((e) => { if (e.type === 'updated' && e.action.type === 'success') updates += 1; });
+    await c.mutations.batch(env(), changes(), { send: async () => {} });
+    stop();
+    expect(updates).toBe(1);
+    expect(read(c).map((r) => r[c.field])).toEqual(rows().map((_, i) => `№ ${i}`));
+  });
+
+  it('без сети каждая правка в очереди, а прежние строки не задеты', async () => {
+    setOnline(false);
+    seed(c);
+    await c.mutations.batch(env(), [{ id: 'b', patch: patchOf(c, 0) }], { send: async () => {} });
+    expect(find(c, 'b')[c.field]).toBe(c.values[0]);
+    expect(find(c, 'a')).toEqual(c.row('a', 0));
+    expect((await listOutboxItems()).map((i) => i.kind)).toEqual([c.offline.kinds.update]);
   });
 });

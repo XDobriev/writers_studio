@@ -362,9 +362,24 @@ export async function reorderChapters(updates: { id: string; position: number }[
   if (error) throw error;
 }
 
-export async function renumberChapters(updates: Array<{ id: string; title: string; book_id?: string; user_id?: string }>): Promise<void> {
+/**
+ * Добавляет к новым названиям прежние, которые видел автор: если главу уже переименовал соавтор или другая вкладка,
+ * сервер откажет, а не сотрёт чужое название.
+ */
+export function withShownTitles(
+  updates: ReadonlyArray<{ id: string; title: string }>,
+  shown: ReadonlyArray<{ id: string; title: string }>,
+): Array<{ id: string; from: string; title: string }> {
+  const titles = new Map(shown.map((c) => [c.id, c.title]));
+  return updates.map(({ id, title }) => ({ id, from: titles.get(id)!, title }));
+}
+
+/** Новые названия нескольких глав: все или ни одного, иначе у глав остались бы одинаковые номера (B-77). */
+export async function renumberChapters(
+  updates: ReadonlyArray<{ id: string; title: string }>,
+  shown: ReadonlyArray<{ id: string; title: string }>,
+): Promise<void> {
   if (updates.length === 0) return;
-  const results = await Promise.all(updates.map((u) => supabase.from('chapters').update({ title: u.title }).eq('id', u.id)));
-  const failed = results.find((r) => r.error);
-  if (failed?.error) throw failed.error;
+  const { error } = await supabase.rpc('rename_chapters', { updates: withShownTitles(updates, shown) });
+  if (error) throw error;
 }

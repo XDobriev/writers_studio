@@ -40,6 +40,11 @@ vi.mock('./useChapterSession', () => ({
 }));
 
 const network = vi.hoisted(() => ({ insert: vi.fn(), convert: vi.fn() }));
+// Перед превращением сцены в главу список глав читается заново.
+vi.mock('./chapters', async (orig) => ({
+  ...(await orig<typeof import('./chapters')>()),
+  listChaptersMeta: () => Promise.resolve(BOOK),
+}));
 vi.mock('./draftScenes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./draftScenes')>()),
   readSceneForMove: (scene: DraftScene) => Promise.resolve(scene),
