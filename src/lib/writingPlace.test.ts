@@ -5,7 +5,7 @@ import { createNodeFromContent, getSchema } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
 import { editorSchemaExtensions } from './editorSchema';
 import { clearOfflineStore, forgetBookOnDevice } from './offlineStore';
-import { capturePlace, findPlace, placeFor, readWriting, rememberCursor, rememberTyping } from './writingPlace';
+import { capturePlace, findPlace, placeFor, readWriting, rememberCursor, rememberOwnWrite, rememberTyping } from './writingPlace';
 
 const schema = getSchema(editorSchemaExtensions());
 const doc = (html: string) => createNodeFromContent(html, schema, { slice: false }) as Node;
@@ -93,6 +93,25 @@ describe('память о месте', () => {
     expect(placeFor('b1', 'c3')).toBeNull();
     expect(placeFor('b2', 'c1')).toBeNull();
     expect(readWriting('b1')?.typed).toMatchObject({ key: 'c1', words: { c1: 10, c2: 5 } });
+  });
+
+  it('запись главы с этого устройства: число слов обновляется, время — только у главы, где набирали', () => {
+    rememberTyping('b1', 'c1', at('набирал здесь'), { c1: 10, c2: 5 });
+    rememberOwnWrite('b1', 'c2', 8, 't2');
+    expect(readWriting('b1')?.typed).toMatchObject({ key: 'c1', words: { c1: 10, c2: 8 } });
+    expect(readWriting('b1')?.typed?.at).toBeUndefined();
+    rememberOwnWrite('b1', 'c1', 12, 't3');
+    expect(readWriting('b1')?.typed).toMatchObject({ at: 't3', words: { c1: 12, c2: 8 } });
+    // Дописали ещё: прежнее время держится до следующей записи, у другой главы его нет.
+    rememberTyping('b1', 'c1', at('ещё'), { c1: 13, c2: 8 });
+    expect(readWriting('b1')?.typed?.at).toBe('t3');
+    rememberTyping('b1', 'c2', at('другая'), { c1: 13, c2: 9 });
+    expect(readWriting('b1')?.typed?.at).toBeUndefined();
+  });
+
+  it('в книге на этом устройстве не набирали — запись главы следа не оставляет', () => {
+    rememberOwnWrite('b1', 'c1', 12, 't1');
+    expect(localStorage).toHaveLength(0);
   });
 
   it('выход из аккаунта стирает слова рукописи', async () => {

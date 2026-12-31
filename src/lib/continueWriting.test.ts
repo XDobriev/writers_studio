@@ -52,6 +52,11 @@ describe('pickContinueChapter', () => {
       expect(pickContinueChapter([ch('a', 120, 1), ch('c', 0, 9)], typed)?.id).toBe('a');
       expect(pickContinueChapter([ch('a', 120, 1), ch('c', 7, 9)], typed)?.id).toBe('c');
     });
+    // `at` — время сервера, когда набранное здесь записалось: статус и нумерация его не двигают.
+    it('у здешней главы позже сменили статус — работу с другого устройства это не прячет', () => {
+      expect(pickContinueChapter([ch('a', 120, 9), ch('b', 80, 5)], { ...typed, at: '2026-12-31T10:01:00Z' })?.id).toBe('b');
+      expect(pickContinueChapter([ch('a', 120, 9), ch('b', 80, 5)], { ...typed, at: '2026-12-31T10:06:00Z' })?.id).toBe('a');
+    });
     it('главу, где писали, удалили — прежнее правило', () => {
       expect(pickContinueChapter([ch('b', 50, 1), ch('c', 0, 9)], typed)?.id).toBe('c');
     });

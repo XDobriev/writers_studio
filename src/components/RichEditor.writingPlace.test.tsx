@@ -9,6 +9,8 @@ import { RichEditor } from './RichEditor';
 import { placeFor, readWriting } from '../lib/writingPlace';
 import { createWritingSession, isCursorPlaced, WritingPlaceContext, type WritingSession } from '../lib/useWritingPlace';
 import { clearOfflineStore } from '../lib/offlineStore';
+import { replaceKeepingCursor } from '../lib/replaceKeepingCursor';
+import { SearchJumpContext, type SearchJump } from '../lib/searchJump';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -150,6 +152,46 @@ describe('RichEditor: возвращение к месту', () => {
     await page.close();
     expect(readWriting('b1')).toMatchObject({ last: { key: 'draft-s1' } });
     expect(readWriting('b1')?.typed).toBeUndefined();
+  });
+
+  it('замена по книге в открытой главе — не набор', async () => {
+    const page = openBook();
+    await page.show('c1', ONE);
+    await page.type('Ночь. ');
+    await page.close();
+
+    const again = openBook();
+    await again.show('c2', TWO);
+    await act(async () => replaceKeepingCursor(again.editor(), TWO.replace('дождь', 'снег'), true));
+    await again.close();
+    expect(readWriting('b1')?.typed?.key).toBe('c1');
+  });
+
+  it('ушли из текста сразу после набора — обзор уже знает место', async () => {
+    const page = openBook();
+    await page.show('c1', ONE);
+    await page.type('Ночь. ');
+    await act(async () => { page.editor().view.dom.dispatchEvent(new FocusEvent('blur')); });
+    expect(readWriting('b1')?.typed?.key).toBe('c1');
+  });
+
+  it('книгу открыли переходом из поиска — прежнее место не возвращается', async () => {
+    const page = openBook();
+    await page.show('c1', ONE);
+    await page.click('На том');
+    await page.close();
+
+    const jump = { kind: 'chapter', id: 'c1', query: 'реке', nonce: 1 } as SearchJump;
+    let editor: Editor | null = null;
+    root = createRoot(document.createElement('div'));
+    await act(async () => root!.render(
+      <SearchJumpContext.Provider value={{ jump, done: () => {} }}>
+        <WritingPlaceContext.Provider value={createWritingSession('b1', words)}>
+          <RichEditor value={ONE} onChange={() => {}} contentKey="c1" contentReady onEditor={(e) => { if (e) editor = e; }} />
+        </WritingPlaceContext.Provider>
+      </SearchJumpContext.Provider>,
+    ));
+    expect(isCursorPlaced(editor!)).toBe(false);
   });
 
   it('без книги (демо) ничего не запоминает', async () => {

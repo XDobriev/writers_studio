@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { act, createElement, useCallback, useState } from 'react';
+import { act, createElement, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RightPanel } from './RightPanel';
@@ -668,7 +668,7 @@ describe('RightPanel: курсор возвращается в текст пос
     document.body.appendChild(el);
     root = createRoot(el);
     act(() => root!.render(createElement(QueryClientProvider, { client: queryClient },
-      createElement(RightPanel, { bookId: 'book-1', chapterId: 'chap-1', userId: 'user-1', showNoteForm: true }))));
+      createElement(RightPanel, { bookId: 'book-1', chapterId: 'chap-1', userId: 'user-1', noteRequest: 1 }))));
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Текст заметки');
 
     const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Отмена')!;
@@ -880,8 +880,8 @@ it.each([['панель на экране', true], ['панель открыва
     function Host() {
       const [open, setOpen] = useState(openAtStart);
       const openRightPanel = useCallback(() => setOpen(true), []);
-      const { showNoteForm, resetShowNoteForm } = useKeyboardShortcuts({ isReal: true, setMode: () => {}, openRightPanel });
-      return open ? createElement(RightPanel, { bookId: 'book-1', chapterId: 'chap-alt-n', userId: 'user-1', showNoteForm, onNoteFormClose: resetShowNoteForm }) : null;
+      const { noteRequest, resetNoteRequest } = useKeyboardShortcuts({ isReal: true, setMode: () => {}, openRightPanel });
+      return open ? createElement(RightPanel, { bookId: 'book-1', chapterId: 'chap-alt-n', userId: 'user-1', noteRequest, onNoteFormClose: resetNoteRequest }) : null;
     }
     root = createRoot(el);
     act(() => root!.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Host))));
@@ -898,3 +898,82 @@ it.each([['панель на экране', true], ['панель открыва
       env.IS_REACT_ACT_ENVIRONMENT = true;
     }
   });
+
+// Форма уже открыта: монтировать нечего, и поле само фокус не получит.
+describe('Alt+N, когда заметка уже начата', () => {
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  afterEach(() => { env.IS_REACT_ACT_ENVIRONMENT = true; });
+  const field = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Текст заметки"]');
+  const button = (label: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)!;
+
+  function open(chapterId: string, drawer = false) {
+    const el = document.body.appendChild(document.createElement('div'));
+    const text = document.body.appendChild(document.createElement('div'));
+    text.setAttribute('contenteditable', 'true');
+    text.tabIndex = 0;
+    let setPanel!: (open: boolean) => void;
+    function Host() {
+      const [shown, setShown] = useState(!drawer);
+      setPanel = setShown;
+      const openRightPanel = useCallback(() => setShown(true), []);
+      const { noteRequest, resetNoteRequest } = useKeyboardShortcuts({ isReal: true, setMode: () => {}, openRightPanel });
+      const panelRef = useRef<HTMLDivElement>(null);
+      // Как шторка в EditorHybrid: выехав, забирает фокус себе.
+      useEffect(() => { if (drawer && shown) panelRef.current?.focus(); }, [shown]);
+      return shown ? createElement('div', { ref: panelRef, tabIndex: -1, 'aria-modal': drawer ? 'true' : undefined },
+        createElement(RightPanel, { bookId: 'book-1', chapterId, userId: 'user-1', noteRequest, onNoteFormClose: resetNoteRequest })) : null;
+    }
+    root = createRoot(el);
+    act(() => root!.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Host))));
+    text.focus();
+    return { text, setPanel: (shown: boolean) => act(() => setPanel(shown)) };
+  }
+  const write = (value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), value);
+    field()!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  /** Нажатие из рукописи без act, как в браузере: следующая буква приходит после микрозадач, но раньше отложенных задач React. */
+  async function altN(text: HTMLElement) {
+    text.focus();
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    text.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', altKey: true, bubbles: true, cancelable: true }));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+
+  it('вернулся в текст и нажал снова', async () => {
+    const { text } = open('chap-again');
+    await altN(text);
+    await altN(text);
+    expect(document.activeElement).toBe(field());
+    act(() => button('Отмена').click());
+    expect(document.activeElement).toBe(text);
+  });
+
+  it('форму открыли кнопкой', async () => {
+    const { text } = open('chap-plus');
+    act(() => button('Добавить заметку').click());
+    await altN(text);
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('шторка закрыта с недописанной заметкой: курсор в конце написанного', async () => {
+    const { text, setPanel } = open('chap-drawer', true);
+    await altN(text);
+    write('Проверить');
+    setPanel(false);
+    await altN(text);
+    expect(document.activeElement).toBe(field());
+    expect(field()!.selectionStart).toBe('Проверить'.length);
+  });
+
+  it('открыта вкладка «Версии»', async () => {
+    const { text } = open('chap-tab');
+    await altN(text);
+    write('Проверить');
+    act(() => button('Версии').click());
+    expect(field()).toBeNull();
+    await altN(text);
+    expect(document.activeElement).toBe(field());
+  });
+});

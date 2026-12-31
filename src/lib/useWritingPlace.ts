@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect } from 'react';
 import type { Editor } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
-import { TextSelection } from '@tiptap/pm/state';
+import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { watchOfflineWipe } from './offlineStore';
+import { REPLACED_IN_BOOK } from './replaceKeepingCursor';
+import { editorKeyOf, SearchJumpContext } from './searchJump';
 import { capturePlace, findPlace, placeFor, rememberCursor, rememberTyping } from './writingPlace';
 
 /** Набор не ждёт записи на устройство: место пишется, когда автор остановился или уходит. */
@@ -48,6 +50,8 @@ function showLine(view: EditorView, pos: number): void {
  */
 export function useWritingPlace(editor: Editor | null, seeded: Editor | null): (editor: Editor) => void {
   const session = useContext(WritingPlaceContext);
+  const jump = useContext(SearchJumpContext)?.jump;
+  const jumpKey = jump ? editorKeyOf(jump) : null;
 
   useEffect(() => {
     if (!session || !editor || editor.isDestroyed || seeded !== editor) return;
@@ -73,19 +77,22 @@ export function useWritingPlace(editor: Editor | null, seeded: Editor | null): (
       clearTimeout(timer);
       timer = setTimeout(flush, PAUSE_MS);
     };
-    const onUpdate = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (transaction.docChanged) typed = true;
+    const onUpdate = ({ transaction }: { transaction: Transaction }) => {
+      if (transaction.docChanged && !transaction.getMeta(REPLACED_IN_BOOK)) typed = true;
       note();
     };
     const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
 
     editor.on('selectionUpdate', note);
     editor.on('update', onUpdate);
+    // Ушли по ссылке сразу после набора: обзор книги читает место раньше, чем редактор закроется.
+    editor.on('blur', flush);
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onHide);
     return () => {
       editor.off('selectionUpdate', note);
       editor.off('update', onUpdate);
+      editor.off('blur', flush);
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onHide);
       flush();
@@ -96,7 +103,8 @@ export function useWritingPlace(editor: Editor | null, seeded: Editor | null): (
     if (!session) return;
     const key = keyOf(target);
     session.opened ??= key;
-    if (session.opened !== key) session.moved = true;
+    // Открыли из поиска: автор пришёл к найденному, а не к прежнему месту, и курсор в текст не ставится.
+    if (session.opened !== key || jumpKey === key) session.moved = true;
     if (session.moved) return;
     const place = placeFor(session.bookId, key);
     const pos = place && findPlace(target.state.doc, place);
@@ -106,5 +114,5 @@ export function useWritingPlace(editor: Editor | null, seeded: Editor | null): (
     // Текст в том же редакторе могли взять заново: тогда лист уже перед глазами автора, и прокрутка сбила бы чтение.
     if (!placed.has(target)) showLine(target.view, pos);
     placed.add(target);
-  }, [session]);
+  }, [session, jumpKey]);
 }

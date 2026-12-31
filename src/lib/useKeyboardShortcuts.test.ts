@@ -265,10 +265,10 @@ describe('useKeyboardShortcuts', () => {
   describe('Alt + N (Новая заметка на полях B-8)', () => {
     it('открывает форму заметки и предотвращает дефолт', () => {
       mountHook();
-      expect(hookResult.showNoteForm).toBe(false);
+      expect(hookResult.noteRequest).toBe(0);
 
       const e = dispatchKey({ code: 'KeyN', altKey: true });
-      expect(hookResult.showNoteForm).toBe(true);
+      expect(hookResult.noteRequest).toBeGreaterThan(0);
       expect(e.defaultPrevented).toBe(true);
     });
 
@@ -278,24 +278,35 @@ describe('useKeyboardShortcuts', () => {
 
       dispatchKey({ code: 'KeyN', altKey: true });
       expect(openRightPanel).toHaveBeenCalledTimes(1);
-      expect(hookResult.showNoteForm).toBe(true);
+      expect(hookResult.noteRequest).toBeGreaterThan(0);
     });
 
     it('поддерживает русскую раскладку (key="т" / "Т")', () => {
       mountHook();
       dispatchKey({ code: 'KeyN', key: 'т', altKey: true });
-      expect(hookResult.showNoteForm).toBe(true);
+      expect(hookResult.noteRequest).toBeGreaterThan(0);
     });
 
-    it('сбрасывает состояние через resetShowNoteForm', () => {
+    it('сбрасывает состояние через resetNoteRequest', () => {
       mountHook();
       dispatchKey({ code: 'KeyN', altKey: true });
-      expect(hookResult.showNoteForm).toBe(true);
+      expect(hookResult.noteRequest).toBeGreaterThan(0);
 
       act(() => {
-        hookResult.resetShowNoteForm();
+        hookResult.resetNoteRequest();
       });
-      expect(hookResult.showNoteForm).toBe(false);
+      expect(hookResult.noteRequest).toBe(0);
+    });
+
+    it('каждое нажатие — новый запрос, и после сброса тоже', () => {
+      mountHook();
+      const seen: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        if (i === 2) act(() => { hookResult.resetNoteRequest(); });
+        dispatchKey({ code: 'KeyN', altKey: true });
+        seen.push(hookResult.noteRequest);
+      }
+      expect(new Set(seen).size).toBe(3);
     });
 
     it('НЕ открывает форму заметки, если фокус в поле ввода (inInput)', () => {
@@ -304,7 +315,7 @@ describe('useKeyboardShortcuts', () => {
       container.appendChild(input);
 
       dispatchKey({ code: 'KeyN', altKey: true, target: input });
-      expect(hookResult.showNoteForm).toBe(false);
+      expect(hookResult.noteRequest).toBe(0);
     });
 
     it('НЕ открывает форму заметки, если фокус в sheet-title (textarea)', () => {
@@ -314,7 +325,7 @@ describe('useKeyboardShortcuts', () => {
       container.appendChild(titleEl);
 
       dispatchKey({ code: 'KeyN', altKey: true, target: titleEl });
-      expect(hookResult.showNoteForm).toBe(false);
+      expect(hookResult.noteRequest).toBe(0);
     });
   });
 
@@ -506,7 +517,7 @@ describe('useKeyboardShortcuts', () => {
       expect(onSave).not.toHaveBeenCalled();
       expect(onCreateChapter).not.toHaveBeenCalled();
       expect(onSelectChapter).not.toHaveBeenCalled();
-      expect(hookResult.showNoteForm).toBe(false);
+      expect(hookResult.noteRequest).toBe(0);
     });
   });
 });

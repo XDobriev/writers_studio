@@ -672,7 +672,7 @@ export function EditorHybrid({
     await addWordToDictionary(user.id, w);
   }, [user, queryClient]);
 
-  const { showNoteForm, resetShowNoteForm } = useKeyboardShortcuts({
+  const { noteRequest, resetNoteRequest } = useKeyboardShortcuts({
     onSave,
     chapterActions: chapterActionsWithFocus,
     chapters,
@@ -933,8 +933,8 @@ export function EditorHybrid({
             onRestoreContent={restoreContent}
             onBeforeRestore={onBeforeRestore}
             onRebase={onRebase}
-            showNoteForm={showNoteForm}
-            onNoteFormClose={resetShowNoteForm}
+            noteRequest={noteRequest}
+            onNoteFormClose={resetNoteRequest}
             demo={demo}
             focusedCharacterId={focusedChar?.id}
             focusedCharacterTs={focusedChar?.ts}
@@ -1032,8 +1032,8 @@ export function EditorHybrid({
               onRestoreContent={restoreContent}
               onBeforeRestore={onBeforeRestore}
               onRebase={onRebase}
-              showNoteForm={showNoteForm}
-              onNoteFormClose={resetShowNoteForm}
+              noteRequest={noteRequest}
+              onNoteFormClose={resetNoteRequest}
               demo={demo}
               focusedCharacterId={focusedChar?.id}
               focusedCharacterTs={focusedChar?.ts}

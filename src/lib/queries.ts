@@ -43,6 +43,7 @@ import { listOutboxWithKeptDeletes, useOutboxBookItems } from './offlineStore';
 import { offlineArticles, offlineChapters, offlineCharacters, offlineDrafts, offlineNotes, offlineTimeline } from './offlineEntities';
 import { DemoCastContext } from './demoCast';
 import { keepLocalEdits, readKeepingEdits } from './cacheMerge';
+import { editsBeingSent } from './offlineMutations';
 
 const CHARACTERS_PAGE_SIZE = 50;
 
@@ -408,9 +409,14 @@ export function useLocations(bookId: string | undefined) {
   return { ...result, ...DEMO_QUERY_DONE, data: demo.locations };
 }
 
-export async function fetchTimelineEventsWithOfflineOverlay(bookId: string): Promise<TimelineEvent[]> {
+/** Для страницы и для поиска. Поиск открывают и сразу после правки: она уже ушла на сервер, но могла ещё не записаться. */
+export async function readTimelineEvents(client: QueryClient, bookId: string): Promise<TimelineEvent[]> {
+  const key = QUERY_KEYS.timelineEvents(bookId);
+  const before = client.getQueryData<TimelineEvent[]>(key);
+  const beingSent = editsBeingSent(client, key);
   const outbox = await listOutboxWithKeptDeletes(bookId, 'timeline_delete');
-  return offlineTimeline.overlay(bookId, await listTimelineEvents(bookId), outbox);
+  const server = offlineTimeline.overlay(bookId, await listTimelineEvents(bookId), outbox);
+  return keepLocalEdits(before, client.getQueryData<TimelineEvent[]>(key), server, beingSent);
 }
 
 export function useTimelineEvents(bookId: string | undefined) {
@@ -420,7 +426,7 @@ export function useTimelineEvents(bookId: string | undefined) {
   const client = useQueryClient();
   const query = useQuery<TimelineEvent[]>({ ...makeQuery(
     bookId ? QUERY_KEYS.timelineEvents(bookId) : ['timeline-events', null],
-    () => readKeepingEdits(() => client.getQueryData<TimelineEvent[]>(QUERY_KEYS.timelineEvents(bookId!)), () => fetchTimelineEventsWithOfflineOverlay(bookId!)),
+    () => readTimelineEvents(client, bookId!),
     2 * 60_000,
   ), refetchOnMount: 'always', ...(demo ? { enabled: false } : null) });
   const outbox = useOutboxBookItems(demo ? undefined : bookId);

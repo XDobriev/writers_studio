@@ -5,6 +5,9 @@ import type { Node } from '@tiptap/pm/model';
 import { keepSpaces, loosenSpaces } from './keepSpaces';
 import { stripSoftHyphensFromHtml } from './softHyphens';
 
+/** Метка правки, которую сделала замена по книге, а не автор набором. */
+export const REPLACED_IN_BOOK = 'replacedInBook';
+
 /** Документ, каким этот HTML открыл бы редактор. */
 function docFromHtml(editor: Editor, html: string): Node {
   return loosenSpaces(new Transform(createDocument(html, editor.schema, editor.options.parseOptions))).doc;
@@ -65,5 +68,5 @@ export function replaceKeepingCursor(editor: Editor, html: string, asEdit = fals
   const anchor = samePlace(doc, tr.doc, editor.state.selection.anchor);
   const head = samePlace(doc, tr.doc, editor.state.selection.head);
   if (anchor !== null && head !== null) tr.setSelection(TextSelection.create(tr.doc, anchor, head));
-  editor.view.dispatch(asEdit ? tr : tr.setMeta('addToHistory', false).setMeta('preventUpdate', true));
+  editor.view.dispatch(asEdit ? tr.setMeta(REPLACED_IN_BOOK, true) : tr.setMeta('addToHistory', false).setMeta('preventUpdate', true));
 }

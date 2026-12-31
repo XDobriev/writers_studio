@@ -25,8 +25,11 @@ type PlaceIn = WritingPlace & { key: string };
 export interface BookWriting {
   /** Где курсор стоял последним. */
   last: PlaceIn;
-  /** Глава, где последний раз набирали текст, и сколько слов было тогда в главах книги. */
-  typed?: PlaceIn & { words: Record<string, number> };
+  /**
+   * Глава, где последний раз набирали текст, и сколько слов было в главах книги, когда их в последний раз
+   * видело или меняло это устройство. `at` — время сервера, когда набранное записалось.
+   */
+  typed?: PlaceIn & { words: Record<string, number>; at?: string };
 }
 
 /** Текст блоками: позиция внутри блока совпадает с номером знака, картинки и переносы занимают по одному. */
@@ -109,7 +112,23 @@ export function rememberCursor(bookId: string, key: string, place: WritingPlace)
 
 export function rememberTyping(bookId: string, key: string, place: WritingPlace, words: Record<string, number>): void {
   const here = { ...place, key };
-  write(bookId, { last: here, typed: { ...here, words } });
+  const before = readWriting(bookId)?.typed;
+  const at = before?.key === key ? before.at : undefined; // запись могла дойти раньше, чем запомнилось место
+  write(bookId, { last: here, typed: { ...here, words, at } });
+}
+
+/**
+ * Текст главы записан с этого устройства: набор, замена по книге, возврат версии. Новое число слов — не работа
+ * с другого устройства, и «Продолжить писать» за ним не уходит.
+ */
+export function rememberOwnWrite(bookId: string, id: string, words: number, updatedAt: string): void {
+  const writing = readWriting(bookId);
+  if (!writing?.typed) return;
+  const { typed } = writing;
+  write(bookId, {
+    ...writing,
+    typed: { ...typed, words: { ...typed.words, [id]: words }, ...(typed.key === id ? { at: updatedAt } : {}) },
+  });
 }
 
 /** Место в этой главе: где курсор стоял последним, иначе где в ней последний раз набирали. */

@@ -232,6 +232,22 @@ async function shouldQueue(
   return (await Promise.all(ids.map((id) => queue.isQueued(id)))).some(Boolean);
 }
 
+/** Правки, на которые сервер ещё не ответил. */
+const sending = new Set<{ qc: QueryClient; list: string; id: string; patch: object }>();
+
+/**
+ * Правки списка, которые сейчас в пути: ответ сервера, снятый до их записи, показал бы прежний текст.
+ * Взять до запроса списка и передать в `keepLocalEdits` как `waiting`.
+ */
+export function editsBeingSent(qc: QueryClient, key: QueryKey): (id: string) => object | undefined {
+  const list = hashKey(key);
+  const patches = new Map<string, object>();
+  for (const edit of sending) {
+    if (edit.qc === qc && edit.list === list) patches.set(edit.id, { ...patches.get(edit.id), ...edit.patch });
+  }
+  return (id) => patches.get(id);
+}
+
 // ─── Мутации ────────────────────────────────────────────────────────────────
 
 interface CreateInput<Row, Payload> {
@@ -325,29 +341,35 @@ export function createEntityMutations<Row extends { id: string }, Patch extends 
       const wiped = watchOfflineWipe();
       if (options?.optimistic !== false) cache.update(qc, key, id, patch as Partial<Row>);
 
-      const seen = options?.seen;
-      const queued = queue ? await shouldQueue(env, queue, [id]) : false;
-      if (wiped()) return { offline: true };
-      if (queue && queued) {
-        await queue.queueUpdate(bookId, id, patch, prev, seen);
-        return { offline: true };
-      }
-      let row: Row;
+      const edit = { qc, list: hashKey(key), id, patch };
+      sending.add(edit);
       try {
-        row = await need(remote.update, 'update')(id, patch, seen);
-      } catch (e) {
-        // Вышли из аккаунта, пока шёл запрос: ни в очередь, ни обратно в кэш.
+        const seen = options?.seen;
+        const queued = queue ? await shouldQueue(env, queue, [id]) : false;
         if (wiped()) return { offline: true };
-        if (queue && failedForNetwork(env, e)) {
+        if (queue && queued) {
           await queue.queueUpdate(bookId, id, patch, prev, seen);
           return { offline: true };
         }
-        failed(env);
-        throw e;
+        let row: Row;
+        try {
+          row = await need(remote.update, 'update')(id, patch, seen);
+        } catch (e) {
+          // Вышли из аккаунта, пока шёл запрос: ни в очередь, ни обратно в кэш.
+          if (wiped()) return { offline: true };
+          if (queue && failedForNetwork(env, e)) {
+            await queue.queueUpdate(bookId, id, patch, prev, seen);
+            return { offline: true };
+          }
+          failed(env);
+          throw e;
+        }
+        if (wiped()) return { row, offline: false };
+        cache.confirm(qc, key, row, patch as Partial<Row>);
+        return { row, offline: false };
+      } finally {
+        sending.delete(edit);
       }
-      if (wiped()) return { row, offline: false };
-      cache.confirm(qc, key, row, patch as Partial<Row>);
-      return { row, offline: false };
     },
 
     async remove(env, id, options) {

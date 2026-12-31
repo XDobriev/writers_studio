@@ -27,6 +27,8 @@ import { registerBookAutosaveBridge } from './bookSearchStore';
 import { putCachedChapterContent, upsertOutboxItem } from './offlineStore';
 import { writeDraft } from './chapterDrafts';
 import { QUERY_KEYS } from './queries';
+import { createEntityMutations, plainList } from './offlineMutations';
+import type { TimelineEvent } from './timeline';
 import type { ChapterMeta } from './chapters';
 
 const T1 = '2026-12-01T10:00:00.000Z';
@@ -338,6 +340,27 @@ describe('loadTimelineSources', () => {
 
     expect(res.sources[0].timelineEvent?.description).toBe('набрано сейчас');
     expect(client.getQueryData<{ description: string }[]>(key)?.[0].description).toBe('набрано сейчас');
+  });
+
+  it('правка ушла на сервер до запроса, но ещё не записалась — остаётся здешний текст', async () => {
+    const key = QUERY_KEYS.timelineEvents(book);
+    client.setQueryData(key, [ev('Событие', 0, 'старое')]);
+    listTimelineEvents.mockResolvedValue([ev('Событие', 0, 'старое')]);
+    let answer!: (row: TimelineEvent | Error) => void;
+    const events = createEntityMutations<TimelineEvent, Partial<TimelineEvent>, never>({
+      key: QUERY_KEYS.timelineEvents, cache: plainList(), queue: null, placement: 'append', onError: 'keep',
+      remote: { update: () => new Promise((resolve, reject) => { answer = (r) => (r instanceof Error ? reject(r) : resolve(r)); }) },
+    });
+    const edit = () => events.update({ queryClient: client, bookId: book }, id('Событие'), { description: 'набрано только что' });
+    const found = async () => (await loadTimelineSources(client, book)).sources[0].timelineEvent?.description;
+
+    const first = edit();
+    expect(await found()).toBe('набрано только что');
+    // Сервер правку не принял: дальше показываем то, что на нём лежит на самом деле.
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    answer(new Error('отказ'));
+    await expect(first).rejects.toThrow('отказ');
+    expect(await found()).toBe('старое');
   });
 
   it('офлайн использует кэш с outbox; без кэша помечает unchecked', async () => {
