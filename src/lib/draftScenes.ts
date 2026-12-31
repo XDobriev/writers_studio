@@ -27,6 +27,7 @@ import { containsWhole } from './textContainment';
 import { derivedId } from './derivedId';
 import { announceChapterSaved } from './chapterSignal';
 import { newClientUuid } from './uuid';
+import { isNetworkFailure } from './useOnlineStatus';
 
 export type DraftScene = Tables<'draft_scenes'>;
 export type DraftScenePatch = Partial<Pick<DraftScene, 'title' | 'content' | 'words' | 'position'>>;
@@ -247,6 +248,13 @@ export async function readSceneForMove(scene: DraftScene): Promise<DraftScene> {
 
 // Перенести её могло и это окно: ответ сервера потерялся, а повтор сцены уже не нашёл.
 const SCENE_GONE = 'Этой сцены уже нет в черновиках: её перенесли в книгу или удалили.';
+const REPLY_LOST = 'Связь прерывалась, но сцены в черновиках уже нет: скорее всего, она уже в книге. Проверьте, на месте ли её текст.';
+
+/** Ответ потерялся, а связь уже вернулась: сцены нет — «повторите» только напугало бы автора. */
+async function movedDespite(error: unknown, sceneId: string): Promise<boolean> {
+  if (!isNetworkFailure(error)) return false;
+  return getDraftScene(sceneId).then((scene) => scene === null, () => false);
+}
 
 /**
  * Перенос сцены в рукопись. `send` записывает главу и удаляет сцену одной транзакцией (B-75), поэтому
@@ -259,7 +267,7 @@ async function moveScene(
   let fresh = scene;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const { data, error } = await send(fresh);
-    if (error) throw error;
+    if (error) throw (await movedDespite(error, scene.id)) ? new Error(REPLY_LOST) : error;
     if (data) {
       void removeOutboxItem(offlineDrafts.key(scene.id));
       void dismissOfflineConflictByChapter(scene.id);
