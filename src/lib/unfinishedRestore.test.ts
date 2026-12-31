@@ -4,11 +4,13 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ books: [] as { id: string; title: string }[] }));
+const h = vi.hoisted(() => ({ books: [] as { id: string; title: string }[], written: [] as string[] }));
 vi.mock('./supabase', () => ({
   ensureAuthReady: async () => undefined,
   supabase: {
-    from: () => ({
+    from: (table: string) => table === 'writing_daily_progress' ? {
+      select: () => ({ eq: (_: string, id: string) => ({ limit: async () => ({ data: h.written.filter((w) => w === id), error: null }) }) }),
+    } : ({
       delete: () => ({ eq: (_: string, id: string) => ({ eq: async (_t: string, title: string) => {
         h.books = h.books.filter((b) => b.id !== id || b.title !== title);
         return { error: null };
@@ -29,7 +31,7 @@ const abandoned = (id: string) => new Promise<void>((started) => {
   });
 });
 
-beforeEach(() => { h.books = []; localStorage.clear(); });
+beforeEach(() => { h.books = []; h.written = []; localStorage.clear(); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('процесс убит, localStorage не дошёл до диска: обе брошенные книги убираются', async () => {
@@ -39,6 +41,17 @@ it('процесс убит, localStorage не дошёл до диска: об�
   expect(await cleanUnfinishedBooks('u')).toBe(true);
   expect(h.books).toEqual([]);
   expect(await cleanUnfinishedBooks('u')).toBe(false);
+});
+
+it('в недоделанной книге уже пишут с другого устройства: она остаётся, и больше её не проверяют', async () => {
+  await abandoned('phone');
+  h.written = ['phone'];
+  later();
+  expect(await cleanUnfinishedBooks('u')).toBe(false);
+  expect(h.books).toHaveLength(1);
+  h.written = [];
+  expect(await cleanUnfinishedBooks('u')).toBe(false);
+  expect(h.books).toHaveLength(1);
 });
 
 it('готовая книга отметки не оставляет', async () => {

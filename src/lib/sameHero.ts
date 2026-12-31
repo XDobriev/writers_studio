@@ -25,7 +25,8 @@ export interface SameHeroQuestion {
 }
 
 const SLICE_MS = 30;
-const CAPITALIZED = /\p{Lu}[\p{L}'’-]*/gu;
+/** «Dantès’s» — это «Dantès», «d’Avrigny» начинается со строчной. */
+const CAPITALIZED = /(?<!\p{L})(?:[dl]['’])?\p{Lu}(?:\p{L}|-|['’](?!s(?!\p{L})))*/gu;
 const PATRONYMIC = /(?:[иы]ч|вна|ична|инична)$/;
 
 const pairKey = (a: string, b: string) => [a, b].sort().join('|');
@@ -113,7 +114,14 @@ function differentFathers(a: FoundHero, b: FoundHero): boolean {
   return mine.length > 0 && theirs.length > 0 && !mine.some((p) => theirs.includes(p));
 }
 
-/** «Маша» и «Марья Ивановна». Просто «Марья» и «Марья Дмитриевна» уже разведены поиском имён. */
+/** «Анна» и «Анна Сергеевна»: чаще один человек, но у Толстого Марья и Марья Дмитриевна — разные. */
+const withPatronymic = (a: FoundHero, b: FoundHero) =>
+  namesOf(a).some((x) => namesOf(b).some((y) => {
+    const [short, full] = [words(x), words(y)].sort((p, q) => p.length - q.length);
+    return short.length === 1 && full.length === 2 && short[0] === full[0] && PATRONYMIC.test(full[1]);
+  }));
+
+/** «Маша» и «Марья Ивановна». */
 function shortName(a: FoundHero, b: FoundHero): boolean {
   const [mine, theirs] = [a, b].map((h) => namesOf(h).map((name) => words(name)[0]));
   if (mine.some((w) => theirs.includes(w))) return false;
@@ -141,7 +149,7 @@ export function sameHeroQuestions(
       if (namesOf(into).some((x) => namesOf(from).some((y) => refused.has(pairKey(x, y)))) 
         || differentFathers(into, from) || differentGivenNames(into, from)) continue;
       const near = together(into, from, links);
-      if (!near && !shortName(into, from)) continue;
+      if (!near && !shortName(into, from) && !withPatronymic(into, from)) continue;
       questions.push({
         into, from,
         ...(near && { together: { quote: near.quote, mark: near.mark } }),

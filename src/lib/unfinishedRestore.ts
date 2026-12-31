@@ -78,6 +78,13 @@ async function forget(id: string): Promise<void> {
 
 const lockName = (id: string) => `as-restore-${id}`;
 
+/** Книгу с рабочим названием открыли на другом устройстве и уже пишут в ней: такую удалять нельзя. */
+async function authorWroteIn(id: string): Promise<boolean> {
+  const { data, error } = await supabase.from('writing_daily_progress').select('book_id').eq('book_id', id).limit(1);
+  if (error) throw error;
+  return data.length > 0;
+}
+
 /** Удаляет недоделанную книгу. Возвращает ту, что осталась: она готова (ответ потерялся) или переименована автором. */
 async function discard({ id, title }: Unfinished): Promise<Book | null> {
   const { error } = await supabase.from('books').delete().eq('id', id).eq('title', title);
@@ -128,6 +135,10 @@ export async function cleanUnfinishedBooks(userId: string): Promise<boolean> {
   let changed = false;
   for (const entry of mine) {
     const clean = async () => {
+      if (await authorWroteIn(entry.id)) {
+        await forget(entry.id);
+        return;
+      }
       await discard(entry);
       changed = true;
     };

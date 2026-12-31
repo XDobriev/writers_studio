@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { TimelineEvent, TimelineEventPatch } from '../lib/timeline';
 import { Icon } from './Icon';
@@ -6,11 +6,23 @@ import { Icon } from './Icon';
 /** Герой или место книги, как их показывает событие. */
 export interface Named { id: string; name: string }
 
+/**
+ * На закрытом списке в Windows каждая стрелка или буква — уже выбор: по пути к третьему герою добавились бы
+ * и первые два. Поэтому такая клавиша открывает список, а выбирают в нём Enter.
+ */
+function openInsteadOfPicking(e: KeyboardEvent<HTMLSelectElement>) {
+  if (e.ctrlKey || e.metaKey || e.altKey || !/^(Arrow\w+|Page(Up|Down)|Home|End|[^ ])$/u.test(e.key)) return;
+  try {
+    e.currentTarget.showPicker();
+    e.preventDefault();
+  } catch { /* браузер без showPicker: остаётся его поведение */ }
+}
+
 /** Участники и место события: выбор и переходы к карточке героя, месту на карте и главе. */
 export function EventLinks({ event, people, places, onChange }: {
   event: TimelineEvent;
   people: readonly Named[];
-  places: readonly Named[];
+  places: readonly (Named & { x?: number | null })[];
   onChange: (patch: TimelineEventPatch) => void;
 }) {
   const saved = event.character_ids ?? [];
@@ -25,6 +37,8 @@ export function EventLinks({ event, people, places, onChange }: {
   const free = people.filter((p) => !ids.includes(p.id));
   const place = places.find((p) => p.id === event.location_id);
   const change = (next: string[]) => { setIds(next); onChange({ character_ids: next }); };
+  // Место, снятое с карты, показать на ней нечем.
+  const onMap = place && place.x !== null;
   const base = `/books/${event.book_id}`;
 
   return (
@@ -48,6 +62,7 @@ export function EventLinks({ event, people, places, onChange }: {
               value=""
               aria-label="Добавить участника"
               className="inline-field tl-links__select"
+              onKeyDown={openInsteadOfPicking}
               onChange={(e) => change([...ids, e.target.value])}
             >
               <option value="">{free.length ? '+ участник' : 'все добавлены'}</option>
@@ -67,10 +82,10 @@ export function EventLinks({ event, people, places, onChange }: {
           )}
         </div>
       )}
-      {(event.chapter_id || place) && (
+      {(event.chapter_id || onMap) && (
         <div className="tl-links__go">
           {event.chapter_id && <Link to={`${base}/editor?chapter=${event.chapter_id}`}><Icon name="book" size={12} /> Открыть главу</Link>}
-          {place && <Link to={`${base}/map?loc=${place.id}`}><Icon name="pin" size={12} /> Показать на карте</Link>}
+          {onMap && <Link to={`${base}/map?loc=${place.id}`}><Icon name="pin" size={12} /> Показать на карте</Link>}
         </div>
       )}
     </div>

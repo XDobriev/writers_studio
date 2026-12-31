@@ -1372,12 +1372,14 @@ export function replaceOutboxItem(item: OutboxItem, by?: TextAuthor): Promise<vo
   let copied = false;
   // Всегда уведомляем подписчиков (например, смена chapter_create → chapter_update разблокирует note_create).
   return mutateOutboxKey(item.id, (existing) => {
-    if (!by) return { put: withNextRev(existing, item) };
     const text = queuedText(item);
+    // Без времени текста любой старый черновик считался бы новее записи (`catchUpWithDraft`).
+    const textAt = text === undefined ? existing?.textAt : item.queuedAt;
+    if (!by) return { put: withNextRev(existing, { ...item, textAt }) };
     const copy = displacedCopy(existing, text, by);
     copied = Boolean(copy);
     return {
-      put: withNextRev(existing, { ...item, writer: text === undefined ? existing?.writer : by.writer }),
+      put: withNextRev(existing, { ...item, textAt, writer: text === undefined ? existing?.writer : by.writer }),
       copy,
       drop: ownCopyToDrop(item.id, text, by),
     };

@@ -78,12 +78,14 @@ create trigger trg_author_edit_day
   for each row when (new.content is distinct from old.content)
   execute function private.note_author_edit_day();
 
--- Прошлые дни: только правки с изменением числа слов, остальных база не хранила.
+-- Прошлые дни: только правки с изменением числа слов, остальных база не хранила. Книги с соавторами пропущены:
+-- их прогресс записан на владельца, и чью правку он считает, уже не узнать. День здесь календарный, а не с 4 утра.
 insert into private.author_edit_days (user_id, day)
 select distinct w.user_id, w.date
 from public.writing_daily_progress w
 join public.books b on b.id = w.book_id and b.user_id = w.user_id and not b.is_sample
 where w.doc_kind in ('chapter', 'draft')
+  and not exists (select 1 from public.book_collaborators c where c.book_id = w.book_id)
 on conflict do nothing;
 
 create or replace function public.get_admin_leads()

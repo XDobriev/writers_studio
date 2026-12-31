@@ -359,6 +359,13 @@ describe('offlineStore', () => {
       expect(listDraftsAside('ch-1')).toHaveLength(0);
     });
 
+    it('запись, заменённая после удачной отправки, тоже новее старого черновика', async () => {
+      await upsertOutboxItem(queued('<p>Начало.</p>'), { writer: 'я' });
+      await replaceOutboxItem(queued('<p>Новее.</p>', { queuedAt: 3000 }), { writer: 'я' });
+      draftAt(2000, '<p>Старее.</p>', 'я');
+      expect(text(await relaunch())).toBe('<p>Новее.</p>');
+    });
+
     it('черновик другой вкладки не затирает очередь и не пропадает: он откладывается для «Версий»', async () => {
       await upsertOutboxItem(queued('<p>Из первой вкладки.</p>'), { writer: 'первая' });
       draftAt(1500, '<p>Из второй вкладки.</p>', 'вторая');

@@ -13,13 +13,14 @@ vi.mock('./supabase', () => ({
   storagePathFromPublicUrl: vi.fn(),
   ensureAuthReady: async () => undefined,
   supabase: {
-    from: () => {
-      let rows = () => server.books;
+    from: (table: string) => {
+      let rows = () => (table === 'books' ? server.books : []);
       const filter = (get: typeof rows, key: string, value: unknown) => () => get().filter((b) => b[key] === value);
       const answer = <T,>(data: () => T) => (server.offline ? { data: null, error: new TypeError('Failed to fetch') } : { data: data(), error: null });
       const query = (done: () => unknown) => {
         const q = {
           eq: (key: string, value: unknown) => { rows = filter(rows, key, value); return q; },
+          limit: () => q,
           maybeSingle: async () => answer(() => rows()[0] ?? null),
           then: (ok: (v: unknown) => unknown) => Promise.resolve(answer(done)).then(ok),
         };

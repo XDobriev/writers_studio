@@ -28,6 +28,7 @@ vi.mock('./supabase', () => {
     const q = {
       select: () => q,
       order: () => q,
+      limit: () => q,
       eq: (column: string, value: unknown) => { const prev = filter; filter = (r) => prev(r) && r[column] === value; return q; },
       range: (from: number, to: number) => {
         // Потолок ответа сервера: 1000 строк.

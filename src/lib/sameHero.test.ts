@@ -21,6 +21,17 @@ describe('повод спросить', () => {
     expect(await ask([hero('Мармеладов', 9), hero('Семен Захарыч', 5)], 'К Семену Захарычу Мармеладову. Семена Захарыча Мармеладова.')).toEqual(['Мармеладов = Семен Захарыч']);
   });
 
+  it('имя без отчества и с отчеством: это бывает один человек, а бывает два', async () => {
+    expect(await ask([hero('Анна', 15), hero('Анна Сергеевна', 5)])).toEqual(['Анна = Анна Сергеевна']);
+    expect(await ask([hero('Анна Сергеевна', 9), hero('Анна', 5)])).toEqual(['Анна Сергеевна = Анна']);
+    expect(await ask([hero('Анна Каренина', 9), hero('Анна Шерер', 5)])).toEqual([]);
+  });
+
+  it('французские имена и притяжательное «’s»', async () => {
+    expect(await ask([hero('Victor', 9), hero('d’Avrigny', 5)], 'Then Victor d’Avrigny spoke.')).toEqual(['Victor = d’Avrigny']);
+    expect(await ask([hero('Dantès', 9), hero('Edmond', 5)], 'It was Edmond Dantès’s ship, and Edmond Dantès’s father.')).toEqual(['Dantès = Edmond']);
+  });
+
   it('на карточке остаётся то имя, что чаще в книге', async () => {
     expect(await ask([hero('Софья Семеновна', 3), hero('Соня', 40)])).toEqual(['Соня = Софья Семеновна']);
   });

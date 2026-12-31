@@ -3,6 +3,7 @@
 import { isTitle } from './characterMatching';
 import { findLatinNames } from './latinNames';
 import { isEpithet, placePhrases, type Phrase } from './placePhrases';
+import { fullNames } from '../data/shortNames';
 import { nameWordForms, normalizeName } from './nameForms';
 import { snippetAt } from './nameSuggestions';
 
@@ -31,15 +32,21 @@ const CAPITALIZED = /^[А-ЯЁ][а-яё]/;
 const SENTENCE_BREAK = /^[.!?…\n«„"“(]/;
 const PAST_VERB = /(?:[аяеиыоу]л(?:а|и|ся|ась|ись)?|[шс][её]л|шла)$/;
 const HER_VERB = /ла(?:сь)?$/;
+const HIS_VERB = /л(?:ся)?$/;
+/** «Евгений смотрит»: книга в настоящем времени. */
+const PRESENT_VERB = /(?:[её]т|ит|[аяую]т)(?:ся)?$/;
 const PATRONYMIC = /(?:[иы]ч|вна|ична|инична)$/;
 const ADJECTIVE = /(?:ный|ский|цкий)$/;
-/** «Симбирской» — прилагательное от «Симбирск», а не падеж слова «Симбирска». */
 /** То же прилагательное в любом падеже: «Бородинского сражения». Действует не оно, даже если глагол рядом. */
 const DESCRIPTIVE = /(?:н|ск|цк)(?:[ыио]й|ая|ое|ую|[ыи]е|ого|ому|ом|[ыи]ми?|[ыи]х)$/;
 /** Семья: «Ростовых», «Ростовым». */
 const FAMILY = /((?:[оеё]в|[иы]н|[сц]к)(?:ых|ыми|ы|их|ими|ие))$/;
+/** «Симбирской» — прилагательное от «Симбирск», а не падеж слова «Симбирска». */
 const FROM_CITY = /[сц]ко[йю]$/;
 const BEFORE_PLACE = new Set('в во из на под до через близ около'.split(' '));
+/** «От Безухова», «графа Безухова», «к Безухову»: о женщине сказали бы «от Безуховой». */
+const BEFORE_HIS = new Set('у от до для без из с со про за на в около возле после против мимо графа князя господина капитана майора полковника генерала доктора поручика барина'.split(' '));
+const TO_HIM = new Set(['к', 'ко', 'по']);
 const NOT_NAMES = new Set(
   ('бог бога богу боже господь господи господа христос христа христом русский русские россия россии я вы ты он она они мы ' +
     'ваш ваша ваше вашего вашему вас вам вами его ее их им ему ей но да нет и а что как это так ну вот ах эх ох ' +
@@ -53,8 +60,9 @@ const NOT_NAMES = new Set(
 const GEOGRAPHY = new Map(
   ('европа азия африка америка австралия франция германия англия австрия италия испания португалия голландия бельгия ' +
     'швейцария швеция норвегия финляндия польша пруссия турция греция румыния болгария венгрия чехия украина белоруссия ' +
-    'литва латвия эстония сибирь кавказ китай япония египет москва петербург париж нева волга днепр дунай')
-    .split(' ').flatMap((place) => nameWordForms(place).map((form) => [form, place] as const)),
+    'литва латвия эстония сибирь кавказ китай япония египет москва петербург париж нева волга днепр дунай женева крым')
+    .split(' ').flatMap((place) => nameWordForms(place).map((form) => [form, place] as const))
+    .concat(['баку', 'перу', 'тарту', 'катманду', 'женевы', 'женеве'].map((place) => [place, place.replace(/^женев.$/, 'женева')] as const)),
 );
 
 interface WordStat {
@@ -66,6 +74,10 @@ interface WordStat {
   nearVerb: number;
   /** Глагол женского рода: «Ростова вошла», а не «дом Безухова опустел». */
   nearHerVerb: number;
+  /** «Безухова» и «Безухову» там, где женская фамилия стояла бы иначе. */
+  his: number;
+  /** Следом глагол в настоящем времени: «Евгений смотрит». */
+  actsNow: number;
   /** Следом слово со строчной, которое слово с заглавной описывает: «Придворный календарь». */
   describes: number;
   afterPreposition: number;
@@ -109,6 +121,7 @@ async function readTexts(chapters: readonly string[], pause: () => Promise<void>
   const pairs = new Map<string, number>();
   const phrases = new Map<string, Phrase>();
   let read = 0;
+  let previousOpens = true;
 
   for (const [chapter, text] of chapters.entries()) {
     const tokens = text.matchAll(TOKEN);
@@ -129,7 +142,7 @@ async function readTexts(chapters: readonly string[], pause: () => Promise<void>
         if (CAPITALIZED.test(token)) {
           let stat = names.get(word);
           if (!stat) {
-            stat = { shown: token, total: 0, inside: 0, perChapter: chapters.map(() => 0), nearVerb: 0, nearHerVerb: 0, describes: 0, afterPreposition: 0, afterOn: 0, snippet: '' };
+            stat = { shown: token, total: 0, inside: 0, perChapter: chapters.map(() => 0), nearVerb: 0, nearHerVerb: 0, his: 0, actsNow: 0, describes: 0, afterPreposition: 0, afterOn: 0, snippet: '' };
             names.set(word, stat);
           }
           stat.total++;
@@ -137,23 +150,28 @@ async function readTexts(chapters: readonly string[], pause: () => Promise<void>
           if (!sentenceStart) stat.inside++;
           if (!stat.snippet && !sentenceStart) stat.snippet = snippetAt(text, index, token.length);
           const verbNext = isVerb(next);
-          const described = !verbNext && /^[а-яё]{4}/.test(next);
+          const actsNow = /^[а-яё]/.test(next) && PRESENT_VERB.test(next);
+          if (actsNow) stat.actsNow++;
+          const described = !verbNext && !actsNow && /^[а-яё]{4}/.test(next);
           if (described) stat.describes++;
           if ((verbNext && HER_VERB.test(next)) || (isVerb(previous) && HER_VERB.test(previous))) stat.nearHerVerb++;
+          if (/[ое]ва$/.test(word) ? BEFORE_HIS.has(previous.toLowerCase()) || (isVerb(previous) && HIS_VERB.test(previous)) : /[ое]ву$/.test(word) && TO_HIM.has(previous.toLowerCase())) stat.his++;
           // «Читал Придворный календарь»: действует не Придворный, глагол относится к тому, что он описывает.
           if (verbNext || (isVerb(previous) && !(described && ADJECTIVE.test(word)))) stat.nearVerb++;
           if (BEFORE_PLACE.has(previous.toLowerCase())) stat.afterPreposition++;
           if (previous.toLowerCase() === 'на') stat.afterOn++;
           if (CAPITALIZED.test(next)) bump(pairs, `${word} ${normalizeName(next)}`);
-          if (CAPITALIZED.test(previous) && isEpithet(previous)) {
+          // «Старой Доброй Англии»: место называют последние два слова, иначе среднее считалось бы дважды.
+          if (CAPITALIZED.test(previous) && isEpithet(previous) && !(CAPITALIZED.test(next) && isEpithet(token))) {
             const key = `${previous} ${token}`;
             let phrase = phrases.get(key);
             if (!phrase) {
-              phrase = { first: previous, second: token, perChapter: chapters.map(() => 0), total: 0, afterPreposition: 0, afterOn: 0, acts: 0, snippet: '' };
+              phrase = { first: previous, second: token, perChapter: chapters.map(() => 0), total: 0, inside: 0, afterPreposition: 0, afterOn: 0, acts: 0, snippet: '' };
               phrases.set(key, phrase);
             }
             const before = beforePrevious.toLowerCase();
             phrase.total++;
+            if (!previousOpens) phrase.inside++;
             phrase.perChapter[chapter]++;
             phrase.snippet ||= snippetAt(text, index, token.length);
             if (BEFORE_PLACE.has(before) || before === 'над') phrase.afterPreposition++;
@@ -165,6 +183,7 @@ async function readTexts(chapters: readonly string[], pause: () => Promise<void>
           // «Серебряный князь вошёл»: действует тот, кого так называют.
           if (CAPITALIZED.test(previous) && ADJECTIVE.test(previous) && isVerb(next)) names.get(normalizeName(previous))!.nearVerb++;
         }
+        previousOpens = sentenceStart;
         sentenceStart = false;
       }
       beforePrevious = previous;
@@ -177,16 +196,17 @@ async function readTexts(chapters: readonly string[], pause: () => Promise<void>
 
 /** Места из двух слов; их слова больше не участвуют в поиске имён. */
 function takePlaces({ names, pairs, phrases }: TextStats, chapterCount: number): Group[] {
-  return placePhrases(phrases.values(), (word) => GEOGRAPHY.has(normalizeName(word)), MIN_COUNT).map(({ name, phrases: forms }) => {
+  return placePhrases(phrases.values(), (word) => GEOGRAPHY.get(normalizeName(word)), MIN_COUNT).map(({ name, phrases: forms }) => {
     for (const { first, second, total, perChapter } of forms) {
       const words = [first, second].map(normalizeName);
       pairs.delete(words.join(' '));
       for (const word of words) {
-        const stat = names.get(word)!;
+        const stat = names.get(word);
+        if (!stat) continue;
         stat.total -= total;
         stat.inside = Math.min(stat.inside, stat.total);
         stat.nearVerb = Math.min(stat.nearVerb, stat.total);
-        stat.perChapter = stat.perChapter.map((n, i) => n - perChapter[i]);
+        stat.perChapter = stat.perChapter.map((n, i) => Math.max(0, n - perChapter[i]));
         if (stat.total <= 0) names.delete(word);
       }
     }
@@ -201,11 +221,16 @@ function takePlaces({ names, pairs, phrases }: TextStats, chapterCount: number):
 /** «Мармеладовой» без «Мармеладова» в тексте: женская фамилия, которую всегда склоняли. */
 const nominative = (word: string) => word.replace(/((?:ов|ев|ёв|ин|ын))ой$/, '$1а');
 
-/** «Князя Василья» — тот же Василий. */
-const oldForms = (word: string) => (word.length > 4 && word.endsWith('ий') ? ['ья', 'ью', 'ьем'].map((end) => word.slice(0, -2) + end) : []);
+/** «Князя Василья» — тот же Василий, «Горькому» и «Горького» — одна фамилия, даже если «Горький» в тексте не встретился. */
+const moreForms = (word: string) => {
+  // Похожи на фамилию «Иванова», но склоняются как «Нева».
+  if (word === 'женева' || word === 'женевьева') return [`${word.slice(0, -1)}ы`, `${word.slice(0, -1)}е`];
+  if (word.length > 4 && word.endsWith('ий')) return ['ья', 'ью', 'ьем'].map((end) => word.slice(0, -2) + end);
+  return /[ое]го$/.test(word) ? [`${word.slice(0, -2)}му`] : [];
+};
 
 /** Падежи одного слова — одна группа. Именительным считается слово, чьи формы покрывают больше упоминаний. */
-async function groupForms({ names, lowercase }: TextStats, chapterCount: number, pause: () => Promise<void>): Promise<Group[]> {
+async function groupForms({ names, lowercase, pairs }: TextStats, chapterCount: number, pause: () => Promise<void>): Promise<Group[]> {
   const left = new Set<string>();
   for (const [word, stat] of names) {
     const common = (lowercase.get(word) ?? 0) * 3 > stat.total;
@@ -218,6 +243,12 @@ async function groupForms({ names, lowercase }: TextStats, chapterCount: number,
   const measure = (forms: string[]) => sum(forms.map((f) => names.get(f)!.total));
   // «В Москве», «в Москву» без «Москва» в тексте — всё равно одно слово.
   const unseen = [...left].map((word) => GEOGRAPHY.get(word)).filter((place) => place !== undefined && !names.has(place)) as string[];
+  // «Пьера Безухова»: перед фамилией мужское имя в родительном падеже.
+  const afterHisName = new Map<string, number>();
+  for (const [pair, times] of pairs) {
+    const [first, second] = pair.split(' ');
+    if (/[ое]ва$/.test(second) && (first.endsWith('а') ? names.has(first.slice(0, -1)) : first.endsWith('я') && names.has(`${first.slice(0, -1)}й`))) bump(afterHisName, second, times);
+  }
   for (const word of left) {
     const surname = word.match(/^(.{2,}[ое]в)(?:а|у|ым|е)$/)?.[1];
     if (!surname || names.has(surname)) continue;
@@ -226,14 +257,17 @@ async function groupForms({ names, lowercase }: TextStats, chapterCount: number,
       if (!names.has(`${surname}а`)) unseen.push(`${surname}а`);
       continue;
     }
-    // «Графа Безухова» без «Безухов» в тексте. «Ростова вошла» — женщина.
-    if (left.has(`${surname}ым`) || left.has(`${surname}е`) || !names.get(`${surname}а`)?.nearHerVerb) unseen.push(surname);
+    // «Графа Безухова» без «Безухов» в тексте. «Ростова вошла» и «Иванова пьёт чай» — женщины, «из Женевы» — не фамилия.
+    const her = names.get(`${surname}а`);
+    const his = (her?.his ?? 0) + (names.get(`${surname}у`)?.his ?? 0) + (afterHisName.get(`${surname}а`) ?? 0);
+    if (left.has(`${surname}ым`) || !her || his > her.nearHerVerb
+      || (left.has(`${surname}е`) && !left.has(`${surname}ы`) && !her.nearHerVerb && !her.actsNow)) unseen.push(surname);
   }
   // Ненайденные в конце: при равном весе именительным станет «Безухов», а не «Безухова».
   for (const word of new Set([...left, ...unseen])) {
     await pause();
     const city = word.endsWith('а') && left.has(word.slice(0, -1));
-    const forms = [...new Set([...nameWordForms(word), ...nameWordForms(word, { surname: true }), ...oldForms(word)])]
+    const forms = [...new Set([...nameWordForms(word), ...nameWordForms(word, { surname: true }), ...moreForms(word)])]
       .filter((f) => left.has(f) && !(city && FROM_CITY.test(f)));
     queue.push({ word, forms, total: measure(forms) });
   }
@@ -262,8 +296,11 @@ async function groupForms({ names, lowercase }: TextStats, chapterCount: number,
     if (inside === 0) continue;
     // «Слушай» почти всегда открывает предложение, не склоняется и ничего не делает.
     if (forms.length === 1 && nearVerb === 0 && inside / best.total < 0.3) continue;
+    const actsNow = sum(stats.map((s) => s.actsNow));
+    // «Горькому» и «Горького» поровну: в имени понятнее родительный.
+    const whose = best.word.replace(/([ое])му$/, '$1го');
     const group: Group = {
-      name: nominative(names.get(best.word)?.shown ?? capitalized(best.word)),
+      name: nominative(names.get(forms.includes(whose) ? whose : best.word)?.shown ?? capitalized(best.word)),
       also: [],
       forms,
       perChapter: Array.from({ length: chapterCount }, (_, i) => sum(stats.map((s) => s.perChapter[i]))),
@@ -276,8 +313,9 @@ async function groupForms({ names, lowercase }: TextStats, chapterCount: number,
     };
     // «Придворный календарь»: только описывает и ничего не делает.
     const describes = sum(stats.map((s) => s.describes)) / best.total;
-    if (ADJECTIVE.test(best.word) && nearVerb === 0 && (forms.length === 1 || describes > 0.8) && !isPlace(group)) continue;
-    if (DESCRIPTIVE.test(best.word) && describes > 0.8 && group.nearVerb < 0.1 && !isPlace(group)) continue;
+    const given = fullNames(best.word).size > 0;
+    if (!given && ADJECTIVE.test(best.word) && nearVerb + actsNow === 0 && (forms.length === 1 || describes > 0.8) && !isPlace(group)) continue;
+    if (!given && DESCRIPTIVE.test(best.word) && describes > 0.8 && group.nearVerb < 0.1 && !isPlace(group)) continue;
     groups.push(group);
   }
   return groups;
@@ -302,8 +340,8 @@ function joinNames(groups: Group[], pairs: Map<string, number>): Group[] {
   for (const { first, second, times } of candidates) {
     if (merged.has(first) || merged.has(second) || second.parts > 1) continue;
     if (times < 2 || times / Math.min(first.count, second.count) < 0.4) continue;
-    // Собор Василия Блаженного: второе слово всегда в родительном, это не фамилия князя Василия.
-    if (/[ое]го$/.test(second.name)) { merged.add(second); continue; }
+    // Собор Василия Блаженного: Василий в книге есть и сам, а второе слово всегда в родительном и только при нём.
+    if (/[ое]го$/.test(second.name) && second.forms.length === 1 && times >= second.count && !/[ая]$/.test(first.name)) { merged.add(second); continue; }
     if (first.parts > 1) {
       if (!PATRONYMIC.test(second.name)) continue;
       const [given, patronymic] = first.name.split(' ');

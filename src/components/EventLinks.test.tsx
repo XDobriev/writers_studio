@@ -50,6 +50,21 @@ describe('связи события', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Добавить участника');
   });
 
+  it('стрелка и буква на закрытом списке открывают его, а не добавляют первого попавшегося', () => {
+    const showPicker = vi.fn();
+    render(<EventLinks event={event()} people={people} places={places} onChange={() => {}} />);
+    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Добавить участника"]')!;
+    select.showPicker = showPicker;
+    const press = (key: string, init = {}) => {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+      act(() => { select.dispatchEvent(e); });
+      return e.defaultPrevented;
+    };
+    expect(['ArrowDown', 'л', 'End'].map((key) => press(key))).toEqual([true, true, true]);
+    expect(showPicker).toHaveBeenCalledTimes(3);
+    expect([press('Tab'), press('Enter'), press('s', { ctrlKey: true }), press('ArrowDown', { altKey: true })]).toEqual([false, false, false, false]);
+  });
+
   it('место выбирается и снимается', () => {
     const onChange = vi.fn();
     render(<EventLinks event={event({ location_id: 'korna' })} people={people} places={places} onChange={onChange} />);
@@ -62,6 +77,8 @@ describe('связи события', () => {
     render(<EventLinks event={event({ chapter_id: 'c1', character_ids: ['iney'], location_id: 'korna' })} people={people} places={places} onChange={() => {}} />);
     expect(hrefs()).toEqual(['/books/b1/characters?char=iney', '/books/b1/editor?chapter=c1', '/books/b1/map?loc=korna']);
     render(<EventLinks event={event({ location_id: 'gone' })} people={people} places={places} onChange={() => {}} />);
+    expect(hrefs()).toEqual([]);
+    render(<EventLinks event={event({ location_id: 'korna' })} people={people} places={[{ ...places[0], x: null }]} onChange={() => {}} />);
     expect(hrefs()).toEqual([]);
   });
 
