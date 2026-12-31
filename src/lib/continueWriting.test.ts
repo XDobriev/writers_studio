@@ -18,20 +18,43 @@ describe('parseBookGoal', () => {
 describe('pickContinueChapter', () => {
   it('берёт главу с самой свежей правкой', () => {
     const chapters = [
-      { id: 'a', updated_at: at(2026, 12, 10).toISOString() },
-      { id: 'b', updated_at: at(2026, 12, 12).toISOString() },
-      { id: 'c', updated_at: at(2026, 12, 11).toISOString() },
+      { id: 'a', words: 0, updated_at: at(2026, 12, 10).toISOString() },
+      { id: 'b', words: 0, updated_at: at(2026, 12, 12).toISOString() },
+      { id: 'c', words: 0, updated_at: at(2026, 12, 11).toISOString() },
     ];
     expect(pickContinueChapter(chapters)?.id).toBe('b');
   });
 
   it('при равных датах оставляет первую по порядку списка', () => {
     const same = at(2026, 12, 12).toISOString();
-    expect(pickContinueChapter([{ id: 'a', updated_at: same }, { id: 'b', updated_at: same }])?.id).toBe('a');
+    expect(pickContinueChapter([{ id: 'a', words: 0, updated_at: same }, { id: 'b', words: 0, updated_at: same }])?.id).toBe('a');
   });
 
   it('для пустого списка возвращает null', () => {
     expect(pickContinueChapter([])).toBeNull();
+  });
+
+  // F-32: `words` — сколько слов было в главах, когда автор последний раз набирал текст на этом устройстве.
+  describe('на этом устройстве уже писали', () => {
+    const ch = (id: string, words: number, minute: number) => ({ id, words, updated_at: `2026-12-31T10:${String(minute).padStart(2, '0')}:00Z` });
+    const typed = { key: 'a', words: { a: 100, b: 50 } };
+
+    it('смена статуса или номера другой главы не уводит от той, где писали', () => {
+      expect(pickContinueChapter([ch('a', 120, 1), ch('b', 50, 9)], typed)?.id).toBe('a');
+    });
+    it('в другой главе позже писали с другого устройства — открывается она', () => {
+      expect(pickContinueChapter([ch('a', 120, 1), ch('b', 80, 9)], typed)?.id).toBe('b');
+    });
+    it('другая глава изменилась раньше, чем писали здесь, — остаёмся здесь', () => {
+      expect(pickContinueChapter([ch('a', 120, 9), ch('b', 80, 1)], typed)?.id).toBe('a');
+    });
+    it('новая пустая глава не уводит, новая с текстом уводит', () => {
+      expect(pickContinueChapter([ch('a', 120, 1), ch('c', 0, 9)], typed)?.id).toBe('a');
+      expect(pickContinueChapter([ch('a', 120, 1), ch('c', 7, 9)], typed)?.id).toBe('c');
+    });
+    it('главу, где писали, удалили — прежнее правило', () => {
+      expect(pickContinueChapter([ch('b', 50, 1), ch('c', 0, 9)], typed)?.id).toBe('c');
+    });
   });
 });
 
