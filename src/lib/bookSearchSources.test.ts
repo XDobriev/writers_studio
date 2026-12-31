@@ -326,6 +326,20 @@ describe('loadTimelineSources', () => {
     expect(client.getQueryData(QUERY_KEYS.timelineEvents(book))).toHaveLength(1);
   });
 
+  it('правка события, сделанная за время запроса, не затирается ответом сервера', async () => {
+    const key = QUERY_KEYS.timelineEvents(book);
+    client.setQueryData(key, [ev('Событие', 0, 'старое')]);
+    listTimelineEvents.mockImplementation(async () => {
+      client.setQueryData(key, [ev('Событие', 0, 'набрано сейчас')]);
+      return [ev('Событие', 0, 'старое')];
+    });
+
+    const res = await loadTimelineSources(client, book);
+
+    expect(res.sources[0].timelineEvent?.description).toBe('набрано сейчас');
+    expect(client.getQueryData<{ description: string }[]>(key)?.[0].description).toBe('набрано сейчас');
+  });
+
   it('офлайн использует кэш с outbox; без кэша помечает unchecked', async () => {
     online = false;
     const empty = await loadTimelineSources(client, book);
