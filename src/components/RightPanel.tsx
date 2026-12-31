@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useContext, useDeferredValue, useMemo, useRef, lazy, Suspense } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useContext, useDeferredValue, useMemo, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from './Icon';
@@ -70,8 +70,8 @@ interface RightPanelProps {
   onRestoreContent?: (content: string) => void;
   onBeforeRestore?: () => Promise<RestoreHold | void>;
   onRebase?: (chapterId: string, updatedAt: string, words?: number) => void;
-  /** Alt+N из EditorHybrid — переключает панель на заметки и открывает форму */
-  showNoteForm?: boolean;
+  /** Номер нажатия Alt+N: каждое новое число переключает панель на заметки, открывает форму и ставит в неё курсор, 0 — запроса нет. */
+  noteRequest?: number;
   onNoteFormClose?: () => void;
   /** В демо нет реального аккаунта — createNote() бросает 'not authenticated'
    *  прямо в ErrorBanner. Вместо формы, обречённой на ошибку, уводим на регистрацию. */
@@ -96,7 +96,7 @@ export function RightPanel({
   onRestoreContent,
   onBeforeRestore,
   onRebase,
-  showNoteForm,
+  noteRequest,
   onNoteFormClose,
   demo,
   focusedCharacterId,
@@ -257,7 +257,12 @@ export function RightPanel({
   const { draft: { note: editedNote, kind: editKind, text: editText, label: editCustomLabel }, patch: patchEdit, reset: resetEdit } = useKeptDraft(`note-edit:${draftKey}`, NO_EDIT, isUnchangedNote);
   // Заметку могли удалить, пока её правка ждала.
   const editingId = notes.some((n) => n.id === editedNote?.id) ? editedNote?.id : null;
-  const formTextRef = useAutoResize(formText);
+  const resizeFormText = useAutoResize(formText);
+  const formField = useRef<HTMLTextAreaElement | null>(null);
+  const formTextRef = useCallback((el: HTMLTextAreaElement | null) => {
+    formField.current = el;
+    resizeFormText(el);
+  }, [resizeFormText]);
   const editTextRef = useAutoResize(editText);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; text: string } | null>(null);
 
@@ -283,15 +288,26 @@ export function RightPanel({
     closeNoteForm.current?.();
   }, [draftKey]);
   // До отрисовки, а не после: иначе буква, набранная сразу за Alt+N, попадала в рукопись, а не в заметку.
+  const [focusRequest, setFocusRequest] = useState(0);
   useLayoutEffect(() => {
-    if (!showNoteForm) return;
+    if (!noteRequest) return;
     setActiveTab('notes');
-    returnFocusRef.current = typingCursor(panelRef.current);
+    returnFocusRef.current = typingCursor(panelRef.current) ?? returnFocusRef.current;
     openedHere.current = true;
     patchForm({ open: true });
+    setFocusRequest(noteRequest);
     // Только нажатие Alt+N: смена главы форму не открывает.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showNoteForm]);
+  }, [noteRequest]);
+  // Форма могла остаться открытой с прошлого раза, и тогда поле само фокус не получит. Отдельным проходом: к нему
+  // форма уже на экране, а выехавшая шторка успела забрать фокус себе и запомнить, куда его вернуть.
+  useLayoutEffect(() => {
+    const field = formField.current;
+    if (!focusRequest || !field) return;
+    field.focus();
+    // Недописанная заметка вернулась вместе со шторкой или вкладкой: курсор вставал бы перед написанным.
+    if (field.selectionEnd === 0) field.setSelectionRange(field.value.length, field.value.length);
+  }, [focusRequest]);
   const formWasOpen = useRef<string | null>(null);
   useEffect(() => {
     const closed = formWasOpen.current === draftKey && !showForm; // сменилась глава — форму закрыл не автор

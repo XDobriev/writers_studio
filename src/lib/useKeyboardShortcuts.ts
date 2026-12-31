@@ -28,7 +28,9 @@ export function useKeyboardShortcuts({
   openRightPanel,
   focusChapterList,
 }: UseKeyboardShortcutsParams) {
-  const [showNoteForm, setShowNoteForm] = useState(false);
+  // Номер нажатия Alt+N, 0 — запроса нет. Не «да/нет»: форма могла остаться открытой, и второе нажатие ничего бы не изменило.
+  const [noteRequest, setNoteRequest] = useState(0);
+  const lastNoteRequest = useRef(0);
 
   const onSaveRef = useRef(onSave);
   useEffect(() => { onSaveRef.current = onSave; }, [onSave]);
@@ -127,7 +129,7 @@ export function useKeyboardShortcuts({
         if (!inInput) {
           e.preventDefault();
           openRightPanel();
-          setShowNoteForm(true);
+          setNoteRequest(++lastNoteRequest.current);
         }
       }
     };
@@ -136,7 +138,7 @@ export function useKeyboardShortcuts({
     return () => document.removeEventListener('keydown', handler);
   }, [setMode, openRightPanel]);
 
-  const resetShowNoteForm = () => setShowNoteForm(false);
+  const resetNoteRequest = () => setNoteRequest(0);
 
-  return { showNoteForm, resetShowNoteForm };
+  return { noteRequest, resetNoteRequest };
 }

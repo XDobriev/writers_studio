@@ -24,6 +24,7 @@ vi.mock('./versions', () => ({ createVersion: (...a: unknown[]) => createVersion
 
 import { sendChapterPatch } from './chapterSync';
 import { clearOfflineStore, listOfflineConflicts } from './offlineStore';
+import { readWriting, rememberTyping } from './writingPlace';
 
 const meta = (updated_at: string) => ({ id: 'c1', book_id: 'b1', updated_at, words: 2 });
 
@@ -50,6 +51,16 @@ describe('sendChapterPatch', () => {
     updateChapterMeta.mockResolvedValue(meta('t1'));
     await expect(send()).resolves.toEqual({ status: 'saved', meta: meta('t1'), conflict: false });
     expect(updateChapterMeta).toHaveBeenCalledWith('c1', { content: '<p>Мой текст</p>', words: 2 }, 't0');
+  });
+
+  // Замена по книге и восстановленная версия меняют главы, где автор не писал: «Продолжить писать» туда не ведёт.
+  it('своя запись текста не выдаётся за работу с другого устройства, правка статуса не в счёт', async () => {
+    rememberTyping('b1', 'c9', { before: 'тут', after: '', offset: 3 }, { c1: 7, c9: 1 });
+    updateChapterMeta.mockResolvedValue(meta('t1'));
+    await send({ patch: { status: 'done' } });
+    expect(readWriting('b1')?.typed?.words.c1).toBe(7);
+    await send();
+    expect(readWriting('b1')?.typed).toMatchObject({ key: 'c9', words: { c1: 2, c9: 1 } });
   });
 
   it('при конфликте сохраняет чужой текст версией, пишет журнал и затем наш текст', async () => {

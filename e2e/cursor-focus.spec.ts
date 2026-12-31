@@ -76,3 +76,21 @@ test('громкость фонового звука: стрелки двига�
   expect(await volume.inputValue()).toBe(level);
   await expect(text(page).locator('p').first()).toHaveText('Первая строка. Дождь!.');
 });
+
+for (const width of [1440, 1000]) {
+  test(`Alt+N с уже начатой заметкой (${width}): буквы идут в неё, а не в рукопись`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const field = page.getByRole('textbox', { name: 'Текст заметки' });
+    if (width < 1280) await expect(page.locator('.rp')).toBeHidden(); // панель уже переехала из ряда в шторку
+    await text(page).focus();
+    await page.keyboard.press('Alt+KeyN');
+    await page.keyboard.type('Паром');
+    await expect(field).toHaveValue('Паром');
+    if (width < 1280) await page.keyboard.press('Escape'); // шторка закрылась, заметка недописана
+    await text(page).locator('p').first().click();
+    await page.keyboard.press('Alt+KeyN');
+    await page.keyboard.type(' ночью');
+    await expect(field).toHaveValue('Паром ночью');
+    await expect(text(page).locator('p').first()).toHaveText('Первая строка. Дождь.');
+  });
+}

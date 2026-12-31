@@ -79,6 +79,10 @@ test('переход из поиска важнее запомненного м�
   await page.getByRole('dialog').getByRole('button', { name: /Маяк/ }).first().click({ timeout: 10_000 });
   await expect(line(page, 20)).toBeInViewport({ timeout: 30_000 });
   await expect(line(page, 80)).not.toBeInViewport();
+  // Набранное следом не должно попасть в рукопись.
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.waitForTimeout(300);
+  await expect(text(page)).not.toBeFocused();
 });
 
 // В Firefox редактор, получая фокус, возвращал прежний курсор поверх щелчка: текст уходил в другой абзац,

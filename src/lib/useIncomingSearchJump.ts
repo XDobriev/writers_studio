@@ -9,7 +9,7 @@ export function useIncomingSearchJump(): { value: SearchJumpValue; missed: boole
   const incoming = (location.state as Record<string, unknown> | null)?.[SEARCH_JUMP_STATE] as SearchJump | undefined;
   const params = new URLSearchParams(location.search);
   const shownId = params.get('draft') ?? params.get('chapter');
-  const [jump, setJump] = useState<SearchJump | null>(null);
+  const [jump, setJump] = useState<SearchJump | null>(incoming ?? null); // сразу: текст главы бывает уже под рукой
   const [missedIn, setMissedIn] = useState<string | null>(null);
 
   useEffect(() => {

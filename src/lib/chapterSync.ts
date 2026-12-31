@@ -45,6 +45,7 @@ import { createVersion } from './versions';
 import { keepLostText } from './chapterDrafts';
 import { containsWhole } from './textContainment';
 import { derivedId } from './derivedId';
+import { rememberOwnWrite } from './writingPlace';
 import { recordOfflineConflict, watchOfflineWipe, type OutboxItem } from './offlineStore';
 
 type ChapterCreatePayload = Extract<OutboxItem, { kind: 'chapter_create' }>['payload'];
@@ -146,7 +147,11 @@ export function sendChapterPatch(options: SendChapterPatchOptions): Promise<Chap
   const previous = chapterSends.get(id);
   const write = async (before?: ChapterSendResult): Promise<ChapterSendResult> => {
     if (options.isCancelled?.()) return { status: 'cancelled' };
+    const wiped = watchOfflineWipe();
     const result = await writeChapterPatch(options);
+    if (result.status === 'saved' && options.patch.content !== undefined && !wiped()) {
+      rememberOwnWrite(options.bookId, id, result.meta.words, result.meta.updated_at);
+    }
     // Версию мог сохранить тот, кого ждали (фоновый синк): сообщить о ней должен и редактор.
     return result.status === 'saved' && before?.status === 'saved' && before.conflict
       ? { ...result, conflict: true }

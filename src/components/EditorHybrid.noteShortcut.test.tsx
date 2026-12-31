@@ -12,7 +12,7 @@ import type { Book } from '../lib/supabase';
 vi.mock('./RichEditor', () => ({ stripSoftHyphensFromHtml: (html: string) => html, RichEditor: () => null }));
 vi.mock('./Chrome', () => ({ Sidebar: () => null, RailNav: () => null }));
 vi.mock('./StatusBar', () => ({ StatusBar: () => null }));
-vi.mock('./RightPanel', () => ({ RightPanel: ({ showNoteForm }: { showNoteForm?: boolean }) => (showNoteForm ? <textarea aria-label="Заметка" /> : null) }));
+vi.mock('./RightPanel', () => ({ RightPanel: ({ noteRequest }: { noteRequest?: number }) => (noteRequest ? <textarea aria-label="Заметка" /> : null) }));
 vi.mock('./EditorToolbar', () => ({ EditorToolbar: () => null, ModeSegment: () => null, SearchButton: () => null }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: null }) }));
 

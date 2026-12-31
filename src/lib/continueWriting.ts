@@ -20,17 +20,19 @@ function latest<T extends { updated_at: string }>(chapters: readonly T[]): T | n
 /**
  * Глава, с которой автору проще всего продолжить: где он последний раз набирал текст на этом устройстве
  * (`typed`, F-32), а если позже писали в другой — та. `updated_at` двигают и смена статуса, и нумерация,
- * поэтому «писали» значит, что изменилось и число слов. Даты сравниваются только серверные: часы устройства
- * могут врать. На этом устройстве ещё не набирали — глава с самой свежей правкой.
+ * поэтому «писали» значит, что изменилось и число слов, а отсчёт идёт от записи набранного здесь (`at`). Даты
+ * сравниваются только серверные: часы устройства могут врать. На этом устройстве ещё не набирали — глава
+ * с самой свежей правкой.
  */
 export function pickContinueChapter<T extends { id: string; words: number; updated_at: string }>(
   chapters: readonly T[],
-  typed?: { key: string; words: Record<string, number> },
+  typed?: { key: string; words: Record<string, number>; at?: string },
 ): T | null {
   const here = typed && chapters.find((c) => c.id === typed.key);
   if (!here) return latest(chapters);
+  const since = Date.parse(typed.at ?? here.updated_at);
   return latest(chapters.filter((c) =>
-    c.words !== (typed.words[c.id] ?? 0) && Date.parse(c.updated_at) > Date.parse(here.updated_at))) ?? here;
+    c.id !== here.id && c.words !== (typed.words[c.id] ?? 0) && Date.parse(c.updated_at) > since)) ?? here;
 }
 
 /** «сегодня в 22:14», «вчера в 22:14», «3 дня назад», «12 дек», «12 дек 2025» — по местному календарю, не по UTC. */

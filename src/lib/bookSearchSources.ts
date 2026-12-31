@@ -2,7 +2,6 @@
 // Главу, текст которой взять неоткуда, не пропускаем молча, а считаем непроверенной.
 import type { QueryClient } from '@tanstack/react-query';
 import { flushBookAutosave } from './bookSearchStore';
-import { readKeepingEdits } from './cacheMerge';
 import { decideDraft, readDraft } from './chapterDrafts';
 import { listChaptersContentByIds, type ChapterMeta, type ChapterText } from './chapters';
 import type { DraftScene } from './draftScenes';
@@ -12,7 +11,7 @@ import { listCachedChaptersForBook, listOutboxItems, type OutboxItem } from './o
 import {
   fetchChapterList,
   fetchDraftScenesWithOfflineOverlay,
-  fetchTimelineEventsWithOfflineOverlay,
+  readTimelineEvents,
   QUERY_KEYS,
 } from './queries';
 import type { TimelineEvent } from './timeline';
@@ -218,11 +217,7 @@ export async function loadTimelineSources(
   let events: TimelineEvent[] | undefined;
   if (!offline) {
     try {
-      // Поиск открывают и в самой хронологии: правка, сделанная за время запроса, остаётся.
-      events = await readKeepingEdits(
-        () => queryClient.getQueryData<TimelineEvent[]>(queryKey),
-        () => fetchTimelineEventsWithOfflineOverlay(bookId),
-      );
+      events = await readTimelineEvents(queryClient, bookId);
       queryClient.setQueryData(queryKey, events);
     } catch { /* ниже — то, что есть на устройстве */ }
   }
