@@ -118,6 +118,22 @@ describe('/privacy — политика оператора', () => {
     expect(text).not.toContain('оставившие email в форме подписки');
   });
 
+  it('описывает учёт слов и дней правок и что текста книг в нём нет', () => {
+    render(Privacy);
+    const block = Array.from(container.querySelectorAll('[data-purpose]'))
+      .find((el) => el.querySelector('h3')?.textContent === 'Статистика работы над книгой');
+    const text = block?.textContent;
+    for (const part of [
+      'сколько слов написано за день в каждой книге',
+      'дни, когда вы меняли текст своих книг',
+      'Сам текст, названия и имена героев в эту статистику не входят',
+      'законный интерес оператора',
+      'число слов — пока существует книга, дни правок — пока существует аккаунт',
+    ]) {
+      expect(text).toContain(part);
+    }
+  });
+
   it('описывает проверку правописания: что уходит в Яндекс и как выключить', () => {
     const text = render(Privacy);
     for (const part of [
