@@ -36,6 +36,8 @@ import { openArchive, restoreArchive } from '../../src/lib/bookArchiveRestore';
 import { findHits, htmlToDoc } from '../../src/lib/bookSearch';
 import { buildDocxDocument } from '../../src/lib/exportDocx';
 import { findHeroes } from '../../src/lib/findHeroes';
+import { mergeHeroes } from '../../src/lib/heroSelection';
+import { countedTwice, linkNames, refuse, sameHeroQuestions } from '../../src/lib/sameHero';
 import { parseManuscript } from '../../src/lib/importManuscript';
 import { analyzeSplits, splitManuscript, type ImportedChapter } from '../../src/lib/importSplit';
 import { planLimits } from '../../src/lib/profiles';
@@ -146,6 +148,24 @@ describe(key, () => {
       report('  ложные', now.wrong);
       report('  один человек под разными именами', now.twice);
       expect(now).toEqual(cast.known);
+
+      // Вопросы «один человек?»: отвечаем по разметке, как ответил бы автор.
+      let heroes = found;
+      let refused: ReadonlySet<string> = new Set();
+      const links = await linkNames(found, paragraphs.slice(0, cast.chapters).map((p) => p.join('\n')));
+      const asked = { yes: [] as string[], no: [] as string[] };
+      for (let question = sameHeroQuestions(heroes, links)[0]; question; question = sameHeroQuestions(heroes, links, refused)[0]) {
+        const { into, from } = question;
+        const same = cast.people.map(label).some((l) => l.names.includes(into.name) && l.names.includes(from.name));
+        asked[same ? 'yes' : 'no'].push(`${into.name} = ${from.name}`);
+        if (same) heroes = mergeHeroes(heroes, from.key, into.key, countedTwice(into, from, links));
+        else refused = refuse(refused, question);
+      }
+      const left = cast.people.map(label).map((l) => heroes.filter((h) => !h.place && l.names.includes(h.name)).map((h) => h.name)).filter((n) => n.length > 1).map((n) => n.join(' = '));
+      report('  вопросы «один человек?»: верно', asked.yes);
+      report('  вопросы: зря', asked.no);
+      report('  не спросили', left);
+      expect({ idle: asked.no, left }).toEqual(cast.asks);
     }
     report('герои', all.filter((h) => !h.place).map((h) => `${h.name} ${h.count}`));
     report('места', all.filter((h) => h.place).map((h) => `${h.name} ${h.count}`));
