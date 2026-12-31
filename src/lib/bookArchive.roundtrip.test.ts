@@ -97,7 +97,7 @@ import { ARCHIVE_TABLES } from './bookArchive';
 import { buildBookArchive, UNSENT_EDITS } from './bookArchiveExport';
 import { writeDraft } from './chapterDrafts';
 import { trackPlanLimit } from './planLimitRejections';
-import { cleanUnfinishedRestores } from './unfinishedRestore';
+import { cleanUnfinishedBooks } from './unfinishedRestore';
 import { openArchive, restoreArchive } from './bookArchiveRestore';
 import { planLimits } from './profiles';
 
@@ -241,13 +241,13 @@ describe('полный архив туда и обратно', () => {
     await expect(restoreArchive({ archive, title: 'Копия', userId: 'u', limits: planLimits(true) }))
       .rejects.toThrow('На полке могла остаться книга «Не восстановлена до конца: Копия»');
     expect(h.tables.books.map((b) => b.title)).toEqual(['Равновесие нарушено', 'Не восстановлена до конца: Копия']);
-    expect(await cleanUnfinishedRestores('u')).toBe(false);
+    expect(await cleanUnfinishedBooks('u')).toBe(false);
     h.failDelete = false;
-    expect(await cleanUnfinishedRestores('другой')).toBe(false);
+    expect(await cleanUnfinishedBooks('другой')).toBe(false);
     expect(h.tables.books).toHaveLength(2);
-    expect(await cleanUnfinishedRestores('u')).toBe(true);
+    expect(await cleanUnfinishedBooks('u')).toBe(true);
     expect(h.tables.books.map((b) => b.id)).toEqual(['b']);
-    expect(await cleanUnfinishedRestores('u')).toBe(false);
+    expect(await cleanUnfinishedBooks('u')).toBe(false);
   });
 
   it('книгу прошлой попытки убирает и повтор; переименованную автором не трогает', async () => {
@@ -266,7 +266,7 @@ describe('полный архив туда и обратно', () => {
     await expect(again()).rejects.toThrow();
     h.tables.books[2].title = 'Допишу сам';
     h.failDelete = false;
-    await cleanUnfinishedRestores('u');
+    await cleanUnfinishedBooks('u');
     expect(h.tables.books.map((b) => b.title)).toEqual(['Равновесие нарушено', 'Копия', 'Допишу сам']);
   });
 
@@ -295,12 +295,12 @@ describe('полный архив туда и обратно', () => {
     let shelf: Promise<boolean> | undefined;
     h.failInsert = 'timeline_events';
     h.failDelete = true;
-    h.beforeFail = () => { shelf = cleanUnfinishedRestores('u'); };
+    h.beforeFail = () => { shelf = cleanUnfinishedBooks('u'); };
     await expect(restoreArchive({ archive, title: 'Копия', userId: 'u', limits: planLimits(true) })).rejects.toThrow('могла остаться');
     expect(marked).toEqual([false]);
     expect(await shelf).toBe(false);
     h.failDelete = false;
-    expect(await cleanUnfinishedRestores('u')).toBe(true);
+    expect(await cleanUnfinishedBooks('u')).toBe(true);
     expect(h.tables.books).toHaveLength(1);
     vi.unstubAllGlobals();
   });
@@ -309,7 +309,7 @@ describe('полный архив туда и обратно', () => {
     h.loseLastReply = true;
     const { book } = await restore();
     expect(book.title).toBe('Копия');
-    await cleanUnfinishedRestores('u');
+    await cleanUnfinishedBooks('u');
     expect(h.tables.books.map((b) => b.id)).toEqual(['b', book.id]);
   });
 

@@ -13,6 +13,8 @@ export interface ChapterDraft {
   content: string;
   base: string | null;
   savedAt: number;
+  /** Цепочка правок (TextAuthor.writer): по ней при запуске узнаём, что очередь отстала от черновика. */
+  writer?: string;
 }
 
 function isDraft(v: unknown): v is ChapterDraft {
@@ -34,9 +36,9 @@ export function readDraft(chapterId: string): ChapterDraft | null {
   }
 }
 
-export function writeDraft(chapterId: string, content: string, base: string | null): void {
+export function writeDraft(chapterId: string, content: string, base: string | null, writer?: string): void {
   try {
-    const draft: ChapterDraft = { content, base, savedAt: Date.now() };
+    const draft: ChapterDraft = { content, base, savedAt: Date.now(), ...(writer && { writer }) };
     localStorage.setItem(PREFIX + chapterId, JSON.stringify(draft));
   } catch {
     // Квота или приватный режим: остаётся сетевое сохранение и keepalive.
@@ -54,6 +56,20 @@ export function hasDrafts(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Черновики глав на их основном месте: без отложенных, копий и записей других сущностей. */
+export function listDrafts(): { chapterId: string; draft: ChapterDraft }[] {
+  const found: { chapterId: string; draft: ChapterDraft }[] = [];
+  try {
+    for (const key of Object.keys(localStorage)) {
+      const chapterId = key.startsWith(PREFIX) ? key.slice(PREFIX.length) : '';
+      if (!chapterId || chapterId.includes(':')) continue;
+      const draft = readDraft(chapterId);
+      if (draft) found.push({ chapterId, draft });
+    }
+  } catch { /* нет доступа к localStorage */ }
+  return found;
 }
 
 // ── Черновик, разошедшийся с сервером ────────────────────────────

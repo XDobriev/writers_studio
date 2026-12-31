@@ -12,7 +12,7 @@ import type { PlanLimits } from './profiles';
 import { DbError } from './repository';
 import { sanitizeChapterHtml } from './sanitizeChapter';
 import { ensureAuthReady, supabase, type Book } from './supabase';
-import { cleanUnfinishedRestores, runRestore, workingTitle } from './unfinishedRestore';
+import { cleanUnfinishedBooks, runUntilReady, workingTitle } from './unfinishedRestore';
 import { newClientUuid } from './uuid';
 
 // Имя таблицы здесь динамическое, как в repository.ts.
@@ -105,7 +105,7 @@ export interface RestoredBook {
   skippedImages: number;
 }
 
-/** Создаёт новую книгу. Недоделанную при сбое убирает `runRestore`, архив остаётся у автора. */
+/** Создаёт новую книгу. Недоделанную при сбое убирает `runUntilReady`, архив остаётся у автора. */
 export async function restoreArchive({ archive, title, userId, limits }: {
   archive: OpenedArchive;
   title: string;
@@ -116,13 +116,13 @@ export async function restoreArchive({ archive, title, userId, limits }: {
   const rows = withNewIds(kept, newClientUuid);
   await ensureAuthReady();
   // Иначе на Free место занимала бы книга прошлой попытки.
-  await cleanUnfinishedRestores(userId);
+  await cleanUnfinishedBooks(userId);
   const id = newClientUuid();
   const startedAt = Date.now();
   let skippedImages = 0;
-  const restored = await runRestore({ id, userId, title }, async () => {
+  const restored = await runUntilReady({ kind: 'restore', id, userId, title }, async () => {
     const book = await createBook({
-      id, user_id: userId, title: workingTitle(title), author: source.author, genre: source.genre, genres: source.genres, goal: source.goal,
+      id, user_id: userId, title: workingTitle('restore', title), author: source.author, genre: source.genre, genres: source.genres, goal: source.goal,
       cover: isArchiveImage(source.cover) ? '' : source.cover,
     });
     const jobs: (() => Promise<void>)[] = [];

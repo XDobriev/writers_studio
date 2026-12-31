@@ -2,14 +2,16 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useErrorState } from './useErrorState';
-import { createBook, deleteBook, updateBook } from './books';
+import { createBook, updateBook } from './books';
 import { toUserMessage } from './errors';
 import { createChaptersBulk } from './chapters';
 import { uploadImportedImages } from './chapterImages';
 import { saveImportNotice } from './importNotice';
 import { QUERY_KEYS } from './queries';
 import { flushPersistedQueryCache } from './queryPersister';
-import type { Book } from './supabase';
+import { ensureAuthReady, type Book } from './supabase';
+import { cleanUnfinishedBooks, LeftoverBookError, runUntilReady, workingTitle } from './unfinishedRestore';
+import { newClientUuid } from './uuid';
 import {
   DOC_UNSUPPORTED_ERROR,
   detectImportFormat,
@@ -55,7 +57,8 @@ const yieldToMain = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /**
  * Импорт рукописи в новую книгу: файл → разбор → предпросмотр глав → createBook +
- * массовая вставка глав. Если главы не вставились — книга удаляется (без «пустых» книг).
+ * массовая вставка глав. До последней главы у книги рабочее название: недоделанную при сбое убирает
+ * `runUntilReady`, а после закрытой вкладки — следующий заход на полку.
  */
 export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCreated }: {
   userId: string | undefined;
@@ -202,41 +205,48 @@ export function useManuscriptImport({ userId, isPro, cover, onNeedUpgrade, onCre
 
   const create = useCallback(async () => {
     if (state.kind !== 'preview' || !userId || !chapters.length) return;
-    const bookTitle = title.trim() || state.parsed.title;
+    const bookTitle = (title.trim() || state.parsed.title).slice(0, 120);
     setState({ ...state, kind: 'creating' });
     clearError();
-    let book: Book | null = null;
     try {
-      book = await createBook({
-        user_id: userId,
-        title: bookTitle.slice(0, 120),
-        genre: null,
-        genres: [],
-        goal: 0,
-        words: 0,
-        cover,
-        author: state.parsed.author,
-      });
-      const { htmls, skipped } = await uploadImportedImages(userId, book.id, chapters.map((c) => c.html), state.parsed.images);
-      await createChaptersBulk(
-        book.id,
-        userId,
-        chapters.map((c, i) => ({ title: c.title, content: htmls[i], words: c.words })),
-      );
+      await ensureAuthReady();
+      // Иначе на Free место занимала бы книга прерванной попытки.
+      await cleanUnfinishedBooks(userId);
+      const id = newClientUuid();
       const words = chapters.reduce((s, c) => s + c.words, 0);
-      // Импортированный текст — точка отсчёта статистики, а не «написано сегодня».
-      // Некритично: при ошибке книга уже создана, страдает только тепловая карта.
-      await updateBook(book.id, { imported_words: words }).catch(() => undefined);
-      queryClient.setQueryData<Book[]>(QUERY_KEYS.books(userId), (prev) => [{ ...book!, words, imported_words: words }, ...(prev ?? [])]);
+      let skippedImages = 0;
+      const saved = await runUntilReady({ kind: 'import', id, userId, title: bookTitle }, async () => {
+        await createBook({
+          id,
+          user_id: userId,
+          title: workingTitle('import', bookTitle),
+          genre: null,
+          genres: [],
+          goal: 0,
+          words: 0,
+          cover,
+          author: state.parsed.author,
+        });
+        const { htmls, skipped } = await uploadImportedImages(userId, id, chapters.map((c) => c.html), state.parsed.images);
+        skippedImages = skipped;
+        await createChaptersBulk(
+          id,
+          userId,
+          chapters.map((c, i) => ({ title: c.title, content: htmls[i], words: c.words })),
+        );
+        // Импортированный текст — точка отсчёта статистики, а не «написано сегодня».
+        const finish = () => updateBook(id, { title: bookTitle, imported_words: words });
+        // Главы уже на сервере: из-за одного сбоя последней записи не начинать всё заново.
+        return finish().catch(finish);
+      });
+      queryClient.setQueryData<Book[]>(QUERY_KEYS.books(userId), (prev) => [{ ...saved, words }, ...(prev ?? []).filter((b) => b.id !== id)]);
       void flushPersistedQueryCache();
-      saveImportNotice(book.id, skipped);
+      saveImportNotice(id, skippedImages);
       onCreated?.();
-      navigate(`/books/${book.id}/found-heroes`);
+      navigate(`/books/${id}/found-heroes`);
     } catch (e) {
-      // Атомарность: книга без глав никому не нужна и съедает лимит Free.
-      if (book) await deleteBook(book.id).catch(() => undefined);
       setState({ ...state, kind: 'preview' });
-      setError(`Не удалось создать книгу. ${toUserMessage(e)}`);
+      setError(`Не удалось создать книгу. ${e instanceof LeftoverBookError ? e.message : toUserMessage(e)}`);
     }
   }, [state, userId, chapters, title, cover, clearError, setError, queryClient, navigate, onCreated]);
 
