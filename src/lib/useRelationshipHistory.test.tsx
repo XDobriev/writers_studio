@@ -28,11 +28,13 @@ it('перепроверяет восстановленный свежий кэ�
     await act(async () => {
       root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
     });
-    await act(async () => {
-      await vi.waitFor(() => expect(client.getQueryData(QUERY_KEYS.relationshipEvents('book'))).toEqual([event]));
+    // Ждать экран, а не кэш: о записи в кэш React Query сообщает компоненту позже, отдельным таймером.
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.textContent).toBe('saved-event');
     });
     expect(listRelationshipEvents).toHaveBeenCalledWith('book');
-    expect(container.textContent).toBe('saved-event');
+    expect(client.getQueryData(QUERY_KEYS.relationshipEvents('book'))).toEqual([event]);
   } finally {
     act(() => root.unmount());
     client.clear();
