@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { act, createElement } from 'react';
+import { act, createElement, useCallback, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RightPanel } from './RightPanel';
+import { useKeyboardShortcuts } from '../lib/useKeyboardShortcuts';
 import type { Character } from '../lib/characters';
 import type { ChapterMemberRow } from '../lib/crossrefs';
 import { noteDeleteQuestion, type Note } from '../lib/notes';
@@ -870,3 +871,30 @@ it('форма заметки открыта с клавиатуры: после
   act(() => { cancel.focus(); cancel.click(); });
   expect(document.activeElement).toBe(add);
 });
+
+it.each([['панель на экране', true], ['панель открывается той же клавишей', false]])(
+  'Alt+N ставит курсор в заметку до следующей буквы: %s', async (_name, openAtStart) => {
+    const el = document.body.appendChild(document.createElement('div'));
+    const text = document.body.appendChild(document.createElement('div'));
+    text.tabIndex = 0;
+    function Host() {
+      const [open, setOpen] = useState(openAtStart);
+      const openRightPanel = useCallback(() => setOpen(true), []);
+      const { showNoteForm, resetShowNoteForm } = useKeyboardShortcuts({ isReal: true, setMode: () => {}, openRightPanel });
+      return open ? createElement(RightPanel, { bookId: 'book-1', chapterId: 'chap-alt-n', userId: 'user-1', showNoteForm, onNoteFormClose: resetShowNoteForm }) : null;
+    }
+    root = createRoot(el);
+    act(() => root!.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Host))));
+    text.focus();
+
+    // Без act, как в браузере: следующее нажатие приходит раньше отложенных задач React, но после микрозадач.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      text.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', altKey: true, bubbles: true, cancelable: true }));
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect((document.activeElement as HTMLTextAreaElement).placeholder).toBe('Текст заметки…');
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+  });
