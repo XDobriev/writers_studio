@@ -175,6 +175,9 @@ async function readNotices(zip: JSZip): Promise<string[]> {
   return NOTICE_CHECKS.filter(([re]) => re.test(xml)).map(([, message]) => message);
 }
 
+/** Имя, которое Word и конвертеры ставят сами: на обложке книги ему не место. */
+const DEFAULT_AUTHOR = /^(?:un-?named|unknown|user|admin|administrator|author|автор|пользователь|администратор|(?:microsoft )?office user|пользователь (?:windows|microsoft office)|windows user|python-docx|apache poi|docx4j)$/i;
+
 /** Название, автор и метка Студии из docProps/core.xml — mammoth их не отдаёт. */
 async function readCoreProps(zip: JSZip): Promise<{ title: string | null; author: string | null; ownExport: boolean }> {
   try {
@@ -185,7 +188,8 @@ async function readCoreProps(zip: JSZip): Promise<{ title: string | null; author
       const el = Array.from(doc.getElementsByTagName('*')).find((e) => e.localName === name);
       return (el?.textContent ?? '').trim() || null;
     };
-    return { title: get('title'), author: get('creator'), ownExport: get('keywords') === OWN_EXPORT_MARK };
+    const author = get('creator');
+    return { title: get('title'), author: author && DEFAULT_AUTHOR.test(author) ? null : author, ownExport: get('keywords') === OWN_EXPORT_MARK };
   } catch {
     return { title: null, author: null, ownExport: false };
   }

@@ -87,7 +87,7 @@ describe('replaceBookMatches (F-16)', () => {
 
     const ev: TimelineEvent = {
       id: 'e1', book_id: 'b1', user_id: 'u1', era: 'Весна', title: 'План Иней',
-      description: 'Союз Стена и Иней', type: 'character', chapter_id: 'c1', position: 0,
+      description: 'Союз Стена и Иней', type: 'character', chapter_id: 'c1', character_ids: [], location_id: null, position: 0,
       created_at: T1, updated_at: T1,
     };
     const evSource: SearchSource = { kind: 'timeline', id: 'e1', title: ev.title, html: '', timelineEvent: ev };
@@ -359,7 +359,7 @@ describe('replaceBookMatches (F-16)', () => {
     const chDoc = htmlToDoc(chHtml);
     const ev: TimelineEvent = {
       id: 'e1', book_id: 'b1', user_id: 'u1', era: '', title: 'Иней',
-      description: '', type: 'plot', chapter_id: null, position: 0, created_at: T1, updated_at: T1,
+      description: '', type: 'plot', chapter_id: null, character_ids: [], location_id: null, position: 0, created_at: T1, updated_at: T1,
     };
 
     const res = await replaceBookMatches({
@@ -512,7 +512,7 @@ describe('replaceBookMatches (F-16)', () => {
     const noopDoc = htmlToDoc(noopHtml);
     const ev: TimelineEvent = {
       id: 'e1', book_id: 'b1', user_id: 'u1', era: '', title: 'Рута',
-      description: 'рута ушла', type: 'plot', chapter_id: null, position: 0, created_at: T1, updated_at: T1,
+      description: 'рута ушла', type: 'plot', chapter_id: null, character_ids: [], location_id: null, position: 0, created_at: T1, updated_at: T1,
     };
 
     sendChapterPatch.mockResolvedValue({ status: 'saved', meta: { id: 'c1', words: 4, updated_at: T2 }, conflict: false });

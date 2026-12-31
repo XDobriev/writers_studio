@@ -3,12 +3,15 @@ import { useEscapeToClose } from '../lib/useEscapeToClose';
 import { trapTab, useModalFocus } from '../lib/useModalFocus';
 import { TimelineEventCard } from './TimelineEventCard';
 import { TYPE_COLORS, type TimelineEvent, type TimelineEventPatch } from '../lib/timeline';
+import type { Named } from './EventLinks';
 import type { ChapterMeta } from '../lib/chapters';
 import type { SeenText } from '../lib/longText';
 
 export function EventDetailPanel({
   event,
   chapters,
+  people,
+  places,
   onUpdate,
   onDelete,
   onClose,
@@ -17,6 +20,8 @@ export function EventDetailPanel({
 }: {
   event: TimelineEvent;
   chapters: ChapterMeta[];
+  people: readonly Named[];
+  places: readonly Named[];
   onUpdate: (patch: TimelineEventPatch, seen?: SeenText) => Promise<void> | void;
   onDelete: (shown: { title: string; description: string }) => void;
   onClose: () => void;
@@ -110,6 +115,8 @@ export function EventDetailPanel({
           <TimelineEventCard
             event={event}
             chapters={chapters}
+            people={people}
+            places={places}
             onUpdate={onUpdate}
             onDelete={onDelete}
             onEdit={onEdit}

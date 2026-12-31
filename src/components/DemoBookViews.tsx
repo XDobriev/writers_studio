@@ -18,12 +18,18 @@ import { SortableCorkCard } from './CorkCard';
 import { Icon } from './Icon';
 import { OwnBookHint } from './OwnBookLinks';
 import { chapterLabel } from './TimelineEventSummary';
+import { eventLinksLabel, type Named } from './EventLinks';
 import { TimelineFilters } from './TimelineFilters';
 
 const chapterHref = (id: string) => `/books/${DEMO_BOOK_ID}/editor?chapter=${id}`;
 const noop = () => {};
 
-export function DemoTimelineView({ events, chapters }: { events: TimelineEvent[]; chapters: ChapterMeta[] }) {
+export function DemoTimelineView({ events, chapters, people, places }: {
+  events: TimelineEvent[];
+  chapters: ChapterMeta[];
+  people: readonly Named[];
+  places: readonly Named[];
+}) {
   const [filter, setFilter] = useState<TypeFilter>('all');
   const shown = events.filter((e) => filter === 'all' || e.type === filter);
   return (
@@ -34,6 +40,7 @@ export function DemoTimelineView({ events, chapters }: { events: TimelineEvent[]
         <ol className="demo-events">
           {shown.map((e) => {
             const chapter = chapterLabel(e.chapter_id, chapters);
+            const links = eventLinksLabel(e, people, places);
             return (
               <li key={e.id} className="tl-summary-wrap">
                 <span className="tl-summary-dot" style={{ background: TYPE_COLORS[e.type] }} aria-hidden="true" />
@@ -41,13 +48,14 @@ export function DemoTimelineView({ events, chapters }: { events: TimelineEvent[]
                   <p className="tl-summary__meta">{e.era} · {TYPE_LABELS[e.type]}</p>
                   <h2>{e.title}</h2>
                   <p>{e.description}</p>
+                  {links && <p className="tl-summary__meta">{links}</p>}
                   {chapter && <Link className="demo-event__chapter" to={chapterHref(e.chapter_id!)}>Глава {chapter}</Link>}
                 </article>
               </li>
             );
           })}
         </ol>
-        <OwnBookHint>В своей книге вы записываете события сами, привязываете к главам и меняете порядок перетаскиванием.</OwnBookHint>
+        <OwnBookHint>В своей книге вы записываете события сами, отмечаете участников, место и главу и меняете порядок перетаскиванием.</OwnBookHint>
       </div>
     </main>
   );

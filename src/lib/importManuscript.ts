@@ -77,7 +77,8 @@ const yieldToMain = () => new Promise<void>((r) => setTimeout(r, 0));
 async function normalizeUnits(units: ImportUnit[]): Promise<ImportUnit[]> {
   const out: ImportUnit[] = [];
   for (const u of units) {
-    const html = normalizeImportHtml(u.html);
+    // Файлы с Mac хранят «й» и «è» двумя знаками: иначе «Dantès» не найдётся ни поиском, ни подсветкой.
+    const html = normalizeImportHtml(u.html.normalize('NFC'));
     if (html) out.push({ ...u, html });
     await yieldToMain();
   }

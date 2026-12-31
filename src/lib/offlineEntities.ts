@@ -225,6 +225,8 @@ export const offlineTimeline = defineOfflineEntity<'timeline', TimelineEvent>('t
   pendingPlacement: 'append',
   sort: (a, b) => a.position - b.position,
   toRow: (p, { bookId, userId, createdAt }) => ({
+    character_ids: [],
+    location_id: null,
     ...p,
     book_id: bookId,
     user_id: userId,

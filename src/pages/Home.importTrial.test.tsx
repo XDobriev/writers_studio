@@ -19,7 +19,7 @@ const server = vi.hoisted(() => ({
   restoreArchive: vi.fn(),
 }));
 
-vi.mock('../lib/supabase', () => ({ supabase: {}, storagePathFromPublicUrl: vi.fn() }));
+vi.mock('../lib/supabase', () => ({ supabase: {}, storagePathFromPublicUrl: vi.fn(), ensureAuthReady: async () => undefined }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u' } }), translateAuthError: (m: string) => m }));
 vi.mock('../lib/profiles', async (orig) => ({
   ...(await orig<typeof import('../lib/profiles')>()),
@@ -35,8 +35,8 @@ vi.mock('../lib/queries', async (orig) => ({
 }));
 vi.mock('../lib/books', async (orig) => ({
   ...(await orig<typeof import('../lib/books')>()),
-  createBook: async () => ({ id: 'b1', title: 'Роман' }),
-  updateBook: async () => undefined,
+  createBook: async (book: object) => book,
+  updateBook: async (id: string, patch: object) => ({ id, ...patch }),
 }));
 vi.mock('../lib/chapters', async (orig) => ({ ...(await orig<typeof import('../lib/chapters')>()), createChaptersBulk: async () => [{ id: 'c1' }] }));
 vi.mock('../lib/chapterImages', () => ({ uploadImportedImages: async (_u: string, _b: string, htmls: string[]) => ({ htmls, skipped: 0 }) }));
@@ -172,7 +172,7 @@ it('после включения пробы импорт продолжаетс
   expect(chapters).toContain('Отъезд');
 
   await click('Создать книгу');
-  expect(path).toBe('/books/b1/found-heroes');
+  expect(path).toMatch(/^\/books\/[\w-]{36}\/found-heroes$/);
 });
 
 it('кто пробу уже использовал, видит покупку', async () => {
@@ -204,7 +204,7 @@ it('рукопись из калькулятора: импорт продолж�
   expect(server.heroShown).toBe(false);
 
   await click('Создать книгу');
-  expect(path).toBe('/books/b1/found-heroes');
+  expect(path).toMatch(/^\/books\/[\w-]{36}\/found-heroes$/);
   expect(server.goal).toHaveBeenCalledWith('calc_book_created');
 });
 
@@ -220,7 +220,7 @@ it('место под книгу занято: после включения п�
   // Книги ещё нет: после перезагрузки рукопись должна открыться снова.
   expect(server.pendingFile).not.toBeNull();
   await click('Создать книгу');
-  expect(path).toBe('/books/b1/found-heroes');
+  expect(path).toMatch(/^\/books\/[\w-]{36}\/found-heroes$/);
   expect(server.goal).toHaveBeenCalledWith('calc_book_created');
   expect(server.pendingFile).toBeNull();
 });

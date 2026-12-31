@@ -29,7 +29,7 @@ import { TrialNotice } from '../components/TrialNotice';
 import { UpgradePrompt } from '../components/UpgradePrompt';
 import { ImportManuscriptModal } from '../components/ImportManuscriptModal';
 import { canAutoStartTrial } from '../lib/proTrial';
-import { cleanUnfinishedRestores } from '../lib/unfinishedRestore';
+import { cleanUnfinishedBooks } from '../lib/unfinishedRestore';
 import { clearPendingManuscript, loadPendingManuscript } from '../lib/pendingManuscript';
 import { clearPendingHero, loadPendingHero, savePendingHero, type HeroDraft } from '../lib/pendingHero';
 import { SaveHeroModal } from '../components/SaveHeroModal';
@@ -131,7 +131,7 @@ export default function Home() {
   // Восстановление из архива оборвалось в прошлый раз: недоделанной книге на полке не место.
   useEffect(() => {
     if (!userId) return;
-    void cleanUnfinishedRestores(userId).then((changed) => {
+    void cleanUnfinishedBooks(userId).then((changed) => {
       if (changed) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.books(userId) });
     });
   }, [userId, queryClient]);

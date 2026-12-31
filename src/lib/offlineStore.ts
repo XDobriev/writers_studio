@@ -17,11 +17,15 @@ import type { CharacterPatch, CharacterRole } from './characters';
 import type { TimelineEventPatch, TimelineEventType } from './timeline';
 import type { LocationPatch } from './locations';
 import type { ConnectionPatch } from './connections';
-import { clearAllDrafts, clearDraft, forgetDraftAside, forgetLostText, listDraftsAside, listLostTexts } from './chapterDrafts';
+import {
+  clearAllDrafts, clearDraft, forgetDraftAside, forgetLostText, listDrafts, listDraftsAside, listLostTexts, setDraftAside,
+  type ChapterDraft,
+} from './chapterDrafts';
 import { adoptSpellcheckOwner, forgetSpellcheckChoice } from './spellcheckSetting';
 import { htmlToText } from './htmlUtils';
 import { longTextOf, mergeSeen, type SeenText } from './longText';
 import { containsWhole } from './textContainment';
+import { countWords } from './textCount';
 import { newClientUuid } from './uuid';
 
 const DB_NAME = 'avtorstudio-offline';
@@ -110,6 +114,9 @@ interface TimelineCreatePayload {
   type: TimelineEventType;
   chapter_id: string | null;
   position: number;
+  /** Нет в записях, созданных до F-18. */
+  character_ids?: string[];
+  location_id?: string | null;
 }
 
 export interface OfflineConflictRecord {
@@ -351,6 +358,8 @@ export type OutboxItem = (
   rev?: number;
   /** Цепочка правок, набравшая текст записи (TextAuthor). */
   writer?: string;
+  /** Когда в запись лёг её текст: `queuedAt` остаётся от первой правки. */
+  textAt?: number;
 };
 
 /**
@@ -808,19 +817,7 @@ function mergeOutboxItemRaw(existing: OutboxItem | undefined, next: OutboxItem):
 
   // Событие хронологии, созданное в офлайне + правки → один timeline_create!
   if (existing.kind === 'timeline_create' && next.kind === 'timeline_update') {
-    const p = next.patch;
-    return {
-      ...existing,
-      payload: {
-        ...existing.payload,
-        ...(p.era !== undefined && { era: p.era }),
-        ...(p.title !== undefined && { title: p.title }),
-        ...(p.description !== undefined && { description: p.description }),
-        ...(p.type !== undefined && { type: p.type }),
-        ...(p.chapter_id !== undefined && { chapter_id: p.chapter_id }),
-        ...(p.position !== undefined && { position: p.position }),
-      },
-    };
+    return { ...existing, payload: { ...existing.payload, ...next.patch } };
   }
 
   // Статья энциклопедии, созданная в офлайне + правки → один article_create!
@@ -978,6 +975,7 @@ function convertCreateToUpdate(item: OutboxItem): OutboxItem {
         queuedAt: item.queuedAt,
         rev: nextRev,
         writer: item.writer,
+        textAt: item.textAt,
       };
     }
     case 'draft_create': {
@@ -992,6 +990,7 @@ function convertCreateToUpdate(item: OutboxItem): OutboxItem {
         queuedAt: item.queuedAt,
         rev: nextRev,
         writer: item.writer,
+        textAt: item.textAt,
       };
     }
     case 'note_create':
@@ -1181,13 +1180,13 @@ function decideUpsert(existing: OutboxItem | undefined, item: OutboxItem, by?: T
   // Удалённое не воскрешается, а запись без текста текст и его автора не меняет.
   const text = queuedText(item);
   if (merged === existing) return { put: merged };
-  if (text === undefined) return { put: { ...merged, writer: existing?.writer } };
-  if (!by) return { put: { ...merged, writer: undefined } };
+  if (text === undefined) return { put: { ...merged, writer: existing?.writer, textAt: existing?.textAt } };
+  if (!by) return { put: { ...merged, writer: undefined, textAt: item.queuedAt } };
   // Набирать здесь после прошлой записи не набирали, а в очереди уже другой вкладки: оставить её.
   if (existing && existing.writer !== by.writer && by.wrote === text) {
-    return { put: { ...mergeOutboxItem(existing, withoutText(item)), writer: existing.writer } };
+    return { put: { ...mergeOutboxItem(existing, withoutText(item)), writer: existing.writer, textAt: existing.textAt } };
   }
-  const put: OutboxItem = { ...merged, writer: by.writer };
+  const put: OutboxItem = { ...merged, writer: by.writer, textAt: item.queuedAt };
   const copy = displacedCopy(existing, text, by);
   // Отсчёт и «своя отправка» принадлежали вытесненному тексту: у нового они свои.
   if (copy && (put.kind === 'chapter_update' || put.kind === 'draft_update')
@@ -1373,12 +1372,14 @@ export function replaceOutboxItem(item: OutboxItem, by?: TextAuthor): Promise<vo
   let copied = false;
   // Всегда уведомляем подписчиков (например, смена chapter_create → chapter_update разблокирует note_create).
   return mutateOutboxKey(item.id, (existing) => {
-    if (!by) return { put: withNextRev(existing, item) };
     const text = queuedText(item);
+    // Без времени текста любой старый черновик считался бы новее записи (`catchUpWithDraft`).
+    const textAt = text === undefined ? existing?.textAt : item.queuedAt;
+    if (!by) return { put: withNextRev(existing, { ...item, textAt }) };
     const copy = displacedCopy(existing, text, by);
     copied = Boolean(copy);
     return {
-      put: withNextRev(existing, { ...item, writer: text === undefined ? existing?.writer : by.writer }),
+      put: withNextRev(existing, { ...item, textAt, writer: text === undefined ? existing?.writer : by.writer }),
       copy,
       drop: ownCopyToDrop(item.id, text, by),
     };
@@ -1951,6 +1952,56 @@ function sameDeleteSeen(a: OutboxDeleteItem, b: OutboxDeleteItem): boolean {
   return seenA.every((v, i) => v === seenB[i]);
 }
 
+/**
+ * Черновик главы пишется в localStorage сразу, а запись очереди в IndexedDB при перезагрузке страницы
+ * может не успеть. Тогда очередь отстаёт на последние слова, и без сверки они пропадали: отправка
+ * отставшего текста стирала и черновик (T-51). 'aside' — текст другой цепочки правок: его в «Версии».
+ */
+function catchUpWithDraft(existing: OutboxItem | undefined, draft: ChapterDraft): OutboxItem | 'aside' | null {
+  if (existing?.kind !== 'chapter_update' && existing?.kind !== 'chapter_create') return null;
+  const text = queuedText(existing);
+  if (text === draft.content || draft.savedAt <= (existing.textAt ?? 0)) return null;
+  if (text === undefined) {
+    if (existing.kind !== 'chapter_update' || existing.baseUpdatedAt !== draft.base) return null;
+  } else if (!draft.writer || draft.writer !== existing.writer) {
+    if (containsWhole(text, draft.content)) return null;
+    if (!containsWhole(draft.content, text)) return 'aside';
+  }
+  const fields = { content: draft.content, words: countWords(draft.content) };
+  const common = { writer: draft.writer ?? existing.writer, textAt: draft.savedAt };
+  if (existing.kind === 'chapter_create') {
+    return withNextRev(existing, { ...existing, ...common, payload: { ...existing.payload, ...fields } });
+  }
+  return withNextRev(existing, {
+    ...existing,
+    ...common,
+    patch: { ...existing.patch, ...fields },
+    // Между записями сервер принял прежний текст: черновик уже отсчитан от новой версии.
+    ...(draft.base && draft.base !== existing.baseUpdatedAt && { baseUpdatedAt: draft.base, baseContent: null }),
+  });
+}
+
+/** Только внутри цепочки ownerBarrier. */
+async function restoreChapterDraftsRaw(): Promise<void> {
+  const drafts = listDrafts();
+  const db = drafts.length ? await openDb() : null;
+  if (!db) return;
+  for (const { chapterId, draft } of drafts) {
+    const id = `chapter:${chapterId}`;
+    let aside = false;
+    try {
+      const decision = await decideInIndexedDb(db, id, (existing) => {
+        const next = catchUpWithDraft(existing, draft);
+        aside = next === 'aside';
+        return next && next !== 'aside' ? { put: next } : null;
+      });
+      applyDecisionToMemory(id, decision);
+      if (decision) notifyOutboxChanged();
+    } catch { continue; /* черновик остаётся на месте */ }
+    if (aside) setDraftAside(chapterId, draft);
+  }
+}
+
 /** Только внутри цепочки ownerBarrier: обычная запись в outbox сама ждёт этот барьер. */
 async function restoreKeptEditsRaw(): Promise<void> {
   const kept = listKeptEdits();
@@ -1965,6 +2016,8 @@ async function restoreKeptEditsRaw(): Promise<void> {
   for (const { authorSeen, ...item } of kept) {
     const by = item.writer ? { writer: item.writer, seen: authorSeen } : undefined;
     const merge = (existing: OutboxItem | undefined): OutboxDecision => {
+      // После отложенной копии тот же редактор успел записать более новый текст.
+      if (by && existing?.writer === by.writer && (existing.textAt ?? 0) >= item.queuedAt) return null;
       // Другая вкладка набирала поверх этого текста: её продолжение новее отложенной копии.
       if (by && existing && existing.writer !== by.writer && isCovered(item, queuedText(existing) ?? '')) return null;
       return decideUpsert(existing, item, by);
@@ -2075,6 +2128,7 @@ export function ensureOfflineStoreOwner(userId: string): Promise<void> {
       await setMetaRaw('ownerUserId', userId);
     }
     adoptSpellcheckOwner(userId);
+    await restoreChapterDraftsRaw();
     await restoreKeptEditsRaw();
   });
   ownerBarrier = check;

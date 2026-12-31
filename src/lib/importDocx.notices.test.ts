@@ -41,6 +41,15 @@ describe('parseManuscript: предупреждения о DOCX', () => {
     expect((await parseManuscript(data, 'книга.docx')).notices).toEqual([]);
   });
 
+  it('служебное имя из Word не становится автором книги, настоящее остаётся', async () => {
+    const author = async (creator?: string) =>
+      (await parseManuscript(await pack(new Document({ creator, sections: [{ children: [text('Просто абзац.')] }] })), 'книга.docx')).author;
+    expect(await author()).toBeNull();
+    expect(await author('Microsoft Office User')).toBeNull();
+    expect(await author('Пользователь Windows')).toBeNull();
+    expect(await author('Анна Пользователева')).toBe('Анна Пользователева');
+  });
+
   it('у TXT предупреждений нет', async () => {
     const data = new TextEncoder().encode('Просто абзац.').slice().buffer as ArrayBuffer;
     expect((await parseManuscript(data, 'книга.txt')).notices).toEqual([]);

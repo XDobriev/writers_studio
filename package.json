@@ -15,6 +15,7 @@
     "typecheck:functions": "npx -y -p deno@2.9.6 -c \"deno check --no-config --no-lock supabase/functions/*/index.ts\"",
     "lint": "eslint src",
     "test": "vitest run",
+    "check:novels": "node scripts/check-novels.mjs",
     "db:replay": "node scripts/db-replay.mjs",
     "test:harness": "node --test scripts/agent-check.test.mjs scripts/codex-post-tool.test.mjs scripts/agent-handoff.test.mjs scripts/check-chapter-character-links.test.mjs scripts/generate-sw.test.mjs scripts/generate-sitemap.test.mjs scripts/ai-files.test.mjs scripts/inline-css.test.mjs scripts/inline-hero.test.mjs scripts/supabase-start.test.mjs",
     "e2e": "playwright test",

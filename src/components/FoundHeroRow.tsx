@@ -1,6 +1,6 @@
 import { plural } from '../lib/i18n';
 import type { FoundHero } from '../lib/findHeroes';
-import { nameWordForms, normalizeName } from '../lib/nameForms';
+import { HeroQuote } from './SameHeroCard';
 
 export interface ChapterVolume {
   title: string;
@@ -14,16 +14,6 @@ function bars(hero: FoundHero, chapters: readonly ChapterVolume[]) {
   const density = hero.perChapter.map((n, i) => n / Math.max(MIN_WORDS, chapters[i].words));
   const top = Math.max(...density);
   return density.map((d) => (d ? Math.round(22 + (78 * d) / top) : 0));
-}
-
-function Quote({ hero }: { hero: FoundHero }) {
-  const forms = nameWordForms(hero.name.split(' ')[0]);
-  const word = [...hero.snippet.matchAll(/[А-ЯЁа-яё-]+/g)].find((m) => forms.includes(normalizeName(m[0])));
-  if (!word) return <p className="fh-quote">{hero.snippet}</p>;
-  const end = word.index + word[0].length;
-  return (
-    <p className="fh-quote">{hero.snippet.slice(0, word.index)}<mark>{word[0]}</mark>{hero.snippet.slice(end)}</p>
-  );
 }
 
 /** Строка найденного героя: отметка, упоминания по главам и уточнение «кто это». */
@@ -65,7 +55,7 @@ export function FoundHeroRow({ hero, others, chapters, checked, disabled, busy, 
       </div>
       {open && (
         <div className="fh-open">
-          <Quote hero={hero} />
+          <HeroQuote hero={hero} />
           <div className="fh-fix">
             {others.length > 0 && (
               <>

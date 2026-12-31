@@ -15,6 +15,8 @@ vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'me' }, isOfflineS
 vi.mock('../lib/queries', () => ({
   useBook: () => ({ data: { id: 'b1', user_id: 'owner', title: 'Книга' } }),
   useChapters: () => ({ data: [] }),
+  useAllCharacters: () => ({ data: [] }),
+  useLocations: () => ({ data: [] }),
   useTimelineEvents: () => ({ data: events, error: null }),
   useProfile: () => ({ data: { user_id: 'me', plan: myPlan, plan_expires_at: null } }),
   useBookOwnerIsPaid: () => ({ data: ownerIsPaid }),

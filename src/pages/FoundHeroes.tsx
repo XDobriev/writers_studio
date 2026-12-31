@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { BookLoadError } from '../components/BookLoadError';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { FoundHeroRow } from '../components/FoundHeroRow';
+import { SameHeroCard } from '../components/SameHeroCard';
 import { UpgradeModal } from '../components/UpgradeModal';
 import { addFoundHeroes } from '../lib/addFoundHeroes';
 import { trackGoal } from '../lib/analytics';
@@ -16,6 +17,7 @@ import { allowed, mergeHeroes, preselect, withoutKnown } from '../lib/heroSelect
 import { plural } from '../lib/i18n';
 import { isPlanLimitError } from '../lib/profiles';
 import { canAutoStartTrial, startsAutoTrial, trialNotice } from '../lib/proTrial';
+import { countedTwice, linkNames, refuse, sameHeroQuestions, type NameLinks, type SameHeroQuestion } from '../lib/sameHero';
 import { QUERY_KEYS, useAllCharacters, useBook, useProfile } from '../lib/queries';
 import { countWords } from '../lib/textCount';
 import { useBookEntitlements } from '../lib/useBookEntitlements';
@@ -50,6 +52,9 @@ export default function FoundHeroes() {
   /** Главы, по которым искали: перечитанные позже тексты не должны разойтись со списком героев. */
   const [chapters, setChapters] = useState<NonNullable<typeof texts.data> | null>(null);
   const [found, setFound] = useState<FoundHero[] | null>(null);
+  /** Имена, стоящие в тексте рядом: повод спросить, не один ли это человек. */
+  const [links, setLinks] = useState<NameLinks>(new Map());
+  const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
   const [searchError, setSearchError] = useState<unknown>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [opened, setOpened] = useState<string | null>(null);
@@ -82,9 +87,13 @@ export default function FoundHeroes() {
   useEffect(() => {
     if (!latest || !cast || found || searchError) return;
     const abort = new AbortController();
-    findHeroes(latest.map((c) => c.text), { signal: abort.signal })
-      .then((all) => {
+    const plain = latest.map((c) => c.text);
+    findHeroes(plain, { signal: abort.signal })
+      .then(async (all) => {
         const fresh = withoutKnown(all, cast);
+        const near = await linkNames(fresh, plain, { signal: abort.signal });
+        if (abort.signal.aborted) return;
+        setLinks(near);
         before.current = cast.length;
         setChapters(latest);
         setFound(fresh);
@@ -110,7 +119,8 @@ export default function FoundHeroes() {
 
   useEffect(() => {
     if (!focusNext.current) return;
-    document.getElementById(focusNext.current)?.focus();
+    // Вопросов больше нет: карточка исчезла вместе с кнопкой, фокус — на заголовке списка.
+    (document.getElementById(focusNext.current) ?? document.getElementById('fh-heroes'))?.focus();
     focusNext.current = null;
   });
 
@@ -136,19 +146,29 @@ export default function FoundHeroes() {
   const shown = showAll ? heroes : heroes.slice(0, SHOWN);
   const words = volumes.reduce((sum, c) => sum + c.words, 0);
   const trial = trialNotice(profile);
+  const questions = sameHeroQuestions(heroes, links, refused);
 
   const whoId = (key: string) => `hero-${key.replace(/\s/g, '_')}-who`;
   const toggle = (key: string) => setSelected(chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key]);
 
   const merge = (from: FoundHero, into: string) => {
     const target = heroes.find((h) => h.key === into)!;
-    setFound(mergeHeroes(found, from.key, into));
+    setFound(mergeHeroes(found, from.key, into, countedTwice(from, target, links)));
     // Объединённый герой отмечен, если был отмечен хотя бы один из двоих, и место занимает одно.
     const rest = chosen.filter((k) => k !== from.key);
     setSelected(chosen.includes(from.key) && !rest.includes(into) ? [...rest, into] : rest);
     setOpened(null);
     setNotice(`Объединили: «${from.name}» теперь другое имя героя «${target.name}».`);
     focusNext.current = whoId(into);
+  };
+
+  const answer = (question: SameHeroQuestion, same: boolean) => {
+    if (same) merge(question.from, question.into.key);
+    else {
+      setRefused(refuse(refused, question));
+      setNotice(`«${question.into.name}» и «${question.from.name}» остаются разными героями.`);
+    }
+    focusNext.current = 'fh-same';
   };
 
   const remove = (hero: FoundHero) => {
@@ -243,7 +263,7 @@ export default function FoundHeroes() {
         {heroes.length > 0 ? (
           <section aria-labelledby="fh-heroes">
             <div className="fh-bar">
-              <h2 className="fh-h2" id="fh-heroes">Кто в книге</h2>
+              <h2 className="fh-h2" id="fh-heroes" tabIndex={-1}>Кто в книге</h2>
               <button
                 type="button"
                 className="fh-link"
@@ -253,6 +273,15 @@ export default function FoundHeroes() {
                 {chosen.length ? 'Снять все отметки' : 'Отметить частых'}
               </button>
             </div>
+            {questions[0] && (
+              <SameHeroCard
+                question={questions[0]}
+                left={questions.length - 1}
+                busy={busy}
+                onSame={() => answer(questions[0], true)}
+                onDifferent={() => answer(questions[0], false)}
+              />
+            )}
             <p className="fh-hint">Отметьте героев, для которых завести карточки. Полоски показывают, в каких главах имя встречается чаще.</p>
             {chapters.length > 1 && (
               <div className="fh-scale" aria-hidden="true"><span><span>глава 1</span><span>глава {chapters.length}</span></span></div>

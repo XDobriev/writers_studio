@@ -48,7 +48,7 @@ import type { Character } from './characters';
 import type { TimelineEvent } from './timeline';
 import { preloadBookChaptersOffline } from './offlinePreload';
 import { getChapterContentOfflineAware, type ChapterMeta } from './chapters';
-import { writeDraft } from './chapterDrafts';
+import { listDraftsAside, writeDraft } from './chapterDrafts';
 import { isSpellcheckEnabled, isSpellcheckUndecided, setSpellcheckEnabled } from './spellcheckSetting';
 
 const makeChapter = (id: string, updated_at: string): ChapterMeta => ({
@@ -309,6 +309,106 @@ describe('offlineStore', () => {
       await ensureOfflineStoreOwner('user-A');
 
       expect(await listOutboxItems()).toHaveLength(0);
+    });
+  });
+
+  // Страницу перезагрузили сразу после набора: черновик в localStorage записан, IndexedDB не успела.
+  // Без IndexedDB очередь живёт в памяти вкладки и перезагрузки не переживает.
+  describe.runIf(hasIndexedDb())('очередь отстала от черновика главы (T-51)', () => {
+    const key = offlineChapters.key('ch-1');
+    const queued = (content: string, extra: object = {}) => ({
+      id: key, kind: 'chapter_update' as const, entityId: 'ch-1', bookId: 'book-1',
+      patch: { content, words: 1, title: 'Новое название' }, baseUpdatedAt: 'v1', baseContent: '<p>Начало.</p>', queuedAt: 1000, ...extra,
+    });
+    const draftAt = (savedAt: number, content: string, writer?: string, base = 'v1') => {
+      localStorage.setItem('as-draft:ch-1', JSON.stringify({ content, base, savedAt, writer }));
+    };
+    const relaunch = async () => {
+      resetOfflineStoreLaunchForTest();
+      await ensureOfflineStoreOwner('user-A');
+      return (await getOutboxItem(key))!;
+    };
+    const text = (item: OutboxItem) => (item.kind === 'chapter_update' ? item.patch.content : undefined);
+    beforeEach(() => ensureOfflineStoreOwner('user-A'));
+
+    it('последние слова берутся из черновика: их видят и редактор, и фоновая отправка', async () => {
+      await upsertOutboxItem(queued('<p>Начало. Набрано</p>'), { writer: 'я' });
+      draftAt(1500, '<p>Начало. Набрано всё до конца.</p>', 'я');
+
+      const item = await relaunch();
+      expect(item).toMatchObject({
+        patch: { content: '<p>Начало. Набрано всё до конца.</p>', words: 5, title: 'Новое название' },
+        baseUpdatedAt: 'v1', baseContent: '<p>Начало.</p>',
+      });
+      expect((await getChapterContentOfflineAware('ch-1')).content).toContain('всё до конца');
+      // Повторный запуск ничего не меняет: rev прежний, лишней отправки не будет.
+      expect((await relaunch()).rev).toBe(item.rev);
+    });
+
+    it('правка с удалением куска тоже новее: порядок решает время, а не длина', async () => {
+      await upsertOutboxItem(queued('<p>Начало. Лишнее. Конец.</p>'), { writer: 'я' });
+      draftAt(1500, '<p>Начало. Конец!</p>', 'я');
+      expect(text(await relaunch())).toBe('<p>Начало. Конец!</p>');
+    });
+
+    it('старый черновик новую запись не откатывает', async () => {
+      await upsertOutboxItem(queued('<p>Начало.</p>'), { writer: 'я' });
+      await upsertOutboxItem(queued('<p>Новее.</p>', { queuedAt: 3000 }), { writer: 'я' });
+      draftAt(2000, '<p>Старее.</p>', 'я');
+      expect(text(await relaunch())).toBe('<p>Новее.</p>');
+      expect(listDraftsAside('ch-1')).toHaveLength(0);
+    });
+
+    it('запись, заменённая после удачной отправки, тоже новее старого черновика', async () => {
+      await upsertOutboxItem(queued('<p>Начало.</p>'), { writer: 'я' });
+      await replaceOutboxItem(queued('<p>Новее.</p>', { queuedAt: 3000 }), { writer: 'я' });
+      draftAt(2000, '<p>Старее.</p>', 'я');
+      expect(text(await relaunch())).toBe('<p>Новее.</p>');
+    });
+
+    it('черновик другой вкладки не затирает очередь и не пропадает: он откладывается для «Версий»', async () => {
+      await upsertOutboxItem(queued('<p>Из первой вкладки.</p>'), { writer: 'первая' });
+      draftAt(1500, '<p>Из второй вкладки.</p>', 'вторая');
+      expect(text(await relaunch())).toBe('<p>Из первой вкладки.</p>');
+      expect(listDraftsAside('ch-1').map((d) => d.draft.content)).toEqual(['<p>Из второй вкладки.</p>']);
+    });
+
+    it('записи прежней версии приложения без подписи: черновик берётся, если содержит очередь целиком', async () => {
+      await upsertOutboxItem(queued('<p>Начало. Набрано</p>'));
+      draftAt(1500, '<p>Начало. Набрано всё.</p>');
+      expect(text(await relaunch())).toBe('<p>Начало. Набрано всё.</p>');
+    });
+
+    it('сервер успел принять прежний текст: отсчёт берётся из черновика', async () => {
+      await upsertOutboxItem(queued('<p>Начало. Набрано</p>'), { writer: 'я' });
+      draftAt(1500, '<p>Начало. Набрано всё.</p>', 'я', 'v2');
+      expect(await relaunch()).toMatchObject({ baseUpdatedAt: 'v2', baseContent: null });
+    });
+
+    it('глава, созданная без сети, тоже получает последние слова', async () => {
+      await upsertOutboxItem({
+        id: key, kind: 'chapter_create', entityId: 'ch-1', bookId: 'book-1', queuedAt: 1000,
+        payload: { id: 'ch-1', title: 'Глава', content: '<p>Нач</p>', words: 1, status: 'draft', position: 0, synopsis: '' },
+      }, { writer: 'я' });
+      draftAt(1500, '<p>Начало.</p>', 'я');
+      expect(await relaunch()).toMatchObject({ kind: 'chapter_create', payload: { content: '<p>Начало.</p>', title: 'Глава' } });
+    });
+
+    it('удалённую главу черновик не воскрешает', async () => {
+      await queueOfflineDelete({ id: key, kind: 'chapter_delete', entityId: 'ch-1', bookId: 'book-1', queuedAt: 1 });
+      draftAt(1500, '<p>Начало.</p>', 'я');
+      expect((await relaunch()).kind).toBe('chapter_delete');
+    });
+
+    it('сцена: копия, отложенная при уходе со вкладки, не откатывает набранное после возвращения', async () => {
+      const scene = (content: string, queuedAt: number) => ({
+        id: offlineDrafts.key('s1'), kind: 'draft_update' as const, entityId: 's1', bookId: 'book-1',
+        patch: { content }, baseUpdatedAt: 'v1', queuedAt, writer: 'я',
+      });
+      keepEditForNextLaunch(scene('<p>До ухода.</p>', 1000));
+      await upsertOutboxItem(scene('<p>До ухода. И после.</p>', 2000), { writer: 'я' });
+      await relaunch();
+      expect(await getOutboxItem(offlineDrafts.key('s1'))).toMatchObject({ patch: { content: '<p>До ухода. И после.</p>' } });
     });
   });
 
@@ -793,7 +893,7 @@ describe('offlineStore', () => {
         title: 'Событие',
         description: '',
         type: 'plot',
-        chapter_id: 'ch-del',
+        chapter_id: 'ch-del', character_ids: [], location_id: null,
         position: 0,
       },
       queuedAt: 100,
@@ -803,7 +903,7 @@ describe('offlineStore', () => {
       kind: 'timeline_update',
       entityId: 'tl-off-1',
       bookId: 'book-1',
-      patch: { title: 'Битва на мосту', era: 'Осень 824', type: 'world' },
+      patch: { title: 'Битва на мосту', era: 'Осень 824', type: 'world', character_ids: ['char-1'], location_id: 'loc-1' },
       queuedAt: 200,
     });
 
@@ -825,6 +925,8 @@ describe('offlineStore', () => {
       expect(detachedCreate.payload.title).toBe('Битва на мосту');
       expect(detachedCreate.payload.era).toBe('Осень 824');
       expect(detachedCreate.payload.type).toBe('world');
+      expect(detachedCreate.payload.character_ids).toEqual(['char-1']);
+      expect(detachedCreate.payload.location_id).toBe('loc-1');
       expect(detachedCreate.payload.chapter_id).toBeNull();
     }
 
@@ -932,7 +1034,7 @@ describe('offlineStore', () => {
       id: 'x', name: 'И', role: 'protagonist', position: 1, age: 30, quote: 'ц', appearance: 'в', personality: 'х', interior_life: 'вн',
       exterior_life: 'вш', gap: 'р', backstory: 'п', notes: 'з', avatar_url: 'https://x/a.png', aliases: ['Иня'],
     },
-    timeline_create: { id: 'x', era: 'э', title: 'Т', description: 'о', type: 'plot', chapter_id: 'c1', position: 1 },
+    timeline_create: { id: 'x', era: 'э', title: 'Т', description: 'о', type: 'plot', chapter_id: 'c1', character_ids: [], location_id: null, position: 1 },
     article_create: { id: 'x', title: 'Т', category: 'К', body: 'т', aliases: ['д'], match_lowercase: true },
   };
 
@@ -1011,7 +1113,7 @@ describe('offlineStore', () => {
         title: 'Событие',
         description: '',
         type: 'plot',
-        chapter_id: null,
+        chapter_id: null, character_ids: [], location_id: null,
         position: 0,
       },
       queuedAt: 300,
@@ -1094,7 +1196,7 @@ describe('offlineStore', () => {
     ]);
 
     const serverEvents: TimelineEvent[] = [
-      { id: 'e1', book_id: 'b1', user_id: 'u1', era: '', title: 'А', description: '', type: 'plot', chapter_id: null, position: 1, created_at: '2026-01-01', updated_at: '2026-01-01' },
+      { id: 'e1', book_id: 'b1', user_id: 'u1', era: '', title: 'А', description: '', type: 'plot', chapter_id: null, character_ids: [], location_id: null, position: 1, created_at: '2026-01-01', updated_at: '2026-01-01' },
     ];
     await upsertOutboxItem({
       id: offlineTimeline.key('e2'),

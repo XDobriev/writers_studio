@@ -395,7 +395,7 @@ export default function Demo() {
               onOpenChapter={openChapterFromWorld}
             />
           ) : activeView === 'timeline' ? (
-            <DemoTimelineView events={DEMO_TIMELINE} chapters={chapters} />
+            <DemoTimelineView events={DEMO_TIMELINE} chapters={chapters} people={DEMO_CHARACTERS} places={DEMO_LOCATIONS} />
           ) : activeView === 'encyclopedia' ? (
             <DemoEncyclopediaView articles={DEMO_ARTICLES} target={target} onOpen={openTarget} />
           ) : activeView === 'structure' ? (

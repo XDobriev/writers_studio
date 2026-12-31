@@ -4,7 +4,7 @@ import { useErrorState } from '../lib/useErrorState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { BookLoadError } from '../components/BookLoadError';
 import { useResponsive } from '../lib/useResponsive';
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { BookNotFound } from '../components/BookNotFound';
 import { isBookNotFound } from '../lib/errors';
 import { useCreateOnMount } from '../lib/useCreateOnMount';
@@ -31,12 +31,13 @@ import { TIMELINE_FAILURE, useTimelineMutations } from '../lib/useTimelineMutati
 import { TimelineEventCard } from '../components/TimelineEventCard';
 import { TimelineEventSummary } from '../components/TimelineEventSummary';
 import { TimelineFilters } from '../components/TimelineFilters';
-import { useBook, useChapters, useTimelineEvents } from '../lib/queries';
+import { useAllCharacters, useBook, useChapters, useLocations, useTimelineEvents } from '../lib/queries';
 import { useFocusAfterDelete } from '../lib/useModalFocus';
 import { TimelineLane } from '../components/TimelineLane';
 import { EventDetailPanel } from '../components/EventDetailPanel';
 
 type View = 'list' | 'lane';
+const NONE: never[] = [];
 
 export default function Timeline() {
   const { id: bookId } = useParams<{ id: string }>();
@@ -47,6 +48,9 @@ export default function Timeline() {
   const { data: book, error: bookError } = useBook(bookId);
   const { data: events, error: eventsQueryError } = useTimelineEvents(bookId);
   const { data: chapters, error: chaptersError } = useChapters(bookId);
+  // Без героев и мест хронология работает: пока их нет, событие просто не предлагает связей.
+  const { data: people = NONE } = useAllCharacters(bookId);
+  const { data: places = NONE } = useLocations(bookId);
   const { error: mutationError, setError, clearError, clearFailure } = useErrorState();
   // Сбой фонового обновления не прячет страницу: в карточке в этот момент могут писать
   const queryError = ((book ? null : bookError) ?? (events ? null : eventsQueryError)
@@ -58,7 +62,9 @@ export default function Timeline() {
   const [view, setView] = useState<View>(
     () => (localStorage.getItem('timeline-view') as View | null) ?? 'list'
   );
-  const [activeEventId, setActiveEventId] = useState<string | null>(null);
+  // `event` — ссылка из карточки героя или места: событие открывается сразу.
+  const [search] = useSearchParams();
+  const [activeEventId, setActiveEventId] = useState<string | null>(() => search.get('event'));
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
 
   const { isMobile } = useResponsive();
@@ -320,6 +326,8 @@ export default function Timeline() {
                         key={ev.id}
                         event={ev}
                         chapters={chapters}
+                        people={people}
+                        places={places}
                         onOpen={() => setActiveEventId(ev.id)}
                       />
                     ) : (
@@ -327,6 +335,8 @@ export default function Timeline() {
                         key={ev.id}
                         event={ev}
                         chapters={chapters}
+                        people={people}
+                        places={places}
                         onUpdate={(patch, seen) => handleUpdate(ev.id, patch, seen)}
                         onDelete={(shown) => handleDelete(ev.id, shown)}
                         onEdit={() => markEdited(ev.id)}
@@ -346,6 +356,8 @@ export default function Timeline() {
           key={activeEvent.id}
           event={activeEvent}
           chapters={chapters}
+          people={people}
+          places={places}
           onUpdate={(patch, seen) => handleUpdate(activeEvent.id, patch, seen)}
           onDelete={(shown) => handleDelete(activeEvent.id, shown)}
           onClose={handleCloseDetail}

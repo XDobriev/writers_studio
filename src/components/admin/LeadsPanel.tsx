@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { displayEmail, fmtDate } from '../../lib/admin';
-import { isFirstWeek, LEAD_STEPS, leadChannel, leadCountry, leadsSince, summarizeLeads, type AdminLead } from '../../lib/leads';
+import { isFirstWeek, LEAD_STEPS, leadChannel, leadCountry, leadsSince, summarizeLeads, WORK_STEPS, type AdminLead, type WorkCount } from '../../lib/leads';
 
 const PERIODS = [
   { days: 30, label: '30 дней' },
@@ -18,6 +18,12 @@ const td: React.CSSProperties = { padding: '9px 12px', whiteSpace: 'nowrap', fon
 const num: React.CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
 const note: React.CSSProperties = { font: '400 var(--fs-sm)/1.6 var(--font-ui)', color: 'var(--ink-3)' };
 
+function workCell({ done, of, waiting }: WorkCount): string {
+  if (waiting === undefined) return done > 0 ? `${done} · ${Math.round((done / of) * 100)}%` : '0';
+  if (of === 0) return '—';
+  return `${done} из ${of}${waiting > 0 ? ` · ждём ${waiting}` : ''}`;
+}
+
 export function LeadsPanel({ data }: { data: AdminLead[] | null }) {
   const [days, setDays] = useState<number | null>(30);
   const [now] = useState(() => Date.now());
@@ -25,6 +31,7 @@ export function LeadsPanel({ data }: { data: AdminLead[] | null }) {
   if (data == null) return <div style={note}>Загрузка…</div>;
 
   const leads = leadsSince(data, days, now);
+  const summary = summarizeLeads(leads, now);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -50,7 +57,7 @@ export function LeadsPanel({ data }: { data: AdminLead[] | null }) {
                 </tr>
               </thead>
               <tbody>
-                {summarizeLeads(leads, now).map((row, i) => (
+                {summary.map((row, i) => (
                   <tr key={row.channel}>
                     <th scope="row" style={{ ...td, textAlign: 'left', fontWeight: i === 0 ? 600 : 400 }}>{row.channel}</th>
                     <td style={{ ...td, ...num }}>{row.total}</td>
@@ -69,10 +76,34 @@ export function LeadsPanel({ data }: { data: AdminLead[] | null }) {
             </table>
           </div>
 
+          <h3 style={{ margin: '8px 0 0', font: '600 var(--fs-md) var(--font-ui)', color: 'var(--ink)' }}>Работа со своей рукописью</h3>
+          <div style={card} role="region" aria-label="Работа со своей рукописью" tabIndex={0}>
+            <table style={table}>
+              <thead>
+                <tr>
+                  <th scope="col" style={th}>Канал</th>
+                  {WORK_STEPS.map((s) => <th key={s.key} scope="col" style={{ ...th, ...num }}>{s.label}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {summary.map((row, i) => (
+                  <tr key={row.channel}>
+                    <th scope="row" style={{ ...td, textAlign: 'left', fontWeight: i === 0 ? 600 : 400 }}>{row.channel}</th>
+                    {row.work.map((count, n) => (
+                      <td key={WORK_STEPS[n].key} style={{ ...td, ...num, color: count.done > 0 ? 'var(--ink)' : 'var(--ink-3)' }}>{workCell(count)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
           <details style={note}>
             <summary style={{ cursor: 'pointer' }}>Что считается шагом</summary>
             <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
               {LEAD_STEPS.map((s) => <li key={s.key}>{s.label}: {s.hint}</li>)}
+              {WORK_STEPS.map((s) => <li key={s.key}>{s.label}: {s.hint}</li>)}
+              <li>«Ждём»: срок возврата ещё не вышел. Знаком ли автор владельцу и напоминали ли ему, отчёт не знает</li>
               <li>Канал «Не определён»: аккаунт создан до учёта или человек отклонил куки</li>
             </ul>
           </details>

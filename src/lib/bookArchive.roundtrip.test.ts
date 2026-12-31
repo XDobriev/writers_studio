@@ -28,6 +28,7 @@ vi.mock('./supabase', () => {
     const q = {
       select: () => q,
       order: () => q,
+      limit: () => q,
       eq: (column: string, value: unknown) => { const prev = filter; filter = (r) => prev(r) && r[column] === value; return q; },
       range: (from: number, to: number) => {
         // Потолок ответа сервера: 1000 строк.
@@ -97,7 +98,7 @@ import { ARCHIVE_TABLES } from './bookArchive';
 import { buildBookArchive, UNSENT_EDITS } from './bookArchiveExport';
 import { writeDraft } from './chapterDrafts';
 import { trackPlanLimit } from './planLimitRejections';
-import { cleanUnfinishedRestores } from './unfinishedRestore';
+import { cleanUnfinishedBooks } from './unfinishedRestore';
 import { openArchive, restoreArchive } from './bookArchiveRestore';
 import { planLimits } from './profiles';
 
@@ -140,7 +141,7 @@ beforeEach(() => {
     location_connections: [{ ...own, id: 'k1', from_id: 'p1', to_id: 'p2', label: 'Тракт', style: 'river' }],
     map_stamps: Array.from({ length: 1203 }, (_, i) => ({ ...own, id: `s${i}`, type: 'cave', size: 2, x: i / 1203, y: 0.5 })),
     notes: [{ ...own, id: 'n1', chapter_id: 'c1', kind: 'custom', text: 'Заметка', custom_color: '#fff', custom_label: 'Моя', position: 0, created_at: '2026-01-02T03:04:05Z' }],
-    timeline_events: [{ ...own, id: 't1', chapter_id: 'c1', title: 'Обвал', description: 'D', type: 'world', era: 'До', position: 0 }],
+    timeline_events: [{ ...own, id: 't1', chapter_id: 'c1', title: 'Обвал', description: 'D', type: 'world', era: 'До', position: 0, character_ids: ['h2', 'h1'], location_id: 'p2' }],
     encyclopedia_articles: [
       { ...own, id: 'a1', title: 'Синяя папка', aliases: ['папка Лунина', 'папка'], category: 'Улики', body: 'Картонная.\n\nЗавязки оторваны.', match_lowercase: true, created_at: '1' },
       { ...own, id: 'a2', title: 'Совет', aliases: [], category: null, body: '', match_lowercase: false, created_at: '2' },
@@ -167,7 +168,7 @@ function content(bookId: string) {
   const bytes = (url: string) => { const f = h.files.get(url.replaceAll('&amp;', '&').replace(/\?t=\d+$/, (m) => (h.files.has(url) ? m : ''))); return f ? `bytes:${new Uint8Array(f)[4]}` : url; };
   return Object.fromEntries(lists.map(([t, rows]) => [t, rows.map(({ id: _i, book_id: _b, user_id: _u, created_at, position: _p, ...rest }) => ({
     ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [k,
-      typeof v !== 'string' ? v : at.get(v) ?? (k === 'avatar_url' ? bytes(v) : v.replace(/src="([^"]+)"/g, (_m, u: string) => `src="${bytes(u)}"`))])),
+      Array.isArray(v) ? v.map((x) => at.get(x as string) ?? x) : typeof v !== 'string' ? v : at.get(v) ?? (k === 'avatar_url' ? bytes(v) : v.replace(/src="([^"]+)"/g, (_m, u: string) => `src="${bytes(u)}"`))])),
     ...(t === 'notes' && { created_at }),
   }))]));
 }
@@ -241,13 +242,13 @@ describe('полный архив туда и обратно', () => {
     await expect(restoreArchive({ archive, title: 'Копия', userId: 'u', limits: planLimits(true) }))
       .rejects.toThrow('На полке могла остаться книга «Не восстановлена до конца: Копия»');
     expect(h.tables.books.map((b) => b.title)).toEqual(['Равновесие нарушено', 'Не восстановлена до конца: Копия']);
-    expect(await cleanUnfinishedRestores('u')).toBe(false);
+    expect(await cleanUnfinishedBooks('u')).toBe(false);
     h.failDelete = false;
-    expect(await cleanUnfinishedRestores('другой')).toBe(false);
+    expect(await cleanUnfinishedBooks('другой')).toBe(false);
     expect(h.tables.books).toHaveLength(2);
-    expect(await cleanUnfinishedRestores('u')).toBe(true);
+    expect(await cleanUnfinishedBooks('u')).toBe(true);
     expect(h.tables.books.map((b) => b.id)).toEqual(['b']);
-    expect(await cleanUnfinishedRestores('u')).toBe(false);
+    expect(await cleanUnfinishedBooks('u')).toBe(false);
   });
 
   it('книгу прошлой попытки убирает и повтор; переименованную автором не трогает', async () => {
@@ -266,7 +267,7 @@ describe('полный архив туда и обратно', () => {
     await expect(again()).rejects.toThrow();
     h.tables.books[2].title = 'Допишу сам';
     h.failDelete = false;
-    await cleanUnfinishedRestores('u');
+    await cleanUnfinishedBooks('u');
     expect(h.tables.books.map((b) => b.title)).toEqual(['Равновесие нарушено', 'Копия', 'Допишу сам']);
   });
 
@@ -295,12 +296,12 @@ describe('полный архив туда и обратно', () => {
     let shelf: Promise<boolean> | undefined;
     h.failInsert = 'timeline_events';
     h.failDelete = true;
-    h.beforeFail = () => { shelf = cleanUnfinishedRestores('u'); };
+    h.beforeFail = () => { shelf = cleanUnfinishedBooks('u'); };
     await expect(restoreArchive({ archive, title: 'Копия', userId: 'u', limits: planLimits(true) })).rejects.toThrow('могла остаться');
     expect(marked).toEqual([false]);
     expect(await shelf).toBe(false);
     h.failDelete = false;
-    expect(await cleanUnfinishedRestores('u')).toBe(true);
+    expect(await cleanUnfinishedBooks('u')).toBe(true);
     expect(h.tables.books).toHaveLength(1);
     vi.unstubAllGlobals();
   });
@@ -309,7 +310,7 @@ describe('полный архив туда и обратно', () => {
     h.loseLastReply = true;
     const { book } = await restore();
     expect(book.title).toBe('Копия');
-    await cleanUnfinishedRestores('u');
+    await cleanUnfinishedBooks('u');
     expect(h.tables.books.map((b) => b.id)).toEqual(['b', book.id]);
   });
 

@@ -17,8 +17,11 @@ export function allowed(selected: readonly string[], room: number): string[] {
   return selected.slice(0, Math.max(0, room));
 }
 
-/** Два имени одного героя: упоминания складываются, лишнее имя становится «другим именем». */
-export function mergeHeroes(heroes: readonly FoundHero[], from: string, to: string): FoundHero[] {
+/**
+ * Два имени одного героя: упоминания складываются, лишнее имя становится «другим именем».
+ * `twice` — сколько раз имена стоят рядом: «Анна Павловна Шерер» — одно упоминание.
+ */
+export function mergeHeroes(heroes: readonly FoundHero[], from: string, to: string, twice: readonly number[] = []): FoundHero[] {
   const source = heroes.find((h) => h.key === from);
   if (!source || from === to) return [...heroes];
   return heroes
@@ -26,8 +29,8 @@ export function mergeHeroes(heroes: readonly FoundHero[], from: string, to: stri
     .map((h) => h.key !== to ? h : {
       ...h,
       also: [...new Set([...h.also, source.name, ...source.also])].filter((name) => name !== h.name),
-      perChapter: h.perChapter.map((n, i) => n + source.perChapter[i]),
-      count: h.count + source.count,
+      perChapter: h.perChapter.map((n, i) => Math.max(n, source.perChapter[i], n + source.perChapter[i] - (twice[i] ?? 0))),
+      count: Math.max(h.count, source.count, h.count + source.count - twice.reduce((a, b) => a + b, 0)),
     })
     .sort((a, b) => b.count - a.count);
 }

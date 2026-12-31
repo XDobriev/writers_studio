@@ -13,11 +13,12 @@ export interface PendingStore<T> {
   dropExpired: () => Promise<void>;
 }
 
-export function pendingStore<T extends object>(dbName: string, storeName: string, ttlMs: number): PendingStore<T> {
-  type Saved = T & { savedAt: number };
+type Run = <R>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<R>) => Promise<R>;
 
-  function run<R>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<R>): Promise<R> {
-    return new Promise((resolve, reject) => {
+/** Одно действие с хранилищем в своей базе. Отклоняется, если браузер не даёт IndexedDB. */
+export function idbStore(dbName: string, storeName: string): Run {
+  return (mode, action) =>
+    new Promise((resolve, reject) => {
       const open = indexedDB.open(dbName, 1);
       open.onupgradeneeded = () => { open.result.createObjectStore(storeName); };
       open.onerror = () => reject(open.error);
@@ -34,7 +35,11 @@ export function pendingStore<T extends object>(dbName: string, storeName: string
         }
       };
     });
-  }
+}
+
+export function pendingStore<T extends object>(dbName: string, storeName: string, ttlMs: number): PendingStore<T> {
+  type Saved = T & { savedAt: number };
+  const run = idbStore(dbName, storeName);
 
   const clear = async () => {
     try {

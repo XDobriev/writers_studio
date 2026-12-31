@@ -293,7 +293,7 @@ export function useChapterAutosave({
     const by = textAuthor('chapter', id);
     if (patch.content !== undefined) {
       lineageOf(text).wrote = patch.content;
-      writeDraft(id, patch.content, base);
+      writeDraft(id, patch.content, base, lineageOf(text).writer);
       writes.push(putCachedChapterContent({
         id,
         bookId: b,
@@ -482,7 +482,7 @@ export function useChapterAutosave({
     if (patch.content !== undefined) {
       const newer = pendingForChapter?.content;
       if (newer === undefined) clearDraft(id);
-      else writeDraft(id, newer, meta.updated_at);
+      else writeDraft(id, newer, meta.updated_at, lineageOf(texts.chapter.of(id)).writer);
       void putCachedChapterContent({
         id,
         bookId: resolvedBookId,

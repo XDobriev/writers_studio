@@ -20,6 +20,7 @@ vi.mock('../lib/queries', () => {
   const book = { id: 'b', user_id: 'u', title: 'Книга', map_bg_url: null, map_template: null };
   return {
     useBook: () => ({ data: book }),
+    useTimelineEvents: () => ({ data: [] }),
     useLocations: () => ({ data: data.locations, error: null }),
     useConnections: () => ({ data: data.connections, error: null }),
     useStamps: () => ({ data: data.stamps }),

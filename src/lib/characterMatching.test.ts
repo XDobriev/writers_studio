@@ -133,3 +133,42 @@ describe('слово-звание как прозвище', () => {
     expect(queen('Видел королеву')).toBe(true);
   });
 });
+
+describe('characterRegExp', () => {
+  it('граница слова — любая буква или цифра, а не только русская', () => {
+    const lev = characterRegExp('Лев');
+    for (const near of 'яЁїґөқzÀéßŁğαωԱბאع0_') {
+      expect(lev.test(`${near}Лев`), near).toBe(false);
+      expect(lev.test(`Лев${near}`), near).toBe(false);
+    }
+    for (const near of [' ', '-', '«', '—', '.', '\u00ad', '\u00a0', '’', '×', '😀', '。']) {
+      expect(lev.test(`${near}Лев${near}`), near).toBe(true);
+    }
+  });
+
+  it('на 150 героях выражения собираются быстро (T-50)', () => {
+    const cast = Array.from({ length: 150 }, (_, i) => ({ id: String(i), name: `Герой${'абвгдежзик'[i % 10]}${'лмнопрстуф'[Math.floor(i / 10)% 10]}${i > 99 ? 'ш' : ''}ов` }));
+    const started = performance.now();
+    const matchers = buildCharacterMatchers(cast);
+    for (const { body } of matchers.values()) characterRegExp(body!, 'gu').test('Здесь никого нет.');
+    // Было около 500 мс; запас на загруженную машину.
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+});
+
+describe('имя латиницей (F-31)', () => {
+  const found = (name: string, text: string) => findMentionedCharacters(text, [{ id: 'a', name }]).length > 0;
+
+  it('находится целиком, с притяжательным «s» и русским окончанием', () => {
+    for (const text of ['Dantès spoke', 'Dantès’s hand', "Dantès's hand", 'DANTÈS']) expect(found('Dantès', text), text).toBe(true);
+    expect(found('Morrel', 'the Morrels')).toBe(true);
+    expect(found('Jackson', 'позвал Jacksonа')).toBe(true);
+  });
+
+  it('не находит похожие имена с той же основой', () => {
+    expect(found('Marie', 'Marius spoke')).toBe(false);
+    expect(found('Louis', 'Louise spoke')).toBe(false);
+    expect(found('Carol', 'Caroline spoke')).toBe(false);
+    expect(found('Dantès', 'Dante spoke')).toBe(false);
+  });
+});

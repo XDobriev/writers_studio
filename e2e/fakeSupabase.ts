@@ -43,6 +43,12 @@ function matches(row: Row, params: URLSearchParams): boolean {
   return true;
 }
 
+/** Только запрошенные колонки, как у сервера: список глав приходит без текста. Вложенные таблицы и `*` — строка целиком. */
+function pick(row: Row, select: string | null): Row {
+  if (!select || !/^[\w,\s]+$/.test(select)) return row;
+  return Object.fromEntries(select.split(',').map((c) => c.trim()).filter((c) => c in row).map((c) => [c, row[c]]));
+}
+
 /** Вход выполнен, а все запросы за пределы dev-сервера отвечает `tables`. Вызывать до первой страницы. */
 export async function useFakeSupabase(context: BrowserContext, baseURL: string, tables: Tables): Promise<void> {
   const supabaseHost = new URL(process.env.VITE_SUPABASE_URL ?? 'https://fake.supabase.co').hostname;
@@ -87,6 +93,12 @@ export async function useFakeSupabase(context: BrowserContext, baseURL: string, 
     } else if (request.method() === 'DELETE') {
       tables[table] = rows.filter((row) => !found.includes(row));
     }
+    // Без страниц длинный список (больше ста героев) дочитывался бы бесконечно.
+    if (request.method() === 'GET') {
+      const from = Number(url.searchParams.get('offset') ?? 0);
+      result = result.slice(from, from + Number(url.searchParams.get('limit') ?? 1000));
+    }
+    result = result.map((row) => pick(row, url.searchParams.get('select')));
     const range = { 'content-range': `${result.length ? `0-${result.length - 1}` : '*'}/${result.length}` };
     if (!(request.headers().accept ?? '').includes('vnd.pgrst.object')) return json(result, 200, range);
     if (result.length === 1) return json(result[0], 200, range);

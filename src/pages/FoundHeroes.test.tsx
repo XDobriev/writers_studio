@@ -293,6 +293,49 @@ describe('уточнение', () => {
   });
 });
 
+describe('один человек под разными именами', () => {
+  const say = (name: string, n: number) => `Тогда ${name} сказал слово. `.repeat(n);
+  const text = `${say('Гринев', 6)}${say('Петруша', 4)}${say('Петр', 5)}Вот Петр Гринев пришел. ${say('Савельич', 3)}`;
+  const heading = () => host.querySelector('#fh-same')?.textContent;
+  beforeEach(() => { state.texts = { data: [{ id: 'c1', title: 'Сержант', position: 0, text }], error: null, isFetching: false }; });
+
+  it('спрашивает по одному; «Один человек» складывает карточки, следующий вопрос уже об объединённом', async () => {
+    await mount();
+    expect(heading()).toBe('«Гринев» и «Петр» — один человек?');
+    expect(host.querySelector('.fh-same mark')?.textContent).toBe('Петр Гринев');
+    expect(host.textContent).toContain('Ещё вопросов: 1');
+    expect(box('Петр')).not.toBeNull();
+
+    await click('Один человек');
+    expect(box('Петр')).toBeNull();
+    // «Петр Гринев» — одно упоминание, а не два: 7 + 6 − 1.
+    expect(host.querySelector('.fh-item')?.textContent).toContain('12 упоминаний');
+    expect(heading()).toBe('«Гринев» и «Петруша» — один человек?');
+    expect(document.activeElement?.id).toBe('fh-same');
+
+    await click('Один человек');
+    expect(heading()).toBeUndefined();
+    expect(document.activeElement?.id).toBe('fh-heroes');
+    await click('Добавить 2 героев');
+    expect(spies.create.mock.calls.map(([, , p]) => [p.name, p.aliases])).toEqual([['Гринев', ['Петр', 'Петруша']], ['Савельич', []]]);
+  });
+
+  it('«Разные люди»: карточки остаются, вопрос не повторяется', async () => {
+    await mount();
+    await click('Разные люди');
+    expect(heading()).toBe('«Петр» и «Петруша» — один человек?');
+    await click('Разные люди');
+    expect(heading()).toBeUndefined();
+    expect(['Гринев', 'Петр', 'Петруша', 'Савельич'].every((n) => box(n))).toBe(true);
+  });
+
+  it('на вопрос можно не отвечать: ничего не объединяется', async () => {
+    await mount();
+    await click('Добавить 4 героев');
+    expect(spies.create).toHaveBeenCalledTimes(4);
+  });
+});
+
 describe('имён нет или глава одна', () => {
   it('говорит прямо и открывает книгу на выбранной главе', async () => {
     state.texts.data = entries.map((e) => ({ ...e, text: 'Шёл дождь.' }));

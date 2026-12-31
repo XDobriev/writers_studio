@@ -6,7 +6,7 @@
  *   Строчные прозвища и слова из TITLE_WORDS — в любом регистре; звание от 5 букв — по своим падежам.
  *   Прямой, типографский и модифицирующий апострофы («Д'Артаньян») — один знак.
  * - Имя из одного слова и «другие имена»: до 4 букв — точно; от 5 — по основе (len-2, но не короче 4)
- *   плюс до 4 букв. Короткая основа цепляла бы посторонние слова («Мария» ≠ «март»).
+ *   плюс до 4 букв; латиница — целиком, допускается «s» и русское окончание. Короткая основа цепляла бы посторонние слова («Мария» ≠ «март»).
  * - Добавленная падежная форма («Мирой» при имени «Мира») — только точно, иначе цепляет «Мирона».
  *   То же для «другого имени», повторяющего слово из имени («Петрова» у Анны Петровой).
  * - Имя из нескольких слов находится целиком в любых падежах и по частям. Часть до 4 букв — только
@@ -86,8 +86,16 @@ function textPattern(text: string, capital: boolean): string {
     .join('');
 }
 
+/**
+ * Буквы и цифры, рядом с которыми имя — часть другого слова: латиница, греческий, кириллица, армянский,
+ * иврит, арабский, грузинский. Перечнем, а не `\p{L}\p{N}`: тот браузер собирает из 418 диапазонов заново для
+ * каждого выражения, и со 150 героями телефон замирал на полторы секунды после каждой паузы в наборе (T-50).
+ */
+const WORD_CHAR = '0-9A-Za-z_\\u00AA\\u00B5\\u00BA\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02AF\\u0370-\\u0373\\u0376-\\u037D\\u037F\\u0386\\u0388-\\u0481' +
+  '\\u048A-\\u0556\\u0561-\\u0587\\u05D0-\\u05EA\\u0620-\\u064A\\u10A0-\\u10FF\\u1E00-\\u1FBC';
+
 export function characterRegExp(body: string, flags = 'u'): RegExp {
-  return new RegExp(`(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])`, flags);
+  return new RegExp(`(?<![${WORD_CHAR}])${body}(?![${WORD_CHAR}])`, flags);
 }
 
 // Буквы имени вне русского и латинского алфавита («Андрій», «Гүлнәр») тоже могут быть в окончании.
@@ -119,6 +127,9 @@ function anyForm(forms: string[], capital: boolean): string {
 
 type WordRules = Pick<MatchSource, 'wordForms' | 'common'>;
 
+/** Латинское имя не склоняется: по основе «Marie» находила бы «Marius», а «Carol» — «Caroline». */
+const LATIN_WORD = /^[\p{Script=Latin}'’ʼ-]+$/u;
+
 const startsWithCapital = (word: string) => word[0] !== word[0].toLowerCase();
 
 function singleWord(word: string, onlyExact: boolean, { wordForms, common }: WordRules): Alternative | null {
@@ -131,6 +142,11 @@ function singleWord(word: string, onlyExact: boolean, { wordForms, common }: Wor
   // Звание ищется по своим падежам: основа «стар…» цепляла бы «старый», «стараясь», «старт» (B-41).
   if (isTitle(word)) {
     return { pattern: anyForm(titleForms(word), false), weight: word.length };
+  }
+  if (LATIN_WORD.test(word)) {
+    // «The Morrels»; русское окончание пишут и слитно: «Jacksonу». Другой повтор вместо {0,4} база отклонит.
+    const { pattern, weight } = exact(word);
+    return { pattern: `${pattern}[а-яёs]{0,4}`, weight };
   }
   const stem = normalizeName(word).slice(0, Math.max(word.length - 2, MIN_STEM));
   return { pattern: `${textPattern(stem, needsCapital(word))}${tailClass(word)}{0,4}`, weight: word.length };
