@@ -1,7 +1,7 @@
 // Вызов telegram-auth / vk-auth. Согласие передаётся параметром URL, а не в теле:
 // прежняя версия telegram-auth отклоняет лишние поля, а параметр игнорирует.
 import { supabase } from './supabase';
-import { hasStoredPdConsent, setPdConsent } from './pdConsent';
+import { hasStoredPdConsent, setPdConsent, storedPdConsentRevision } from './pdConsent';
 
 export { hasStoredPdConsent, setPdConsent };
 
@@ -27,9 +27,9 @@ const SOCIAL_ERRORS: Record<string, string> = {
 };
 
 export async function invokeSocialAuth(name: 'telegram-auth' | 'vk-auth', body: object): Promise<{ tokenHash: string | null; error: string | null }> {
-  const consent = hasStoredPdConsent();
+  const consent = storedPdConsentRevision();
   setPdConsent(false);
-  const { data, error } = await supabase.functions.invoke(consent ? `${name}?pd_consent=1` : name, { body });
+  const { data, error } = await supabase.functions.invoke(consent ? `${name}?pd_consent=1&pd_consent_revision=${encodeURIComponent(consent)}` : name, { body });
   if (error) {
     let detail = error.message as string;
     try {

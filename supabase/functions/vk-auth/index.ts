@@ -4,7 +4,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { corsHeaders, json as jsonBase } from '../_shared/http.ts';
 import { findUserByEmail, isEmailSquatter, isRegistrationOpen, releaseSquattedEmail } from '../_shared/authUsers.ts';
-import { hasPdConsent, PD_CONSENT_REVISION } from '../_shared/pdConsent.ts';
+import { consentRevisionFromUrl } from '../_shared/pdConsent.ts';
 
 const VK_APP_ID = 54634821;
 
@@ -136,11 +136,12 @@ Deno.serve(async (req) => {
 
   if (!userId) {
     if (!(await isRegistrationOpen(admin))) return json(403, { error: 'registration_closed' });
-    if (!hasPdConsent(req.url)) return json(403, { error: 'consent_required' });
+    const pdConsentRevision = consentRevisionFromUrl(req.url);
+    if (!pdConsentRevision) return json(403, { error: 'consent_required' });
     const { data: created, error } = await admin.auth.admin.createUser({
       email,
       email_confirm: true,
-      user_metadata: { ...meta, pd_consent_revision: PD_CONSENT_REVISION },
+      user_metadata: { ...meta, pd_consent_revision: pdConsentRevision },
       app_metadata: appMeta,
     });
     if (error || !created.user) {

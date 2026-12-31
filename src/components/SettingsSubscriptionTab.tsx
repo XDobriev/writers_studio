@@ -317,7 +317,7 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
                       )
                     )}
 
-                    {/* Возврат — только в течение 14 дней с покупки */}
+                    {/* Автоматический возврат Pro — в течение 14 дней; другие заявления принимает поддержка. */}
                     {!refundDone && lastProPayment && refundableDays > 0 && (
                       <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 8, marginTop: 2 }}>
                         <button
@@ -346,6 +346,12 @@ export function SettingsSubscriptionTab({ userId, isActive }: Props) {
             )
           }
         </div>
+        {planLoaded && (
+          <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-3)', margin: 0 }}>
+            Вопросы об оплате и возврате: <a href="mailto:support@avtorstudio.com?subject=Возврат%20средств" style={{ color: 'var(--accent)' }}>написать в поддержку</a>.{' '}
+            <a href="/offer" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>Условия оферты</a>.
+          </p>
+        )}
       </div>
 
       {upgradeOpen && (

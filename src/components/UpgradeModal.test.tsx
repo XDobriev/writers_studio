@@ -125,7 +125,7 @@ describe('UpgradeModal: что и когда спишется', () => {
     const el = await openAt('2026-12-16T10:00:00Z', {
       plan: 'pro', plan_expires_at: '2027-01-05T09:00:00Z', recurring_inv_id: '1', cancel_at_period_end: false,
     }, true);
-    expect(text(el)).toContain('Остаток оплаченного Pro (до 5 января 2027 г.) не возвращается и не засчитывается в стоимость Lifetime. Автопродление Pro прекратится.');
+    expect(text(el)).toContain('Остаток оплаченного Pro (до 5 января 2027 г.) не засчитывается автоматически в стоимость Lifetime. По вопросу возврата обратитесь в поддержку согласно оферте. Автопродление Pro прекратится.');
     expect(text(el)).toContain('Спишем сегодня, 16 декабря 2026 г.: 4 990 ₽, один раз');
   });
 

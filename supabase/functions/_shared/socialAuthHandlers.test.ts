@@ -56,8 +56,20 @@ describe.each(CASES)('$name: новый пользователь', ({ name, load
     expect(createUser).not.toHaveBeenCalled();
   });
 
-  it('с согласием создаётся с редакцией согласия', async () => {
+  it('старая форма не отмечается новой редакцией', async () => {
     const res = await call('?pd_consent=1');
+    expect(res.status).toBe(200);
+    expect(createUser.mock.calls[0][0].user_metadata).toMatchObject({ pd_consent_revision: '2026-12-08' });
+  });
+
+  it('неизвестная редакция не создаёт аккаунт', async () => {
+    const res = await call('?pd_consent=1&pd_consent_revision=2099-01-01');
+    expect(res.status).toBe(403);
+    expect(createUser).not.toHaveBeenCalled();
+  });
+
+  it('с согласием создаётся с редакцией согласия', async () => {
+    const res = await call(`?pd_consent=1&pd_consent_revision=${PD_CONSENT_REVISION}`);
     expect(res.status).toBe(200);
     expect(createUser.mock.calls[0][0].user_metadata).toMatchObject({ pd_consent_revision: PD_CONSENT_REVISION });
   });

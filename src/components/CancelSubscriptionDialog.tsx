@@ -19,7 +19,7 @@ interface Props {
   expiresFormatted: string | null;
   loading: boolean;
   pauseOffer?: PauseOffer | null;
-  onConfirm: (reason: CancelReason, comment: string) => void | Promise<void>;
+  onConfirm: (reason: CancelReason | null, comment: string) => void | Promise<void>;
   onClose: () => void;
 }
 
@@ -58,7 +58,7 @@ export function CancelSubscriptionDialog({ open, expiresFormatted, loading, paus
       </div>
 
       <fieldset style={{ border: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <legend className="label" style={{ marginBottom: 6 }}>Что не сложилось?</legend>
+        <legend className="label" style={{ marginBottom: 6 }}>Что не сложилось? <span style={{ color: 'var(--ink-4)', textTransform: 'none', letterSpacing: 0 }}>— по желанию</span></legend>
         {CANCEL_REASONS.map(({ key, label }) => (
           <label key={key} className="cancel-reason">
             <input
@@ -126,8 +126,8 @@ export function CancelSubscriptionDialog({ open, expiresFormatted, loading, paus
           Остаться
         </button>
         <button
-          onClick={() => { if (reason) void onConfirm(reason, comment); }}
-          disabled={loading || !reason}
+          onClick={() => { void onConfirm(reason, comment); }}
+          disabled={loading}
           className="btn btn--danger-ghost"
         >
           {loading && <span className="btn-spinner btn-spinner--danger" />}

@@ -5,6 +5,7 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock('./supabase', () => ({ supabase: { functions: { invoke } } }));
 
 import { hasStoredPdConsent, invokeSocialAuth, setPdConsent } from './socialAuth';
+import { PD_CONSENT_REVISION } from '../../supabase/functions/_shared/pdConsent';
 import { captureTelegramCallback } from './telegramCallback';
 
 beforeEach(() => {
@@ -17,8 +18,14 @@ describe('invokeSocialAuth', () => {
   it('передаёт согласие параметром URL, не меняя тело, и расходует его', async () => {
     setPdConsent(true);
     expect(await invokeSocialAuth('telegram-auth', { id: '1' })).toEqual({ tokenHash: 'th', error: null });
-    expect(invoke).toHaveBeenCalledWith('telegram-auth?pd_consent=1', { body: { id: '1' } });
+    expect(invoke).toHaveBeenCalledWith(`telegram-auth?pd_consent=1&pd_consent_revision=${PD_CONSENT_REVISION}`, { body: { id: '1' } });
     expect(hasStoredPdConsent()).toBe(false);
+  });
+
+  it('старый отложенный редирект сохраняет прежнюю редакцию', async () => {
+    sessionStorage.setItem('pd_consent', '1');
+    await invokeSocialAuth('telegram-auth', {});
+    expect(invoke).toHaveBeenCalledWith('telegram-auth?pd_consent=1&pd_consent_revision=2026-12-08', { body: {} });
   });
 
   it('без согласия параметра нет', async () => {
